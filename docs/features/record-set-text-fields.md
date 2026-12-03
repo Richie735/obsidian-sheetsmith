@@ -666,11 +666,18 @@ configuration error in place".
   and the value scrolls under the caret. The harness shots are Chromium's, and
   WebKit is the engine that ignored `text-overflow` on a select (`1387b5c`).
 
+`npm run vault:check -- record-set-text-fields` now runs the desktop half of the
+first three items in the real app: the duration commit, the refused link and its
+Escape, the key's suggestions against a plain field's none, the strip on either
+side of "Range and duration"'s 520px, and the three ways of reading the note
+without writing it (`docs/features/vault-check.md`). The phone emulation and
+WebKit items stay by hand.
+
 ### The throwaway vault fixture
 
 The vault is outside the repository, so its recipe lives here (`AGENTS.md`).
-Work goes in `~/Developer/sheetsmith-test-vault/`, in the Record fixtures and not
-in Aramil, which stays plain.
+Work goes in the vault `SHEETSMITH_TEST_VAULT` names, in the Record fixtures and
+not in Aramil, which stays plain.
 
 **`Sheetsmith layouts/Record variations.sheetsmith`** gains these components.
 Every existing one is an unchanged control.
@@ -695,13 +702,17 @@ Every existing one is an unchanged control.
 
 - `## Spell details`: Bless (`1 action`, `30 feet`, `1 minute`, Concentration
   on), Shield (`1 reaction`, `Self`, `1 round`), Fireball (Level 3, `1 action`,
-  `150 feet`, `Instantaneous`), one with a blank `Duration: `, one with
-  `Range: [[Self]]`, one with a 90-character Duration, and one with
-  `Duration: 1 hour: see below`.
+  `150 feet`, and a blank `Duration: `), Mage Armor with `Range: [[Self]]`, one
+  with a 90-character Duration, and Hex with `Duration: 1 hour: see below`.
+  Fireball's Duration is blank on purpose: the vault check types into it.
 - `## Spell details headed` and `## Range and duration`: the first four of
   those.
 - `## Skills with specialties`: five records, such as Athletics / `Climbing`
-  and Performance / `Lute`.
+  and Performance / `Lute`. `Rank` is a `level`, which stores a position and
+  not a name, so the records store `Rank: 1` (Athletics, Trained),
+  `Rank: 2` (Performance, Expert), `Rank: 1` (Arcana, Trained), `Rank: 0`
+  (Stealth, Untrained) and `Rank: 1` (Survival, Trained). A name stored there
+  draws every ring as Untrained.
 - `## Material components`: three records, one with `Material: a diamond worth
   at least 300 gp, which the spell consumes`.
 
