@@ -7954,6 +7954,25 @@ a.sheetsmith-notice-action {
 	min-width: 0;
 }
 
+/* **Inside the opened record a text field takes the body's width**
+   (docs/features/record-set-text-fields.md). The body is where a long phrase is
+   sent — a material component, `a diamond worth at least 300 gp` — so the
+   summary line's 14ch box would clip it in the one place it was moved to be
+   read. Its pair grows into the rest of the block's line and its input's cap
+   goes, so the value reads whole up to the body's width; it still shrinks to its
+   5ch floor in a narrow body, and the hover reveal still holds past the edge.
+   Every text field in the body, the group key included. The input's selector
+   adds the block's class to the summary rule's (0,4,0), so it wins on weight;
+   the summary line keeps its 14ch, which `TEXT_PX` in record-line-fit.ts is
+   held to. */
+.sheetsmith-record-body-fields > .sheetsmith-record-field-text {
+	flex: 1 1 auto;
+}
+
+.sheetsmith-view .sheetsmith-record-body-fields .sheetsmith-record-input.sheetsmith-record-input.sheetsmith-record-input-text {
+	max-width: 100%;
+}
+
 /* The field carries the view scope for the reason §2 of docs/UI.md gives, and it
    is not hypothetical: Obsidian styles bare `textarea` with a background, a
    border, a font size and a `resize`, so every declaration below that takes
