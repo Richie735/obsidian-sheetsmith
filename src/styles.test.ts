@@ -3672,6 +3672,26 @@ describe("a Record set's stacking tiers", () => {
 		expect(text, 'TEXT_PX was measured at the input’s 14ch').toMatch(/max-width: 14ch/);
 	});
 
+	it('ellipsises a clipped Record set text value, and only Record set’s', () => {
+		/*
+		 * `docs/features/record-set-text-fields.md`: a cut value is marked at rest,
+		 * as a cut menu value is. Scoped to the field box Record set alone draws,
+		 * so the stat block's text vital, which wears the same input classes, keeps
+		 * what it had: no rule reaching the bare input class sets the mark.
+		 */
+		const marking = all.filter(
+			(rule) => rule.context.length === 0 && /text-overflow:\s*ellipsis/.test(rule.body) && rule.selector.includes('record-input-text'),
+		);
+		expect(marking.map((rule) => rule.selector)).toEqual([
+			'.sheetsmith-view .sheetsmith-record-field-text > .sheetsmith-record-input-text',
+		]);
+		// The pixel of slack the mark waits for, taken from the end padding only,
+		// so the box's width and the text's start are the base rule's.
+		const body = collapse(marking[0]?.body ?? '');
+		expect(body).toContain('padding-inline-end: calc(var(--size-2-2) - 1px)');
+		expect(body).not.toMatch(/padding(-left|-inline-start)?:/);
+	});
+
 	it('gives the plain line’s fields their width before the name grows', () => {
 		/*
 		 * `docs/features/record-summary-fields-first.md`. `lineFitPx` is a plain

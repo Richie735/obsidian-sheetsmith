@@ -8606,6 +8606,32 @@ a.sheetsmith-notice-action {
 	font-variant-numeric: normal;
 }
 
+/* **A clipped text value says so at rest**, as a clipped menu value does
+   (`.sheetsmith-record-menu`'s face): an ellipsis where the box cuts the words,
+   so `Until dispelled, or u` does not read as the whole duration. An input takes
+   `text-overflow` on every engine, WebKit included, so no face is needed here as
+   a select needs one; a focused input drops the mark and scrolls under the caret,
+   which is what editing wants. The hover reveal (`ui/truncation.ts`) still shows
+   the rest. Summary line and opened record both, since the field is the one
+   class in each. Scoped to Record set's own field box, so the stat block's text
+   vital, which wears this input's classes, is not changed by it.
+
+   **One pixel of slack, taken from the end padding**, the headline's
+   `OVERFLOW_SLACK` (`ui/headline-fit.ts`) done in the box rather than in a
+   measure. The mark is drawn wherever the text's ink passes the content box by
+   any fraction, and `1 hour: see below` passes a 14ch box by 0.66px at 13px —
+   `scrollWidth` equals `clientWidth`, so the hover reveal saw no cut — which
+   drew `1 hour: see bel…` beside free space. The end padding gives up 1px, so
+   a value that close fits whole and is neither cut nor marked; the box keeps its
+   width and the text keeps its start, so `TEXT_PX` and a strip heading's ink
+   alignment are unchanged. An overflow past 1px is a real cut and is marked.
+   The headline's measure-and-class route would need a resize pass of its own
+   for a mark a pixel of padding settles. */
+.sheetsmith-view .sheetsmith-record-field-text > .sheetsmith-record-input-text {
+	padding-inline-end: calc(var(--size-2-2) - 1px);
+	text-overflow: ellipsis;
+}
+
 /* **A ceiling the reader sets wears the record's field chrome and the pool's
    reading**, and `.sheetsmith-pool-max-input` is deliberately not borrowed.
 

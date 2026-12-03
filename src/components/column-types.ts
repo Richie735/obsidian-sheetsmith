@@ -37,7 +37,8 @@
  *
  * **The third policy is the one a second rendering component does not hold, and
  * saying which is the point of this paragraph.** A Record set holds a `text`
- * field only as the one its list is grouped by, so `DEFAULT_COLUMN_TYPE` is not
+ * field as a short phrase and offers it last, a number being its commoner field
+ * (`docs/features/record-set-text-fields.md`), so `DEFAULT_COLUMN_TYPE` is not
  * *its* default — and giving it one of its own is exactly the drift above,
  * because the editor omits the key when it equals this constant and a component
  * reads a missing key as this constant. The resolution keeps one answer to "which

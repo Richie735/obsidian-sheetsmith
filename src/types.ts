@@ -490,14 +490,14 @@ export interface ConfigFieldSpec<
 	 * without it, and the failure was reachable on the first field an author
 	 * added.** The field is Table's shape: it offers every type in
 	 * `components/column-types.ts`, and it leaves the *shared* default out of the
-	 * file — which is `text`. A Record set refuses a text field except as the one
-	 * its list is grouped by, since SPEC §5's language has no strings and prose
-	 * belongs in a record's body, so a freshly added field arrived stored as "no
-	 * type", read back as text, and the card reported that it cannot hold text.
-	 * The author met a configuration error on the first field they created,
-	 * beside checkboxes offering two more things the component refuses. **It now
-	 * offers `text`, last, and the trap is closed by the Add handler writing the
-	 * first offered type out** rather than by leaving the type off the list.
+	 * file — which is `text`. A Record set once refused a text field except as the
+	 * one its list is grouped by, so a freshly added field arrived stored as "no
+	 * type", read back as text, and the card reported that it cannot hold text:
+	 * the author met a configuration error on the first field they created. **It
+	 * offers `text`, last, and the Add handler writes the first offered type
+	 * out**, so a new field is a number. Since text became a field any record may
+	 * hold (`docs/features/record-set-text-fields.md`) the trap is gone, and the
+	 * written type keeps the commoner case first.
 	 *
 	 * **Giving Record set its own default is what this is instead of**, and it is
 	 * the drift `column-types.ts` exists to prevent: the editor omits the key when

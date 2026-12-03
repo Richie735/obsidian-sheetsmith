@@ -686,9 +686,10 @@ describe('selecting inside a Tab set', () => {
 describe('a Record set keyed by a text field', () => {
 	/*
 	 * `docs/features/free-text-group-key.md`. The canvas renders through the
-	 * component's own `render` and `read`, so the half-valid configuration (a
-	 * text field that is not the Group by field) must arrive in place here as it
-	 * does on a sheet, and the valid one must draw its two sample groups.
+	 * component's own `render` and `read`, so a text field that is not the Group
+	 * by field draws as a plain field here as it does on a sheet
+	 * (`docs/features/record-set-text-fields.md`), and the key draws its two
+	 * sample groups.
 	 */
 	const list = (overrides: Record<string, unknown>): ComponentConfig =>
 		component({
@@ -712,17 +713,22 @@ describe('a Record set keyed by a text field', () => {
 		expect(el.querySelector('.sheetsmith-error')).toBeNull();
 	});
 
-	it('draws the configuration error in place when the text field is not the key', () => {
+	it('draws the records and no error when the text field is not the key', () => {
+		// Formerly the configuration error in place
+		// (`docs/features/record-set-text-fields.md`).
 		for (const samples of [false, true]) {
 			for (const groupBy of [undefined, 'Uses']) {
 				const el = document.createElement('div');
 				new Canvas(fakeHost('', samples)).draw(el, layoutOf(list({ groupBy })));
-				const error = el.querySelector('.sheetsmith-error');
-				expect(error?.textContent).toContain('Features');
-				expect(error?.textContent).toContain(
-					'The field "Class" holds text, which a list can hold only as the field it is grouped by. Set Group by to "Class"',
-				);
-				expect(el.querySelector('.sheetsmith-record-group')).toBeNull();
+				expect(el.querySelector('.sheetsmith-error')).toBeNull();
+				expect(el.querySelector('.sheetsmith-record-set')).not.toBeNull();
+				if (samples) {
+					const values = Array.from(
+						el.querySelectorAll<HTMLInputElement>('.sheetsmith-record-input-text'),
+					).map((one) => one.value);
+					// A plain text field samples its own name per record.
+					expect(values.sort()).toEqual(['Class 1', 'Class 2']);
+				}
 			}
 		}
 	});
