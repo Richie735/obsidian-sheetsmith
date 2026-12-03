@@ -71,6 +71,7 @@ import {
 	companionSamples,
 	markdownSamples,
 	textGroupSamples,
+	textFieldSamples,
 	notesSamples,
 	NOTE_DEFINITIONS,
 	modifierStatesSamples,
@@ -106,6 +107,7 @@ type StateName =
 	| 'pinned-add'
 	| 'record-groups'
 	| 'text-groups'
+	| 'text-fields'
 	| 'notes'
 	| 'three-parts'
 	| 'long-values'
@@ -198,6 +200,7 @@ function samplesFor(name: StateName): Sample[] {
 	if (name === 'pinned-add') return pinnedAddSamples();
 	if (name === 'record-groups') return recordGroupSamples();
 	if (name === 'text-groups') return textGroupSamples();
+	if (name === 'text-fields') return textFieldSamples();
 	if (name === 'notes') return notesSamples();
 	if (name === 'three-parts') return threePartSamples();
 	if (name === 'long-values') return longValueSamples();
@@ -1194,6 +1197,7 @@ function applyQuery(): void {
 			wanted === 'pinned-add' ||
 			wanted === 'record-groups' ||
 			wanted === 'text-groups' ||
+			wanted === 'text-fields' ||
 			wanted === 'notes' ||
 			wanted === 'three-parts' ||
 			wanted === 'long-values' ||
