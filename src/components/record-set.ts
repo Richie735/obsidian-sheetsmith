@@ -145,7 +145,7 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
-import { fitTier, type LineField } from './record-line-fit';
+import { fitTier, type LineField, stripPricedFields } from './record-line-fit';
 import { bindRingControl } from './ring-control';
 import {
 	sampleFlag,
@@ -1105,10 +1105,26 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			records.some((record) => record.error === null);
 
 		/**
-		 * How many fields the summary line declares, clamped to the strip's
-		 * threshold table, which a headed list wears as `-fields-N`.
+		 * How many fields the strip's threshold prices the summary line at,
+		 * clamped to its table, which a headed list wears as `-fields-N`.
+		 *
+		 * **A text field counts one and a half**, priced by `stripPricedFields`
+		 * beside the text field's width it is held to (`record-line-fit.ts`).
+		 * **The true count still sets the tracks** (`--sheetsmith-record-fields`,
+		 * below).
+		 *
+		 * **Past eight the clamp is a residue this widens**: a list priced over
+		 * eight takes the 1000px entry however wide its fields are, and the
+		 * weighting reaches that with seven real fields, four of them text
+		 * (`docs/BACKLOG.md` § UI).
 		 */
-		const lineCount = Math.min(summaryFields.length, MAX_TABULATED_FIELDS);
+		const textCount = summaryFields.filter(
+			(field) => fieldType(field) === 'text',
+		).length;
+		const lineCount = Math.min(
+			stripPricedFields(summaryFields.length, textCount),
+			MAX_TABULATED_FIELDS,
+		);
 		/**
 		 * The width the summary line fits on one row at, in steps of 16px:
 		 * `sheet.css` stacks the record (name and delete on a row, the

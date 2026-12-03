@@ -3784,6 +3784,57 @@ describe('a strip of field names over the list', () => {
 		).toBe(true);
 	});
 
+	it('prices a text field at one and a half fields, and the tracks at the true count', () => {
+		// docs/features/record-set-text-fields.md: N + ⌊T/2⌋ for N summary fields
+		// of which T are text, so one text field keeps its threshold to the pixel.
+		const stamped = (fields: RecordSetConfig['fields']) => {
+			const el = render({ ...HEADED, fields }, HEADED_BODY);
+			return {
+				count: Array.from(block(el).classList).filter((one) =>
+					one.startsWith('sheetsmith-record-set-fields-'),
+				),
+				tracks: block(el).style.getPropertyValue('--sheetsmith-record-fields'),
+			};
+		};
+		const text = (key: string) => ({ key, type: 'text' as const });
+		expect(stamped([text('Range'), text('Duration')])).toEqual({
+			count: ['sheetsmith-record-set-fields-3'],
+			tracks: '2',
+		});
+		expect(stamped([text('Casting time'), text('Range'), text('Duration')]).count).toEqual([
+			'sheetsmith-record-set-fields-4',
+		]);
+		expect(
+			stamped([
+				text('Casting time'),
+				text('Range'),
+				text('Duration'),
+				{ key: 'Prepared', type: 'toggle' },
+			]).count,
+		).toEqual(['sheetsmith-record-set-fields-5']);
+		expect(stamped([text('Class'), { key: 'Uses', type: 'number' }]).count).toEqual([
+			'sheetsmith-record-set-fields-2',
+		]);
+		// Seven fields, four of them text, price at nine and clamp to the table.
+		const seven = stamped([
+			text('A'),
+			text('B'),
+			text('C'),
+			text('D'),
+			{ key: 'E', type: 'number' },
+			{ key: 'F', type: 'toggle' },
+			{ key: 'G', type: 'toggle' },
+		]);
+		expect(seven).toEqual({
+			count: [`sheetsmith-record-set-fields-${MAX_TABULATED_FIELDS}`],
+			tracks: '7',
+		});
+		// A text field placed in the body is not on the line, so not priced.
+		expect(
+			stamped([text('Range'), { ...text('Duration'), placement: 'body' }]).count,
+		).toEqual(['sheetsmith-record-set-fields-1']);
+	});
+
 	describe('the fit tier (docs/features/record-set-stacking-tiers.md)', () => {
 		/** The `-fit-N` classes a block wears; there is exactly one. */
 		const tiers = (el: HTMLElement) =>

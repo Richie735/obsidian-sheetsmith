@@ -9842,6 +9842,17 @@ a.sheetsmith-notice-action {
    a named level, a computed value and a modifier) fits in 468px at five and this
    is 712px there, which is the price of the constraint holding for a list of
    five counters: the strip drops earlier than the commonest list needs.
+
+   **A text field is priced at one and a half fields, so the N here is
+   N + ⌊T/2⌋ for T text fields** (docs/features/record-set-text-fields.md). The
+   step was measured on a typed ceiling's 88px track, and a text field under the
+   strip is its 14ch input alone, a 124.6px track, 36.6px more. Two text fields
+   priced as two drew the strip at 424 with the name about 75px, under the six
+   ems this block promises, and three were about 54px short at 520. The weighting
+   is `stripPricedFields` in record-line-fit.ts, beside `TEXT_PX`, the width it
+   is held to there by a test; record-set.ts stamps the weighted count as
+   `-fields-N`, so no entry here changes. Floored, so one text field keeps its
+   threshold to the pixel.
    --------------------------------------------------------------------------- */
 @supports (grid-template-columns: subgrid) {
 	/* **Sticky, deliberately.** The list scrolls inside a box that never
