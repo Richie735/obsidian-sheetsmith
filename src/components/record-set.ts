@@ -26,10 +26,11 @@
  *
  * - **No wikilink inside a fence, and the *inputs* are where that is actually
  *   held.** The claim used to be that no field type this component offers can
- *   hold one — a `text` field is refused as a configuration error unless it is
+ *   hold one — a `text` field was refused as a configuration error unless it was
  *   the field the list is grouped by (`docs/features/free-text-group-key.md`),
- *   and the refusal is not a cut, since SPEC §5's language has no strings — and
- *   that is true of the *type* and false of the *input*. A `number` field is an
+ *   and is now a short phrase any record may hold, grouped or not
+ *   (`docs/features/record-set-text-fields.md`) — and that was true of the
+ *   *type* and false of the *input*. A `number` field is an
  *   `<input type="text">` and `boundedText` leaves text that is not a number
  *   exactly as typed, so a pasted `[[Ring]]` reached the fence; a scan over the
  *   offered types could not see it. Every free-text route into a fence entry now
@@ -144,7 +145,7 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
-import { fitTier, type LineField } from './record-line-fit';
+import { fitTier, type LineField, stripPricedFields } from './record-line-fit';
 import { bindRingControl } from './ring-control';
 import {
 	sampleFlag,
@@ -318,9 +319,9 @@ function lineFieldOf(field: RecordField): LineField {
 
 /**
  * Whether Group by names this field key: trimmed, case-insensitive, and never a
- * blank. **The one rule** `groupingOf` finds its field by and `configError`
- * decides whether a text field is the group key by, so a field cannot group the
- * list and also report "holds text" (or the reverse) after one of them changes.
+ * blank. **The one rule** `groupingOf` finds its field by, so the field that
+ * groups the list and the text field that takes the group key's cap, type-ahead
+ * and regroup are always the same field.
  */
 function namesKey(groupBy: string | undefined, key: string | undefined): boolean {
 	const wanted = (groupBy ?? '').trim().toLowerCase();
@@ -337,12 +338,12 @@ function namesKey(groupBy: string | undefined, key: string | undefined): boolean
  * nothing here. Reported rather than ignored, which is exactly how Table already
  * handles a `total` on a text column.
  *
- * **The default type is one of them unless it is the group key.** The columns
- * field leaves `type` out for its own default, which is `text`, so a field a
- * hand-edited layout left untyped reads as text and reports here until it is
- * named by Group by or retyped. The editor writes a new field's type out
- * (`list-fields.ts`), so a field added there is a number, not this error. The
- * message names every type this component offers, which is the fix.
+ * **A text field is not one of them, grouped or not**
+ * (`docs/features/record-set-text-fields.md`). The columns field leaves `type`
+ * out for its own default, which is `text`, so a field a hand-edited layout
+ * left untyped is a text field and draws as one. What a text field cannot do —
+ * publish, total, reset, be read by a formula — is held by type where each of
+ * those is decided, not refused here.
  */
 function configError(config: RecordSetConfig): string | null {
 	const noun = nounInSentence(recordNoun(config));
@@ -366,11 +367,6 @@ function configError(config: RecordSetConfig): string | null {
 			return `Two fields are both called "${key}".`;
 		}
 		seen.add(key.toLowerCase());
-		if (fieldType(field) === 'text' && !namesKey(config.groupBy, key)) {
-			// A text field has one job here, naming the group a record sits under;
-			// anything else it could hold is prose, and prose belongs in the body.
-			return `The field "${key}" holds text, which a list can hold only as the field it is grouped by. Set Group by to "${key}", or make it a number, level, toggle, computed or modifier field, or write the words in the ${noun}'s body instead.`;
-		}
 		if (field.total === true) {
 			return `The field "${key}" cannot show a total, because a list of ${noun}s draws no totals row for one to sit in. Add it up from elsewhere on the sheet with sum(${config.id}, ${key}), or turn the total off.`;
 		}
@@ -502,6 +498,8 @@ function sampleField(
 	field: RecordField,
 	record: number,
 	at: number,
+	/** Whether Group by names this field, which only a text field reads. */
+	isKey: boolean,
 ): string | null {
 	switch (fieldType(field)) {
 		case 'number': {
@@ -554,8 +552,12 @@ function sampleField(
 			return flagText(sampleFlag(record));
 		case 'text':
 			// Two groups from the first two sample records, so the canvas draws a
-			// grouped list the moment a text field is the key.
-			return SAMPLE_GROUPS[record % SAMPLE_GROUPS.length] as string;
+			// grouped list the moment a text field is the key. Any other text field
+			// is a phrase per record, named for its field as a record's name is for
+			// its noun, so `Duration 1` beside `Duration 2` says it varies.
+			return isKey
+				? (SAMPLE_GROUPS[record % SAMPLE_GROUPS.length] as string)
+				: sampleText(fieldLabel(field), record);
 		case 'level':
 			// A level is a flag with a ladder in it, so it answers both rules at
 			// once: alternate records carry a level at all, and the level they
@@ -694,15 +696,15 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			kind: 'columns',
 			label: 'Fields',
 			/*
-			 * **What this component can hold, so a freshly added field is not an
-			 * error.** The shared columns field is Table's shape: it offers every
-			 * type and leaves the *shared* default — `text` — out of the file. This
-			 * component holds text only as the group key, so a field stored with no
-			 * type reads as text and is refused unless Group by names it. `number` is
-			 * first and `text` last (appended, never inserted: the order decides the
-			 * default), and the editor writes the first offered type out for a new
-			 * field, so an author's first field is a number rather than that error,
-			 * beside two checkboxes offering things the component also refuses.
+			 * **What this component can hold, and which type a new field takes.**
+			 * The shared columns field is Table's shape: it offers every type and
+			 * leaves the *shared* default — `text` — out of the file, so a field
+			 * stored with no type is a text field, a short phrase on each record
+			 * (`docs/features/record-set-text-fields.md`). `number` is first and
+			 * `text` last (appended, never inserted: the order decides the default),
+			 * and the editor writes the first offered type out for a new field, so an
+			 * author's first field is a number, the commoner case, beside two
+			 * checkboxes offering things the component refuses.
 			 */
 			columnOptions: {
 				types: ['number', 'toggle', 'level', 'computed', 'modifier', 'text'],
@@ -744,7 +746,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// `docs/features/component-rename-migration.md`).
 			addressesEntry: { fence: 'record' },
 			description:
-				"The typed values every record holds, each an entry in that record's block in the note. Renaming a key moves that entry in every record, in every note on this layout. Text is offered for one job, naming the group a record sits under, and only on the field Group by names: it publishes nothing and no formula can read it, and words a reader reads belong in the record's body, where they may hold links. A number field with a maximum is a uses counter: the field draws that maximum beside its value, and a reset trigger restores it to that maximum. A number field's maximum may belong to the field, so every record shares it, or to each record, so a reader types it on the sheet beside the value, as a number or a formula such as prof, worked out from that record's own fields and the sheet. A formula follows the sheet, so a feature with proficiency-bonus uses refills to whatever the bonus is. A reset restores each record to whichever maximum applies, and leaves alone a record that has set none or whose formula cannot be worked out. Tick \"Inside the opened record\" for a value read once and changed rarely: it draws above the record's prose and is not shown while the record is closed. A field used every turn belongs on the summary line. Write a condition in \"Shown when\", such as Recharges == 1 || Recharges == 2, to draw a field only on the records where it holds. A hidden field keeps its value and still counts in every formula, modifier and reset, so a when clause reading a hidden toggle still applies. A level is read by its position, from 0 for the first name, so reordering a level's names changes what a condition reading it means.",
+				"The typed values every record holds, each an entry in that record's block in the note. Renaming a key moves that entry in every record, in every note on this layout. A text field holds a short phrase the player types on each record, such as a duration or a specialty, shown beside the record's name while it is closed. It publishes nothing and no formula, condition or reset can read it. Tick \"Inside the opened record\" for a long value, and write prose with links in the record's body. A number field with a maximum is a uses counter: the field draws that maximum beside its value, and a reset trigger restores it to that maximum. A number field's maximum may belong to the field, so every record shares it, or to each record, so a reader types it on the sheet beside the value, as a number or a formula such as prof, worked out from that record's own fields and the sheet. A formula follows the sheet, so a feature with proficiency-bonus uses refills to whatever the bonus is. A reset restores each record to whichever maximum applies, and leaves alone a record that has set none or whose formula cannot be worked out. Tick \"Inside the opened record\" for a value read once and changed rarely: it draws above the record's prose and is not shown while the record is closed. A field used every turn belongs on the summary line. Write a condition in \"Shown when\", such as Recharges == 1 || Recharges == 2, to draw a field only on the records where it holds. A hidden field keeps its value and still counts in every formula, modifier and reset, so a when clause reading a hidden toggle still applies. A level is read by its position, from 0 for the first name, so reordering a level's names changes what a condition reading it means.",
 		},
 		{
 			key: 'groupBy',
@@ -845,6 +847,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 					field,
 					which,
 					seed + which * fields.length + at,
+					namesKey(config.groupBy, field.key),
 				);
 				if (value !== null) entries.push(`${field.key}: ${value}`);
 			});
@@ -1102,10 +1105,26 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			records.some((record) => record.error === null);
 
 		/**
-		 * How many fields the summary line declares, clamped to the strip's
-		 * threshold table, which a headed list wears as `-fields-N`.
+		 * How many fields the strip's threshold prices the summary line at,
+		 * clamped to its table, which a headed list wears as `-fields-N`.
+		 *
+		 * **A text field counts one and a half**, priced by `stripPricedFields`
+		 * beside the text field's width it is held to (`record-line-fit.ts`).
+		 * **The true count still sets the tracks** (`--sheetsmith-record-fields`,
+		 * below).
+		 *
+		 * **Past eight the clamp is a residue this widens**: a list priced over
+		 * eight takes the 1000px entry however wide its fields are, and the
+		 * weighting reaches that with seven real fields, four of them text
+		 * (`docs/BACKLOG.md` § UI).
 		 */
-		const lineCount = Math.min(summaryFields.length, MAX_TABULATED_FIELDS);
+		const textCount = summaryFields.filter(
+			(field) => fieldType(field) === 'text',
+		).length;
+		const lineCount = Math.min(
+			stripPricedFields(summaryFields.length, textCount),
+			MAX_TABULATED_FIELDS,
+		);
 		/**
 		 * The width the summary line fits on one row at, in steps of 16px:
 		 * `sheet.css` stacks the record (name and delete on a row, the
@@ -1232,27 +1251,43 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		const { refusal } = recordRefusals(controls);
 
 		/**
-		 * Why a group name cannot be stored, or null.
+		 * Why a text field's phrase cannot be stored, or null: what the fence
+		 * itself requires of every text field, the group key's included.
 		 *
-		 * A link, as everywhere else that reaches the fence, through the same
-		 * builder so the sentence cannot drift from the number field's. Then a
-		 * line break, which an `<input>` strips on typing and a programmatic or
-		 * pasted value must still not carry into a fence that holds one entry per
-		 * line; and a length, counted in code points so a name in another script
-		 * or with emoji is not penalised per code unit. **Not the input's
-		 * `maxlength`**, which silently truncates a paste: a refusal that says so
-		 * is this codebase's convention.
+		 * A link, through the shared builder, and a line break, which an `<input>`
+		 * strips on typing and a programmatic or pasted value must still not carry
+		 * into a fence holding one entry per line. **One sentence for the line
+		 * break, its subject the caller's**: the key's is `A group name` and any
+		 * other field's is its own name, because a list may hold several text
+		 * fields and the notice sits under the record rather than the field. No
+		 * length: a plain field's value heads nothing, and the fence writes a
+		 * value of any length on its one line (`docs/features/record-set-text-fields.md`).
 		 *
 		 * **Deliberately not refused**: a colon (the fence splits at the line's
 		 * first, so a value half may hold more), a slash (split only for a number),
 		 * a semicolon, and the spaces at either end, which the gesture trims.
 		 */
-		const refuseGroupName = (text: string): string | null => {
+		const refusePhrase = (text: string, subject: string): string | null => {
 			const link = refusal(text);
 			if (link !== null) return link;
 			if (/[\r\n]/.test(text)) {
-				return 'Not saved. A group name is one line, because the sheet block holds one entry per line. Remove the line break.';
+				return `Not saved. ${subject} is one line, because the sheet block holds one entry per line. Remove the line break.`;
 			}
+			return null;
+		};
+
+		/**
+		 * Why a group name cannot be stored, or null.
+		 *
+		 * What every text field refuses (`refusePhrase`, above), and then a
+		 * length, the group key's alone, counted in code points so a name in
+		 * another script or with emoji is not penalised per code unit. **Not the input's
+		 * `maxlength`**, which silently truncates a paste: a refusal that says so
+		 * is this codebase's convention.
+		 */
+		const refuseGroupName = (text: string): string | null => {
+			const plain = refusePhrase(text, 'A group name');
+			if (plain !== null) return plain;
 			const length = Array.from(text).length;
 			if (length > GROUP_NAME_LIMIT) {
 				return `Not saved. A group name is at most ${GROUP_NAME_LIMIT} characters, and this is ${length}. Shorten it, or put the detail in the ${nounInSentence(noun)}'s body.`;
@@ -1828,8 +1863,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			if (body || type === 'number' || type === 'text') {
 				element('span', 'sheetsmith-card-abbreviation', cell, name);
 			}
+			const isKey = groupField?.index === index;
 			const commit = (next: string): void => {
-				if (groupField?.index === index) regroup(record, at, index, cell, next);
+				if (isKey) regroup(record, at, index, cell, next);
 				context.onChange({
 					records: { [at]: { fields: { [field.key]: next } } },
 				});
@@ -1857,7 +1893,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			}
 
 			if (type === 'text') {
-				drawText(cell, row, raw, accessible, commit);
+				drawText(cell, row, raw, accessible, name, isKey, commit);
 				return;
 			}
 
@@ -1872,9 +1908,15 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		}
 
 		/**
-		 * A text field: the word a player types to name the group a record sits
-		 * under, which is the only job text has here
-		 * (`docs/features/free-text-group-key.md`).
+		 * A text field: a short phrase a player types on a record, such as a
+		 * duration (`docs/features/record-set-text-fields.md`), and on the one
+		 * field Group by names, the word that names the group the record sits
+		 * under (`docs/features/free-text-group-key.md`).
+		 *
+		 * **One control either way, and one fact decides what differs**: whether
+		 * this is the key. The key's refusal adds a length cap, it offers the
+		 * names already in use, and its commit regroups (`commit`, above); any
+		 * other field refuses only what the fence requires and offers nothing.
 		 *
 		 * **The number field's clothes and its gesture** (`editable.ts`: typing
 		 * drafts, Enter or blur commits, Escape restores, a refusal keeps the
@@ -1892,6 +1934,8 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			row: HTMLElement,
 			raw: string,
 			accessible: string,
+			name: string,
+			isKey: boolean,
 			commit: (next: string) => void,
 		): void {
 			const input = element(
@@ -1921,10 +1965,13 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 							? `${accessible} restored to empty`
 							: `${accessible} restored to ${restored}`;
 				},
-				refuse: refuseGroupName,
+				refuse: isKey ? refuseGroupName : (text) => refusePhrase(text, name),
 				onRefusal: showRefusal,
 				onCommit: commit,
 			});
+			// The group names are the key's to offer; a plain field's own values
+			// are deferred (`docs/BACKLOG.md` § UI).
+			if (!isKey) return;
 			// The view decides how the offer is drawn; absent, this is a plain box.
 			// A pick is the field's own commit, so it takes the refusals, the
 			// announcement and the regroup typing the name would.

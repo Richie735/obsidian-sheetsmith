@@ -1501,7 +1501,7 @@ export function renderColumnsEditor(
 		 * its first offered type out. A Record set now offers text, so for it the
 		 * select shows **Text** for an untyped field, which is what `read` has
 		 * always meant by one (it used to draw **Number** over a field the
-		 * component refused as text).
+		 * component then refused as text, before any record could hold one).
 		 */
 		const effective = column.type ?? fallback;
 
@@ -2178,9 +2178,9 @@ export function renderColumnsEditor(
 		context.focusAfterRedraw(`${prefix}-col-${columns.length}-key`);
 		// The first *offered* type, written out unless it *is* the shared
 		// default. Not `fallback`, which is the shared default wherever it is
-		// offered: a Record set offers text (last, as a group key) and would
-		// otherwise store every new field as "no type", read it back as text and
-		// refuse it on the first field an author created. For Table the first
+		// offered: a Record set offers text last, behind a number, and would
+		// otherwise store every new field as "no type" and read it back as a
+		// text field, its least common one. For Table the first
 		// offered type is the shared default, so it still stores `{ key }`.
 		const first = offered[0] as string;
 		columns.push(

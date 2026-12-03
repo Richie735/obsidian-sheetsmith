@@ -3672,6 +3672,65 @@ describe("a Record set's stacking tiers", () => {
 		expect(text, 'TEXT_PX was measured at the input’s 14ch').toMatch(/max-width: 14ch/);
 	});
 
+	it('lifts a text field’s 14ch cap inside the opened record’s field block only', () => {
+		/*
+		 * `docs/features/record-set-text-fields.md`: the body is where a long phrase
+		 * is sent, so its text field takes the body's width there. Every rule that
+		 * reaches a text input's `max-width` is found by its subject class, so a
+		 * second lift outside the body block fails here rather than unseen.
+		 */
+		const subject = /\.sheetsmith-record-input-text(?![\w-])/;
+		const capping = all.filter(
+			(rule) =>
+				rule.context.length === 0 &&
+				rule.selector.split(',').some((one) => subject.test(one.trim().split(/\s+/).at(-1) ?? '')) &&
+				/max-width/.test(rule.body),
+		);
+		const outsideStatBlock = capping.filter(
+			(rule) => !rule.selector.includes('stat-block'),
+		);
+		expect(
+			outsideStatBlock.map((rule) => [rule.selector, collapse(rule.body).match(/max-width: [^;]+/)?.[0]]),
+		).toEqual([
+			[
+				'.sheetsmith-view .sheetsmith-record-input.sheetsmith-record-input.sheetsmith-record-input-text',
+				'max-width: 14ch',
+			],
+			[
+				'.sheetsmith-view .sheetsmith-record-body-fields .sheetsmith-record-input.sheetsmith-record-input.sheetsmith-record-input-text',
+				'max-width: 100%',
+			],
+		]);
+		const pair = all.filter(
+			(rule) =>
+				rule.context.length === 0 &&
+				rule.selector === '.sheetsmith-record-body-fields > .sheetsmith-record-field-text',
+		);
+		expect(pair.map((rule) => collapse(rule.body))).toEqual([
+			expect.stringContaining('flex: 1 1 auto'),
+		]);
+	});
+
+	it('ellipsises a clipped Record set text value, and only Record set’s', () => {
+		/*
+		 * `docs/features/record-set-text-fields.md`: a cut value is marked at rest,
+		 * as a cut menu value is. Scoped to the field box Record set alone draws,
+		 * so the stat block's text vital, which wears the same input classes, keeps
+		 * what it had: no rule reaching the bare input class sets the mark.
+		 */
+		const marking = all.filter(
+			(rule) => rule.context.length === 0 && /text-overflow:\s*ellipsis/.test(rule.body) && rule.selector.includes('record-input-text'),
+		);
+		expect(marking.map((rule) => rule.selector)).toEqual([
+			'.sheetsmith-view .sheetsmith-record-field-text > .sheetsmith-record-input-text',
+		]);
+		// The pixel of slack the mark waits for, taken from the end padding only,
+		// so the box's width and the text's start are the base rule's.
+		const body = collapse(marking[0]?.body ?? '');
+		expect(body).toContain('padding-inline-end: calc(var(--size-2-2) - 1px)');
+		expect(body).not.toMatch(/padding(-left|-inline-start)?:/);
+	});
+
 	it('gives the plain line’s fields their width before the name grows', () => {
 		/*
 		 * `docs/features/record-summary-fields-first.md`. `lineFitPx` is a plain

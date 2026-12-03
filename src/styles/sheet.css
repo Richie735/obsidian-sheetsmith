@@ -7585,6 +7585,32 @@ a.sheetsmith-notice-action {
 	font-variant-numeric: normal;
 }
 
+/* **A clipped text value says so at rest**, as a clipped menu value does
+   (`.sheetsmith-record-menu`'s face): an ellipsis where the box cuts the words,
+   so `Until dispelled, or u` does not read as the whole duration. An input takes
+   `text-overflow` on every engine, WebKit included, so no face is needed here as
+   a select needs one; a focused input drops the mark and scrolls under the caret,
+   which is what editing wants. The hover reveal (`ui/truncation.ts`) still shows
+   the rest. Summary line and opened record both, since the field is the one
+   class in each. Scoped to Record set's own field box, so the stat block's text
+   vital, which wears this input's classes, is not changed by it.
+
+   **One pixel of slack, taken from the end padding**, the headline's
+   `OVERFLOW_SLACK` (`ui/headline-fit.ts`) done in the box rather than in a
+   measure. The mark is drawn wherever the text's ink passes the content box by
+   any fraction, and `1 hour: see below` passes a 14ch box by 0.66px at 13px —
+   `scrollWidth` equals `clientWidth`, so the hover reveal saw no cut — which
+   drew `1 hour: see bel…` beside free space. The end padding gives up 1px, so
+   a value that close fits whole and is neither cut nor marked; the box keeps its
+   width and the text keeps its start, so `TEXT_PX` and a strip heading's ink
+   alignment are unchanged. An overflow past 1px is a real cut and is marked.
+   The headline's measure-and-class route would need a resize pass of its own
+   for a mark a pixel of padding settles. */
+.sheetsmith-view .sheetsmith-record-field-text > .sheetsmith-record-input-text {
+	padding-inline-end: calc(var(--size-2-2) - 1px);
+	text-overflow: ellipsis;
+}
+
 /* **A ceiling the reader sets wears the record's field chrome and the pool's
    reading**, and `.sheetsmith-pool-max-input` is deliberately not borrowed.
 
@@ -7926,6 +7952,25 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-record-body-fields .sheetsmith-record-menu,
 .sheetsmith-view .sheetsmith-record-body-fields .sheetsmith-record-select {
 	min-width: 0;
+}
+
+/* **Inside the opened record a text field takes the body's width**
+   (docs/features/record-set-text-fields.md). The body is where a long phrase is
+   sent — a material component, `a diamond worth at least 300 gp` — so the
+   summary line's 14ch box would clip it in the one place it was moved to be
+   read. Its pair grows into the rest of the block's line and its input's cap
+   goes, so the value reads whole up to the body's width; it still shrinks to its
+   5ch floor in a narrow body, and the hover reveal still holds past the edge.
+   Every text field in the body, the group key included. The input's selector
+   adds the block's class to the summary rule's (0,4,0), so it wins on weight;
+   the summary line keeps its 14ch, which `TEXT_PX` in record-line-fit.ts is
+   held to. */
+.sheetsmith-record-body-fields > .sheetsmith-record-field-text {
+	flex: 1 1 auto;
+}
+
+.sheetsmith-view .sheetsmith-record-body-fields .sheetsmith-record-input.sheetsmith-record-input.sheetsmith-record-input-text {
+	max-width: 100%;
 }
 
 /* The field carries the view scope for the reason §2 of docs/UI.md gives, and it
@@ -8795,6 +8840,17 @@ a.sheetsmith-notice-action {
    a named level, a computed value and a modifier) fits in 468px at five and this
    is 712px there, which is the price of the constraint holding for a list of
    five counters: the strip drops earlier than the commonest list needs.
+
+   **A text field is priced at one and a half fields, so the N here is
+   N + ⌊T/2⌋ for T text fields** (docs/features/record-set-text-fields.md). The
+   step was measured on a typed ceiling's 88px track, and a text field under the
+   strip is its 14ch input alone, a 124.6px track, 36.6px more. Two text fields
+   priced as two drew the strip at 424 with the name about 75px, under the six
+   ems this block promises, and three were about 54px short at 520. The weighting
+   is `stripPricedFields` in record-line-fit.ts, beside `TEXT_PX`, the width it
+   is held to there by a test; record-set.ts stamps the weighted count as
+   `-fields-N`, so no entry here changes. Floored, so one text field keeps its
+   threshold to the pixel.
    --------------------------------------------------------------------------- */
 @supports (grid-template-columns: subgrid) {
 	/* **Sticky, deliberately.** The list scrolls inside a box that never

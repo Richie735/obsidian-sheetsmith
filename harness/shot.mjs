@@ -3646,8 +3646,10 @@ export const DEFAULTS = [
 		 * own sheet: a text key on the summary line (headed and unheaded) and
 		 * inside the opened record, a case-variant pair under one header, a blank
 		 * and an `Other` sharing one **Other**, a hand-edited link, a colon and a
-		 * ninety-character value in the strip list, and the two half-valid
-		 * configurations drawn in place.
+		 * ninety-character value in the strip list, and the two lists that were
+		 * once half-valid configurations and now draw: a text field with no Group
+		 * by, and a key beside a second text field
+		 * (`docs/features/record-set-text-fields.md`).
 		 */
 		name: 'sheet-text-groups',
 		query: 'surface=sheet&theme=light&state=text-groups',
@@ -4373,8 +4375,8 @@ export const DEFAULTS = [
 	},
 	{
 		// The editor's canvas on sample values: two groups from the first two
-		// sample records for a key, the configuration error in place for the two
-		// half-valid lists.
+		// sample records for a key, and the two lists whose text field is not the
+		// key drawing their records rather than an error.
 		name: 'editor-text-groups',
 		query: 'surface=both&theme=light&state=text-groups&open=bad_text_plain',
 		size: '1500,2400',
@@ -4420,6 +4422,69 @@ export const DEFAULTS = [
 		query: 'surface=sheet&theme=light&state=text-groups',
 		size: '1400,1900',
 		hover: '.sheetsmith-record-input-text',
+	},
+	/*
+	 * **A text field that is not the group key**
+	 * (`docs/features/record-set-text-fields.md`), on the `text-fields` state's
+	 * own sheet: three text fields beside a number key, headed and unheaded, a
+	 * blank, a hand-edited link, a colon and a ninety-character value; two headed
+	 * text fields alone; a level beside a specialty; and a long phrase inside the
+	 * opened record, where the field block lets a text field grow.
+	 */
+	{
+		name: 'sheet-text-fields',
+		query: 'surface=sheet&theme=light&state=text-fields',
+		size: '1400,1900',
+	},
+	{
+		name: 'sheet-text-fields-dark',
+		query: 'surface=sheet&theme=dark&state=text-fields',
+		size: '1400,1900',
+	},
+	{
+		name: 'sheet-text-fields-narrow',
+		query: 'surface=sheet&theme=light&state=text-fields&width=380',
+		size: '480,4200',
+	},
+	{
+		name: 'sheet-text-fields-text-24',
+		query: 'surface=sheet&theme=light&state=text-fields&text=24',
+		size: '1400,3200',
+	},
+	{
+		// Revivify opened: its fifty-seven-character material in the field block, the
+		// one place a text field is let past its 14ch.
+		name: 'sheet-text-fields-body-open',
+		query:
+			'surface=sheet&theme=light&state=text-fields&press=%5Baria-controls%3D%22sheetsmith-record-text_material-0%22%5D',
+		size: '1400,1900',
+	},
+	{
+		name: 'sheet-text-fields-body-open-narrow',
+		query:
+			'surface=sheet&theme=light&state=text-fields&width=380&press=%5Baria-controls%3D%22sheetsmith-record-text_material-0%22%5D',
+		size: '480,4200',
+	},
+	/*
+	 * Two headed text fields either side of the strip's threshold, which for
+	 * two text fields is 232 + 96 × (2 + 1) = 520px of container. Sheet width
+	 * 1080 gives that list a 519px block (stacked, no strip) and 1084 a 521px
+	 * one (strip), measured off the block itself. Framed, so the window is
+	 * explicit and the 520 boundary is the one shot.
+	 */
+	...[
+		['under-520', 1080],
+		['over-520', 1084],
+	].map(([which, width]) => ({
+		name: `sheet-text-fields-two-headed-${which}`,
+		query: `surface=sheet&theme=light&state=text-fields&width=${width}`,
+		size: '1200,1900',
+		frame: "[data-sheetsmith-component='text_two_headed']",
+	})),
+	{
+		name: 'editor-text-fields',
+		query: 'surface=both&theme=light&state=text-fields&open=text_spells',
+		size: '1500,2400',
 	},
 	...poolHeadlineViews(),
 	...headlineNarrowViews(),

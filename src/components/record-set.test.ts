@@ -577,39 +577,108 @@ describe('recordSet configuration', () => {
 		return message;
 	}
 
-	it('refuses a text field that is not the group key and names the way out', () => {
-		const message = refuses([{ key: 'Notes', type: 'text' }]);
-		expect(message).toBe(
-			`The field "Notes" holds text, which a list can hold only as the field it is grouped by. Set Group by to "Notes", or make it a number, level, toggle, computed or modifier field, or write the words in the feature's body instead.`,
+	/** The text inputs a render drew, in document order. */
+	function textInputs(el: HTMLElement): HTMLInputElement[] {
+		return Array.from(
+			el.querySelectorAll<HTMLInputElement>('.sheetsmith-record-input-text'),
 		);
+	}
+
+	const NOTES_BODY = [
+		'',
+		'### Second Wind',
+		'```sheet',
+		'Notes: once per rest',
+		'```',
+		'',
+		'### Lucky',
+		'```sheet',
+		'Notes: three a day',
+		'```',
+		'',
+	].join('\n');
+
+	it('draws a text field that is not the group key, one input per record', () => {
+		// The narrowing `free-text-group-key.md` recorded is lifted
+		// (`docs/features/record-set-text-fields.md`): a text field is a short
+		// phrase any record may hold, grouped or not.
+		for (const field of [
+			{ key: 'Notes', type: 'text' as const },
+			{ key: 'Notes' },
+		]) {
+			const el = render({ fields: [field] }, NOTES_BODY);
+			expect(errors(el)).toHaveLength(0);
+			expect(textInputs(el).map((input) => input.value)).toEqual([
+				'once per rest',
+				'three a day',
+			]);
+		}
 	});
 
-	it('refuses every offered field type that cannot hold a value in a fence', () => {
+	it('draws two and three text fields with no Group by', () => {
+		for (const keys of [
+			['Range', 'Duration'],
+			['Casting time', 'Range', 'Duration'],
+		]) {
+			const el = render(
+				{ fields: keys.map((key) => ({ key, type: 'text' as const })) },
+				BODY,
+			);
+			expect(errors(el)).toHaveLength(0);
+			expect(textInputs(el)).toHaveLength(keys.length * 3);
+		}
+	});
+
+	it('draws a group key beside a plain text field, grouped by the key', () => {
+		const el = render(
+			{
+				groupBy: 'Class',
+				fields: [
+					{ key: 'Class', type: 'text' },
+					{ key: 'Specialty', type: 'text' },
+				],
+			},
+			[
+				'',
+				'### Sneak',
+				'```sheet',
+				'Class: Rogue',
+				'Specialty: Locks',
+				'```',
+				'',
+				'### Smite',
+				'```sheet',
+				'Class: Paladin',
+				'Specialty: Undead',
+				'```',
+				'',
+			].join('\n'),
+		);
+		expect(errors(el)).toHaveLength(0);
+		const headers = Array.from(
+			el.querySelectorAll('.sheetsmith-record-group-name'),
+		).map((one) => one.textContent);
+		expect(headers).toEqual(['Paladin', 'Rogue']);
+	});
+
+	it('refuses no offered field type, since every one can hold a value in a fence', () => {
 		/*
 		 * The scan the criterion asks for, over the *offered* types rather than a
 		 * comment: the fields config reuses the shared columns editor, so whatever
 		 * `COLUMN_TYPES` grows is what an author can pick here — and a type this
 		 * component cannot store has to be refused rather than half-drawn.
 		 *
-		 * `text` is the one that is refused today, because nothing names it as the
-		 * group key here. The floor is what stops this passing on an empty
-		 * vocabulary.
+		 * Nothing is refused today: `text` was, outside the group key, until a
+		 * record could hold a phrase (`docs/features/record-set-text-fields.md`),
+		 * so every offered type is now storable. The floor is what stops this
+		 * passing on an empty vocabulary.
 		 */
 		expect(COLUMN_TYPES.length).toBeGreaterThan(4);
 		const refused = COLUMN_TYPES.filter((type) => {
 			const el = render({ fields: [{ key: 'Field', type }] }, null);
 			return errors(el).length > 0;
 		});
-		expect(refused).toEqual(['text']);
-	});
-
-	it('refuses a field with no type, which is what a fresh one is', () => {
-		// The columns editor leaves `type` out for its own default, and that
-		// default is `text` — so a hand-edited field with no type lands here
-		// unless Group by names it. (The editor's Add handler writes a type out.)
-		expect(refuses([{ key: 'Field' }])).toContain(
-			'holds text, which a list can hold only as the field it is grouped by',
-		);
+		expect(refused).toEqual([]);
 	});
 
 	it('refuses a key a fence could not hold, and a repeated one', () => {
@@ -651,7 +720,7 @@ describe('recordSet configuration', () => {
 	it('fails read, publishes nothing and pushes nothing while it is refused', () => {
 		const broken = {
 			...config,
-			fields: [{ key: 'Notes', type: 'text' as const }],
+			fields: [{ key: 'Uses', type: 'number' as const, total: true }],
 		};
 		expect(recordSet.read(BODY, broken).ok).toBe(false);
 		expect(recordSet.scopeRows?.(null, broken)).toBeUndefined();
@@ -659,7 +728,10 @@ describe('recordSet configuration', () => {
 	});
 
 	it('draws its error into its own container and nothing else', () => {
-		const el = render({ fields: [{ key: 'Notes', type: 'text' }] }, null);
+		const el = render(
+			{ fields: [{ key: 'Uses', type: 'number', total: true }] },
+			null,
+		);
 		expect(errors(el)).toHaveLength(1);
 		expect(el.querySelector('.sheetsmith-record-set')).toBeNull();
 	});
@@ -3712,6 +3784,57 @@ describe('a strip of field names over the list', () => {
 		).toBe(true);
 	});
 
+	it('prices a text field at one and a half fields, and the tracks at the true count', () => {
+		// docs/features/record-set-text-fields.md: N + ⌊T/2⌋ for N summary fields
+		// of which T are text, so one text field keeps its threshold to the pixel.
+		const stamped = (fields: RecordSetConfig['fields']) => {
+			const el = render({ ...HEADED, fields }, HEADED_BODY);
+			return {
+				count: Array.from(block(el).classList).filter((one) =>
+					one.startsWith('sheetsmith-record-set-fields-'),
+				),
+				tracks: block(el).style.getPropertyValue('--sheetsmith-record-fields'),
+			};
+		};
+		const text = (key: string) => ({ key, type: 'text' as const });
+		expect(stamped([text('Range'), text('Duration')])).toEqual({
+			count: ['sheetsmith-record-set-fields-3'],
+			tracks: '2',
+		});
+		expect(stamped([text('Casting time'), text('Range'), text('Duration')]).count).toEqual([
+			'sheetsmith-record-set-fields-4',
+		]);
+		expect(
+			stamped([
+				text('Casting time'),
+				text('Range'),
+				text('Duration'),
+				{ key: 'Prepared', type: 'toggle' },
+			]).count,
+		).toEqual(['sheetsmith-record-set-fields-5']);
+		expect(stamped([text('Class'), { key: 'Uses', type: 'number' }]).count).toEqual([
+			'sheetsmith-record-set-fields-2',
+		]);
+		// Seven fields, four of them text, price at nine and clamp to the table.
+		const seven = stamped([
+			text('A'),
+			text('B'),
+			text('C'),
+			text('D'),
+			{ key: 'E', type: 'number' },
+			{ key: 'F', type: 'toggle' },
+			{ key: 'G', type: 'toggle' },
+		]);
+		expect(seven).toEqual({
+			count: [`sheetsmith-record-set-fields-${MAX_TABULATED_FIELDS}`],
+			tracks: '7',
+		});
+		// A text field placed in the body is not on the line, so not priced.
+		expect(
+			stamped([text('Range'), { ...text('Duration'), placement: 'body' }]).count,
+		).toEqual(['sheetsmith-record-set-fields-1']);
+	});
+
 	describe('the fit tier (docs/features/record-set-stacking-tiers.md)', () => {
 		/** The `-fit-N` classes a block wears; there is exactly one. */
 		const tiers = (el: HTMLElement) =>
@@ -3952,7 +4075,7 @@ describe('a strip of field names over the list', () => {
 		const refused = document.createElement('div');
 		recordSet.render(
 			refused,
-			{ ...HEADED, fields: [{ key: 'Uses', type: 'text' }] },
+			{ ...HEADED, fields: [{ key: 'Uses', type: 'number', total: true }] },
 			readData(HEADED_BODY, HEADED),
 			context,
 		);
@@ -7137,15 +7260,6 @@ describe('a text field as the group key', () => {
 	}
 
 	describe('where text is legal', () => {
-		const refusal = (cfg: Partial<RecordSetConfig>): string => {
-			const result = recordSet.read(null as unknown as string, {
-				...TEXT_CONFIG,
-				...cfg,
-			});
-			if (result.ok) throw new Error('expected a configuration error');
-			return result.error;
-		};
-
 		it('accepts a text field Group by names, however the key is spelled', () => {
 			for (const groupBy of ['Class', 'class', '  CLASS ']) {
 				expect(recordSet.read(FEATURES_TEXT, { ...TEXT_CONFIG, groupBy }).ok).toBe(
@@ -7161,48 +7275,48 @@ describe('a text field as the group key', () => {
 		});
 
 		it('decides "is the key" and "groups the list" with one rule, over the same spellings', () => {
-			// A text field that groups must not also be refused, and one that does not
-			// group must be: the two readings cannot disagree about any spelling.
+			// The field that groups the list is the field that takes the group
+			// key's cap: every spelling reads, and the two cannot disagree.
 			for (const groupBy of ['Class', 'class', '  CLASS ', 'Clas', ' ', '', undefined]) {
-				const cfg: RecordSetConfig = { ...TEXT_CONFIG, groupBy };
-				const accepted = recordSet.read(FEATURES_TEXT, cfg).ok;
-				const el = document.createElement('div');
-				recordSet.render(el, cfg, accepted ? readData(FEATURES_TEXT, cfg) : null, context);
-				const grouped = el.querySelector('.sheetsmith-record-group') !== null;
-				expect(accepted, String(groupBy)).toBe(grouped);
+				document.body.replaceChildren();
+				const { host, state } = live({ groupBy }, FEATURES_TEXT, {}, false);
+				const grouped = host.querySelector('.sheetsmith-record-group') !== null;
+				const input = classOf(host, 'Second Wind');
+				input.focus();
+				input.value = 'x'.repeat(41);
+				input.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }),
+				);
+				const capped = state.changes.length === 0;
+				expect(capped, String(groupBy)).toBe(grouped);
 			}
 		});
 
-		it('refuses it otherwise, in a sentence that names Group by', () => {
+		it('draws it as a plain text field where Group by names another or none', () => {
+			// Formerly a configuration error naming Group by
+			// (`docs/features/record-set-text-fields.md`).
 			for (const groupBy of [undefined, '', 'Uses', 'Nope']) {
-				const said = refusal({ groupBy });
-				expect(said).toContain('holds text');
-				expect(said).toContain('Set Group by to "Class"');
+				document.body.replaceChildren();
+				expect(recordSet.read(FEATURES_TEXT, { ...TEXT_CONFIG, groupBy }).ok).toBe(true);
+				const { host } = live({ groupBy });
+				expect(textInputs(host)).toHaveLength(8);
+				for (const error of errors(host)) {
+					expect(error.textContent).not.toContain('holds text');
+				}
 			}
 		});
 
-		it('refuses a second text field and a typeless field that is not the key', () => {
-			const second = refusal({
-				fields: [{ key: 'Class' }, { key: 'Notes', type: 'text' }],
-			});
-			expect(second).toContain('The field "Notes" holds text');
-			const typeless = refusal({ fields: [{ key: 'Class' }, { key: 'Extra' }] });
-			expect(typeless).toContain('The field "Extra" holds text');
-		});
-
-		it('publishes nothing from a list it refuses', () => {
-			const bad: RecordSetConfig = { ...TEXT_CONFIG, groupBy: undefined };
-			expect(recordSet.read(FEATURES_TEXT, bad).ok).toBe(false);
-			expect(recordSet.scopeRows?.(null, bad)).toBeUndefined();
-			expect(recordSet.scopeModifiers?.(null, bad)).toBeUndefined();
-		});
-
-		it('shows the configuration error in place on the sheet, with nothing drawn', () => {
-			const el = render({ ...TEXT_CONFIG, groupBy: undefined }, null);
-			expect(errors(el).map((one) => one.textContent)).toEqual([
-				'The field "Class" holds text, which a list can hold only as the field it is grouped by. Set Group by to "Class", or make it a number, level, toggle, computed or modifier field, or write the words in the feature\'s body instead.',
-			]);
-			expect(el.querySelector('.sheetsmith-record-add')).toBeNull();
+		it('draws a second text field and a typeless field beside the key, and the key still groups', () => {
+			for (const fields of [
+				[{ key: 'Class' }, { key: 'Notes', type: 'text' as const }],
+				[{ key: 'Class' }, { key: 'Extra' }],
+			]) {
+				document.body.replaceChildren();
+				const { host } = live({ fields });
+				expect(errors(host)).toHaveLength(0);
+				expect(textInputs(host)).toHaveLength(16);
+				expect(groupNames(host)).toEqual(['Blood Hunter', 'Fighter', 'Wizard', 'Other']);
+			}
 		});
 	});
 
@@ -8240,6 +8354,275 @@ describe('a text field as the group key', () => {
 				},
 			});
 			expect(called).toBe(0);
+		});
+	});
+
+	/*
+	 * docs/features/record-set-text-fields.md: any number of text fields per
+	 * record. What differs from the key is decided by one fact, whether Group by
+	 * names the field, so every case here sits beside a key in the same list.
+	 */
+	describe('a text field that is not the key', () => {
+		const SPELLS: Partial<RecordSetConfig> = {
+			fields: [
+				{ key: 'Class' },
+				{ key: 'Range', type: 'text' },
+				{ key: 'Duration' },
+				{ key: 'Uses', type: 'number', max: 3 },
+			],
+		};
+		const SPELL_TEXT =
+			rec('Bless', 'Class: Cleric', 'Range: 30 feet', 'Duration: 1 minute') +
+			rec('Shield', 'Class: Wizard', 'Range: Self', 'Duration: 1 round');
+		const fieldOf = (host: HTMLElement, record: string, field: string) =>
+			textInputs(host).find(
+				(one) => one.getAttribute('aria-label') === `${record} ${field}`,
+			) as HTMLInputElement;
+		const attempt = (field: string, value: string) => {
+			const view = live(SPELLS, SPELL_TEXT, {}, false);
+			const input = fieldOf(view.host, 'Shield', field);
+			input.focus();
+			if (value.includes('\n')) {
+				// An `<input>` strips a line break on typing: reached by a value that
+				// arrives some other way, as the key's own case does.
+				Object.defineProperty(input, 'value', {
+					get: () => value,
+					set: () => undefined,
+					configurable: true,
+				});
+			} else {
+				input.value = value;
+			}
+			input.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }),
+			);
+			return { ...view, input };
+		};
+		const noticeOf = (host: HTMLElement) =>
+			host.querySelector('.sheetsmith-error')?.textContent ?? null;
+
+		it('refuses a wikilink with the shared sentence and keeps the draft', () => {
+			const { host, state, input } = attempt('Range', '[[Self]]');
+			expect(state.changes).toEqual([]);
+			expect(input.value).toBe('[[Self]]');
+			expect(noticeOf(host)).toBe(
+				'Not saved. A feature\'s fields are stored in a code block and Obsidian indexes no link inside one, so "[[Self]]" would stop being a link. Put it in the feature\'s name or its body instead.',
+			);
+		});
+
+		it('refuses a line break in a sentence naming the field, not a group', () => {
+			const { host, state } = attempt('Duration', '1\nminute');
+			expect(state.changes).toEqual([]);
+			expect(noticeOf(host)).toBe(
+				'Not saved. Duration is one line, because the sheet block holds one entry per line. Remove the line break.',
+			);
+		});
+
+		it('saves 41, 90 and 200 code points, where the key in the same list refuses 41', () => {
+			for (const length of [41, 90, 200]) {
+				document.body.replaceChildren();
+				const { state } = attempt('Duration', 'd'.repeat(length));
+				expect(state.changes, String(length)).toEqual([
+					{ records: { 1: { fields: { Duration: 'd'.repeat(length) } } } },
+				]);
+			}
+			document.body.replaceChildren();
+			const key = attempt('Class', 'x'.repeat(41));
+			expect(key.state.changes).toEqual([]);
+			expect(noticeOf(key.host)).toContain('A group name is at most 40 characters');
+		});
+
+		it('stores a colon, a slash, a semicolon and inner spaces as typed, trims the ends, and restores on Escape', () => {
+			for (const value of ['1 hour: see below', '60/120 feet', 'V; S', 'Two  words']) {
+				document.body.replaceChildren();
+				const { state } = attempt('Duration', value);
+				const written = recordSet.write(
+					state.changes[0] as RecordSetData,
+					SPELL_TEXT,
+					{ ...TEXT_CONFIG, ...SPELLS },
+				);
+				expect(
+					readData(written, { ...TEXT_CONFIG, ...SPELLS }).records[1]?.fields?.Duration,
+				).toBe(value);
+			}
+			document.body.replaceChildren();
+			expect(attempt('Duration', '  1 hour  ').state.changes[0]).toEqual({
+				records: { 1: { fields: { Duration: '1 hour' } } },
+			});
+			document.body.replaceChildren();
+			const { host, input } = attempt('Range', '[[Self]]');
+			input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+			expect(input.value).toBe('Self');
+			input.dispatchEvent(new Event('blur'));
+			expect(noticeOf(host)).toBeNull();
+		});
+
+		it('hands the type-ahead the key’s input alone, once per record', () => {
+			const calls: HTMLInputElement[] = [];
+			const { host } = live(SPELLS, SPELL_TEXT, {
+				suggestText: (input) => {
+					calls.push(input);
+				},
+			});
+			expect(calls).toHaveLength(2);
+			expect(calls.map((one) => one.getAttribute('aria-label'))).toEqual(
+				textInputs(host)
+					.filter((one) => one.getAttribute('aria-label')?.endsWith(' Class'))
+					.map((one) => one.getAttribute('aria-label')),
+			);
+			let ungrouped = 0;
+			live({ ...SPELLS, groupBy: undefined }, SPELL_TEXT, {
+				suggestText: () => {
+					ungrouped += 1;
+				},
+			});
+			expect(ungrouped).toBe(0);
+		});
+
+		it('moves no record, opens no group and keeps focus where it was on a commit', () => {
+			const { host, state } = live(SPELLS, SPELL_TEXT);
+			const before = groupNames(host);
+			const input = fieldOf(host, 'Shield', 'Duration');
+			input.focus();
+			input.value = 'Instantaneous';
+			input.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }),
+			);
+			expect(state.changes).toEqual([
+				{ records: { 1: { fields: { Duration: 'Instantaneous' } } } },
+			]);
+			expect(state.toggled).toEqual([]);
+			expect(groupNames(host)).toEqual(before);
+			expect(membersOf(host, 1)).toEqual(['Shield']);
+			// Focus, without the rebuild: across one the view's index-based restore
+			// puts it back (`view/cell-focus.ts`), so what the component owes is to
+			// arm no landing of its own and move nothing. The key arms one, and
+			// only when its group changes.
+			const still = live(SPELLS, SPELL_TEXT, {}, false);
+			const typed = fieldOf(still.host, 'Shield', 'Duration');
+			typed.focus();
+			typed.value = 'Instantaneous';
+			typed.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }),
+			);
+			expect(still.state.changes).toHaveLength(1);
+			expect(document.activeElement).toBe(typed);
+		});
+
+		it('reaches no scope, condition, reset or modifier', () => {
+			const cfg: RecordSetConfig = {
+				...TEXT_CONFIG,
+				...SPELLS,
+				fields: [
+					...(SPELLS.fields ?? []),
+					{ key: 'Left', type: 'computed', formula: 'Duration' },
+					{ key: 'Late', type: 'number', visibleWhen: 'Range == 1' },
+				],
+			};
+			const data = readData(SPELL_TEXT, cfg);
+			const rows = recordSet.scopeRows?.(data, cfg)?.(() => 2) ?? [];
+			expect(rows).toHaveLength(2);
+			for (const row of rows) {
+				expect(Object.keys(row.values)).not.toContain('Range');
+				expect(Object.keys(row.values)).not.toContain('Duration');
+			}
+			const host = render(cfg, SPELL_TEXT, {
+				resolveField: makeFieldResolver(recordSet, cfg, data, NO_ENV),
+				explainField: makeFieldExplainer(recordSet, cfg, data, NO_ENV),
+			});
+			const said = errors(host).map((one) => one.textContent).join(' ');
+			expect(said).toContain('Unknown name "Range".');
+			const computed = host.querySelector('.sheetsmith-record-field-computed');
+			expect(computed?.textContent).toContain('?');
+			expect(
+				computed?.querySelector('.sheetsmith-record-unresolved')?.getAttribute('title'),
+			).toBe('Unknown name "Duration".');
+			expect(recordSet.resetColumns?.(cfg).map((one) => one.key)).toEqual([
+				'Uses',
+				'Late',
+			]);
+			const named = recordSet.applyReset?.(
+				data,
+				cfg,
+				{ trigger: 'Rest', action: 'empty', column: 'Duration' },
+				{ resolve: () => null, explain: () => null },
+			);
+			// Refused outright, so there is no data to write: the binding names a
+			// field that holds nothing a trigger can restore.
+			expect(named).toEqual({
+				ok: false,
+				error:
+					'the field "Duration" holds no value a trigger can restore. Point this trigger at a number or toggle field instead.',
+			});
+			const plain: RecordSetConfig = {
+				...TEXT_CONFIG,
+				fields: [{ key: 'Uses', type: 'number', max: 3 }],
+			};
+			expect(recordSet.scopeModifiers?.(readData(SPELL_TEXT, cfg), cfg)).toEqual(
+				recordSet.scopeModifiers?.(readData(SPELL_TEXT, plain), plain),
+			);
+		});
+
+		it('round-trips hand-edited values byte for byte, and a write touches its own line', () => {
+			const cfg: RecordSetConfig = {
+				...TEXT_CONFIG,
+				groupBy: undefined,
+				fields: [
+					{ key: 'Casting time' },
+					{ key: 'Range' },
+					{ key: 'Duration' },
+					{ key: 'Notes' },
+				],
+			};
+			const ODD =
+				rec('A', 'Casting time: 1 action', 'Range:   Self  ', 'Duration: 1 hour: see below') +
+				rec('B', 'Range: [[Self]]', `Notes: ${'n'.repeat(200)}`, 'Duration: ');
+			expect(recordSet.write({ records: {} }, ODD, cfg)).toBe(ODD);
+			const written = recordSet.write(
+				{ records: { 1: { fields: { Duration: '1 minute' } } } },
+				ODD,
+				cfg,
+			);
+			expect(written).toBe(ODD.replace('Duration: \n', 'Duration: 1 minute\n'));
+			for (const line of [
+				'Range:   Self  ',
+				'Duration: 1 hour: see below',
+				'Range: [[Self]]',
+				`Notes: ${'n'.repeat(200)}`,
+			]) {
+				expect(written).toContain(line);
+			}
+		});
+
+		it('reads a note already holding entries for a typeless field, and renders writing nothing (Constraint 4)', () => {
+			const cfg: Partial<RecordSetConfig> = {
+				groupBy: undefined,
+				fields: [{ key: 'Notes' }, { key: 'Uses', type: 'number' }],
+			};
+			const text = rec('A', 'Notes: kept', 'Uses: 1') + rec('B', 'Notes: also kept');
+			expect(recordSet.read(text, { ...TEXT_CONFIG, ...cfg }).ok).toBe(true);
+			const { host, state } = live(cfg, text);
+			expect(textInputs(host).map((one) => one.value)).toEqual(['kept', 'also kept']);
+			expect(state.changes).toEqual([]);
+		});
+
+		it('samples the field’s own name per record beside the key’s groups, through read and write', () => {
+			const cfg: RecordSetConfig = {
+				...TEXT_CONFIG,
+				fields: [{ key: 'Class' }, { key: 'Duration' }],
+			};
+			const sample = recordSet.sample?.(cfg) ?? '';
+			for (const line of [
+				'Class: Fighter',
+				'Class: Wizard',
+				'Duration: Duration 1',
+				'Duration: Duration 2',
+			]) {
+				expect(sample).toContain(line);
+			}
+			expect(recordSet.write({ records: {} }, sample, cfg)).toBe(sample);
+			const { host } = live(cfg, sample);
+			expect(groupNames(host)).toEqual(['Fighter', 'Wizard']);
 		});
 	});
 
