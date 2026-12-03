@@ -92,6 +92,11 @@ npm run build
   `.hotreload` marker in the repo root so the Hot Reload plugin picks up
   rebuilds. With `npm run dev` running there is no disable/enable cycle.
 - Automated tests run under vitest: `npm test`, or `npm run test:watch`.
+- **A feature is checked in the real app with `npm run vault:check -- <feature>`**,
+  with `SHEETSMITH_TEST_VAULT` set to the test vault's absolute path in your
+  shell, never in a committed file. It refuses any vault but that one, opened in
+  the running Obsidian with the plugin symlinked, and it puts every file back
+  byte-identical, proved by hashes (`docs/features/vault-check.md`).
 - Parsing and serialisation logic must be testable without launching Obsidian,
   which is why `src/parse/` imports nothing from `obsidian`.
 

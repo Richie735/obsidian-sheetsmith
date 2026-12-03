@@ -338,6 +338,30 @@ src/
 A new module goes in the folder naming what it *does*, not what it is *for*. A
 gesture used by pools belongs in `interaction/`, not in `components/`.
 
+### Tooling folders beside `src/`
+
+Two top-level folders hold Node-run tooling. Neither is bundled into `main.js`,
+and this file applies to both as it does to `src/`, §1's ladder included.
+
+```
+cdp/               one Chrome DevTools Protocol session over a WebSocket,
+                   shared by the harness's Chrome and harness/inspect.mjs, and
+                   the evaluate policy the vault check's CLI transport reads
+                   with. No dependency, and it knows none of its callers:
+                   it imports nothing from harness/ or vault-check/ and names no
+                   feature, fixture or vault
+vault-check/       the runner that checks a feature in the real Obsidian, and
+                   one check script per feature under checks/, named for its
+                   feature doc's slug. It touches only the vault that
+                   SHEETSMITH_TEST_VAULT names, and only through its guard:
+                   refuse, back up, restore, verify
+```
+
+Their `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`
+includes no `.mjs`, so neither lint nor type check covers them. That gap is a
+`docs/BACKLOG.md` row, not a licence. Their `.test.mjs` files are the exception:
+vitest's default include runs them.
+
 ### A component and `obsidian`
 
 **A component imports nothing from `obsidian` for vault access, and nothing that

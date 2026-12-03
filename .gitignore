@@ -35,5 +35,8 @@ harness/dist
 harness/obsidian.generated.css
 harness/shots
 
+# The vault check's backup, manifest and screenshots, per run.
+vault-check/out
+
 # Per-machine Claude Code state, not project configuration
 .claude/settings.local.json

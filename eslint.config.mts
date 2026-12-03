@@ -49,6 +49,9 @@ export default defineConfig(
 		// Node scripts, not plugin source: outside tsconfig's project, which is
 		// what the type-aware parser needs, and never bundled into main.js.
 		'harness/*.mjs',
+		'cdp/*.mjs',
+		'vault-check/**/*.mjs',
+		'vault-check/out',
 		'package.json',
 		'package-lock.json',
 		'tsconfig.json',

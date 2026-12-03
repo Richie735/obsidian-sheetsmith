@@ -1,0 +1,587 @@
+# Vault check
+
+Status: shipped (the full design, approved by the owner on 2026-12-03, because checks 3 and 4 are where the real app is most likely to differ from the harness). The pilot ran on 2026-12-03; its results are below.
+Board card: the owner's brief: a runner that checks a feature in the real
+Obsidian app against the throwaway test vault rather than in the harness, piloted
+on Record set text fields. If the pilot holds, a later session retires the
+harness. That session is not part of this one.
+
+Standard route (`docs/WORKFLOW.md` § Routes). This is tooling over a mechanism the
+repository already has: `harness/inspect.mjs` attaches to a running Obsidian, and
+`harness/cdp.mjs` drives a page over CDP. Stops: spec approval, the land stop.
+There are no pixels in the plugin to review, so there is no design wave. The
+runner's PNGs go to the land stop as evidence.
+
+## Model question
+
+None. This is tooling. It touches no component, no file format and no SPEC §13
+question, and nothing under `src/` changes.
+
+## What it does
+
+`npm run vault:check -- <feature>` builds the plugin and reloads it in the
+running Obsidian. It then opens the feature's fixture note as a sheet and drives
+it with real keyboard and clipboard input. It prints one `PASS` or `FAIL` line per
+check and saves real screenshots. Finally it puts the fixture files back
+byte-identical and proves that with hashes. A failure exits non-zero. A check
+only ever reports something the app really did, never a stub or a stand-in
+renderer.
+
+## Smallest version
+
+The runner reaches Obsidian through the Obsidian CLI only, the shared CDP session
+is extracted with `inspect.mjs` moved onto it, and checks 1, 2 and 5 below run
+with the full guard (refuse, back up, restore, verify). It drops checks 3 and 4,
+which need the suggestion popup and the pane-width search, and it has no
+debug-port transport. If the background-window measurement finds that only a
+relaunch flag makes captures current, this version saves no PNGs and says so.
+
+The owner did not take this version. The full design below is the one agreed.
+
+## Design
+
+### Where it lives (`docs/PATTERNS.md` §2)
+
+§2's tree covers `src/` only. It has no entry for any top-level tooling folder,
+which is the gap the `docs/BACKLOG.md` § Patterns rows record for `harness/`. So
+this work adds two §2 entries of its own, and does not lean on analogy:
+
+- **`cdp/`**: one CDP session over a WebSocket. It has no dependency, and it knows
+  neither the harness nor the runner: it imports nothing from `harness/` or
+  `vault-check/` and names no feature, no fixture and no vault. PATTERNS applies
+  to it.
+- **`vault-check/`**: the runner that checks a feature in the real Obsidian, and
+  one check script per feature. It touches only the vault that
+  `SHEETSMITH_TEST_VAULT` names, and only through the guard described below.
+  PATTERNS applies to it.
+
+The `harness/` rows in `docs/BACKLOG.md` stay as they are, apart from "Two CDP
+session clients, and they have drifted", which the session extraction fixes and
+so deletes. The retirement session closes the rest by deleting the folder, or
+writes the `harness/` entry if the pilot fails.
+
+```
+cdp/
+  session.mjs        one CDP session over a WebSocket: connect, send, evaluate,
+                     next, and attach(port), which finds Obsidian's page target
+  session.test.mjs
+vault-check/
+  run.mjs            the entry point: refuse, guard, build, reload, run, restore
+  obsidian-cli.mjs   the CLI transport: spawn, parse the output, fail on "Error:"
+  vault-guard.mjs    the vault identity check, the backup, and the hash manifest
+  drive.mjs          real input, finding a control, polling the note, pane width,
+                     screenshots
+  vault-guard.test.mjs
+  obsidian-cli.test.mjs
+  checks/
+    record-set-text-fields.mjs
+  out/               gitignored: backup, manifest, shots/*.png
+```
+
+- **The runner gets a top-level folder of its own, not a place under `harness/`.**
+  §2 places a module by what it does. The runner drives the real app, and the
+  harness renders a stand-in, which is the job the pilot may retire. If the runner
+  sat inside `harness/`, retiring the harness would mean moving the runner first.
+- **The shared session goes in a top-level `cdp/`, which is neither consumer's
+  folder.** `harness/cdp.mjs` keeps the Chrome launch and the platform staging,
+  which belong to the harness, and imports `connect` from `cdp/session.mjs`.
+  `harness/inspect.mjs` drops its own `connect`, `evaluate` and `mainTarget` and
+  imports `attach`, which opens its session through `connect`. That leaves one copy where there were two
+  drifted ones. The surviving copy is `cdp.mjs`'s, which names the method in a
+  protocol error and routes events to `next`. `cdp.mjs`'s header paragraph
+  ("They stay duplicated because…") is rewritten to say where the session went.
+  The harness can then be retired without touching the runner, and the runner
+  imports nothing from `harness/`.
+- **A check script is named for its feature doc's slug**, so
+  `vault-check/checks/record-set-text-fields.mjs` sits beside
+  `docs/features/record-set-text-fields.md`. Its exports are `note`, the
+  vault-relative note each check opens, `fixtures`, the vault-relative files it
+  may change, and `checks`, an ordered list of `{ name, run(ctx) }`. The runner holds no knowledge of any feature.
+- **Lint and type coverage match the harness's.** Today `harness/*.mjs` sits in
+  `eslint.config.mts`'s `globalIgnores`, and `tsconfig.json` includes only `.ts`,
+  so eslint and tsc each cover none of those scripts. The reason given in the
+  config is that `obsidianmd`'s recommended set is type-aware and needs
+  tsconfig's project, which a Node script sits outside of. `cdp/*.mjs` and
+  `vault-check/**/*.mjs` join that ignore entry with the same comment. They are
+  not covered either, and this doc says so instead of implying they are. Their
+  `.test.mjs` files are the exception. Vitest's default include picks them up,
+  so `npm test` runs them.
+- **No new dependency.** Node's built-in `child_process`, `crypto`, `fs`,
+  `fetch` and `WebSocket` are enough (the `harness/cdp.mjs` rule).
+
+### Transport: the CLI only
+
+**The runner speaks the Obsidian CLI, and nothing else.** It needs no relaunch, so it
+works against the Obsidian the owner already has open. Everything the runner does
+is a CLI call, and that includes raw CDP through `dev:cdp`. This was probed
+read-only on 2026-12-03, against Obsidian 1.15.1:
+
+- `obsidian vault=<name> <command>` works, and `vault=` must be the first
+  argument.
+- The CLI exits 0 on every failure. `Vault not found.`, `Error: <message>` and
+  `Error: '<method>' wasn't found` all printed with exit 0. So the parser is the
+  only failure signal. `obsidian-cli.mjs` treats any first line starting with
+  `Error:`, or equal to `Vault not found.`, as a thrown error that carries the
+  line. `obsidian-cli.test.mjs` holds that parser to the strings seen above,
+  because a parser that misses a failure turns it into a pass and nobody would see
+  it (§10).
+- `dev:cdp method=Runtime.evaluate params={…returnByValue, awaitPromise}`
+  returns the protocol's JSON, with `exceptionDetails` on a throw. So `evaluate`
+  goes through `dev:cdp` and not `eval`, which prints `=> value` and rejects a
+  top-level `return`. That way the runner has a single output format to parse.
+- The calls are spawned with an argument array and no shell, so neither a quote
+  in a param nor a Unicode thin space in a path is ever reinterpreted. Captures
+  come from `dev:cdp method=Page.captureScreenshot`, base64 in the JSON, and
+  never from `dev:screenshot`.
+
+`obsidian-cli.mjs`'s `send` and `evaluate` have the shape of `cdp/session.mjs`'s
+session, and it reads an evaluate's result with that module's `evaluateResult`,
+so the two spell the protocol's evaluate policy once.
+
+**The debug-port route was built and then removed.** The agreed design had a
+second transport, chosen by setting `OBSIDIAN_DEBUG_PORT` and going through
+`cdp/session.mjs`'s `attach`. It existed only in case the background window
+needed a relaunch flag to paint (next section), since a relaunch is also what
+opens a port. The pilot answered that question without one: `dev:cdp` captures
+are current with another app in front. The route was never exercised, and review
+found a refusal gap in it (a throw after a successful attach exited 1 with the
+debugger left attached). So the owner had it removed at the land stop rather
+than fixed. `attach` stays in `cdp/session.mjs` for `harness/inspect.mjs`, and
+`OBSIDIAN_DEBUG_PORT` is no longer the runner's configuration.
+
+### The background-window question: measured by the build, not presumed
+
+The hand run on 2026-12-03 saw `dev:screenshot` return a stale frame until
+Obsidian came to the front. A read-only probe for this spec found the window
+reporting `document.visibilityState === 'visible'` and
+`document.hasFocus() === false` while another app was in front.
+
+**Pass and fail never depend on paint.** Every assertion reads the DOM or the
+file. `getBoundingClientRect` forces layout, container queries included, even in
+a window that is not painting. So only the PNGs can go stale. One thing is an
+open risk rather than an assumption: whatever the plugin hangs on a
+`ResizeObserver` or `requestAnimationFrame` may not run in a throttled window.
+Check 4 is where that would show.
+
+With another app in front, the build tries each of the following. For each, it
+records whether a capture taken after a visible DOM change shows the change, and
+whether it took the owner's screen:
+
+1. Nothing: `Page.captureScreenshot` alone.
+2. `Emulation.setFocusEmulationEnabled { enabled: true }`, then a capture. This
+   is undone at the end.
+3. `Page.bringToFront`, then a capture.
+4. A relaunch with `--disable-backgrounding-occluded-windows`,
+   `--disable-renderer-backgrounding` and
+   `--disable-background-timer-throttling`, then 1 again.
+
+The runner uses the first option that works and does not take the screen. If
+only 3 works, the runner brings Obsidian forward and prints a line saying it did.
+The answer goes under **Pilot results** below, which settles whether the runner
+can run while the owner works.
+
+### What one run does
+
+1. **Refuse unless the vault is the test vault.** `SHEETSMITH_TEST_VAULT` holds
+   the vault's absolute path, and the vault's name is the folder's basename. The
+   runner refuses, with exit code 2 and a sentence saying why, when any of these
+   holds:
+   - the variable is unset;
+   - Obsidian is not running;
+   - the CLI's active vault is not that name;
+   - `app.vault.adapter.basePath` does not realpath to the variable;
+   - `.obsidian/plugins/sheetsmith` in that vault is not a symlink resolving to
+     this repository;
+   - `vault-check/out/` holds a backup from a run that never restored.
+
+   The symlink condition is what marks a dev vault, since a real vault installs
+   the plugin as a copy. The leftover backup condition prints the command to put
+   it back. The identity check always asks for the open vault without `vault=`
+   first, and names the vault only once it has matched, so whether `vault=<name>`
+   opens a closed vault is never relied on. A refusal after the first `dev:cdp`
+   call detaches the debugger again where the run found it detached, so a refused
+   run touches nothing.
+2. **Guard the fixtures.**
+   - Write a sha256 manifest of every file in the vault. It excludes
+     `.obsidian/workspace.json`, `.obsidian/workspace-mobile.json`, and the
+     `sheetsmith` plugin symlink, which is this repository. Obsidian rewrites the
+     two workspace files on every pane change, and the runner changes panes.
+     Anything else the build finds it must exclude is added to that one list in
+     `vault-guard.mjs` with its reason.
+   - One known candidate: `.obsidian/plugins/notebook-navigator/data.json`. That
+     plugin probably rewrites it as notes are opened and selected. The first run
+     records whether it changes. If it does, it joins the exclusion list with that
+     reason, so a correct run never exits 3 because of another plugin's state.
+   - Copy the check's `fixtures` into `vault-check/out/backup/`.
+   - The manifest is taken at the start of the run, so the fixed Skills ranks
+     (below) are the baseline the moment the dev has made the edit.
+3. **Build and reload.**
+   - Run `npm run build`. Stop on a non-zero exit.
+   - Clear errors with `dev:errors clear`.
+   - Run `plugin:reload id=sheetsmith`.
+   - Poll until the plugin instance is loaded and has stayed the same instance
+     for a settle window. This waits out the Hot Reload plugin, which reloads on
+     its own when `main.js` changes, because the repository carries
+     `.hotreload`.
+   - Fail if `dev:errors` is not empty.
+4. **Run each check in order.** Each check:
+   - opens the note in a new tab (`open path=… newtab`);
+   - runs `command id=sheetsmith:open-as-sheet` if the leaf is still markdown;
+   - waits for the sheet view and its component labels;
+   - drives the sheet;
+   - closes its tab;
+   - restores the fixtures.
+
+   Restoring after every check means a check that writes cannot change what the
+   next one reads, and one failure cannot cascade. A check that throws counts as
+   failed, and the run goes on to the next.
+5. **Report.**
+   - One line per check: `PASS` or `FAIL`, the check's name, its seconds and, on
+     a failure, what it read against what it expected.
+   - The screenshots in `vault-check/out/shots/<check>.png`, cropped to the
+     component.
+   - The total time.
+6. **Restore and verify, always.**
+   - This happens in a `finally`, and on `SIGINT` and `SIGTERM`.
+   - Restore the pane width and undo any emulation the run set.
+   - Close any tab the run opened.
+   - Write every backed-up fixture back.
+   - Wait for the manifest to stay the same across a settle window, then
+     recompute it.
+   - Print the before and after hashes of each fixture, and the whole manifest's
+     digest before and after.
+   - Any difference fails with exit code 3, naming the file. The backup is then
+     kept and not deleted.
+
+   Exit codes: 0 when everything passed, 1 when a check failed, 2 when the run was
+   refused, 3 when the vault was not restored.
+
+### Driving the sheet (`drive.mjs`)
+
+These are the techniques the hand run proved. Each one is a single function, so
+a check never spells out raw CDP:
+
+- **Finding a control.** Find the component by its
+  `.sheetsmith-component-label` text, the label class every component carries, then the input inside it by
+  `aria-label="<record> <field>"`. Scoping to the component is required because
+  "Bless Duration" exists in three components on this note.
+- **Focusing.** Focus the input in place with a click: `Input.dispatchMouseEvent`
+  at the centre of its rect.
+- **Typing.** `Input.insertText`.
+- **Keys.** Enter and Escape are `Input.dispatchKeyEvent` `keyDown` and `keyUp`
+  with `windowsVirtualKeyCode`.
+- **Pasting.**
+  - Save the clipboard.
+  - `require('electron').clipboard.writeText(…)` in an evaluate.
+  - Send Cmd+V as a `keyDown` with `modifiers: 4, commands: ['paste']`.
+  - Restore the clipboard, so the owner's clipboard survives a run.
+  - **How much of the clipboard survives is the dev's choice, made on whichever
+    approach holds in the build.**
+    - Option one: save every format Electron's `clipboard` exposes
+      (`availableFormats()` and `readBuffer` for each) and write all of them back.
+    - Option two: save and restore the text only. This doc then states that
+      limitation, and the runner's first line of output says it too, for example
+      "Clipboard: only text is kept across a run".
+- **Waiting for a write.** Poll the note's bytes on disk until they change, with
+  a bound of 8s. For "nothing was written", wait out a 4s settle window and
+  compare. The hand run saw writes land 1 to 3s after the commit. Both numbers
+  are named constants carrying that reason.
+- **Pane width.**
+  - Read `app.workspace.leftSplit.size` first.
+  - Search `setSize` for the split widths that put the list's measured width on
+    either side of a target.
+  - Restore the original size in the runner's `finally`.
+- **Screenshots.** `Page.captureScreenshot` with a `clip` set to the component's
+  rect.
+
+### The first consumer: `checks/record-set-text-fields.mjs`
+
+The fixtures are `Characters/Records.md` and
+`Sheetsmith layouts/Record variations.sheetsmith`. The five checks below are the
+brief's. The by-hand list in `record-set-text-fields.md` is what they replace,
+apart from its phone emulation and WebKit items.
+
+1. **duration commits.**
+   - In "Spell details headed", type `1 minute` into the blank "Fireball
+     Duration" and press Enter.
+   - The note then differs from the backup in exactly one line, and that line is
+     `Duration: 1 minute` inside the Fireball record of that section.
+2. **link refused.**
+   - Paste `[[Self]]` into "Shield Range" and press Enter.
+   - After the settle window the note is unchanged, and the input still holds
+     `[[Self]]`.
+   - The refusal text is shown, word for word: the brief's sentence, which
+     `fenced-link.ts` assembles.
+   - Escape puts `Self` back, and the component's status region reads "Shield
+     Range restored to Self".
+3. **key suggests, field does not.**
+   - Typing into a Class field in "Homebrew features" opens Obsidian's suggestion
+     container with "Fighter" among its items.
+   - Typing into "Bless Duration" opens none.
+   - Each typed draft is dismissed with Escape. The fixture restore after the
+     check covers any draft that reached the note.
+4. **strip threshold.**
+   - At the narrowest reachable list width of 520px or more, "Range and duration"
+     draws its heading strip. At the widest reachable width of 518px or less, it
+     does not. The check prints both widths it reached. 520 is 232 + 96 × 3.
+   - At the first of those widths, every record name is at least 96px wide, and
+     every text input's rect lies inside its record row's rect on the left and on
+     the right.
+   - Screenshots are taken at both widths.
+5. **no write on reading.** Record the note's hash, then do each of these with
+   the settle window after it:
+   - close and reopen the note;
+   - collapse a group in "Spell details" and expand it again;
+   - focus "Bless Range" and press Tab out of it.
+
+   After each one the hash is unchanged.
+
+### The vault fixture fix
+
+`Characters/Records.md`'s "Skills with specialties" records store `Rank: Trained`
+and `Rank: Expert`. A `level` field stores a position, so every ring draws
+Untrained.
+
+- **The fix:** `Rank: 0` for Untrained, `Rank: 1` for Trained and `Rank: 2` for
+  Expert, as `harness/samples.ts` stores its ranks.
+- **Who and when:** the dev, by hand during the build, before the first runner
+  run. It is a vault edit outside the repository, so no commit carries it, and the
+  runner's baseline picks it up (step 2 above).
+- **The recipe:** the recipe in `record-set-text-fields.md` § "The throwaway
+  vault fixture" is amended to say the records store positions, giving the five
+  values. That edit is a commit.
+- **The check:** the dev checks the rings in the app and records what they show.
+  This is not a runner check.
+
+### Error states
+
+- When the run is refused, nothing has been touched, the debugger's attached
+  state included. The run prints a sentence naming the failed condition and exits
+  2.
+- When the build fails, the runner restores (nothing was changed yet), prints the
+  build's own output and exits 1.
+- When the CLI returns `Error:` mid-check, that check fails with the CLI line, and
+  the run goes on to the next check and then to the restore.
+- When the restore fails, the run exits 3. The backup stays in
+  `vault-check/out/backup/` and the next run is refused until it is dealt with.
+  This is the one state that needs the owner, and the message says so.
+
+## Config fields
+
+None. The runner is configured only by `SHEETSMITH_TEST_VAULT`, which is
+required and never committed with a value. `OBSIDIAN_DEBUG_PORT` is not read by
+the runner: it was its opt-in second transport until that route was removed
+(Transport, above), and it remains `harness/inspect.mjs`'s own setting.
+
+## Data and file model
+
+The runner writes nothing in the repository except `vault-check/out/`, which is
+gitignored. Inside the vault it writes only the declared fixtures, and only to
+put their backed-up bytes back. Edits made by a check go through the plugin, as a
+player's would. No note format, layout format or `src/` module changes, so
+Constraints 3 and 4 are untouched. The manifest check is itself a Constraint 3
+witness: a sheet that rewrote a note it only read would fail check 5 and the
+final verify.
+
+Nothing committed names a path, a vault or a person. The vault is reached only
+through `SHEETSMITH_TEST_VAULT`, and docs refer to it by that variable.
+
+## Acceptance criteria
+
+### Held by tests and gates
+
+- [x] `npm test`, `npm run lint` and `npm run build` pass.
+- [x] `obsidian-cli.test.mjs` passes. It holds the output parser to the strings
+  the CLI printed on 2026-12-03: `Vault not found.`, `Error: x`, a `dev:cdp`
+  `exceptionDetails` reply, and `Error: 'Bogus.method' wasn't found` each throw,
+  and a `{"result":…}` reply returns the value.
+- [x] `vault-guard.test.mjs` passes. It covers the manifest's exclusion list and
+  the diff that names a changed, added or removed file, run against a temp
+  folder.
+- [x] `harness/inspect.mjs` and `harness/cdp.mjs` each import their session from
+  `cdp/session.mjs`, and neither defines `connect` or `evaluate`.
+  `npm run harness:shot -- only=sheet-text-fields` still writes every
+  `sheet-text-fields*` PNG.
+- [x] `docs/PATTERNS.md` §2 has an entry for `cdp/`. It says the folder holds the
+  shared CDP session, that the module has no dependency and knows neither the
+  harness nor the runner, and that PATTERNS applies to it. Nothing under `cdp/`
+  imports from `harness/` or `vault-check/`.
+- [x] `docs/PATTERNS.md` §2 has an entry for `vault-check/`. It says the folder
+  holds the runner and the per-feature check scripts, that it touches only the
+  vault `SHEETSMITH_TEST_VAULT` names, and that PATTERNS applies to it.
+- [x] The `harness/` rows in `docs/BACKLOG.md` § Patterns are unchanged, apart
+  from "Two CDP session clients, and they have drifted", which is deleted because
+  this work fixes it.
+- [x] `docs/BACKLOG.md` § Patterns has a row for a plain-JS eslint block over
+  the Node scripts in `harness/`, `cdp/` and `vault-check/`. The row is new: on
+  2026-12-03 BACKLOG had none.
+- [x] `git grep` over the diff finds no home path, vault name or user name.
+
+### Held by running it (brought to the land stop)
+
+- [x] With `SHEETSMITH_TEST_VAULT` unset, and again when it is set to another
+  folder, the runner exits 2 before any build, and the vault manifest is
+  unchanged.
+- [x] `npm run vault:check -- record-set-text-fields` prints five `PASS` lines
+  and exits 0, with `vault-check/out/shots/*.png` present.
+- [x] A deliberately broken expectation fails its check: for example, check 1
+  expecting `2 minutes`. The run then exits 1, still restores, and prints
+  matching before and after hashes.
+- [x] A check that throws on purpose gets the same restore and verify.
+- [x] The before and after manifest digests match on every run, and both are
+  shown at the land stop.
+- [x] The clipboard is handled one way or the other:
+  - either every format Electron exposes is restored after a run, shown by a
+    clipboard holding an image or rich text that comes back intact;
+  - or only text is restored, and both this doc and the runner's start-up line
+    say so.
+
+### Recorded in this doc's Pilot results before landing
+
+- [x] The end-to-end time of the five checks, measured beside
+  `npm run harness:shot -- only=sheet-text-fields` plus
+  `node harness/measure-groups.mjs text-fields` on the same machine.
+- [x] The background-window answer, covering the four options above, which one
+  the runner uses, and whether it takes the screen.
+- [x] That the identity check always asks for the open vault without `vault=`
+  first, so whether `vault=<name>` opens a closed vault is never relied on.
+- [x] Whether `dev:cdp` needs `dev:debug on`, and if it does, that the runner
+  restores the debugger state it found.
+- [x] What the runner could not check. At least: phone checks, because
+  `dev:mobile` is Chromium emulating a phone and not WebKit, and the one real iOS
+  check so far needed a page Safari could load, which was the harness. Also
+  `record-set-text-fields.md`'s WebKit ellipsis item.
+- [x] The Skills with specialties rings, as seen after the fixture fix.
+- [x] Whether `.obsidian/plugins/notebook-navigator/data.json` changed during
+  the first run, and if it did, that it was added to the exclusion list with its
+  reason.
+- [x] Which clipboard approach the runner took.
+
+## Pilot results
+
+Measured on 2026-12-03, against Obsidian 1.15.1 on macOS, one display, with the
+test vault open and another app in front for every run.
+
+- **Time.** `npm run vault:check -- record-set-text-fields` took 41s end to
+  end on the final run (52s on the first), of which the five checks took 29s
+  (3.2, 8.7, 2.0, 2.3 and 13.0s) and the build and reload most of the rest. The
+  settle windows are the bulk of the checks: check 5 waits out three of them. On
+  the same machine `npm run harness:shot -- only=sheet-text-fields` took 27s
+  (eight PNGs, after `npm run harness`) and
+  `node harness/measure-groups.mjs text-fields` 109s: 136s together, against
+  41s.
+- **The background window. Option 1 is enough, and the runner takes nothing
+  from the screen.** With another app frontmost and covering Obsidian, a
+  magenta panel added to the DOM appeared in the very next
+  `Page.captureScreenshot` through `dev:cdp`, and was gone from the one after
+  it was removed. `dev:screenshot` under the same conditions returned a stale
+  frame without the panel, which is what the hand run saw.
+  - Option 2, `Emulation.setFocusEmulationEnabled`: also current, so not
+    needed, and the runner sets no emulation.
+  - Option 3, `Page.bringToFront`: also current, and it did not take the
+    screen either (the other app stayed frontmost). Not needed.
+  - Option 4, the relaunch flags: not tried, because option 1 already works
+    and a relaunch would close the owner's running app.
+  - The open risk is closed for this machine: `requestAnimationFrame` ran 4ms
+    after it was asked and a `ResizeObserver` 7ms, in the background window.
+    Check 4's strip is a container query and its widths are read with
+    `getBoundingClientRect`, and it passed.
+- **Whether `vault=<name>` opens a closed vault: not measured.** The CLI knows
+  three vaults, and the other two are the owner's real ones; opening one to find
+  out is what the test-vault rule forbids. It does not matter to the guard: the
+  runner asks for the open vault without `vault=` first, refuses unless it is the
+  test vault, and only then names it.
+- **`dev:cdp` does not need `dev:debug on`: it attaches the debugger itself.**
+  With the debugger detached, a `dev:cdp` call answered and left it attached.
+  So the runner reads `dev:debug` before its first `dev:cdp` call and runs
+  `dev:debug off` at the end, refused runs included, when it found it detached.
+  In the pilot it was already attached, and was left so.
+- **What the runner could not check:**
+  - phones: `dev:mobile` is Chromium emulating a phone, not WebKit, and the one
+    real iOS check so far needed a page Safari could load, which was the harness;
+  - `record-set-text-fields.md`'s WebKit ellipsis item;
+  - the by-hand list's "at Obsidian's 15/16 offset" and the larger text sizes,
+    which no check drives;
+  - nothing through a debug port: that route was removed at the land stop,
+    since no relaunch was needed (Transport, above).
+- **The Skills with specialties rings, after the fixture fix:** Athletics T,
+  Performance E, Arcana T, Stealth an empty ring, Survival T, read from each
+  ring's accessible name and seen in the app.
+- **`.obsidian/plugins/notebook-navigator/data.json` did not change** during the
+  first run or any run after it (it is an empty file in this vault), so it is
+  not excluded. Nothing else changed either, so `EXCLUDED` holds only the three
+  entries the design named.
+- **Clipboard: text only.** Saving every format does not work in Electron on
+  macOS: `availableFormats()` named `text/plain` while `readBuffer('text/plain')`
+  read back zero bytes, because `readBuffer` wants the platform's own type names.
+  A combined `clipboard.write` of text, HTML, RTF and an image dropped the image
+  and rewrote the HTML. So the runner keeps the text, and its first line says
+  so.
+- **Found by the build, and handled:**
+  - The CLI sometimes prints its whole answer and never exits: 6 of 150
+    `dev:cdp` calls, each with complete JSON, and the process ignores SIGTERM.
+    The transport takes a `dev:cdp` reply the moment it parses and any other
+    once its output goes quiet for 2s, then kills the process with SIGKILL.
+    Before that fix one hung capture cost a check 30s and a FAIL.
+  - Obsidian collapses the left sidebar when it would leave the main area too
+    little room, so check 4's search treats such a size as unreachable and opens
+    the sidebar again at its old size. Here the strip came in at a 520px list
+    with the sidebar at 908px, and was withheld at 518px with it at 910px.
+- **Held by running it:**
+  - unset, and set to another folder: `REFUSED`, exit 2, no build;
+  - a leftover backup: `REFUSED` with the `cp` and `rm` lines, exit 2;
+  - check 1 expecting `Duration: 2 minutes`, and a check that throws after a
+    write: both FAIL with what was read against what was expected, exit 1, and
+    matching before and after hashes;
+  - SIGINT during check 2: the restore ran, the checks still in flight were
+    refused further input, matching hashes, exit 1;
+  - every run's manifest digests matched.
+
+## Commit boundaries
+
+These are a plan for `/land-it`, not a schedule. The tree stays uncommitted
+until the land stop.
+
+1. **`refactor: Share one CDP session between the harness and inspect`.** Adds
+   `cdp/session.mjs` (`connect`, `attach`), puts `harness/cdp.mjs` and
+   `harness/inspect.mjs` on it, rewrites `cdp.mjs`'s header paragraph, and adds
+   `cdp/*.mjs` to eslint's ignore beside `harness/*.mjs`. Also adds
+   `cdp/session.test.mjs`, the `cdp/` entry to `docs/PATTERNS.md` §2, and deletes
+   the `docs/BACKLOG.md` row "Two CDP session clients, and they have drifted".
+2. **`test: Check a feature in the real Obsidian against the test vault`.** Adds
+   the runner: `vault-check/run.mjs`, `obsidian-cli.mjs`, `vault-guard.mjs`,
+   `drive.mjs` and their `.test.mjs` files. Also the `vault:check` script in
+   `package.json`, `vault-check/out` in `.gitignore`, and the eslint ignore entry.
+   Also adds the `vault-check/` entry to `docs/PATTERNS.md` §2.
+3. **`test: Check Record set text fields in the real app`.** Adds
+   `vault-check/checks/record-set-text-fields.mjs`.
+4. **`docs: Store Skills with specialties ranks as positions in the vault recipe`.**
+   Amends `record-set-text-fields.md`'s fixture recipe (`Rank: 0`/`1`/`2`),
+   corrects it to say Fireball's Duration is the blank one, which check 1 types
+   into, and names the vault by `SHEETSMITH_TEST_VAULT` instead of a home-folder
+   path. It also adds a line in its by-hand section naming the items `npm run vault:check --
+   record-set-text-fields` now runs.
+5. **`docs: Record the vault check pilot`.** Covers this doc's status and Pilot
+   results, plus one bullet in `AGENTS.md` § Testing naming
+   `SHEETSMITH_TEST_VAULT` and `npm run vault:check`. Also adds the
+   `docs/BACKLOG.md` § Patterns row for a plain-JS eslint block over the Node
+   scripts.
+
+## Deliberately not doing
+
+- **Anything that retires or changes the harness.** That covers
+  `npm run harness:shot`, the WORKFLOW gates, `docs/UI.md`'s references to harness
+  shots, and the skills that read harness PNGs: design-review, orchestrate,
+  feature-spec, spec-review, findings and diagnose. The pilot's results decide
+  those, in a later session. The only change under `harness/` is the session
+  extraction.
+- **iOS, and phones generally.** Recorded above as not covered.
+- **Any change under `src/`.**
+- **A lint or type check over the new `.mjs`.** This keeps parity with
+  `harness/*.mjs`. The fix is a plain-JS eslint block over the Node scripts in
+  `harness/`, `cdp/` and `vault-check/`, and that is its own change. The new
+  `docs/BACKLOG.md` § Patterns row (commit 5) holds it.
+- **A check script for any other feature.** One consumer proves the runner;
+  others follow on their own routes.
+- **Driving the layout editor pane or the settings tab.** The first consumer is
+  a sheet.
