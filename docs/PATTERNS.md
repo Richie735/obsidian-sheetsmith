@@ -354,7 +354,8 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    one check script per feature under checks/, named for its
                    feature doc's slug. It touches only the vault that
                    SHEETSMITH_TEST_VAULT names, and only through its guard:
-                   refuse, back up, restore, verify
+                   refuse, back up, restore, verify. It knows no component,
+                   and finds one by what every component carries
 ```
 
 Their `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`

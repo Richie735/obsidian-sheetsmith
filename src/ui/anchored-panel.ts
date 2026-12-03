@@ -88,6 +88,16 @@ export function openAnchoredPanelKey(): string | null {
 }
 
 /**
+ * The key of the open panel holding `target`, or null where no open panel
+ * holds it. For an opener asking whether focus that left its own DOM is still
+ * in the panel it anchored, which hangs off `document.body` and so is outside
+ * that DOM in the tree.
+ */
+export function anchoredPanelHolding(target: Node): string | null {
+	return openPanel !== null && openPanel.contains(target) ? openKey : null;
+}
+
+/**
  * Hand an open panel to a freshly drawn control with the same key.
  *
  * **This is what "the panel stays open across every commit" is made of**, and it

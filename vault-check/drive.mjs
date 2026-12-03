@@ -55,12 +55,21 @@ const HANDLE = 'window.__sheetsmithVaultCheck';
 const ROOT = `${HANDLE}.leaf.view.containerEl`;
 
 /**
+ * Every class a component's own name is drawn in, so a component can be found
+ * by its label. Two ranks: `.sheetsmith-component-label` (`docs/UI.md` §9),
+ * and the heavier one a Table and a Card set share by design
+ * (`.sheetsmith-table-label`, `.sheetsmith-card-set-label`, `sheet.css`). A
+ * component drawing its name in a third class is not found until it is added.
+ */
+const LABELS = '.sheetsmith-component-label, .sheetsmith-table-label, .sheetsmith-card-set-label';
+
+/**
  * An expression yielding a component's element, found by its label. Scoped to
  * the opened leaf, because the owner may have the same note open in another tab
  * and a control found there would be the wrong one.
  */
 const componentExpr = (label) =>
-	`[...${ROOT}.querySelectorAll('.sheetsmith-component-label')].find((el) => el.textContent === ${JSON.stringify(label)})?.parentElement`;
+	`[...${ROOT}.querySelectorAll(${JSON.stringify(LABELS)})].find((el) => el.textContent === ${JSON.stringify(label)})?.parentElement`;
 
 /**
  * An expression yielding one control inside a component, by its accessible
@@ -70,8 +79,12 @@ const componentExpr = (label) =>
 const controlExpr = (label, name) =>
 	`${componentExpr(label)}?.querySelector(${JSON.stringify(`[aria-label="${name}"]`)})`;
 
-/** Poll `probe` until it returns something other than null, or throw `what`. */
-async function until(probe, bound, what) {
+/**
+ * Poll `probe` until it returns something other than null or false, or throw
+ * `what` after `bound` ms. Exported so a check waiting on the app (a rebuild
+ * drawn, a row shown) polls on the same terms as everything here.
+ */
+export async function until(probe, bound, what) {
 	const start = Date.now();
 	for (;;) {
 		const value = await probe();
@@ -108,7 +121,8 @@ export async function openSheet(ctx, path) {
 			ctx.evaluate(`(() => {
 				const leaf = ${HANDLE}.leaf;
 				if (leaf.view.getViewType() !== 'sheetsmith-sheet') return null;
-				return leaf.view.containerEl.querySelectorAll('.sheetsmith-component-label').length > 0;
+				// Every component is drawn into a grid cell, whatever its label.
+				return leaf.view.containerEl.querySelectorAll('.sheetsmith-cell').length > 0;
 			})()`),
 		OPEN_BOUND_MS,
 		`${path} did not open as a sheet with its components drawn.`,

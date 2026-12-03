@@ -24,7 +24,7 @@ import {
 	RenderContext,
 } from '../types';
 import { cellParts, parseModifierPart } from '../parse/modifier-cell';
-import { closeAnchoredPanel } from '../ui/anchored-panel';
+import { closeAnchoredPanel, showAnchoredPanel } from '../ui/anchored-panel';
 import { sampleOf } from '../test/sample';
 import { hoverClip, setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
@@ -2055,44 +2055,567 @@ describe('table with open rows', () => {
 		expect(el.querySelector('.sheetsmith-table-wrapper')?.parentElement).toBe(el);
 	});
 
-	it('appends a row to the note when the add control is pressed', () => {
-		const { el, changes } = openRender(PACK);
-		const add = el.querySelector(
-			'.sheetsmith-table-add-button',
-		) as HTMLElement;
-		add.click();
-		expect(changes).toEqual([
-			{ rows: {}, added: [{ name: '', cells: {} }] },
-		]);
-		expect(table.write(changes[0] as TableData, PACK, inventory)).toBe(
-			`${PACK.trimEnd()}\n|  |  |  |  |\n`,
-		);
-	});
-
-	it("leaves focus in the new row's name field", () => {
+	describe('Add row draws a draft', () => {
 		/*
-		 * The view restores focus by control index within the cell, so the new
-		 * row's name field lands under the finger only because the row's
-		 * controls sit immediately before the add button that was focused. That
-		 * makes it an accident rather than a design, which is why it has a test.
-		 * The selector is the view's own, imported rather than copied: it counts
-		 * anchors too, now that a cell can hold a rendered link.
+		 * `docs/features/table-add-row-draft.md`: the press draws a row in the
+		 * sheet only, and nothing reaches the note until a cell in it commits a
+		 * non-blank value. Mounted, because focus is half of what is asserted.
 		 */
-		const before = openRender(PACK).el;
-		const focused = Array.from(before.querySelectorAll(FOCUSABLE)).indexOf(
-			before.querySelector('.sheetsmith-table-add-button') as Element,
-		);
-		const grown = table.write(
-			{ rows: {}, added: [{ name: '', cells: {} }] },
-			PACK,
-			inventory,
-		);
-		const after = openRender(grown).el;
-		const landed = Array.from(after.querySelectorAll(FOCUSABLE))[focused];
-		expect(landed?.classList.contains('sheetsmith-table-name-input')).toBe(
-			true,
-		);
-		expect((landed as HTMLInputElement).value).toBe('');
+		afterEach(() => {
+			closeAnchoredPanel();
+			document.body.replaceChildren();
+		});
+
+		function mount(body: string | null, over: TableConfig = inventory) {
+			const drew = openRender(body, over);
+			document.body.appendChild(drew.el);
+			const add = drew.el.querySelector(
+				'.sheetsmith-table-add-button',
+			) as HTMLButtonElement;
+			const rowsDrawn = () =>
+				drew.el.querySelectorAll('tbody tr:not([hidden])').length;
+			const last = () =>
+				Array.from(drew.el.querySelectorAll('tbody tr')).pop() as HTMLElement;
+			const nameOf = (tr: HTMLElement) =>
+				tr.querySelector('.sheetsmith-table-name-input') as HTMLInputElement;
+			const status = () =>
+				drew.el.querySelector('[aria-live]')?.textContent ?? '';
+			return { ...drew, add, rowsDrawn, last, nameOf, status };
+		}
+
+		/** Type into a field and leave it for `next`, as a Tab would. */
+		function typeAndMove(
+			field: HTMLInputElement,
+			text: string,
+			next: HTMLElement,
+		) {
+			field.focus();
+			field.value = text;
+			field.dispatchEvent(new Event('input'));
+			next.focus();
+		}
+
+		function escape(on: HTMLElement) {
+			on.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+			);
+		}
+
+		it('writes nothing on the press, and focuses the draft name', () => {
+			const { add, changes, rowsDrawn, last, nameOf, status } = mount(PACK);
+			expect(rowsDrawn()).toBe(2);
+			add.click();
+			expect(changes).toEqual([]);
+			expect(rowsDrawn()).toBe(3);
+			expect(document.activeElement).toBe(nameOf(last()));
+			expect(nameOf(last()).value).toBe('');
+			expect(status()).toBe('New row');
+		});
+
+		it('focuses the draft name on a name-last table too', () => {
+			const { add, last, nameOf } = mount(PACK, {
+				...inventory,
+				namePosition: 3,
+			});
+			add.click();
+			const name = nameOf(last());
+			expect(document.activeElement).toBe(name);
+			// The name is the row's last value cell, before the delete control.
+			expect(name.closest('th')?.nextElementSibling?.classList).toContain(
+				'sheetsmith-table-remove',
+			);
+		});
+
+		it('draws one draft however often Add row is pressed, and focuses it', () => {
+			const { add, changes, rowsDrawn, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			add.focus();
+			add.click();
+			add.click();
+			expect(rowsDrawn()).toBe(3);
+			expect(last()).toBe(draft);
+			expect(document.activeElement).toBe(nameOf(draft));
+			expect(changes).toEqual([]);
+		});
+
+		it('writes one row on a non-blank name commit, appended at the end', () => {
+			const { add, changes, last, nameOf } = mount(PACK);
+			add.click();
+			const name = nameOf(last());
+			name.value = 'Torch';
+			name.dispatchEvent(new Event('input'));
+			name.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+			);
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: 'Torch', cells: {} }] },
+			]);
+			expect(table.write(changes[0] as TableData, PACK, inventory)).toBe(
+				`${PACK.trimEnd()}\n| Torch |  |  |  |\n`,
+			);
+		});
+
+		it('writes the row on a typed number', () => {
+			const { add, changes, last, nameOf } = mount(PACK);
+			add.click();
+			const qty = last().querySelector(
+				'td.sheetsmith-table-number input',
+			) as HTMLInputElement;
+			typeAndMove(qty, '3', nameOf(last()));
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: '', cells: { Qty: '3' } }] },
+			]);
+			// Nameless, which a character row may be.
+			expect(table.write(changes[0] as TableData, PACK, inventory)).toBe(
+				`${PACK.trimEnd()}\n|  | 3 |  |  |\n`,
+			);
+		});
+
+		it('writes the row on a typed text', () => {
+			const notes: TableConfig = {
+				...inventory,
+				columns: [{ key: 'Notes', type: 'text' }],
+			};
+			const { add, changes, last, nameOf } = mount(null, notes);
+			add.click();
+			const text = last().querySelector(
+				'td.sheetsmith-table-text input',
+			) as HTMLInputElement;
+			typeAndMove(text, 'heavy', nameOf(last()));
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: '', cells: { Notes: 'heavy' } }] },
+			]);
+		});
+
+		it('writes the row on a toggle press', () => {
+			const { add, changes, last } = mount(PACK);
+			add.click();
+			(
+				last().querySelector('.sheetsmith-level-ring') as HTMLElement
+			).click();
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: '', cells: { Worn: 'yes' } }] },
+			]);
+		});
+
+		it('writes the row on a level ring press', () => {
+			const trained: TableConfig = {
+				...inventory,
+				columns: [
+					{
+						key: 'Training',
+						type: 'level',
+						levels: ['Untrained', 'Proficient', 'Expertise'],
+					},
+				],
+			};
+			const { add, changes, last } = mount(null, trained);
+			add.click();
+			(
+				last().querySelector('.sheetsmith-level-ring') as HTMLElement
+			).click();
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: '', cells: { Training: '1' } }] },
+			]);
+		});
+
+		const menu: TableConfig = {
+			...inventory,
+			columns: [
+				{
+					key: 'Training',
+					type: 'level',
+					levels: ['Untrained', 'Proficient', 'Expertise'],
+					input: 'select' as const,
+				},
+			],
+		};
+
+		it('writes the row on an option chosen in a select', () => {
+			const { add, changes, last } = mount(null, menu);
+			add.click();
+			const select = last().querySelector(
+				'.sheetsmith-table-select',
+			) as HTMLSelectElement;
+			select.value = '2';
+			select.dispatchEvent(new Event('change'));
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: '', cells: { Training: '2' } }] },
+			]);
+		});
+
+		it('writes nothing on a blank commit, and keeps the draft', () => {
+			// A select back on the level the draft already reads is no commit at
+			// all, and a name typed as spaces settles to the empty string.
+			const { add, changes, rowsDrawn, last, nameOf } = mount(null, menu);
+			add.click();
+			const draft = last();
+			const select = draft.querySelector(
+				'.sheetsmith-table-select',
+			) as HTMLSelectElement;
+			select.value = '0';
+			select.dispatchEvent(new Event('change'));
+			typeAndMove(nameOf(draft), '   ', select);
+			expect(changes).toEqual([]);
+			expect(rowsDrawn()).toBe(1);
+			expect(last()).toBe(draft);
+		});
+
+		it('addresses the landing position on a second commit before the rebuild', () => {
+			const { add, changes, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			const qty = draft.querySelector(
+				'td.sheetsmith-table-number input',
+			) as HTMLInputElement;
+			typeAndMove(nameOf(draft), 'Torch', qty);
+			typeAndMove(qty, '2', nameOf(draft));
+			expect(changes).toEqual([
+				{ rows: {}, added: [{ name: 'Torch', cells: {} }] },
+				{ rows: { 2: { cells: { Qty: '2' } } } },
+			]);
+			// Applied in turn, as the view applies each to the note it then holds.
+			const once = table.write(changes[0] as TableData, PACK, inventory);
+			const twice = table.write(changes[1] as TableData, once, inventory);
+			expect(twice).toBe(`${PACK.trimEnd()}\n| Torch | 2 |  |  |\n`);
+		});
+
+		it('addresses the landing position after the seeded rows where the note holds no table', () => {
+			const { add, changes, last, nameOf } = mount(null, load);
+			add.click();
+			const draft = last();
+			const qty = draft.querySelector(
+				'td.sheetsmith-table-number input',
+			) as HTMLInputElement;
+			typeAndMove(nameOf(draft), 'Lantern', qty);
+			typeAndMove(qty, '1', nameOf(draft));
+			// Two declared rows are seeded ahead of it, so it lands at 2.
+			expect(changes[1]).toEqual({ rows: { 2: { cells: { Qty: '1' } } } });
+			const once = table.write(changes[0] as TableData, null, load);
+			const twice = table.write(changes[1] as TableData, once, load);
+			expect(twice.trim().split('\n')).toEqual([
+				'| Item | Qty | Weight | Worn |',
+				'|---|---|---|---|',
+				'| Blade or two |  |  |  |',
+				'| Throwing knives |  |  |  |',
+				'| Lantern | 1 |  |  |',
+			]);
+		});
+
+		it('keeps focus in the row through the first commit, by parity', () => {
+			const { el, add, changes, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			const qty = draft.querySelector(
+				'td.sheetsmith-table-number input',
+			) as HTMLInputElement;
+			typeAndMove(nameOf(draft), 'Torch', qty);
+			// The view captures focus by index over the cell's controls, then
+			// rebuilds from the written note and restores the same index.
+			const index = Array.from(el.querySelectorAll(FOCUSABLE)).indexOf(qty);
+			expect(index).toBeGreaterThan(-1);
+			const written = table.write(changes[0] as TableData, PACK, inventory);
+			const after = openRender(written).el;
+			const landed = Array.from(after.querySelectorAll(FOCUSABLE))[index];
+			const row = landed?.closest('tr');
+			expect(landed?.closest('td')?.classList).toContain(
+				'sheetsmith-table-number',
+			);
+			expect(row).toBe(Array.from(after.querySelectorAll('tbody tr')).pop());
+			expect(
+				(row?.querySelector('.sheetsmith-table-name-input') as HTMLInputElement)
+					.value,
+			).toBe('Torch');
+		});
+
+		it("lands on the written row's delete from the draft's discard control", () => {
+			const { el, add, changes, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			const discard = draft.querySelector(
+				'.sheetsmith-table-remove-button',
+			) as HTMLElement;
+			typeAndMove(nameOf(draft), 'Torch', discard);
+			const index = Array.from(el.querySelectorAll(FOCUSABLE)).indexOf(discard);
+			const written = table.write(changes[0] as TableData, PACK, inventory);
+			const after = openRender(written).el;
+			const landed = Array.from(after.querySelectorAll(FOCUSABLE))[index];
+			expect(landed?.getAttribute('aria-label')).toBe('Delete Torch');
+		});
+
+		it('takes the draft away on Escape, and says so', () => {
+			const { add, changes, rowsDrawn, last, nameOf, status } = mount(PACK);
+			add.click();
+			const name = nameOf(last());
+			name.value = 'Tor';
+			name.dispatchEvent(new Event('input'));
+			escape(name);
+			expect(rowsDrawn()).toBe(2);
+			expect(document.activeElement).toBe(add);
+			expect(status()).toBe('New row discarded');
+			expect(changes).toEqual([]);
+		});
+
+		it("names the draft's discard control for what it does, and discards at once", () => {
+			const { el, add, changes, rowsDrawn, last, status } = mount(PACK);
+			add.click();
+			const discard = last().querySelector(
+				'.sheetsmith-table-remove-button',
+			) as HTMLElement;
+			expect(discard.getAttribute('aria-label')).toBe('Discard new row');
+			expect(discard.getAttribute('title')).toBe('Discard new row');
+			// A real row's control keeps its own name.
+			expect(
+				el
+					.querySelector('tbody .sheetsmith-table-remove-button')
+					?.getAttribute('aria-label'),
+			).toBe('Delete Dagger');
+			discard.click();
+			expect(rowsDrawn()).toBe(2);
+			expect(document.activeElement).toBe(add);
+			expect(status()).toBe('New row discarded');
+			expect(changes).toEqual([]);
+		});
+
+		it('writes nothing when the discard control is pressed over typed text', () => {
+			const { add, changes, rowsDrawn, last, nameOf, status } = mount(PACK);
+			add.click();
+			const draft = last();
+			const name = nameOf(draft);
+			name.value = 'Tor';
+			name.dispatchEvent(new Event('input'));
+			const discard = draft.querySelector(
+				'.sheetsmith-table-remove-button',
+			) as HTMLElement;
+			// The press takes no focus, so the field is never blurred into a commit.
+			const press = new PointerEvent('pointerdown', {
+				bubbles: true,
+				cancelable: true,
+			});
+			discard.dispatchEvent(press);
+			expect(press.defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(name);
+			discard.click();
+			expect(changes).toEqual([]);
+			expect(rowsDrawn()).toBe(2);
+			expect(draft.isConnected).toBe(false);
+			expect(status()).toBe('New row discarded');
+		});
+
+		it('goes back to no rows when a draft on an empty table is discarded', () => {
+			const { el, add, rowsDrawn, last, nameOf } = mount(null);
+			const empty = el.querySelector('.sheetsmith-table-empty')
+				?.parentElement as HTMLElement;
+			add.click();
+			expect(empty.hidden).toBe(true);
+			expect(rowsDrawn()).toBe(1);
+			escape(nameOf(last()));
+			expect(empty.hidden).toBe(false);
+			expect(el.querySelectorAll('tbody tr')).toHaveLength(1);
+		});
+
+		/** One task: where the Table judges where focus went. */
+		const settled = () => new Promise((resolve) => window.setTimeout(resolve, 0));
+
+		it("keeps the draft while focus stays the Table's", async () => {
+			const { el, add, rowsDrawn, last } = mount(PACK);
+			add.click();
+			const draft = last();
+			// Another row, Add row, and the draft's own cells, each judged.
+			(el.querySelector('tbody .sheetsmith-table-name-input') as HTMLElement).focus();
+			await settled();
+			add.focus();
+			await settled();
+			(draft.querySelector('.sheetsmith-level-ring') as HTMLElement).focus();
+			await settled();
+			expect(rowsDrawn()).toBe(3);
+			expect(last()).toBe(draft);
+		});
+
+		it('discards the draft when focus falls to the body', async () => {
+			const { add, rowsDrawn, last, nameOf, status } = mount(PACK);
+			add.click();
+			nameOf(last()).blur();
+			await settled();
+			expect(rowsDrawn()).toBe(2);
+			// Silently: the reader is already elsewhere.
+			expect(status()).toBe('New row');
+		});
+
+		it('keeps the draft when a press inside the Table sends focus to the body', async () => {
+			const { el, add, rowsDrawn, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			const cell = el.querySelector('tbody td') as HTMLElement;
+			cell.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			nameOf(draft).blur();
+			cell.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+			await settled();
+			expect(rowsDrawn()).toBe(3);
+			expect(last()).toBe(draft);
+		});
+
+		it('forgets a press inside that moved no focus, so a later fall to the body discards', async () => {
+			const { add, rowsDrawn, last, nameOf } = mount(PACK);
+			add.click();
+			const name = nameOf(last());
+			// A press moving the caret inside the focused name field.
+			name.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			name.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+			await settled();
+			expect(rowsDrawn()).toBe(3);
+			// Then a press outside the Table on nothing focusable.
+			name.blur();
+			await settled();
+			expect(rowsDrawn()).toBe(2);
+		});
+
+		it('keeps the draft when the window loses focus', async () => {
+			const { add, rowsDrawn, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+			try {
+				nameOf(draft).blur();
+				await settled();
+			} finally {
+				away.mockRestore();
+			}
+			expect(rowsDrawn()).toBe(3);
+			expect(last()).toBe(draft);
+		});
+
+		it('discards the draft silently when focus moves to another component', async () => {
+			const { add, rowsDrawn, status } = mount(PACK);
+			const elsewhere = document.createElement('input');
+			document.body.appendChild(elsewhere);
+			try {
+				add.click();
+				elsewhere.focus();
+				await settled();
+				expect(rowsDrawn()).toBe(2);
+				expect(status()).toBe('New row');
+			} finally {
+				elsewhere.remove();
+			}
+		});
+
+		it("discards the draft when focus moves into another component's panel", async () => {
+			const { add, rowsDrawn } = mount(PACK);
+			const anchor = document.body.createEl('button');
+			try {
+				add.click();
+				const panel = showAnchoredPanel(anchor, 'Elsewhere', 'other:0:Effect', null);
+				panel.body.createEl('button').focus();
+				await settled();
+				expect(rowsDrawn()).toBe(2);
+			} finally {
+				closeAnchoredPanel();
+				anchor.remove();
+			}
+		});
+
+		it('draws no second draft once the first has written, and focuses it', () => {
+			const { add, changes, rowsDrawn, last, nameOf } = mount(PACK);
+			add.click();
+			const draft = last();
+			const name = nameOf(draft);
+			name.value = 'Torch';
+			name.dispatchEvent(new Event('input'));
+			name.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+			);
+			expect(changes).toHaveLength(1);
+			// A press before the rebuild arrives.
+			add.focus();
+			add.click();
+			expect(rowsDrawn()).toBe(3);
+			expect(last()).toBe(draft);
+			expect(document.activeElement).toBe(name);
+		});
+
+		it('discards the draft on a re-render from unchanged data', () => {
+			const { el, add, rowsDrawn } = mount(PACK);
+			add.click();
+			expect(rowsDrawn()).toBe(3);
+			const data = stored(PACK, inventory);
+			table.render(el, inventory, data, contextFor(data, inventory));
+			expect(rowsDrawn()).toBe(2);
+		});
+
+		it('leaves nothing on the document when a full redraw throws the Table away', async () => {
+			// The view's grid draws every rebuild into a fresh cell, so no later
+			// render into the old container ever runs to tidy up after the draft:
+			// whatever it hung on the document would outlive it.
+			const { el, add, changes, nameOf, last } = mount(PACK);
+			const added = vi.spyOn(document, 'addEventListener');
+			try {
+				add.click();
+				const name = nameOf(last());
+				name.value = 'Tor';
+				name.dispatchEvent(new Event('input'));
+				expect(added).not.toHaveBeenCalled();
+				// A check scheduled, then the redraw before it runs.
+				name.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+				el.remove();
+				const data = stored(PACK, inventory);
+				const fresh = document.body.createDiv();
+				table.render(fresh, inventory, data, contextFor(data, inventory));
+				await settled();
+				expect(added).not.toHaveBeenCalled();
+				expect(changes).toEqual([]);
+			} finally {
+				added.mockRestore();
+			}
+		});
+
+		it('cancels a pending focus check when the draft goes', () => {
+			const { add, last, nameOf } = mount(PACK);
+			add.click();
+			const name = nameOf(last());
+			const scheduled = vi.spyOn(window, 'setTimeout');
+			const cleared = vi.spyOn(window, 'clearTimeout');
+			try {
+				// Escape blurs the field, which schedules a check, then discards.
+				name.focus();
+				escape(name);
+				const id = scheduled.mock.results[0]?.value as number;
+				expect(id).toBeDefined();
+				expect(cleared).toHaveBeenCalledWith(id);
+			} finally {
+				scheduled.mockRestore();
+				cleared.mockRestore();
+			}
+		});
+
+		it('is invisible to the totals and to every reader of the note', () => {
+			const { el, add, last } = mount(PACK);
+			const data = stored(PACK, inventory);
+			const resolver = makeFieldResolver(table, inventory, data, {
+				...NO_ENV,
+				sheet,
+			});
+			const read = () =>
+				JSON.stringify([
+					table.scopeValues?.(data, inventory),
+					table.scopeRows?.(data, inventory)?.(resolver),
+					table.scopeModifiers?.(data, inventory)?.(resolver),
+				]);
+			const total = () =>
+				el.querySelector('tfoot .sheetsmith-table-value')?.textContent;
+			const before = read();
+			expect(total()).toBe('11');
+			add.click();
+			const weight = last().querySelectorAll<HTMLInputElement>(
+				'td.sheetsmith-table-number input',
+			)[1] as HTMLInputElement;
+			weight.focus();
+			weight.value = '3';
+			weight.dispatchEvent(new Event('input'));
+			expect(total()).toBe('11');
+			expect(read()).toBe(before);
+		});
 	});
 
 	describe("the name column's floor", () => {
@@ -3292,25 +3815,36 @@ describe('table publishes its rows to an aggregate', () => {
 
 		it('grows when a row is added and edited', () => {
 			expect(readout(PACK)).toBe(24);
-			const added = commit(PACK, (el) =>
+			const added = commit(PACK, (el) => {
 				(
 					el.querySelector(
 						'.sheetsmith-table-add-button',
 					) as HTMLElement
-				).click(),
-			);
-			// A blank row is worth nothing, so the number holds while the player
-			// fills it in — and the row is really there, which the count says.
+				).click();
+				// The press draws a draft; its first commit writes the row.
+				const name = Array.from(
+					el.querySelectorAll<HTMLInputElement>(
+						'.sheetsmith-table-name-input',
+					),
+				).pop() as HTMLInputElement;
+				name.value = 'Torch';
+				name.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+				);
+			});
+			// A row with only a name is worth nothing, so the number holds while
+			// the player fills it in — and the row is really there, which the
+			// count says.
 			expect(readout(added)).toBe(24);
 			const env = envWith(inventory, added);
 			expect(
 				evaluate('count(inventory)', env.sheet, callsFrom(env)),
 			).toBe(4);
 
-			const filled = added.replace(
-				'|  |  |  |  |',
-				'| Torch | 2 | 1 | no |',
-			);
+			const line = added
+				.split('\n')
+				.find((one) => one.startsWith('| Torch |')) as string;
+			const filled = added.replace(line, '| Torch | 2 | 1 | no |');
 			expect(readout(filled)).toBe(26);
 		});
 
@@ -5315,6 +5849,39 @@ describe('table renders a modifier cell', () => {
 		expect(changes).toEqual([
 			{ rows: { 0: { cells: { Modifiers: 'armour_class +=' } } } },
 		]);
+	});
+
+	it("writes a draft row when a modifier is saved in the draft's cell, and keeps the draft while its panel has focus", async () => {
+		// `docs/features/table-add-row-draft.md`: the panel hangs off the body,
+		// so focus in it is outside the component and still the Table's.
+		closeAnchoredPanel();
+		const drew = drawn('Ring of Protection', { modifiers: withOutcome() });
+		document.body.appendChild(drew.el);
+		try {
+			(
+				drew.el.querySelector('.sheetsmith-table-add-button') as HTMLElement
+			).click();
+			const draft = Array.from(
+				drew.el.querySelectorAll('tbody tr'),
+			).pop() as HTMLElement;
+			(
+				draft.querySelector('.sheetsmith-table-modifier-button') as HTMLElement
+			).click();
+			const panel = document.querySelector('.sheetsmith-panel') as HTMLElement;
+			expect(panel.contains(document.activeElement)).toBe(true);
+			// Judged one task after focus left the Table's own DOM.
+			await new Promise((resolve) => window.setTimeout(resolve, 0));
+			expect(draft.isConnected).toBe(true);
+			choose(field(panel, 'Value'), 'armour_class');
+			expect(drew.changes).toEqual([
+				{
+					rows: {},
+					added: [{ name: '', cells: { Modifiers: 'armour_class +=' } }],
+				},
+			]);
+		} finally {
+			drew.el.remove();
+		}
 	});
 
 	it('does not append a twin when a second field commits before the re-read', () => {
