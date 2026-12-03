@@ -338,6 +338,22 @@ src/
 A new module goes in the folder naming what it *does*, not what it is *for*. A
 gesture used by pools belongs in `interaction/`, not in `components/`.
 
+### Tooling folders beside `src/`
+
+A top-level folder holds Node-run tooling. It is not bundled into `main.js`, and
+this file applies to it as it does to `src/`, §1's ladder included.
+
+```
+cdp/               one Chrome DevTools Protocol session over a WebSocket,
+                   shared by the harness's Chrome and harness/inspect.mjs. No
+                   dependency, and it knows none of its callers: it imports
+                   nothing from harness/ and names no feature, fixture or vault
+```
+
+Its `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`
+includes no `.mjs`, so neither lint nor type check covers it. Its `.test.mjs`
+files are the exception: vitest's default include runs them.
+
 ### A component and `obsidian`
 
 **A component imports nothing from `obsidian` for vault access, and nothing that
