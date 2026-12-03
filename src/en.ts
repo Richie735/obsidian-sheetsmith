@@ -30,6 +30,12 @@ export const TEXT = {
 	 */
 	openAsMarkdown: 'Open as Markdown',
 	/**
+	 * A Table draft's own delete control, its accessible name and its tooltip:
+	 * one control named twice, so renaming one renames the other
+	 * (`docs/features/table-add-row-draft.md`).
+	 */
+	discardNewRow: 'Discard new row',
+	/**
 	 * What a list of modifier groups is called where a change is aimed at one:
 	 * the **Value** select's optgroup and the chips under it, on the sheet's
 	 * modifier form and the layout editor's **Changes** alike
