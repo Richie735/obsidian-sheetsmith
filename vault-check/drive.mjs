@@ -1,0 +1,433 @@
+/*
+ * Driving a sheet in the real Obsidian with real input: opening a note as a
+ * sheet, finding a control, clicking, typing, pressing keys, pasting, waiting
+ * for the note on disk, resizing the pane, and photographing a component.
+ *
+ * **Each technique is one function, so a check never spells out raw CDP.** Every
+ * one of them was proved by hand against the app before it was written down
+ * here, and the reasons a function does what it does are the things the hand
+ * run found.
+ *
+ * `ctx` is the run's context: `{ send, evaluate, command, vault }`, where `send`
+ * and `evaluate` are raw CDP through the CLI's `dev:cdp` (`obsidian-cli.mjs`),
+ * `command` runs an Obsidian CLI command, and `vault` is the vault's path on
+ * disk. Nothing here knows a feature: a check passes in the labels and names.
+ *
+ * **Input goes through `Input.*`, never through a DOM method.** A `.click()` or
+ * an assigned `.value` skips the capture listeners and the gesture code the app
+ * runs on a real press, which is the whole of what a check is for.
+ */
+
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { sha256 } from './vault-guard.mjs';
+
+/**
+ * How long a commit may take to reach the note on disk. The hand run saw writes
+ * land 1 to 3s after the commit, through the view's save debounce; 8s is that
+ * with room for a loaded machine.
+ */
+export const WRITE_BOUND_MS = 8000;
+
+/**
+ * How long "nothing was written" is waited out. Longer than the slowest write
+ * the hand run saw (3s), so a write that was coming has arrived before the note
+ * is compared.
+ */
+export const SETTLE_MS = 4000;
+
+/** How long a sheet may take to open and draw its components. */
+const OPEN_BOUND_MS = 10000;
+
+/** How often a poll looks again. */
+const POLL_MS = 100;
+
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The page-side handle on the leaf a run opened. Kept on `window` because each
+ * evaluate is a separate call, and removed when the leaf is closed.
+ */
+const HANDLE = 'window.__sheetsmithVaultCheck';
+
+/** An expression yielding the opened sheet's root element. */
+const ROOT = `${HANDLE}.leaf.view.containerEl`;
+
+/**
+ * An expression yielding a component's element, found by its label. Scoped to
+ * the opened leaf, because the owner may have the same note open in another tab
+ * and a control found there would be the wrong one.
+ */
+const componentExpr = (label) =>
+	`[...${ROOT}.querySelectorAll('.sheetsmith-component-label')].find((el) => el.textContent === ${JSON.stringify(label)})?.parentElement`;
+
+/**
+ * An expression yielding one control inside a component, by its accessible
+ * name. Scoping to the component is required: "Bless Duration" exists in three
+ * components of the Records note.
+ */
+const controlExpr = (label, name) =>
+	`${componentExpr(label)}?.querySelector(${JSON.stringify(`[aria-label="${name}"]`)})`;
+
+/** Poll `probe` until it returns something other than null, or throw `what`. */
+async function until(probe, bound, what) {
+	const start = Date.now();
+	for (;;) {
+		const value = await probe();
+		if (value !== null && value !== undefined && value !== false) return value;
+		if (Date.now() - start > bound) throw new Error(what);
+		await wait(POLL_MS);
+	}
+}
+
+/**
+ * Open a vault note as a sheet in a new tab, and wait for it to draw.
+ *
+ * Opens with the CLI's `open … newtab`, which leaves the owner's own tabs as
+ * they are. The plugin's auto-open usually turns the leaf into a sheet; where it
+ * is still markdown after a moment, `sheetsmith:open-as-sheet` does. Resolves
+ * once the leaf is a sheet on that file and has drawn at least one component.
+ */
+export async function openSheet(ctx, path) {
+	await ctx.command('open', { path, newtab: true });
+	const leafState = `(() => {
+		const leaf = app.workspace.getMostRecentLeaf();
+		if (leaf?.view?.file?.path !== ${JSON.stringify(path)}) return null;
+		${HANDLE} = { leaf };
+		return leaf.view.getViewType();
+	})()`;
+	let type = await until(() => ctx.evaluate(leafState), OPEN_BOUND_MS, `${path} did not open.`);
+	if (type === 'markdown') {
+		await wait(1500);
+		type = await ctx.evaluate(`${HANDLE}.leaf.view.getViewType()`);
+		if (type === 'markdown') await ctx.command('command', { id: 'sheetsmith:open-as-sheet' });
+	}
+	await until(
+		() =>
+			ctx.evaluate(`(() => {
+				const leaf = ${HANDLE}.leaf;
+				if (leaf.view.getViewType() !== 'sheetsmith-sheet') return null;
+				return leaf.view.containerEl.querySelectorAll('.sheetsmith-component-label').length > 0;
+			})()`),
+		OPEN_BOUND_MS,
+		`${path} did not open as a sheet with its components drawn.`,
+	);
+}
+
+/** Close the leaf `openSheet` opened, if it is still open. */
+export async function closeSheet(ctx) {
+	await ctx.evaluate(`(() => {
+		const handle = ${HANDLE};
+		if (handle === undefined) return;
+		handle.leaf.detach();
+		delete ${HANDLE};
+	})()`);
+}
+
+/** Whether a leaf `openSheet` opened is still open, for the runner's cleanup. */
+export const hasOpenSheet = (ctx) => ctx.evaluate(`${HANDLE} !== undefined`);
+
+/** Throw unless a component with this label is drawn on the opened sheet. */
+export async function requireComponent(ctx, label) {
+	const found = await ctx.evaluate(`${componentExpr(label)} !== undefined`);
+	if (!found) throw new Error(`No component labelled "${label}" on the sheet.`);
+}
+
+/**
+ * Scroll an element into the middle of the pane and return its rect, so a click
+ * at its centre lands on it. `elementExpr` is an expression yielding the element
+ * or nothing; `what` names it in the error when there is nothing.
+ */
+async function rectOf(ctx, elementExpr, what) {
+	const rect = await ctx.evaluate(`(() => {
+		const el = ${elementExpr};
+		if (!el) return null;
+		el.scrollIntoView({ block: 'center', inline: 'nearest' });
+		const r = el.getBoundingClientRect();
+		return { x: r.x, y: r.y, width: r.width, height: r.height };
+	})()`);
+	if (rect === null) throw new Error(`No ${what}.`);
+	return rect;
+}
+
+/** A real left click at the centre of a rect: moved, pressed, released. */
+async function clickRect(ctx, rect) {
+	const x = rect.x + rect.width / 2;
+	const y = rect.y + rect.height / 2;
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+}
+
+/**
+ * Focus a control in place with a real click at the centre of its rect: a
+ * pointer press, which is what a reader does and what the app's own capture
+ * listeners see. The control is found by its accessible name in the component.
+ */
+export async function click(ctx, label, name) {
+	await clickRect(ctx, await rectOf(ctx, controlExpr(label, name), `control "${name}" in "${label}"`));
+}
+
+/**
+ * Click the first element in a component that matches a CSS selector and, where
+ * `text` is given, whose text is exactly that: for a control with no accessible
+ * name of its own, such as a group heading's toggle.
+ */
+export async function clickMatching(ctx, label, selector, text = null) {
+	const find = `[...(${componentExpr(label)}?.querySelectorAll(${JSON.stringify(selector)}) ?? [])]
+		.find((el) => ${text === null ? 'true' : `el.textContent === ${JSON.stringify(text)}`})`;
+	await clickRect(ctx, await rectOf(ctx, find, `"${selector}"${text === null ? '' : ` reading "${text}"`} in "${label}"`));
+}
+
+/** Select the whole of the focused text field, as Cmd+A would. */
+export async function selectAll(ctx) {
+	await ctx.evaluate('document.activeElement?.select?.()');
+}
+
+/** Type text into whatever has focus, as an input method commits it. */
+export async function type(ctx, text) {
+	await ctx.send('Input.insertText', { text });
+}
+
+const KEYS = {
+	Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
+	Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
+	Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+};
+
+/** Press and release one key: Enter, Escape or Tab. */
+export async function press(ctx, name) {
+	const key = KEYS[name];
+	if (key === undefined) throw new Error(`No key "${name}"; want one of ${Object.keys(KEYS).join(', ')}.`);
+	await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+	await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+}
+
+/**
+ * What the runner says, once, about the owner's clipboard. Only text is kept: a
+ * format-by-format save (`availableFormats` and `readBuffer`) does not work in
+ * Electron on macOS, where `availableFormats` names MIME types that
+ * `readBuffer` reads back as empty, and a combined `write` dropped an image and
+ * rewrote HTML. So the honest promise is the text alone.
+ */
+export const CLIPBOARD_NOTE = 'Clipboard: only text is kept across a run; an image or rich text on it is lost.';
+
+/**
+ * Paste text into whatever has focus with a real Cmd+V, and put the owner's
+ * clipboard text back straight after. The paste runs while the key event is
+ * dispatched, so the clipboard can be restored as soon as the call returns.
+ */
+export async function paste(ctx, text) {
+	await ctx.evaluate(`(() => {
+		const { clipboard } = require('electron');
+		window.__sheetsmithVaultCheckClipboard = clipboard.readText();
+		clipboard.writeText(${JSON.stringify(text)});
+	})()`);
+	try {
+		const v = { key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: 4 };
+		await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...v, commands: ['paste'] });
+		await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...v });
+	} finally {
+		await ctx.evaluate(`(() => {
+			require('electron').clipboard.writeText(window.__sheetsmithVaultCheckClipboard ?? '');
+			delete window.__sheetsmithVaultCheckClipboard;
+		})()`);
+	}
+}
+
+/** The current value of a control. */
+export const valueOf = (ctx, label, name) => ctx.evaluate(`${controlExpr(label, name)}?.value ?? null`);
+
+/** The text of a component's live status region, where its announcements go. */
+export const statusOf = (ctx, label) =>
+	ctx.evaluate(`${componentExpr(label)}?.querySelector('[aria-live]')?.textContent ?? null`);
+
+/** The accessible name of whatever has focus, or null. */
+export const focusedName = (ctx) => ctx.evaluate("document.activeElement?.getAttribute('aria-label') ?? null");
+
+/** Whether the focused element sits inside the component. */
+export const focusIn = (ctx, label) =>
+	ctx.evaluate(`${componentExpr(label)}?.contains(document.activeElement) ?? false`);
+
+/** Every element's text in a component, for a check looking for a sentence. */
+export const textsIn = (ctx, label, selector = '*') =>
+	ctx.evaluate(
+		`[...(${componentExpr(label)}?.querySelectorAll(${JSON.stringify(selector)}) ?? [])].map((el) => el.textContent)`,
+	);
+
+/** Run an expression with `component` bound to the labelled component. */
+export const inComponent = (ctx, label, body) =>
+	ctx.evaluate(`((component) => { ${body} })(${componentExpr(label)})`);
+
+/** Run an expression with `root` bound to the opened sheet's root element. */
+export const inSheet = (ctx, body) => ctx.evaluate(`((root) => { ${body} })(${ROOT})`);
+
+/** The items of Obsidian's suggestion popup, or null when none is open. */
+export const suggestions = (ctx) =>
+	ctx.evaluate(`(() => {
+		const open = [...document.querySelectorAll('.suggestion-container')].filter((el) => el.isShown());
+		if (open.length === 0) return null;
+		return open.flatMap((el) => [...el.querySelectorAll('.suggestion-item')].map((item) => item.textContent));
+	})()`);
+
+/** The bytes of a vault note on disk. */
+export const noteBytes = (ctx, path) => readFileSync(join(ctx.vault, path));
+
+/** The sha256 of a vault note on disk. */
+export const noteHash = (ctx, path) => sha256(noteBytes(ctx, path));
+
+/**
+ * Wait until the note's bytes differ from `before`, and return them. Throws
+ * after `WRITE_BOUND_MS` with nothing written.
+ */
+export async function waitForWrite(ctx, path, before) {
+	return until(
+		() => {
+			const now = noteBytes(ctx, path);
+			return now.equals(before) ? null : now;
+		},
+		WRITE_BOUND_MS,
+		`Nothing was written to ${path} within ${WRITE_BOUND_MS / 1000}s.`,
+	);
+}
+
+/**
+ * Wait out `SETTLE_MS` and return the note's bytes, for "nothing was written":
+ * a write that was coming has had its time.
+ */
+export async function settle(ctx, path) {
+	await wait(SETTLE_MS);
+	return noteBytes(ctx, path);
+}
+
+/** The left sidebar's size and whether it is collapsed, to put back later. */
+export const paneState = (ctx) =>
+	ctx.evaluate(`({ size: app.workspace.leftSplit.size, collapsed: app.workspace.leftSplit.collapsed })`);
+
+/** Put the left sidebar back as `paneState` found it. */
+export async function restorePane(ctx, state) {
+	await ctx.evaluate(`(async () => {
+		const split = app.workspace.leftSplit;
+		split.setSize(${Number(state.size)});
+		if (${state.collapsed === true} && !split.collapsed) split.collapse();
+		if (${state.collapsed !== true} && split.collapsed) split.expand();
+	})()`);
+}
+
+/** The page-side helper that sets the sidebar and measures a component, in one frame pair. */
+const measureAt = (label) => `
+	const split = app.workspace.leftSplit;
+	const original = split.size;
+	const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	const widthOf = () => ${componentExpr(label)}.getBoundingClientRect().width;
+	// Obsidian collapses a sidebar that leaves the main area too little room,
+	// so a size past that point is unreachable rather than measurable: it is
+	// reported as null and the sidebar is opened again at its old size.
+	const at = async (size) => {
+		split.setSize(size);
+		await frames();
+		if (split.collapsed) {
+			split.setSize(original);
+			split.expand();
+			await frames();
+			return null;
+		}
+		return widthOf();
+	};`;
+
+/**
+ * Find the left sidebar sizes that put a component's width on either side of a
+ * threshold: the narrowest reachable width at or above `atLeast`, and the widest
+ * reachable width at or below `atMost`.
+ *
+ * Widening the sidebar narrows the main area, so a component's width falls as
+ * the sidebar's size rises. The search walks the size up in steps until the
+ * width falls below each bound, then bisects the step to the pixel. Resolves to
+ * `{ over: { size, width }, under: { size, width } }`, or throws a sentence
+ * naming the bound that could not be reached in this window.
+ */
+export async function findPaneSizes(ctx, label, { atLeast, atMost }) {
+	const found = await ctx.evaluate(`(async () => {
+		${measureAt(label)}
+		const STEP = 64;
+		// The last size whose width still passes \`keep\`, by stepping then bisecting.
+		const last = async (from, keep) => {
+			let good = from;
+			let bad = null;
+			for (let size = from + STEP; size < 4000; size += STEP) {
+				const width = await at(size);
+				if (width === null || !keep(width)) { bad = size; break; }
+				good = size;
+			}
+			if (bad === null) return good;
+			while (bad - good > 1) {
+				const mid = Math.floor((good + bad) / 2);
+				const width = await at(mid);
+				if (width !== null && keep(width)) good = mid; else bad = mid;
+			}
+			return good;
+		};
+		const start = 0;
+		const first = await at(start);
+		if (first === null || first < ${Number(atLeast)}) {
+			split.setSize(original);
+			return { error: 'At the narrowest sidebar the component is ' + first + 'px, under ${Number(atLeast)}px.' };
+		}
+		const overSize = await last(start, (width) => width >= ${Number(atLeast)});
+		const overWidth = await at(overSize);
+		const underSize = (await last(overSize, (width) => width > ${Number(atMost)})) + 1;
+		const underWidth = await at(underSize);
+		split.setSize(original);
+		await frames();
+		if (underWidth === null || underWidth > ${Number(atMost)}) {
+			return { error: 'No sidebar size this window allows puts the component at ${Number(atMost)}px or under.' };
+		}
+		return { over: { size: overSize, width: overWidth }, under: { size: underSize, width: underWidth } };
+	})()`);
+	if (found.error) throw new Error(found.error);
+	return found;
+}
+
+/**
+ * Set the left sidebar to a size and return the component's width there, after
+ * two frames so the plugin's own `ResizeObserver` passes have run.
+ */
+export async function setPaneSize(ctx, label, size) {
+	return ctx.evaluate(`(async () => {
+		${measureAt(label)}
+		const width = await at(${Number(size)});
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		await frames();
+		return width;
+	})()`);
+}
+
+/**
+ * Photograph one component: `Page.captureScreenshot` clipped to its rect, after
+ * scrolling it into view, written as a PNG to `file`.
+ *
+ * A capture through the protocol renders a fresh frame. `dev:screenshot`
+ * returned a stale one while another app was in front, which is why this never
+ * uses it (`docs/features/vault-check.md`, Pilot results).
+ */
+export async function screenshot(ctx, label, file) {
+	const clip = await ctx.evaluate(`(() => {
+		const el = ${componentExpr(label)};
+		if (!el) return null;
+		// Centred rather than nearest: at the pane's bottom edge the status bar
+		// sits over the component and would be photographed with it.
+		el.scrollIntoView({ block: 'center' });
+		const r = el.getBoundingClientRect();
+		const x = Math.max(0, r.x);
+		const y = Math.max(0, r.y);
+		const right = Math.min(innerWidth, r.right);
+		const bottom = Math.min(innerHeight, r.bottom);
+		return { x, y, width: right - x, height: bottom - y, scale: 1 };
+	})()`);
+	if (clip === null) throw new Error(`No component labelled "${label}" to photograph.`);
+	await wait(150);
+	const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip });
+	writeFileSync(file, Buffer.from(data, 'base64'));
+	return file;
+}
