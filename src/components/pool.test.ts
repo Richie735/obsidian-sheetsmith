@@ -2103,7 +2103,8 @@ describe('pool amount control', () => {
 		const el = render();
 		const line = el.querySelector('.sheetsmith-pool-preview');
 		expect(line).not.toBeNull();
-		expect(line?.parentElement?.className).toBe('sheetsmith-pool');
+		// The card, whatever state classes it carries (a ceiling stamps one).
+		expect(line?.parentElement).toBe(el.querySelector('.sheetsmith-pool'));
 		expect(line?.nextElementSibling?.className).toBe('sheetsmith-pool-controls');
 		expect(line?.textContent).toBe('');
 	});
@@ -3526,5 +3527,91 @@ describe('a pool headline that does not fit', () => {
 		press(el.querySelectorAll<HTMLButtonElement>('.sheetsmith-pool-step')[1]);
 		expect(field.value).not.toBe('22');
 		expect(field.classList.contains('sheetsmith-headline-cut')).toBe(true);
+	});
+});
+
+describe('the card says when it draws a ceiling', () => {
+	/*
+	 * `docs/features/pool-value-hugs-ceiling.md`: the stylesheet sizes the value
+	 * to its digits, against its slash, only under `sheetsmith-pool-has-ceiling`,
+	 * because `:has()` is refused (`docs/PATTERNS.md` §5). A stamped class can go
+	 * stale where a selector could not, so every kind of ceiling is driven here,
+	 * and the class is held to the ceiling being drawn.
+	 */
+	const stamped = (el: HTMLElement) =>
+		el.querySelector('.sheetsmith-pool')?.classList.contains('sheetsmith-pool-has-ceiling');
+	const drawsCeiling = (el: HTMLElement) => el.querySelector('.sheetsmith-pool-ceiling') !== null;
+
+	it('stamps a calculated ceiling', () => {
+		const el = render({ max: 'level' }, { current: '3' }, { resolved: { max: 5 } });
+		expect(drawsCeiling(el)).toBe(true);
+		expect(stamped(el)).toBe(true);
+	});
+
+	it('stamps a ceiling that does not resolve, drawn as "?"', () => {
+		const el = render({ max: 'nowhere' }, { current: '3' }, { resolved: { max: null } });
+		expect(el.querySelector('.sheetsmith-pool-max-unresolved')?.textContent).toBe('?');
+		expect(stamped(el)).toBe(true);
+	});
+
+	it("stamps a character's max, held or not yet typed", () => {
+		const held = render({ max: undefined, maxSource: 'character' }, { current: '7', max: '12' });
+		expect(held.querySelector<HTMLInputElement>('.sheetsmith-pool-max-input')?.value).toBe('12');
+		expect(stamped(held)).toBe(true);
+		document.body.replaceChildren();
+		const empty = render({ max: undefined, maxSource: 'character' }, { current: '7' });
+		expect(empty.querySelector('.sheetsmith-pool-max-input')).not.toBeNull();
+		expect(stamped(empty)).toBe(true);
+	});
+
+	it('leaves an uncapped pool unstamped', () => {
+		const el = render({ max: undefined }, { current: '3' });
+		expect(drawsCeiling(el)).toBe(false);
+		expect(stamped(el)).toBe(false);
+	});
+});
+
+describe("the value field is sized to its characters beside a ceiling", () => {
+	/*
+	 * `docs/features/pool-value-hugs-ceiling.md`: `pool.ts` writes the count and
+	 * the stylesheet turns it into a `ch` width, so WebKit, with no
+	 * field-sizing, draws the box Chromium does. Every route that changes the
+	 * text has to reach the count, or the box keeps the last value's width.
+	 */
+	const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>('.sheetsmith-pool-current')!;
+	const chars = (el: HTMLElement) => field(el).style.getPropertyValue('--sheetsmith-pool-chars');
+	const key = (el: HTMLElement, name: string) =>
+		field(el).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+
+	it('counts the digits on render, for a calculated and a typed ceiling', () => {
+		expect(chars(render({ max: 'level' }, { current: '3' }, { resolved: { max: 5 } }))).toBe('1');
+		document.body.replaceChildren();
+		expect(chars(render({ max: undefined, maxSource: 'character' }, { current: '120', max: '150' }))).toBe('3');
+	});
+
+	it('counts two for an empty field, whose placeholder is wider than a digit', () => {
+		const el = render({}, null);
+		expect(field(el).value).toBe('');
+		expect(chars(el)).toBe('2');
+	});
+
+	it('follows a typed draft, a step across a digit count, and an Escape', () => {
+		const el = render({}, { current: '9' });
+		expect(chars(el)).toBe('1');
+		field(el).focus();
+		key(el, 'ArrowUp');
+		expect(field(el).value).toBe('10');
+		expect(chars(el)).toBe('2');
+		field(el).value = '120';
+		field(el).dispatchEvent(new Event('input', { bubbles: true }));
+		expect(chars(el)).toBe('3');
+		key(el, 'Escape');
+		expect(field(el).value).toBe('9');
+		expect(chars(el)).toBe('1');
+	});
+
+	it('writes no count on an uncapped field, which keeps its 4ch box', () => {
+		const el = render({ max: undefined }, { current: '3' });
+		expect(chars(el)).toBe('');
 	});
 });

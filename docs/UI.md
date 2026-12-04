@@ -805,7 +805,9 @@ case obeys it.
   1px (`docs/features/qualifier-fit-and-size.md`), is not held to this floor.
   Its focus ring is the one exception to the shared field ring: the same 2px
   of accent, drawn half inside its box, since 2px wholly outside reached the
-  slash beside it.
+  slash beside it. **The value beside a ceiling takes the same ring**, for the
+  same reason: its box hugs its digits 2px before the slash
+  (`docs/features/pool-value-hugs-ceiling.md`).
 - **A field asks for the numeric keypad only where every valid value is a
   non-negative whole number, and otherwise for `text`** [checked:
   `src/numeric-keypad-sites.test.ts`]. On an iPhone `inputMode = 'numeric'` is
@@ -1035,25 +1037,30 @@ that numbers hold still while they are stepped, and one summary line must not ca
 one fixed number field and one elastic one. Left-aligning a two-digit box answers
 the gap without buying the movement.
 
-**A Pool's value field is fixed at `4ch` wherever it fits, and elastic from
-`min(2ch, 100%)` only below its container threshold** [judgement]. That is not a departure from
-the ruling above, which is about fields on a summary line and stands as it is.
-Below `calc(6.4em + 14px)` of card (`docs/features/pool-ceiling-text-size.md`
+**Beside a ceiling, a Pool's value field is as wide as its digits; without one
+it is fixed at `4ch` wherever it fits, and elastic from `min(2ch, 100%)` only
+below its container threshold** [judgement]. That is not a departure from the
+ruling above, which is about fields on a summary line and stands as it is.
+**Beside a ceiling** the box is the value's characters in `ch`, which
+`pool.ts` writes as `--sheetsmith-pool-chars`, plus 2px a side for the focus
+ring, centred, on every engine (`docs/features/pool-value-hugs-ceiling.md`).
+A fixed `4ch` box put up to 29px of empty box between a one-digit value and
+its slash, which a reader took for a space; a fixed box with its digits at its
+end closed the gap but put a one-digit reading 17.3px right of the card's
+centre. So the box hugs the digits, the reading's ink sits on the card's
+centre at every digit count, and **crossing a digit count, `9 → 10` or
+`99 → 100`, moves the reading by half a digit**: the accepted cost, measured
+in that feature. Within a digit count nothing moves. **Without a ceiling**,
+below `calc(6.4em + 14px)` of card (`docs/features/pool-ceiling-text-size.md`
 re-derived it once the ceiling followed the sheet, and
 `docs/features/qualifier-fit-and-size.md` once a typed ceiling's padding was
-trimmed), a narrow cell has no room for the four-character
-slot beside a ceiling, so the slot drops to two and grows with its digits
-(`docs/features/pool-headline-narrow-fit.md`). `9 → 10` still moves nothing,
-but `99 → 100` widens the number by a digit and can wrap the ceiling onto a
-second line, which grows the card. That movement at a stepped digit-count
-boundary is the accepted cost of fitting a narrow card: the only box that
-holds still there is the `4ch` floor the narrow rule exists to lift. Also
-accepted: below the threshold the gap between the number and its ceiling
-varies with the number's digit count, about 14px for one digit and about 4px
-for three, because the field sizes to its content, and the ceiling's muted
-colour is what carries the grouping. The `2ch` floor is capped at the row, since
-in a one-unit cell on a 520px sheet a bare `2ch` beat the field's `max-width`
-and passed the card. **Below the card width three digits fit at, the number
+trimmed), the slot drops to two characters and grows with its digits
+(`docs/features/pool-headline-narrow-fit.md`). The threshold was derived for a
+four-character slot beside a ceiling, which no Pool has any more; it reaches
+only an uncapped Pool now, for which it is conservative, and it was kept so
+that Pool does not change. The `2ch` floor is capped at the row, since in a
+one-unit cell on a 520px sheet a bare `2ch` beat the field's `max-width` and
+passed the card. **Below the card width three digits fit at, the number
 also shrinks, after the slot and the ceiling have given way**, and is marked
 where it still does not fit (`docs/features/headline-narrow-cell.md`, which
 reverses `pool-headline-narrow-fit.md`'s "the number never shrinks").
