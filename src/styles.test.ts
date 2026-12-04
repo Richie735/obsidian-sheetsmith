@@ -6552,3 +6552,83 @@ describe('the sheet in forced colors (docs/features/sheet-contrast-pass.md)', ()
 		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, LONGHANDS)).toEqual([]);
 	});
 });
+
+describe("a pool's value sits against its ceiling's slash", () => {
+	/*
+	 * `docs/features/pool-value-hugs-ceiling.md`. Measured in the real app by
+	 * `npm run vault:check -- pool-value-hugs-ceiling`; this holds what that run
+	 * cannot say about the stylesheet: which rule declares what, and that it
+	 * outweighs every width rule it has to beat whatever their order.
+	 */
+	const CAPPED = '.sheetsmith-view .sheetsmith-pool-has-ceiling .sheetsmith-pool-current.sheetsmith-pool-current';
+	const FIELD = '.sheetsmith-view .sheetsmith-pool-current.sheetsmith-pool-current';
+	const FOCUS = '.sheetsmith-view .sheetsmith-pool-has-ceiling .sheetsmith-pool-current:focus';
+	const valueIn = (body: string, property: string): string | undefined =>
+		declarations(body)
+			.find((one) => one.startsWith(`${property}:`))
+			?.slice(property.length + 1)
+			.trim();
+
+	const capped = rulesNaming(CAPPED);
+	const widths = rulesNaming(FIELD);
+	const focus = rulesNaming(FOCUS);
+
+	it('finds the rules it is meant to be checking', () => {
+		expect(capped).toHaveLength(1);
+		expect(capped[0]?.context).toEqual([]);
+		// The base rule, the `@supports` one and the narrow card's.
+		expect(widths).toHaveLength(3);
+		expect(focus).toHaveLength(1);
+	});
+
+	it('sizes the box to the count pool.ts writes, plus the padding a side', () => {
+		const body = capped[0]?.body ?? '';
+		expect(valueIn(body, '--sheetsmith-pool-pad')).toBe('var(--size-2-1)');
+		expect(valueIn(body, 'width')).toBe(
+			// No fallback: `pool.ts` writes the count on render's paint, and the
+			// empty field's count is its `EMPTY_CHARS`, one copy.
+			'calc(var(--sheetsmith-pool-chars) * 1ch + 2 * var(--sheetsmith-pool-pad))',
+		);
+		expect(valueIn(body, 'min-width')).toBe('0');
+		expect(valueIn(body, 'padding')).toBe('var(--sheetsmith-pool-pad)');
+		// The box grows to its line and the padding on the block axis too, so
+		// the half-inside ring clears the digit at the largest text, and the
+		// negative margins hand that room back so the row does not move.
+		expect(valueIn(body, 'height')).toBe('auto');
+		expect(valueIn(body, 'margin-block')).toBe(
+			'calc((var(--input-height) - 1lh - 2 * var(--sheetsmith-pool-pad)) / 2)',
+		);
+		// Centred by the base rule, not realigned here.
+		expect(valueIn(body, 'text-align')).toBeUndefined();
+	});
+
+	it('outweighs every width rule it beats, so their order cannot matter', () => {
+		for (const rule of widths) {
+			const [, mine] = specificity(CAPPED);
+			const [, theirs] = specificity(rule.selector);
+			expect(mine).toBeGreaterThan(theirs);
+		}
+		// The uncapped floor is untouched.
+		const base = widths.filter((rule) => rule.context.length === 0);
+		expect(valueIn(base[0]?.body ?? '', 'min-width')).toBe('4ch');
+	});
+
+	it("draws the value's ring half inside, on one list with the typed ceiling's", () => {
+		const body = focus[0]?.body ?? '';
+		expect(selectorList(focus[0]?.selector ?? '')).toContain(
+			'.sheetsmith-view .sheetsmith-pool-ceiling .sheetsmith-pool-max-input:focus',
+		);
+		expect(valueIn(body, 'box-shadow')).toBe(
+			'inset 0 0 0 1px var(--interactive-accent), 0 0 0 1px var(--interactive-accent)',
+		);
+		expect(valueIn(body, 'outline-offset')).toBe('-1px');
+	});
+
+	it("gives no pool value end alignment", () => {
+		const values = rules(CSS_WITHOUT_COMMENTS).filter((rule) =>
+			selectorList(rule.selector).some((one) => one.includes('sheetsmith-pool-current')),
+		);
+		expect(values.length).toBeGreaterThan(3);
+		for (const rule of values) expect(valueIn(rule.body, 'text-align') ?? 'center').toBe('center');
+	});
+});

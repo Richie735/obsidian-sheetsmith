@@ -2880,10 +2880,14 @@ body {
    frame, to buy an alignment that only pays when two pools with different max
    digit-counts happen to sit side by side.
 
-   What centring costs is smaller than it sounds. `tabular-nums` means 54 to 55
-   moves nothing; only 99 to 100 shifts the number, by half a character, once in
-   a campaign. Baseline-aligned, because the two are different sizes and
-   centring them vertically would float the smaller one.
+   What centring costs is smaller than it sounds. Beside a ceiling the value's
+   box is its digits (`.sheetsmith-pool-has-ceiling`, below), so the reading's
+   ink, and not only its box, sits on the card's centre line, and
+   `tabular-nums` means 54 to 55 moves nothing. Only crossing a digit count,
+   9 to 10 or 99 to 100, shifts the reading, by half a digit
+   (`docs/features/pool-value-hugs-ceiling.md`, measured). Baseline-aligned,
+   because the two are different sizes and centring them vertically would
+   float the smaller one.
 
    **On a card too narrow for both, the ceiling wraps under the number**
    (`docs/features/pool-headline-narrow-fit.md`), centred by the same
@@ -2968,7 +2972,9 @@ body {
    `.sheetsmith-table-input`'s. None of the four is something `:hover` or
    `:focus` restyles, so lifting them together costs those rules nothing.
 
-   Four characters covers the ordinary pool. Where field-sizing is supported
+   Four characters covers the ordinary pool, which is the uncapped one now:
+   beside a ceiling the box is its digits on every engine (the rule after the
+   narrow one). Where field-sizing is supported
    the field grows past that instead of clipping a digit; where it is not —
    every non-Chromium engine, Obsidian mobile included — `width: auto` on an
    input falls back to its intrinsic ~20-character size, which is a blown-out
@@ -2998,13 +3004,16 @@ body {
 
 }
 
-/* **The slot gives way first.** Below the width today's reading needs to keep
-   a three-digit ceiling beside a four-character slot, the slot's floor drops
-   to two characters, and with field-sizing the field is as wide as its digits
-   from there. Two rather than one, so a single digit still gets a box the
-   hover and focus ring do not clamp onto, and `9 → 10` moves nothing.
+/* **The slot gives way first.** Below the threshold an uncapped value's floor
+   drops from four characters to two, and with field-sizing the field is as
+   wide as its digits from there. Two rather than one, so a single digit still
+   gets a box the hover and focus ring do not clamp onto, and `9 → 10` moves
+   nothing.
 
-   The threshold is that reading's width, and since the ceiling follows the
+   *The derivation, from when the rule governed a capped reading* (kept as the
+   record of where the number came from; see the paragraph after it). The
+   threshold was the width of a reading keeping a three-digit ceiling beside a
+   four-character slot, and since the ceiling follows the
    sheet (`docs/features/pool-ceiling-text-size.md`) most of it is `em`: the
    `4ch` slot at the value size, 4.59em on the card (the query's `em` is the
    Pool card's, the query container), and the widest three-digit ceiling's
@@ -3021,10 +3030,18 @@ body {
    the app; it never undercounts, and overshoots by up to 6px at large sizes,
    where a Pool in that band takes the `2ch` slot a little early.
 
-   Below the threshold the box is elastic: `99 → 100` widens the number by a
-   digit and can wrap the ceiling. Accepted, and recorded at `docs/UI.md` §9's
-   fixed-box ruling, because the only box that holds still is the `4ch` floor
-   this rule exists to lift.
+   **It now reaches only an uncapped Pool** (`docs/features/pool-value-hugs-ceiling.md`).
+   Beside a ceiling the value sets its own width and floor at (0,4,0), so it
+   has no slot to give way, and its reading wraps where the row runs out. The
+   threshold was derived for a capped reading and was not re-derived: for a
+   lone `4ch` field it is conservative, and re-deriving it would change the
+   uncapped Pool, which that feature keeps as it was.
+
+   Below the threshold an uncapped value's box is elastic from `2ch`:
+   `99 → 100` widens the number by a digit, which moves it by half a digit on
+   the card's centre line. Accepted, and recorded at `docs/UI.md` §9's ruling,
+   because the only box that holds still is the `4ch` floor this rule exists to
+   lift.
 
    Below the base rule, at its own (0,3,0), since `@container` adds no
    specificity and the later rule wins on order (`docs/UI.md` §4). */
@@ -3038,6 +3055,45 @@ body {
 		min-width: min(2ch, 100%);
 	}
 
+}
+
+/* **Beside a ceiling the box is the value's digits**
+   (`docs/features/pool-value-hugs-ceiling.md`). Centred in a fixed `4ch` box,
+   a one-digit value stood 29px from its slash in the app, and the empty box
+   read as a space that is not in the text. Its width is now its characters in
+   `ch` (`tabular-nums` makes every digit one), which `pool.ts` writes as
+   `--sheetsmith-pool-chars` on every paint, render's first included, plus the
+   padding a side that the focus ring needs to clear a single digit rather
+   than clamp onto it. **No fallback in the `var()`**: the count, an empty
+   field's included, is `pool.ts`'s alone (`EMPTY_CHARS`), and a second copy
+   here could only drift from it. Written
+   from `pool.ts` rather than left to `field-sizing: content` so that WebKit,
+   which has none, draws the same box. Centred, by the base rule, so the
+   reading's ink sits on the card's centre; crossing a digit count moves it by
+   half a digit, the accepted cost.
+
+   At (0,4,0), past the base width rule, the `@supports` one and the narrow
+   card's, whatever the order: none of them reaches a capped value. `min-width:
+   0` lifts the `4ch` and `2ch` floors; the base rule's `max-width: 100%` still
+   caps the box at the row, where the headline mark takes over. Inside the
+   `border-box` width, so the padding is counted once. */
+.sheetsmith-view .sheetsmith-pool-has-ceiling .sheetsmith-pool-current.sheetsmith-pool-current {
+	--sheetsmith-pool-pad: var(--size-2-1);
+	width: calc(var(--sheetsmith-pool-chars) * 1ch + 2 * var(--sheetsmith-pool-pad));
+	min-width: 0;
+	padding: var(--sheetsmith-pool-pad);
+	/* **The box is its line and the same room above and below it**, so the
+	   half-inside ring clears the digit on the block axis too. Obsidian's
+	   `input[type='text']` pins the field at `--input-height`, 30px, which
+	   at `text=24` is shorter than the 44.1px line, so a ring 1px inside the
+	   box was drawn over the digit's top and bottom
+	   (`docs/features/pool-value-hugs-ceiling.md`). `1lh` is the field's own
+	   line, the base rule's `1.05`. **The negative margins give the room back
+	   to the layout**: the margin box stays `--input-height` tall and centred
+	   where the pinned box was, so the row, the card and the digits' baseline
+	   do not move; only the hover fill and the ring grow around them. */
+	height: auto;
+	margin-block: calc((var(--input-height) - 1lh - 2 * var(--sheetsmith-pool-pad)) / 2);
 }
 
 .sheetsmith-pool-separator,
@@ -3216,8 +3272,16 @@ body {
    One width and colour, so the card still answers a press with one ring.
    The forced-colors escape hatch, the shared transparent outline, moves in
    by the same 1px, since the mode draws it where the shadow was and wholly
-   outside it met the slash the same way. */
-.sheetsmith-view .sheetsmith-pool-ceiling .sheetsmith-pool-max-input:focus {
+   outside it met the slash the same way.
+
+   **The value beside a ceiling takes the same ring, for the same geometry**
+   (`docs/features/pool-value-hugs-ceiling.md`): its box hugs its digits 2px
+   before the slash's box, so a ring wholly outside it ended on the slash.
+   Half inside, it stands 1px clear of the slash's box, and lies over the
+   value's 2px of padding, 1px clear of the digits. At (0,4,0), past the
+   shared focus rule below whatever the order. */
+.sheetsmith-view .sheetsmith-pool-ceiling .sheetsmith-pool-max-input:focus,
+.sheetsmith-view .sheetsmith-pool-has-ceiling .sheetsmith-pool-current:focus {
 	box-shadow:
 		inset 0 0 0 1px var(--interactive-accent),
 		0 0 0 1px var(--interactive-accent);

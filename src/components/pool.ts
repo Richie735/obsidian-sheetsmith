@@ -124,6 +124,13 @@ function recordsOf(data: PoolData | null): Record<string, string> {
 /** How long a refused step stays marked on the field. */
 const REFUSED_FLASH = 300;
 
+/**
+ * How many characters an empty value field is sized for beside a ceiling: its
+ * placeholder `—` is wider than one digit and under two at every size the
+ * card draws (`docs/features/pool-value-hugs-ceiling.md`).
+ */
+const EMPTY_CHARS = 2;
+
 /** How long the buffer stays lit after it swallows a step. */
 const ABSORB_FLASH = 180;
 
@@ -1225,6 +1232,24 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		};
 
 		/**
+		 * Beside a ceiling the field is as wide as what it holds, so its digits
+		 * sit against the slash and the reading's ink on the card's centre
+		 * (`docs/features/pool-value-hugs-ceiling.md`). The count, not a width:
+		 * the stylesheet holds the `ch` arithmetic and the ring's padding, and
+		 * this writes the one fact it cannot know, through `style.setProperty`
+		 * on a `--sheetsmith-*` property (`docs/PATTERNS.md` §5). Written here
+		 * rather than left to `field-sizing: content` so that WebKit, which has
+		 * none, draws the same box. Every route that changes the text — a typed
+		 * key, a step, a scrub, Escape, a commit — paints, and so reaches this.
+		 * An uncapped field carries no count and keeps its `4ch` box.
+		 */
+		const sizeToText = (): void => {
+			if (maxText === null) return;
+			const chars = input.value === '' ? EMPTY_CHARS : [...input.value].length;
+			input.style.setProperty('--sheetsmith-pool-chars', String(chars));
+		};
+
+		/**
 		 * Repaint everything derived from the draft: the proportional fill and
 		 * the boundary state. Called on every keystroke, step and scrub frame,
 		 * because a pool that only tells you where you are once you stop is
@@ -1274,7 +1299,9 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			);
 			// Every paint may have set the value in code — a step, a scrub, the
 			// optimistic paint after an adjustment — which resizes nothing the
-			// view's observer would see.
+			// view's observer would see. Sized first, so the fit reads the box
+			// the new value draws in.
+			sizeToText();
 			refitHeadline(input);
 		};
 
@@ -1575,6 +1602,22 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 
 		if (maxText !== null) {
 			const ceiling = reading.createSpan('sheetsmith-pool-ceiling');
+			/*
+			 * **Stamped by the statement that draws the ceiling, from the one
+			 * derivation that decides to draw it** (`docs/PATTERNS.md` §5, a
+			 * stamped class, not `:has()`). Beside a ceiling the value's box is
+			 * sized to its digits, which stay centred in it, with no `4ch` or
+			 * `2ch` floor, so they sit against the slash and the reading's ink
+			 * on the card's centre (`docs/features/pool-value-hugs-ceiling.md`;
+			 * the count is `sizeToText`'s). A selector could not
+			 * tell this alone: `:has()` is refused, and a value that is not its
+			 * reading's last child is also an uncapped one while the headline
+			 * mark is appended after it. The cost is the class's: it can go
+			 * stale where a `:has()` could not, so it sits here, on the branch
+			 * that draws `.sheetsmith-pool-ceiling`, and `pool.test.ts` holds it
+			 * to every kind of ceiling and to none.
+			 */
+			card.classList.add('sheetsmith-pool-has-ceiling');
 
 			const separator = ceiling.createSpan('sheetsmith-pool-separator');
 			separator.textContent = '/';
