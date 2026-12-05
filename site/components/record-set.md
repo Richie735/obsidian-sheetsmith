@@ -15,7 +15,7 @@ Each record is a `###` heading holding its name, a fenced block holding its fiel
 ## How it works
 
 - **Select** a record's arrow to open it. Recharge and Origin are set to show only inside the opened record, so a closed record shows only its name, its Timing and its Uses.
-- **Type** into a field to change it. Uses is a counter with a ceiling each record sets for itself: Steady Breath's is `1`, and Rallying Call's is the formula `prof`, drawn as 3 because it reads the Proficiency bonus card.
+- **Type** into a field to change it. Uses is a counter with a ceiling each record sets for itself: Steady Breath's is `1`, and Rallying Call's is the [formula](/guide/formulas) `prof`, drawn as 3 because it reads the Proficiency bonus card.
 - **Shown when** hides a field on the records where its condition does not hold. Uses is shown only where `Recharge != 0`, so Night Eyes, which never recharges, draws no Uses. A hidden field keeps its value.
 - **Group by** draws the records under one heading per value of a field, here Origin. Select a heading to collapse its group. Typing a new Origin into a record moves it to that group.
 - **Add a record** with **Add feature** under the list, and delete one with its trash button: the first press arms it and the second deletes.

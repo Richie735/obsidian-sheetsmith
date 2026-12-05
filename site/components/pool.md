@@ -10,7 +10,7 @@
 
 <!--@include: ../.generated/pool/pool.note.md-->
 
-The note holds the current points and the temporary points. It never holds the max while the max is a formula: the layout owns that, so every character on the layout gets the same rule.
+The note holds the current points and the temporary points. It never holds the max while the max is a [formula](/guide/formulas): the layout owns that, so every character on the layout gets the same rule.
 
 ## How it works
 

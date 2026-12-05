@@ -21,7 +21,7 @@ The note stores an embed, the same one you would type to show the picture in any
 
 ## Names other cards can read
 
-None. An Image publishes nothing, because the formula language has no pictures or text to work with.
+None. An Image publishes nothing, because the [formula language](/guide/formulas) has no pictures or text to work with.
 
 ## Settings
 
