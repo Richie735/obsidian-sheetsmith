@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Platform } from 'obsidian';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isPhone, mountExample } from './mount';
+import { isPhone, mountExample, pictureResource } from './mount';
 
 /*
  * The live example's page-level staging: the first example on a page decides
@@ -103,5 +103,16 @@ describe('mountExample', () => {
 		expect(note.querySelector('summary')?.textContent).toBe('What the note holds now');
 		expect(note.querySelector('code')?.textContent).toContain('sheet-layout: Pool example');
 		mounted.destroy();
+	});
+
+});
+
+describe('pictureResource', () => {
+	it('answers a mapped target through the base, and null for any other', () => {
+		const resource = pictureResource({ 'Portrait.png': '/images/samples/portrait.svg' }, (path) => `/site${path}`);
+		expect(resource('Portrait.png')).toBe('/site/images/samples/portrait.svg');
+		expect(resource('Other.png')).toBeNull();
+		expect(resource('https://example.com/Portrait.png')).toBeNull();
+		expect(pictureResource(undefined, (path) => path)('Portrait.png')).toBeNull();
 	});
 });

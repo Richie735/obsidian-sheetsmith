@@ -22,6 +22,14 @@ export interface Example {
 	samples: Sample[];
 	/** The id of the component the page documents, highlighted in the layout block. */
 	documented: string;
+	/**
+	 * The pictures the note embeds, from the embed's target as the note names it
+	 * (`Portrait.png`, the spelling a reader's vault would hold) to the file's
+	 * path under `site/public/`. The live example answers a component's
+	 * `resource` from this map and from nothing else, so a picture comes from the
+	 * site's own origin and no request leaves it.
+	 */
+	pictures?: Readonly<Record<string, string>>;
 }
 
 /** A name the documented component publishes, as its page lists it. */
@@ -30,8 +38,8 @@ export interface PublishedName {
 	name: string;
 	/** What it is, in a reader's words. */
 	meaning: string;
-	/** What it is worth on the primary example, which a test resolves. */
-	value: number | boolean;
+	/** What it is worth on the primary example, which a test resolves. Text where the name is text. */
+	value: number | boolean | string;
 }
 
 /** Everything one component page draws from. */
@@ -40,7 +48,11 @@ export interface ComponentPage {
 	type: string;
 	/** The page's examples by name, the primary first. */
 	examples: Readonly<Record<string, Example>>;
-	/** The names the page lists under "Names other cards can read". */
+	/**
+	 * The names the page lists under "Names other cards can read". Empty exactly
+	 * when the component publishes nothing, which `draw.test.ts` holds to its
+	 * declaring no `scopeValues`.
+	 */
 	published: readonly PublishedName[];
 	/**
 	 * Defaults no config field spec carries, by key, as the settings table

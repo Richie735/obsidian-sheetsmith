@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400">
+	<defs>
+		<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#2b2350"/>
+			<stop offset="0.55" stop-color="#8a4f7d"/>
+			<stop offset="1" stop-color="#f2a65a"/>
+		</linearGradient>
+	</defs>
+	<rect width="300" height="400" fill="url(#sky)"/>
+	<circle cx="228" cy="92" r="22" fill="#f8e3b0" opacity="0.85"/>
+	<circle cx="60" cy="60" r="1.6" fill="#f8e3b0"/>
+	<circle cx="110" cy="38" r="1.2" fill="#f8e3b0"/>
+	<circle cx="172" cy="70" r="1.4" fill="#f8e3b0"/>
+	<circle cx="40" cy="128" r="1.1" fill="#f8e3b0"/>
+	<path d="M0 300 L60 262 L118 286 L178 248 L240 278 L300 254 L300 400 L0 400 Z" fill="#3d2c4a"/>
+	<path d="M0 336 L80 318 L170 332 L250 314 L300 322 L300 400 L0 400 Z" fill="#251b30"/>
+	<path d="M150 132 C118 132 100 160 100 196 C100 214 106 228 112 238 C88 254 72 290 66 400 L234 400 C228 290 212 254 188 238 C194 228 200 214 200 196 C200 160 182 132 150 132 Z" fill="#140f1c"/>
+	<path d="M150 158 C132 158 122 176 122 198 C122 216 134 230 150 230 C166 230 178 216 178 198 C178 176 168 158 150 158 Z" fill="#2a2036"/>
+	<path d="M212 250 L222 400" stroke="#140f1c" stroke-width="6" stroke-linecap="round"/>
+	<circle cx="210" cy="246" r="7" fill="#f8c66b"/>
+</svg>

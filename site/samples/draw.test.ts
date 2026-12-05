@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { getComponent } from '../../src/components';
 import { drawSheet, sheetEnv } from '../../src/standalone/draw';
 import { applyEdit, readSections } from '../../src/standalone/sections';
 import { createHeadlineFit } from '../../src/view/headline-fit';
@@ -16,7 +17,10 @@ import { primaryExample } from './example';
 
 const examples = Object.values(PAGES).flatMap((page) => Object.entries(page.examples));
 
-function draw(example: Example): { root: HTMLElement; redraws: () => number } {
+function draw(
+	example: Example,
+	resource?: (target: string) => string | null,
+): { root: HTMLElement; redraws: () => number } {
 	const layout = layoutOf(example);
 	const bodies = bodiesOf(example);
 	const live = readSections(layout.components, bodies);
@@ -30,8 +34,25 @@ function draw(example: Example): { root: HTMLElement; redraws: () => number } {
 		redraw: () => {
 			count += 1;
 		},
+		...(resource === undefined ? {} : { extras: () => ({ resource }) }),
 	});
 	return { root, redraws: () => count };
+}
+
+/** An example's sheet, read and ready to edit, by page and example name. */
+function opened(slug: string, name: string) {
+	const example = PAGES[slug]?.examples[name];
+	if (example === undefined) throw new Error(`No ${name} example.`);
+	const layout = layoutOf(example);
+	const bodies = bodiesOf(example);
+	const live = readSections(layout.components, bodies);
+	const read = (path: string): unknown => sheetEnv(layout, live).env.sheet(path);
+	const entry = (id: string) => {
+		const found = live.find((one) => one.config.id === id);
+		if (found === undefined) throw new Error(`No ${id}.`);
+		return found;
+	};
+	return { example, bodies, read, entry };
 }
 
 describe('a page sample drawn standalone', () => {
@@ -40,12 +61,34 @@ describe('a page sample drawn standalone', () => {
 		expect(root.classList.contains('sheetsmith-view')).toBe(true);
 		expect(root.querySelectorAll('.sheetsmith-error')).toHaveLength(0);
 		for (const sample of example.samples) {
+			// A hidden label draws no text. Whether it still names the component to
+			// assistive tech is each component's own rule, and its own test's.
+			if ((sample.config as { hideLabel?: boolean }).hideLabel === true) continue;
 			expect(root.textContent, sample.config.label).toContain(sample.config.label);
 		}
 	});
 
-	it.each(Object.entries(PAGES))('%s lists names that resolve to what it states', (_slug, page) => {
-		expect(page.published.length).toBeGreaterThan(0);
+	it.each(examples)('%s asks for exactly the pictures it maps', (_name, example) => {
+		/*
+		 * The targets the drawn components hand `resource`, read by the plugin's
+		 * own embed parsing rather than a second copy of it here, so the map and
+		 * what the live example asks of it cannot disagree.
+		 */
+		const asked = new Set<string>();
+		draw(example, (target) => {
+			asked.add(target);
+			return null;
+		});
+		expect([...asked].sort()).toEqual(Object.keys(example.pictures ?? {}).sort());
+	});
+
+	it.each(Object.entries(PAGES))('%s lists names exactly when its component publishes any', (_slug, page) => {
+		const component = getComponent(page.type);
+		expect(component, page.type).toBeDefined();
+		expect(page.published.length === 0).toBe(component?.scopeValues === undefined);
+	});
+
+	it.each(Object.entries(PAGES).filter(([, page]) => page.published.length > 0))('%s lists names that resolve to what it states', (_slug, page) => {
 		const example = primaryExample(page);
 		const layout = layoutOf(example);
 		const { env } = sheetEnv(layout, readSections(layout.components, bodiesOf(example)));
@@ -53,32 +96,21 @@ describe('a page sample drawn standalone', () => {
 	});
 
 	it("moves the Pool's max from 22 to 34 when Level becomes 5, and writes only the copy in memory", () => {
-		const example = PAGES.pool?.examples.pool;
-		if (example === undefined) throw new Error('No Pool example.');
-		const layout = layoutOf(example);
-		const bodies = bodiesOf(example);
+		const { example, bodies, read, entry } = opened('pool', 'pool');
 		const before = noteText(example, bodies);
-		const live = readSections(layout.components, bodies);
-		expect(sheetEnv(layout, live).env.sheet('hit_points.max')).toBe(22);
-		const level = live.find((entry) => entry.config.id === 'level');
-		if (level === undefined) throw new Error('No Level card.');
-		applyEdit(level, { value: '5' }, bodies);
-		expect(sheetEnv(layout, live).env.sheet('hit_points.max')).toBe(34);
+		expect(read('hit_points.max')).toBe(22);
+		applyEdit(entry('level'), { value: '5' }, bodies);
+		expect(read('hit_points.max')).toBe(34);
 		expect(bodies.get('level')).toBe('```sheet\nvalue: 5\n```');
 		expect(noteText(example, bodies)).not.toBe(before);
 		expect(noteText(example, bodiesOf(example))).toBe(before);
 	});
 
 	it("moves the Computed card's reading when a first-level slot is filled", () => {
-		const example = PAGES.track?.examples['track-rows'];
-		if (example === undefined) throw new Error('No rows example.');
-		const layout = layoutOf(example);
-		const bodies = bodiesOf(example);
-		const live = readSections(layout.components, bodies);
-		expect(sheetEnv(layout, live).env.sheet('spell_slots.L1.left')).toBe(3);
-		const slots = live.find((entry) => entry.config.id === 'spell_slots');
-		if (slots === undefined) throw new Error('No Spell slots.');
-		applyEdit(slots, { values: { L1: '2' } }, bodies);
-		expect(sheetEnv(layout, live).env.sheet('spell_slots.L1.left')).toBe(2);
+		const { bodies, read, entry } = opened('track', 'track-rows');
+		expect(read('spell_slots.L1.left')).toBe(3);
+		applyEdit(entry('spell_slots'), { values: { L1: '2' } }, bodies);
+		expect(read('spell_slots.L1.left')).toBe(2);
 	});
+
 });

@@ -215,6 +215,9 @@ describe('a page settings table', () => {
 		(slug) => {
 			const page = PAGES[slug];
 			if (page === undefined) throw new Error(slug);
+			// Nothing to hold where the page supplies no default; Image, which has
+			// none, also declares no `sample` on purpose (`image.ts` header).
+			if (Object.keys(page.defaults).length === 0) return;
 			const component = getComponent(page.type);
 			if (component?.sample === undefined) throw new Error(`${page.type} has no sample.`);
 			for (const [key, value] of Object.entries(page.defaults)) {

@@ -13,7 +13,7 @@
  */
 
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useData } from 'vitepress';
+import { useData, withBase } from 'vitepress';
 import type { MountedExample } from './demo/mount';
 
 /** The one line under every example: what it is, how it falls short, and that nothing is kept. */
@@ -36,7 +36,7 @@ export const LiveExample = defineComponent({
 		onMounted(async () => {
 			const { mountExample } = await import('./demo/mount');
 			if (gone || sheet.value === null || note.value === null) return;
-			mounted = mountExample(sheet.value, note.value, props.sample, isDark.value);
+			mounted = mountExample(sheet.value, note.value, props.sample, isDark.value, withBase);
 			ready.value = true;
 		});
 		watch(isDark, (dark) => mounted?.setDark(dark));

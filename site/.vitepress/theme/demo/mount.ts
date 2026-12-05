@@ -26,6 +26,7 @@ import { readSections } from '../../../../src/standalone/sections';
 import { createHeadlineFit, resizeObserverOf } from '../../../../src/view/headline-fit';
 import { capturePosture, restorePosture } from '../../../../src/view/sheet-posture';
 import { exampleNamed } from '../../../samples';
+import type { Example } from '../../../samples/example';
 import { bodiesOf, layoutOf, noteText } from '../../../samples/files';
 
 /** What the component holds on to between mount and unmount. */
@@ -85,11 +86,32 @@ function setTheme(body: HTMLElement, dark: boolean): void {
 	body.toggleClass('theme-light', !dark);
 }
 
+/**
+ * A component's `resource`, answered from the example's own pictures and from
+ * nothing else: the target as the note names it, to the site's own file under
+ * its base path. Any other target is null, which a component draws as a
+ * picture the vault does not hold. Same origin, so no request leaves the site.
+ */
+export function pictureResource(
+	pictures: Example['pictures'],
+	withBase: (path: string) => string,
+): (target: string) => string | null {
+	return (target) => {
+		const path = pictures?.[target];
+		return path === undefined ? null : withBase(path);
+	};
+}
+
+/**
+ * `withBase` is VitePress's, handed in by the component rather than imported
+ * here, so this module and its test stay clear of VitePress's client runtime.
+ */
 export function mountExample(
 	sheet: HTMLElement,
 	noteHost: HTMLElement,
 	name: string,
 	dark: boolean,
+	withBase: (path: string) => string = (path) => path,
 ): MountedExample {
 	const body = sheet.ownerDocument.body;
 	const example = exampleNamed(name);
@@ -105,6 +127,7 @@ export function mountExample(
 	const bodies = bodiesOf(example);
 	const live = readSections(layout.components, bodies);
 	const headlineFit = createHeadlineFit(resizeObserverOf(sheet));
+	const resource = pictureResource(example.pictures, withBase);
 
 	const disclosure = noteHost.createEl('details');
 	disclosure.createEl('summary', { text: 'What the note holds now' });
@@ -117,7 +140,7 @@ export function mountExample(
 		const before = root?.isConnected === true ? root : null;
 		const posture = before === null ? null : capturePosture(before);
 		sheet.replaceChildren();
-		root = drawSheet(sheet, { layout, live, bodies, headlineFit, redraw: draw });
+		root = drawSheet(sheet, { layout, live, bodies, headlineFit, redraw: draw, extras: () => ({ resource }) });
 		if (posture !== null) restorePosture(root, posture);
 		noteCode.setText(noteText(example, bodies));
 	};
