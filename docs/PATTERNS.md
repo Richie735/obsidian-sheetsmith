@@ -347,8 +347,8 @@ gesture used by pools belongs in `interaction/`, not in `components/`.
 
 ### Tooling folders beside `src/`
 
-Two top-level folders hold Node-run tooling. Neither is bundled into `main.js`,
-and this file applies to both as it does to `src/`, §1's ladder included.
+Three top-level folders hold tooling. None is bundled into `main.js`, and this
+file applies to all three as it does to `src/`, §1's ladder included.
 
 ```
 cdp/               one Chrome DevTools Protocol session over a WebSocket,
@@ -363,10 +363,17 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    SHEETSMITH_TEST_VAULT names, and only through its guard:
                    refuse, back up, restore, verify. It knows no component,
                    and finds one by what every component carries
+site/              the user documentation, built by VitePress and published to
+                   GitHub Pages from a published release. Each component page's
+                   samples live under samples/, its settings tables and code
+                   blocks are generated from the registry by generate/ before
+                   the build, and its live example draws through
+                   src/standalone/ in a client-only chunk
 ```
 
 Their `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`
-includes no `.mjs`, so neither lint nor type check covers them. That gap is a
+includes no `.mjs`, so neither lint nor type check covers them. `site/`'s `.ts`,
+its `.vitepress/` included, is covered by both. That gap is a
 `docs/BACKLOG.md` row, not a licence. Their `.test.mjs` files are the exception:
 vitest's default include runs them.
 
