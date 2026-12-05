@@ -27,6 +27,7 @@ import { createHeadlineFit, resizeObserverOf } from '../../../../src/view/headli
 import { capturePosture, restorePosture } from '../../../../src/view/sheet-posture';
 import { exampleNamed } from '../../../samples';
 import type { Example } from '../../../samples/example';
+import type { RenderContext } from '../../../../src/types';
 import { bodiesOf, layoutOf, noteText } from '../../../samples/files';
 
 /** What the component holds on to between mount and unmount. */
@@ -102,6 +103,44 @@ export function pictureResource(
 	};
 }
 
+/** The reader's place a component asks the view to hold, and the callbacks that move it. */
+type Posture = Pick<
+	RenderContext,
+	'activeTab' | 'onActivateTab' | 'openRecords' | 'onToggleRecord' | 'collapsedGroups' | 'onToggleGroup'
+>;
+
+/**
+ * Where the reader is on the example, held for the page's life as the sheet view
+ * holds it for a note: which tab is open, which records are open and which
+ * groups are collapsed, by component id. Without it every redraw a commit makes
+ * starts over, so editing an opened record would close it and a Tab set would
+ * fall back to its first tab.
+ *
+ * Nothing is stored, and a reload starts over. A copy of the harness's own
+ * maps, kept here because folding the two into `src/standalone/` is a `src/`
+ * change (`docs/BACKLOG.md`).
+ */
+export function readerPosture(): (id: string) => Posture {
+	const activeTab = new Map<string, number>();
+	const openRecords = new Map<string, Set<number>>();
+	const collapsedGroups = new Map<string, Set<string>>();
+	/** A held set with one member added or taken away. */
+	const toggle = <T>(held: Map<string, Set<T>>, id: string, member: T, on: boolean): void => {
+		const set = held.get(id) ?? new Set<T>();
+		if (on) set.add(member);
+		else set.delete(member);
+		held.set(id, set);
+	};
+	return (id) => ({
+		activeTab: activeTab.get(id),
+		onActivateTab: (index: number) => activeTab.set(id, index),
+		openRecords: [...(openRecords.get(id) ?? [])],
+		onToggleRecord: (index: number, open: boolean) => toggle(openRecords, id, index, open),
+		collapsedGroups: [...(collapsedGroups.get(id) ?? [])],
+		onToggleGroup: (key: string, collapsed: boolean) => toggle(collapsedGroups, id, key, collapsed),
+	});
+}
+
 /**
  * `withBase` is VitePress's, handed in by the component rather than imported
  * here, so this module and its test stay clear of VitePress's client runtime.
@@ -128,6 +167,7 @@ export function mountExample(
 	const live = readSections(layout.components, bodies);
 	const headlineFit = createHeadlineFit(resizeObserverOf(sheet));
 	const resource = pictureResource(example.pictures, withBase);
+	const posture = readerPosture();
 
 	const disclosure = noteHost.createEl('details');
 	disclosure.createEl('summary', { text: 'What the note holds now' });
@@ -138,10 +178,17 @@ export function mountExample(
 		// The view's own focus and scroll carried across the rebuild a commit
 		// makes, as the harness and the sheet view both do.
 		const before = root?.isConnected === true ? root : null;
-		const posture = before === null ? null : capturePosture(before);
+		const focus = before === null ? null : capturePosture(before);
 		sheet.replaceChildren();
-		root = drawSheet(sheet, { layout, live, bodies, headlineFit, redraw: draw, extras: () => ({ resource }) });
-		if (posture !== null) restorePosture(root, posture);
+		root = drawSheet(sheet, {
+			layout,
+			live,
+			bodies,
+			headlineFit,
+			redraw: draw,
+			extras: ({ config }) => ({ resource, ...posture(config.id) }),
+		});
+		if (focus !== null) restorePosture(root, focus);
 		noteCode.setText(noteText(example, bodies));
 	};
 	draw();
