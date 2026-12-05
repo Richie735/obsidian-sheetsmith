@@ -54,9 +54,51 @@ export const EXTRA_ROW_PROPERTIES: Partial<Record<Kind, readonly EntryColumnSpec
  */
 export const SETTINGS_HEADINGS = ['Setting', 'Type', 'Default', 'Description'] as const;
 
+/**
+ * What the rows editor draws on each declared row, in its order: the name, the
+ * stat it hangs off where the field offers one, and the name it publishes as.
+ * Literals in `src/editor/list-fields.ts`, held equal by the test.
+ */
+function rowsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
+	return [
+		{ key: 'label', heading: 'Row name' },
+		...(field.statsField === undefined ? [] : [{ key: 'stat', heading: 'Stat' }]),
+		{ key: 'key', heading: 'Publishes as' },
+	];
+}
+
+/**
+ * What the columns editor draws on each column: its grid of key, heading and
+ * type, then the detail line's formula and flags, in the editor's order. A flag the field's
+ * `columnOptions` withholds is left out, as the editor leaves it out. The
+ * heading's word is the field's own where it names one. Every literal here is
+ * held to `list-fields.ts` by the test.
+ */
+function columnsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
+	const offers = field.columnOptions;
+	return [
+		{ key: 'key', heading: 'Key' },
+		{ key: 'name', heading: offers?.heading ?? 'Heading' },
+		{ key: 'type', heading: 'Holds' },
+		{ key: 'formula', heading: 'Formula' },
+		...(offers?.total === false ? [] : [{ key: 'total', heading: 'Show a total' }]),
+		...(offers?.publish === false ? [] : [{ key: 'publish', heading: 'Publish per row' }]),
+		...(offers?.hideHeading === false ? [] : [{ key: 'hideHeading', heading: 'Hide heading' }]),
+	];
+}
+
 /** Every per-row property a list field's rows carry, as the table names them. */
 export function rowProperties(field: ConfigFieldSpec): readonly EntryColumnSpec[] {
-	return [...(field.entryColumns ?? []), ...(EXTRA_ROW_PROPERTIES[field.kind] ?? [])];
+	// A per-row or per-entry checkbox, named by the field itself, so it cannot
+	// drift from the editor, which reads the same spec.
+	const flag = field.entryFlag ?? field.rowFlag;
+	return [
+		...(field.entryColumns ?? []),
+		...(EXTRA_ROW_PROPERTIES[field.kind] ?? []),
+		...(field.kind === 'rows' ? rowsProperties(field) : []),
+		...(field.kind === 'columns' ? columnsProperties(field) : []),
+		...(flag === undefined ? [] : [{ key: flag.key, heading: flag.label }]),
+	];
 }
 
 /** A cell's text, safe inside a markdown table row. */
@@ -99,7 +141,7 @@ function descriptionOf(field: ConfigFieldSpec, fields: readonly ConfigFieldSpec[
 	const rows = rowProperties(field);
 	if (rows.length > 0) {
 		parts.push(
-			`Each row: ${rows.map((column) => `**${column.heading}** (${code(column.key)})`).join(', ')}.`,
+			`${field.kind === 'columns' ? 'Each column' : 'Each row'}: ${rows.map((column) => `**${column.heading}** (${code(column.key)})`).join(', ')}.`,
 		);
 	}
 	const when = field.visibleWhen;
