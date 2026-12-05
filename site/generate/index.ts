@@ -1,6 +1,6 @@
 /*
- * Every generated fragment the component pages include, by its path under
- * `site/.generated/`.
+ * Every generated fragment the component pages and the guide pages include, by
+ * its path under `site/.generated/`.
  *
  * Run in Node before VitePress by `site/generate.mjs`, which bundles this with
  * the `obsidian` alias VitePress's own config loader would not apply
@@ -14,6 +14,7 @@ import { componentDisplayName } from '../../src/editor/component-name';
 import type { ComponentPage, PublishedName } from '../samples/example';
 import { PAGES } from '../samples';
 import { layoutBlock, noteBlock } from './blocks';
+import { guideFragments } from './guide';
 import { settingsTable } from './settings-table';
 
 /** The page's title and its one line: the editor's name, and the picker's. */
@@ -49,5 +50,5 @@ export function fragments(): Record<string, string> {
 			out[`${slug}/${name}.note.md`] = noteBlock(example);
 		}
 	}
-	return out;
+	return { ...out, ...guideFragments() };
 }

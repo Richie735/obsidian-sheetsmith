@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { listComponentTypes } from '../../src/components';
 import { componentDisplayName } from '../../src/editor/component-name';
-import { COMPONENT_GROUPS, componentSidebar } from './sidebar';
+import { COMPONENT_GROUPS, componentSidebar, GUIDE_SECTION, siteSidebar } from './sidebar';
 
 /*
  * The site's navigation against the registry (`docs/features/user-docs-site.md`,
@@ -66,5 +66,22 @@ describe('the component sidebar', () => {
 				items: [{ text: 'Pool', link: '/components/pool' }, { text: 'Future, coming' }],
 			},
 		]);
+	});
+});
+
+describe('the guide section', () => {
+	it('comes first, above the components', () => {
+		const sections = siteSidebar();
+		expect(sections[0]).toBe(GUIDE_SECTION);
+		expect(sections[1]?.text).toBe('Values');
+		expect(sections.slice(1)).toEqual(componentSidebar());
+	});
+
+	it('links only to pages that exist', () => {
+		expect(GUIDE_SECTION.items.map((item) => item.text)).toEqual(['Getting started', 'Formulas', 'Recipes']);
+		for (const item of GUIDE_SECTION.items) {
+			const file = fileURLToPath(new URL(`..${item.link ?? ''}.md`, import.meta.url));
+			expect(existsSync(file), file).toBe(true);
+		}
 	});
 });

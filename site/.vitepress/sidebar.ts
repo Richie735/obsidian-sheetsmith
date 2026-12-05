@@ -1,5 +1,5 @@
 /*
- * The site's component list, as plain data.
+ * The site's sidebar: the guide's pages, then the component list, as plain data.
  *
  * Plain rather than computed from the registry because VitePress loads its
  * config through a bundler that leaves bare imports external and applies no
@@ -85,4 +85,19 @@ export function componentSidebar(groups: readonly ComponentGroup[] = COMPONENT_G
 				: { text: entry.name, link: entry.page },
 		),
 	}));
+}
+
+/** The guide's pages, first in the sidebar, above the components. */
+export const GUIDE_SECTION: SidebarSection = {
+	text: 'Guide',
+	items: [
+		{ text: 'Getting started', link: '/guide/getting-started' },
+		{ text: 'Formulas', link: '/guide/formulas' },
+		{ text: 'Recipes', link: '/guide/recipes' },
+	],
+};
+
+/** The whole sidebar: the guide first, then every component under its heading. */
+export function siteSidebar(): SidebarSection[] {
+	return [GUIDE_SECTION, ...componentSidebar()];
 }

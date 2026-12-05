@@ -4,9 +4,12 @@ import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
 import { serialiseLayout } from '../../src/parse/layout';
 import { PAGES } from '../samples';
 import { layoutOf } from '../samples/files';
+import { RECIPE_EXAMPLES } from '../samples/recipes';
 import {
+	BLANK_SOURCE_LABEL,
 	entryLines,
 	fenceFor,
+	layoutFence,
 	layoutBlock,
 	noteBlock,
 	PASTE_SOURCE_LABEL,
@@ -26,17 +29,27 @@ describe('the layout block', () => {
 	it.each(examples)('%s is the serialised layout, the documented entry highlighted', (_name, example) => {
 		const serialised = serialiseLayout(layoutOf(example));
 		const block = layoutBlock(example);
-		const [first, last] = entryLines(serialised, example.documented);
+		// A component page's example always names the entry it documents.
+		expect(example.documented).toBeDefined();
+		const [first, last] = entryLines(serialised, example.documented ?? '');
 		expect(block.startsWith(`\`\`\`json{${first}-${last}}\n${serialised}\`\`\`\n`)).toBe(true);
 		const lines = serialised.split('\n');
 		const entry = lines.slice(first - 1, last).join('\n');
 		expect(JSON.parse(entry.replace(/,$/, ''))).toMatchObject({ id: example.documented });
 	});
 
+	it('highlights nothing where an example documents no one entry, as a recipe does', () => {
+		const recipe = RECIPE_EXAMPLES.rests;
+		if (recipe === undefined) throw new Error('No rest recipe.');
+		const serialised = serialiseLayout(layoutOf(recipe));
+		expect(layoutFence(recipe)).toBe(`\`\`\`json\n${serialised}\`\`\`\n`);
+	});
+
 	it("names the New layout dialog's controls in its own words", () => {
 		const source = readFileSync(new URL('../../src/editor/new-layout.ts', import.meta.url), 'utf8');
 		expect(source).toContain(`setName('${START_FROM_LABEL}')`);
 		expect(source).toContain(`'${PASTE_SOURCE_LABEL}')`);
+		expect(source).toContain(`'${BLANK_SOURCE_LABEL}')`);
 		const block = layoutBlock(Object.values(PAGES)[0]?.examples.pool ?? examples[0]![1]);
 		expect(block).toContain(
 			`select **${NEW_LAYOUT_LABEL}** in the layout editor, set **${START_FROM_LABEL}** to **${PASTE_SOURCE_LABEL}**, and paste it.`,

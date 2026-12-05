@@ -8,6 +8,7 @@
  * character note would hold for it.
  */
 
+import type { ModifierDefinition } from '../../src/types';
 import type { Sample } from '../../src/standalone/sample';
 
 /** One small layout a page draws live and prints as its two code blocks. */
@@ -24,10 +25,21 @@ export interface Example {
 	triggers?: string[];
 	/** The layout's function library, where the example needs one. */
 	functions?: string[];
+	/**
+	 * The layout's modifier definitions, where a row of the example names one
+	 * rather than spelling its change in the cell.
+	 */
+	modifiers?: ModifierDefinition[];
 	/** Every component in the layout, with what the note stores for it. */
 	samples: Sample[];
-	/** The id of the component the page documents, highlighted in the layout block. */
-	documented: string;
+	/**
+	 * The id of the component the page documents, highlighted in the layout
+	 * block. A component page's example always names one, which
+	 * `samples.test.ts` holds to the page's type. A guide example names one only
+	 * where a single entry is its subject; a recipe or the formula sheet, whose
+	 * subject is the whole small layout, highlights nothing.
+	 */
+	documented?: string;
 	/**
 	 * The pictures the note embeds, from the embed's target as the note names it
 	 * (`Portrait.png`, the spelling a reader's vault would hold) to the file's

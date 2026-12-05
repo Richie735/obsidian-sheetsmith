@@ -5,7 +5,7 @@ import { drawSheet, sheetEnv } from '../../src/standalone/draw';
 import { applyEdit, readSections } from '../../src/standalone/sections';
 import { createHeadlineFit } from '../../src/view/headline-fit';
 import { boundTo, planTrigger } from '../../src/view/reset-plan';
-import { PAGES } from '.';
+import { exampleNamed, namedExamples, PAGES } from '.';
 import type { ScopeEntry } from '../../src/types';
 import type { Example } from './example';
 import { bodiesOf, layoutOf, noteText } from './files';
@@ -17,7 +17,11 @@ import { primaryExample } from './example';
  * error, and with the names its page lists resolving to the values it states.
  */
 
-const examples = Object.values(PAGES).flatMap((page) => Object.entries(page.examples));
+/*
+ * Every example on the site, the guide's included, but the formula ring: its two
+ * cards show `?` by design, which is what the formula reference says of it.
+ */
+const examples = namedExamples().filter(([name]) => name !== 'formula-ring');
 
 function draw(
 	example: Example,
@@ -43,7 +47,12 @@ function draw(
 
 /** An example's sheet, read and ready to edit, by page and example name. */
 function opened(slug: string, name: string) {
-	const example = PAGES[slug]?.examples[name];
+	return openedNamed(PAGES[slug]?.examples[name] === undefined ? `${slug}/${name}` : name);
+}
+
+/** An example's sheet, read and ready to edit, by the example's name alone. */
+function openedNamed(name: string) {
+	const example = exampleNamed(name);
 	if (example === undefined) throw new Error(`No ${name} example.`);
 	const layout = layoutOf(example);
 	const bodies = bodiesOf(example);
@@ -294,5 +303,41 @@ describe('a page sample drawn standalone', () => {
 		expect(read('hit_points')).toBe(18);
 		expect(read('armor_class')).toBe(15);
 		expect(read('pages')).toBeUndefined();
+	});
+
+	/*
+	 * The guide pages' results (`docs/features/user-docs-site.md`, the fourth
+	 * addendum): each number a guide page states, held on its own example.
+	 */
+
+	it('moves the getting-started max from 22 to 34 when Level becomes 5', () => {
+		const { bodies, read, entry } = openedNamed('getting-started');
+		expect(read('hit_points.max')).toBe(22);
+		applyEdit(entry('level'), { value: '5' }, bodies);
+		expect(read('hit_points.max')).toBe(34);
+	});
+
+	it('reads the death saves by row', () => {
+		const { read } = openedNamed('death-saves');
+		expect(read('death_saves.successes')).toBe(1);
+		expect(read('death_saves.failures.left')).toBe(1);
+	});
+
+	it.each([
+		['at rest', {}, 15],
+		['with Mage Armor on', { 0: { cells: { Active: 'yes' } } }, 18],
+		['with Barkskin on instead', { 1: { cells: { Active: 'yes' } } }, 16],
+		['with both on', { 0: { cells: { Active: 'yes' } }, 1: { cells: { Active: 'yes' } } }, 18],
+	])('gives Armor class its Mage Armor recipe reading %s', (_when, rows, armor) => {
+		const { bodies, read, entry } = openedNamed('mage-armor');
+		if (Object.keys(rows).length > 0) applyEdit(entry('effects'), { rows }, bodies);
+		expect(read('armor_class')).toBe(armor);
+	});
+
+	it('moves Level from 3 to 4 and the max from 26 to 31 when a level row is added', () => {
+		const { bodies, read, entry } = openedNamed('level-history');
+		expect([read('level'), read('hit_points.max')]).toEqual([3, 26]);
+		applyEdit(entry('level_history'), { rows: {}, added: [{ name: '4', cells: { Class: 'Wizard', HP: '3' } }] }, bodies);
+		expect([read('level'), read('hit_points.max')]).toEqual([4, 31]);
 	});
 });

@@ -8,7 +8,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { defineConfig, postcssIsolateStyles } from 'vitepress';
-import { componentSidebar } from './sidebar';
+import { siteSidebar } from './sidebar';
 
 const REPOSITORY = 'https://github.com/Richie735/obsidian-sheetsmith';
 
@@ -25,9 +25,10 @@ export default defineConfig({
 	themeConfig: {
 		nav: [
 			{ text: 'Home', link: '/' },
+			{ text: 'Guide', link: '/guide/getting-started', activeMatch: '/guide/' },
 			{ text: 'Components', link: '/components/pool', activeMatch: '/components/' },
 		],
-		sidebar: componentSidebar(),
+		sidebar: siteSidebar(),
 		socialLinks: [{ icon: 'github', link: REPOSITORY }],
 		search: { provider: 'local' },
 		outline: { level: [2, 3] },

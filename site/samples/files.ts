@@ -16,6 +16,8 @@ import {
 	setSectionBody,
 } from '../../src/parse/character';
 import { walkLayout } from '../../src/view/grid-cells';
+import type { Sample } from '../../src/standalone/sample';
+import type { ComponentConfig } from '../../src/types';
 import type { Example } from './example';
 
 /**
@@ -27,6 +29,27 @@ export function sheetFence(...lines: string[]): string {
 	return ['```sheet', ...lines, '```'].join('\n');
 }
 
+/**
+ * A Computed card, as the component picker's **Computed** entry sets one up:
+ * only the derived number shows, unsigned, and the note stores nothing for it.
+ * One spelling for the guide's samples, so no two of them disagree on the flags.
+ */
+export function computed(id: string, label: string, derived: string, position: ComponentConfig['position']): Sample {
+	return {
+		config: {
+			id,
+			type: 'card',
+			label,
+			derived,
+			signed: false,
+			hideValue: true,
+			hideNote: true,
+			position,
+		} as ComponentConfig,
+		body: null,
+	};
+}
+
 /** The example's layout file, as `serialiseLayout` would be handed it. */
 export function layoutOf(example: Example): Layout {
 	return {
@@ -34,6 +57,7 @@ export function layoutOf(example: Example): Layout {
 		columns: example.columns,
 		...(example.triggers === undefined ? {} : { triggers: example.triggers }),
 		...(example.functions === undefined ? {} : { functions: example.functions }),
+		...(example.modifiers === undefined ? {} : { modifiers: example.modifiers }),
 		components: example.samples.map((sample) => sample.config),
 	};
 }

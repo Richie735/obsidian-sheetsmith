@@ -143,3 +143,19 @@
 		align-self: center;
 	}
 }
+
+/*
+ * A formula in the formula reference's tables stays on one line. Wrapped, a
+ * long one broke mid-expression with room to spare in the next column, and a
+ * dangling `0)` on its own line read as another formula. Only from 640px,
+ * the width the settings tables stack at too: on a phone a formula held whole
+ * pushed the Gives column off the screen, and a sentence there broke one word a
+ * line, so a narrow screen wraps both columns as it did before. The class is
+ * the generator's (`FORMULA_TABLE_CLASS`, held equal by
+ * `generate/guide.test.ts`).
+ */
+@media (min-width: 640px) {
+	.vp-doc .sheetsmith-docs-formula-table td code {
+		white-space: nowrap;
+	}
+}
