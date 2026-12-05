@@ -15,6 +15,9 @@
  * - `card-chosen-light-1280.png`, `card-set-changed-light-1280.png`,
  *   `table-added-light-1280.png` and `roster-changed-light-1280.png`: one edit
  *   on each of those pages, each with a check that its number moved.
+ * - `record-set-opened-light-1280.png`, `stat-block-switched-light-1280.png` and
+ *   `tab-set-switched-light-1280.png`: a record opened and edited, a form
+ *   switched and a tab chosen, each with checks on what moved and what held.
  * - `pool-phone-light-390.png`: a coarse pointer on a 390 × 844 screen, with
  *   the example's own phone detection asserted on `body` before the shot. It
  *   deliberately does not stage the classes itself, so a detection that failed
@@ -25,8 +28,9 @@
  * theme toggle still switches, no request leaves the site, typing 5 into Level
  * moves the max to 34 and Increase moves the current to 19, the edits write
  * nothing to storage and request nothing off the site, a reload puts all three
- * numbers back, a site link outside the example keeps the site's color, and the
- * Image and Passport pages draw their picture with no request leaving the site.
+ * numbers back, a site link outside the example keeps the site's color, the
+ * Image and Passport pages draw their picture with no request leaving the site,
+ * and no request leaves the Record set, Stat block, Group and Tab set pages.
  */
 
 import { createServer } from 'node:http';
@@ -456,6 +460,90 @@ try {
 		const foreignHere = await evaluate(FOREIGN_REQUESTS);
 		check(`the ${page} page draws its picture and no request leaves the site`, drew && foreignHere.length === 0,
 			drew ? foreignHere.join(', ') : 'no picture drawn from the site');
+	}
+
+	/*
+	 * The last four pages' interactions (`docs/features/user-docs-site.md`, the
+	 * last four component pages): each one through the page's own controls, a
+	 * shot of the result, and checks on what moved and on what had to hold.
+	 */
+
+	// Record set: Steady Breath opened, its Uses set to 1, and Ready to use
+	// moves from 1 to 2 with the record still open after the redraw the commit
+	// makes, which is the reader's place the example holds.
+	await load('components/record-set', { width: 1280, theme: 'light' });
+	const STEADY_OPEN = `[...document.querySelectorAll('.sheetsmith-docs-frame .sheetsmith-record-disclosure')]
+		.find((button) => (button.getAttribute('aria-label') ?? '').endsWith('Steady Breath'))?.getAttribute('aria-expanded') ?? null`;
+	const readyBefore = await evaluate(derivedNamed('Ready to use'));
+	await press('Open Steady Breath');
+	const openedRecord = await until(`${STEADY_OPEN} === 'true'`);
+	await typeInto('input[aria-label="Steady Breath Uses"]', '1');
+	const ready = await until(`${derivedNamed('Ready to use')} === '2'`);
+	check('setting Steady Breath\'s Uses to 1 moves Ready to use from 1 to 2', readyBefore === '1' && ready,
+		`before ${readyBefore}, after ${await evaluate(derivedNamed('Ready to use'))}`);
+	await wait(500);
+	check('Steady Breath stays open after the edit redraws the sheet', openedRecord && (await evaluate(STEADY_OPEN)) === 'true',
+		`opened ${openedRecord}, now ${await evaluate(STEADY_OPEN)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('record-set-opened-light-1280', 1280);
+
+	// Stat block: Hawk chosen in the picker. A native select's list is drawn by
+	// the browser, so the choice is set and its change fired, as on the Card page.
+	await load('components/stat-block', { width: 1280, theme: 'light' });
+	const TAGS = `[...document.querySelectorAll('.sheetsmith-docs-frame .sheetsmith-in-play-mark:not(.sheetsmith-sr-only)')].map((tag) => tag.textContent.trim())`;
+	const USES = `document.querySelector('.sheetsmith-docs-frame .sheetsmith-stat-block-uses-run')?.getAttribute('aria-valuenow') ?? null`;
+	// A card with its own value field is named by the field, so its derived
+	// number is found beside that field rather than by a name of its own.
+	const derivedBeside = (name) =>
+		`document.querySelector('.sheetsmith-docs-frame input[aria-label=${JSON.stringify(name)}]')?.closest('[data-sheetsmith-component]')?.querySelector('.sheetsmith-card-derived')?.textContent?.trim() ?? null`;
+	const FORM_NUMBERS = `[${derivedBeside('Armor class')}, ${derivedBeside('Speed')}, ${USES}].join(' ')`;
+	const formBefore = await evaluate(FORM_NUMBERS);
+	const tagsBefore = await evaluate(TAGS);
+	await evaluate(`(() => {
+		const select = document.querySelector('select[aria-label="Wild shape: form in play"]');
+		select.scrollIntoView({ block: 'center' });
+		select.value = '1';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	const switched = await until(`${FORM_NUMBERS} === '12 10 0'`);
+	check('choosing Hawk moves Armor class 13 to 12, Speed 40 to 10 and the uses 1 to 0', formBefore === '13 40 1' && switched,
+		`before ${formBefore}, after ${await evaluate(FORM_NUMBERS)}`);
+	const tagsAfter = await evaluate(TAGS);
+	check('the tags read Hawk after the switch, where they read Wolf',
+		tagsBefore.length > 0 && tagsBefore.every((tag) => tag === 'Wolf') && tagsAfter.length > 0 && tagsAfter.every((tag) => tag === 'Hawk'),
+		`before ${JSON.stringify(tagsBefore)}, after ${JSON.stringify(tagsAfter)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('stat-block-switched-light-1280', 1280);
+
+	// Tab set: Notes chosen. Combat's panel goes inert, and the set's height and
+	// the note's text hold, since choosing a tab writes nothing.
+	await load('components/tab-set', { width: 1280, theme: 'light' });
+	const TAB_HEIGHT = `(() => {
+		const tab = document.querySelector('.sheetsmith-docs-frame .sheetsmith-tabset-tab');
+		const cell = tab?.closest('[data-sheetsmith-component]');
+		return cell === null || cell === undefined ? null : cell.getBoundingClientRect().height;
+	})()`;
+	const NOTE_TEXT = `document.querySelector('.sheetsmith-docs-note code')?.textContent ?? null`;
+	const COMBAT_INERT = `[...document.querySelectorAll('.sheetsmith-docs-frame [inert]')].some((panel) => panel.textContent.includes('Armor class'))`;
+	const heightBefore = await evaluate(TAB_HEIGHT);
+	const noteBefore = await evaluate(NOTE_TEXT);
+	await pressAt('.sheetsmith-docs-frame .sheetsmith-tabset-tab:nth-child(2)');
+	const shown = await until(`document.querySelector('.sheetsmith-docs-frame .sheetsmith-tabset-tab[aria-selected="true"]')?.textContent?.trim() === 'Notes'`);
+	const inert = await until(COMBAT_INERT);
+	const heightAfter = await evaluate(TAB_HEIGHT);
+	const noteAfter = await evaluate(NOTE_TEXT);
+	check('choosing Notes shows it and makes Combat\'s panel inert', shown && inert, `shown ${shown}, inert ${inert}`);
+	check('the tab set keeps its height when Notes is chosen', heightBefore !== null && heightBefore === heightAfter,
+		`before ${heightBefore}, after ${heightAfter}`);
+	check('choosing a tab leaves the note as it was', noteBefore !== null && noteBefore === noteAfter, 'the note changed');
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('tab-set-switched-light-1280', 1280);
+
+	// Nothing leaves the last four pages either.
+	for (const page of ['record-set', 'stat-block', 'group', 'tab-set']) {
+		await load(`components/${page}`, { width: 1280, theme: 'light' });
+		const foreignHere = await evaluate(FOREIGN_REQUESTS);
+		check(`no request leaves the ${page} page`, foreignHere.length === 0, foreignHere.join(', '));
 	}
 
 	console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);
