@@ -28,12 +28,12 @@ export const COMPONENT_GROUPS: readonly ComponentGroup[] = [
 	{
 		heading: 'Values',
 		components: [
-			{ type: 'card', name: 'Card' },
-			{ type: 'card-set', name: 'Card set' },
+			{ type: 'card', name: 'Card', page: '/components/card' },
+			{ type: 'card-set', name: 'Card set', page: '/components/card-set' },
 			{ type: 'pool', name: 'Pool', page: '/components/pool' },
 			{ type: 'track', name: 'Track', page: '/components/track' },
-			{ type: 'table', name: 'Table' },
-			{ type: 'roster', name: 'Roster' },
+			{ type: 'table', name: 'Table', page: '/components/table' },
+			{ type: 'roster', name: 'Roster', page: '/components/roster' },
 		],
 	},
 	{

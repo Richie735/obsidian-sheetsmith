@@ -113,4 +113,42 @@ describe('a page sample drawn standalone', () => {
 		expect(read('spell_slots.L1.left')).toBe(2);
 	});
 
+	it('moves Stealth from 5 to 7 when Training is set to Expertise', () => {
+		const { bodies, read, entry } = opened('card', 'card-dropdown');
+		expect(read('stealth')).toBe(5);
+		applyEdit(entry('training'), { value: '2' }, bodies);
+		expect(read('stealth')).toBe(7);
+	});
+
+	it('moves Armor class from 12 to 14 when DEX becomes 18', () => {
+		const { bodies, read, entry } = opened('card-set', 'card-set');
+		expect(read('armor_class')).toBe(12);
+		applyEdit(entry('abilities'), { values: { DEX: '18' } }, bodies);
+		expect(read('armor_class')).toBe(14);
+	});
+
+	it('moves all three when a carried row is added with a Qty of 2 and a Weight of 3', () => {
+		const { bodies, read, entry } = opened('table', 'table');
+		expect([read('inventory.Qty'), read('carried_load'), read('things_carried')]).toEqual([7, 15, 2]);
+		applyEdit(
+			entry('inventory'),
+			{ rows: {}, added: [{ name: 'Rations', cells: { Qty: '2', Weight: '3', Carried: 'yes' } }] },
+			bodies,
+		);
+		expect([read('inventory.Qty'), read('carried_load'), read('things_carried')]).toEqual([9, 21, 3]);
+	});
+
+	it('leaves Carried load alone for a carried row with a Qty and no Weight', () => {
+		const { bodies, read, entry } = opened('table', 'table');
+		applyEdit(entry('inventory'), { rows: {}, added: [{ name: 'Rations', cells: { Qty: '2', Carried: 'yes' } }] }, bodies);
+		expect([read('inventory.Qty'), read('carried_load'), read('things_carried')]).toEqual([9, 15, 3]);
+	});
+
+	it('moves Athletics from 5 to 6 when STR becomes 18', () => {
+		const { bodies, read, entry } = opened('roster', 'roster');
+		expect(read('abilities.athletics')).toBe(5);
+		applyEdit(entry('abilities'), { stats: { STR: '18' } }, bodies);
+		expect(read('abilities.STR')).toBe(4);
+		expect(read('abilities.athletics')).toBe(6);
+	});
 });

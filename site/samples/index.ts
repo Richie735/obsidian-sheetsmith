@@ -7,12 +7,20 @@
  */
 
 import type { ComponentPage, Example } from './example';
+import { CARD_PAGE } from './card';
+import { CARD_SET_PAGE } from './card-set';
 import { POOL_PAGE } from './pool';
+import { ROSTER_PAGE } from './roster';
+import { TABLE_PAGE } from './table';
 import { TRACK_PAGE } from './track';
 
 export const PAGES: Readonly<Record<string, ComponentPage>> = {
+	card: CARD_PAGE,
+	'card-set': CARD_SET_PAGE,
 	pool: POOL_PAGE,
 	track: TRACK_PAGE,
+	table: TABLE_PAGE,
+	roster: ROSTER_PAGE,
 };
 
 /** An example by its name, which is unique across the site. */

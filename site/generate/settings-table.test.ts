@@ -106,6 +106,23 @@ describe('a page settings table', () => {
 		expect(drawn).toEqual(headings);
 	});
 
+	it("lists a Table column's properties, Key to Publish per row", () => {
+		expect(rowFor(tableOf('table'), 'columns')).toContain(
+			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Formula** (`formula`), **Show a total** (`total`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`).',
+		);
+		expect(rowFor(tableOf('table'), 'rows')).toContain('Each row: **Row name** (`label`), **Publishes as** (`key`).');
+	});
+
+	it("lists a Roster's rows with their stat and divider, and its columns with no total", () => {
+		const table = tableOf('roster');
+		expect(rowFor(table, 'rows')).toContain(
+			'Each row: **Row name** (`label`), **Stat** (`stat`), **Publishes as** (`key`), **Divider after** (`dividerAfter`).',
+		);
+		expect(rowFor(table, 'columns')).toContain('Each column:');
+		expect(rowFor(table, 'columns')).not.toContain('Show a total');
+		expect(rowFor(table, 'columns')).toContain('**Publish per row** (`publish`)');
+	});
+
 	it('heads every row and column property the editor hard-codes in its own words', () => {
 		/*
 		 * The headings the generator writes itself rather than reading off a field
