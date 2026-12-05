@@ -47,15 +47,15 @@ export const COMPONENT_GROUPS: readonly ComponentGroup[] = [
 	{
 		heading: 'Records',
 		components: [
-			{ type: 'record-set', name: 'Record set' },
-			{ type: 'stat-block', name: 'Stat block' },
+			{ type: 'record-set', name: 'Record set', page: '/components/record-set' },
+			{ type: 'stat-block', name: 'Stat block', page: '/components/stat-block' },
 		],
 	},
 	{
 		heading: 'Containers',
 		components: [
-			{ type: 'group', name: 'Group' },
-			{ type: 'tab-set', name: 'Tab set' },
+			{ type: 'group', name: 'Group', page: '/components/group' },
+			{ type: 'tab-set', name: 'Tab set', page: '/components/tab-set' },
 		],
 	},
 ];
@@ -71,8 +71,13 @@ export interface SidebarSection {
 	items: SidebarItem[];
 }
 
-export function componentSidebar(): SidebarSection[] {
-	return COMPONENT_GROUPS.map((group) => ({
+/**
+ * The sidebar drawn from a component list, the site's own by default. Every
+ * registered component has a page now, so the coming branch is reached only by
+ * a list a test hands in.
+ */
+export function componentSidebar(groups: readonly ComponentGroup[] = COMPONENT_GROUPS): SidebarSection[] {
+	return groups.map((group) => ({
 		text: group.heading,
 		items: group.components.map((entry) =>
 			entry.page === undefined

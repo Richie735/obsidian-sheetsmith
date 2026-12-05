@@ -8,6 +8,7 @@
  * the editor draws them (`docs/features/user-docs-site.md`).
  */
 
+import { entryUnit } from '../../src/types';
 import type { ConfigFieldSpec, EntryColumnSpec } from '../../src/types';
 
 type Kind = ConfigFieldSpec['kind'];
@@ -69,22 +70,40 @@ function rowsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
 
 /**
  * What the columns editor draws on each column: its grid of key, heading and
- * type, then the detail line's formula and flags, in the editor's order. A flag the field's
- * `columnOptions` withholds is left out, as the editor leaves it out. The
- * heading's word is the field's own where it names one. Every literal here is
- * held to `list-fields.ts` by the test.
+ * type, then the detail line, in the editor's order: the formula, where the
+ * list offers a computed type; a record's own maximum; the three flags; where
+ * the record draws the field; and the condition it is shown on. A control the
+ * field's `columnOptions` withholds is left out, as the editor leaves it out.
+ * The heading's word and the holder's are the field's own where it names them.
+ * Every other literal here is held to `list-fields.ts` by the test.
  */
 function columnsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
 	const offers = field.columnOptions;
+	// No `columnOptions` is Table's default, which offers every type.
+	const offersComputed = offers === undefined || offers.types.includes('computed');
 	return [
 		{ key: 'key', heading: 'Key' },
 		{ key: 'name', heading: offers?.heading ?? 'Heading' },
 		{ key: 'type', heading: 'Holds' },
-		{ key: 'formula', heading: 'Formula' },
+		...(offersComputed ? [{ key: 'formula', heading: 'Formula' }] : []),
+		...(offers?.holderMax === true ? [{ key: 'maxSource', heading: 'Maximum from' }] : []),
 		...(offers?.total === false ? [] : [{ key: 'total', heading: 'Show a total' }]),
 		...(offers?.publish === false ? [] : [{ key: 'publish', heading: 'Publish per row' }]),
 		...(offers?.hideHeading === false ? [] : [{ key: 'hideHeading', heading: 'Hide heading' }]),
+		...(offers?.placement === true
+			? [{ key: 'placement', heading: `Inside the opened ${offers.holder ?? 'row'}` }]
+			: []),
+		...(offers?.visibleWhen === true ? [{ key: 'visibleWhen', heading: 'Shown when' }] : []),
 	];
+}
+
+/**
+ * What one entry of a list is called at the head of its properties line: a
+ * columns list's own word, through the editor's one spelling of its default
+ * (*Each field:* on a Record set), and a row for every other list.
+ */
+function entryWord(field: ConfigFieldSpec): string {
+	return field.kind === 'columns' ? entryUnit(field.columnOptions) : 'row';
 }
 
 /** Every per-row property a list field's rows carry, as the table names them. */
@@ -111,6 +130,9 @@ function code(text: string): string {
 }
 
 function typeOf(field: ConfigFieldSpec): string {
+	// A columns list says what the editor calls its entries, so a Record set's
+	// is a list of fields, as its properties line and its editor both say.
+	if (field.kind === 'columns') return `List of ${entryUnit(field.columnOptions)}s`;
 	const name = KIND_NAMES[field.kind];
 	if (field.kind === 'select' && field.options !== undefined) {
 		return `${name} ${field.options.map(code).join(', ')}`;
@@ -141,7 +163,7 @@ function descriptionOf(field: ConfigFieldSpec, fields: readonly ConfigFieldSpec[
 	const rows = rowProperties(field);
 	if (rows.length > 0) {
 		parts.push(
-			`${field.kind === 'columns' ? 'Each column' : 'Each row'}: ${rows.map((column) => `**${column.heading}** (${code(column.key)})`).join(', ')}.`,
+			`Each ${entryWord(field)}: ${rows.map((column) => `**${column.heading}** (${code(column.key)})`).join(', ')}.`,
 		);
 	}
 	const when = field.visibleWhen;

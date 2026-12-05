@@ -113,6 +113,53 @@ describe('mountExample', () => {
 		expect(img?.getAttribute('src')).toBe('/base/images/samples/portrait.svg');
 		mounted.destroy();
 	});
+
+	/** Which records of the Record set are open, by their disclosures, in drawn order. */
+	function opened(sheet: HTMLElement): string[] {
+		return Array.from(sheet.querySelectorAll('.sheetsmith-record-disclosure'), (button) =>
+			button.getAttribute('aria-expanded') ?? '',
+		);
+	}
+
+	/** Type into a field and leave it, which is what commits an edit. */
+	function commit(field: HTMLInputElement | null, value: string): void {
+		if (field === null) throw new Error('No field to type into.');
+		field.focus();
+		field.dispatchEvent(new FocusEvent('focus'));
+		field.value = value;
+		field.dispatchEvent(new Event('input', { bubbles: true }));
+		field.blur();
+		field.dispatchEvent(new FocusEvent('blur'));
+	}
+
+	it('keeps a record open after an edit inside it is committed', () => {
+		stagePhone(false);
+		const { sheet, note } = host();
+		const mounted = mountExample(sheet, note, 'record-set', false);
+		sheet.querySelector<HTMLElement>('[aria-label="Open Steady Breath"]')?.click();
+		const before = opened(sheet);
+		expect(before.filter((expanded) => expanded === 'true')).toHaveLength(1);
+		commit(sheet.querySelector<HTMLInputElement>('input[aria-label="Steady Breath Uses"]'), '1');
+		expect(note.querySelector('code')?.textContent).toContain('Uses: 1 / 1');
+		expect(opened(sheet)).toEqual(before);
+		mounted.destroy();
+	});
+
+	it('keeps the chosen tab after a redraw', () => {
+		stagePhone(false);
+		const { sheet, note } = host();
+		const mounted = mountExample(sheet, note, 'tab-set', false);
+		const tab = (name: string) =>
+			Array.from(sheet.querySelectorAll<HTMLElement>('[role="tab"]')).find((one) => one.textContent === name);
+		tab('Notes')?.click();
+		expect(tab('Notes')?.getAttribute('aria-selected')).toBe('true');
+		// A commit anywhere redraws the whole sheet; the closed tab's card is still drawn.
+		commit(sheet.querySelector<HTMLInputElement>('input[aria-label="Armor class"]'), '16');
+		expect(note.querySelector('code')?.textContent).toContain('value: 16');
+		expect(tab('Notes')?.getAttribute('aria-selected')).toBe('true');
+		expect(tab('Combat')?.getAttribute('aria-selected')).toBe('false');
+		mounted.destroy();
+	});
 });
 
 describe('pictureResource', () => {
