@@ -9,7 +9,10 @@
 import type { ComponentPage, Example } from './example';
 import { CARD_PAGE } from './card';
 import { CARD_SET_PAGE } from './card-set';
+import { IMAGE_PAGE } from './image';
+import { PASSPORT_PAGE } from './passport';
 import { POOL_PAGE } from './pool';
+import { RICH_TEXT_PAGE } from './rich-text';
 import { ROSTER_PAGE } from './roster';
 import { TABLE_PAGE } from './table';
 import { TRACK_PAGE } from './track';
@@ -21,6 +24,9 @@ export const PAGES: Readonly<Record<string, ComponentPage>> = {
 	track: TRACK_PAGE,
 	table: TABLE_PAGE,
 	roster: ROSTER_PAGE,
+	'rich-text': RICH_TEXT_PAGE,
+	image: IMAGE_PAGE,
+	passport: PASSPORT_PAGE,
 };
 
 /** An example by its name, which is unique across the site. */

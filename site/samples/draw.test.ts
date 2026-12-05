@@ -5,6 +5,7 @@ import { drawSheet, sheetEnv } from '../../src/standalone/draw';
 import { applyEdit, readSections } from '../../src/standalone/sections';
 import { createHeadlineFit } from '../../src/view/headline-fit';
 import { PAGES } from '.';
+import type { ScopeEntry } from '../../src/types';
 import type { Example } from './example';
 import { bodiesOf, layoutOf, noteText } from './files';
 import { primaryExample } from './example';
@@ -55,6 +56,69 @@ function opened(slug: string, name: string) {
 	return { example, bodies, read, entry };
 }
 
+/**
+ * Every name the documented component publishes on its page's primary example,
+ * read off the component's own `scopeValues` the way the sheet builds its scope:
+ * the bare name for `self` and for each named entry, and its `.value` and
+ * `.left` where the entry carries them.
+ */
+function publishedNames(example: Example): string[] {
+	const layout = layoutOf(example);
+	const live = readSections(layout.components, bodiesOf(example));
+	const entry = live.find((one) => one.config.id === example.documented);
+	if (entry?.component === undefined) throw new Error(`No ${example.documented}.`);
+	const values = entry.component.scopeValues?.(entry.data, entry.config);
+	const names: string[] = [];
+	const add = (name: string, published: ScopeEntry) => {
+		names.push(name);
+		if (published.value !== undefined) names.push(`${name}.value`);
+		if (published.left !== undefined) names.push(`${name}.left`);
+	};
+	if (values?.self !== undefined) add(entry.config.id, values.self);
+	for (const [key, published] of Object.entries(values?.named ?? {})) add(`${entry.config.id}.${key}`, published);
+	return names;
+}
+
+/**
+ * Names a page's table leaves out on purpose, by page. Anything the component
+ * publishes that is neither listed on its page nor here fails the coverage test,
+ * so a name is left out by a decision written down, never by forgetting it.
+ */
+const UNLISTED: Readonly<Record<string, readonly string[]>> = {
+	// One entry's pair stands for six: DEX and its `.value` are listed, STR's
+	// bare name shows a second reading, and the page's prose says every entry
+	// is read by its key.
+	'card-set': [
+		'abilities.STR.value',
+		'abilities.CON',
+		'abilities.CON.value',
+		'abilities.INT',
+		'abilities.INT.value',
+		'abilities.WIS',
+		'abilities.WIS.value',
+		'abilities.CHA',
+		'abilities.CHA.value',
+	],
+	// `.value` is the same number as the bare name here, so it would be a row
+	// telling the reader nothing.
+	pool: ['hit_points.value', 'hit_points.temp.value'],
+	track: ['stress.value'],
+	table: ['inventory.Qty.value'],
+	passport: ['character.name.value', 'character.class.value', 'character.species.value', 'character.level.value'],
+	// One stat and one row stand for the rest: STR and Athletics are listed,
+	// and the page's prose says how a stat and a keyed row are read.
+	roster: [
+		'abilities.DEX',
+		'abilities.DEX.value',
+		'abilities.WIS',
+		'abilities.WIS.value',
+		'abilities.acrobatics',
+		'abilities.stealth',
+		'abilities.insight',
+		'abilities.perception',
+	],
+};
+
 describe('a page sample drawn standalone', () => {
 	it.each(examples)('%s draws every component with no error mark', (_name, example) => {
 		const { root } = draw(example);
@@ -80,6 +144,14 @@ describe('a page sample drawn standalone', () => {
 			return null;
 		});
 		expect([...asked].sort()).toEqual(Object.keys(example.pictures ?? {}).sort());
+	});
+
+	it("draws the Passport's own name where its label is hidden", () => {
+		const example = PAGES.passport?.examples.passport;
+		if (example === undefined) throw new Error('No Passport example.');
+		// Every value on a Passport's face is a field, so the name is a value, not text.
+		const fields = Array.from(draw(example).root.querySelectorAll<HTMLInputElement>('input'), (input) => input.value);
+		expect(fields).toContain('Mira Thornwood');
 	});
 
 	it.each(Object.entries(PAGES))('%s lists names exactly when its component publishes any', (_slug, page) => {
@@ -111,6 +183,15 @@ describe('a page sample drawn standalone', () => {
 		expect(read('spell_slots.L1.left')).toBe(3);
 		applyEdit(entry('spell_slots'), { values: { L1: '2' } }, bodies);
 		expect(read('spell_slots.L1.left')).toBe(2);
+	});
+
+	it.each(Object.entries(PAGES))('%s lists every name its component publishes, or says why not', (slug, page) => {
+		const published = publishedNames(primaryExample(page));
+		const listed = new Set(page.published.map((entry) => entry.name));
+		const unlisted = new Set(UNLISTED[slug] ?? []);
+		// Neither list names something the component does not publish.
+		for (const name of [...listed, ...unlisted]) expect(published, name).toContain(name);
+		expect(published.filter((name) => !listed.has(name) && !unlisted.has(name))).toEqual([]);
 	});
 
 	it('moves Stealth from 5 to 7 when Training is set to Expertise', () => {

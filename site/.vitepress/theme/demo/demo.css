@@ -23,3 +23,27 @@ a:where(:not(.sheetsmith-docs-frame a)) {
 	color: inherit;
 	text-decoration: inherit;
 }
+
+/*
+ * The tag palette in dark. `src/standalone/theme.css` declares the `--tag-*`
+ * variables under its light palette only, so in dark a Passport's identity
+ * values had no surface and drew as bare text on the card. Restated here for
+ * an example's frame, with the same values, which resolve against the dark
+ * palette's own accent. Whether `theme.css` should carry them for both themes
+ * is the owner's call; until then the site supplies them.
+ */
+body.theme-dark .sheetsmith-docs-frame {
+	--tag-color: var(--text-accent);
+	--tag-color-hover: var(--text-accent);
+	--tag-background: color-mix(in oklch, var(--interactive-accent) 10%, transparent);
+	--tag-background-hover: color-mix(in oklch, var(--interactive-accent) 20%, transparent);
+	--tag-border-color: color-mix(in oklch, var(--interactive-accent) 15%, transparent);
+	--tag-border-color-hover: color-mix(in oklch, var(--interactive-accent) 15%, transparent);
+	--tag-decoration: none;
+	--tag-decoration-hover: none;
+	--tag-padding-x: 0.65em;
+	--tag-padding-y: 0.25em;
+	--tag-radius: 2em;
+	--tag-corner-shape: round;
+	--tag-weight: inherit;
+}

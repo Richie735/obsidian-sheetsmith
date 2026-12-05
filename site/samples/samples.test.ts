@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { getComponent } from '../../src/components';
 import { parseLayout, serialiseLayout } from '../../src/parse/layout';
@@ -49,6 +51,15 @@ describe('a page sample', () => {
 				(entry) => entry.config.id === example.documented,
 			);
 			expect(documented?.config.type).toBe(page.type);
+		}
+	});
+
+	it('maps every picture to a file the site serves', () => {
+		const mapped = examples.flatMap(([, example]) => Object.values(example.pictures ?? {}));
+		expect(mapped.length).toBeGreaterThan(0);
+		for (const path of mapped) {
+			const file = fileURLToPath(new URL(`../public${path}`, import.meta.url));
+			expect(existsSync(file), file).toBe(true);
 		}
 	});
 });

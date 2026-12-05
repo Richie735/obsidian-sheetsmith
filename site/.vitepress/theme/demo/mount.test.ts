@@ -105,6 +105,14 @@ describe('mountExample', () => {
 		mounted.destroy();
 	});
 
+	it("draws a sample's picture from the site's own file, under the base path", () => {
+		stagePhone(false);
+		const { sheet, note } = host();
+		const mounted = mountExample(sheet, note, 'image', false, (path) => `/base${path}`);
+		const img = sheet.querySelector('img');
+		expect(img?.getAttribute('src')).toBe('/base/images/samples/portrait.svg');
+		mounted.destroy();
+	});
 });
 
 describe('pictureResource', () => {

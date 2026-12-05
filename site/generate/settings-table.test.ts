@@ -33,7 +33,8 @@ function rowFor(table: string, key: string): string {
 describe('a page settings table', () => {
 	it.each(Object.keys(PAGES))('lists every field of %s by label and by key', (slug) => {
 		const fields = fieldsOf(PAGES[slug]?.type ?? '');
-		expect(fields.length).toBeGreaterThan(2);
+		// Rich text has one setting, so the guard is only that there is one.
+		expect(fields.length).toBeGreaterThan(0);
 		const table = tableOf(slug);
 		for (const field of fields) {
 			expect(table).toContain(`**${field.label}**<br>\`${field.key}\``);
@@ -121,6 +122,10 @@ describe('a page settings table', () => {
 		expect(rowFor(table, 'columns')).toContain('Each column:');
 		expect(rowFor(table, 'columns')).not.toContain('Show a total');
 		expect(rowFor(table, 'columns')).toContain('**Publish per row** (`publish`)');
+	});
+
+	it("ends a Passport field's properties with its several-values flag", () => {
+		expect(rowFor(tableOf('passport'), 'fields')).toMatch(/\*\*Several values\*\* \(`list`\)\.( |\|)/);
 	});
 
 	it('heads every row and column property the editor hard-codes in its own words', () => {

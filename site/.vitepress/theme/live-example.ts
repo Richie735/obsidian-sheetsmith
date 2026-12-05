@@ -18,7 +18,7 @@ import type { MountedExample } from './demo/mount';
 
 /** The one line under every example: what it is, how it falls short, and that nothing is kept. */
 export const EXAMPLE_CAPTION =
-	"Drawn by the plugin's own code, with an approximation of Obsidian's default theme. Colors, fonts and text fields follow this site, not your theme, and a tablet gets the desktop controls. Nothing you change here is saved.";
+	"Drawn by the plugin's own code, in an approximation of Obsidian's default theme rather than yours, and only light or dark follows this site. Text fields are drawn without the app's own field styling, and a tablet gets the desktop controls. Nothing you change here is saved.";
 
 export const LiveExample = defineComponent({
 	name: 'LiveExample',

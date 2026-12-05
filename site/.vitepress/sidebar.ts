@@ -39,9 +39,9 @@ export const COMPONENT_GROUPS: readonly ComponentGroup[] = [
 	{
 		heading: 'Text and pictures',
 		components: [
-			{ type: 'rich-text', name: 'Rich text' },
-			{ type: 'image', name: 'Image' },
-			{ type: 'passport', name: 'Passport' },
+			{ type: 'rich-text', name: 'Rich text', page: '/components/rich-text' },
+			{ type: 'image', name: 'Image', page: '/components/image' },
+			{ type: 'passport', name: 'Passport', page: '/components/passport' },
 		],
 	},
 	{
