@@ -54,7 +54,9 @@ describe('the note block', () => {
 	it.each(examples)('%s opens on its layout name and outlasts its sections', (_name, example) => {
 		const block = noteBlock(example);
 		const fence = /^`+/.exec(block)?.[0] ?? '';
-		expect(fence.length).toBeGreaterThan(3);
+		// Three where the note holds no fence of its own (a table, prose, an
+		// embed); longer wherever it does, which the loop below holds.
+		expect(fence.length).toBeGreaterThanOrEqual(3);
 		expect(block).toContain(`sheet-layout: ${example.layoutName}`);
 		const inner = block.slice(fence.length, block.lastIndexOf(fence));
 		for (const run of inner.match(/`+/g) ?? []) expect(run.length).toBeLessThan(fence.length);

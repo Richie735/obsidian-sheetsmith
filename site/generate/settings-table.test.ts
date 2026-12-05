@@ -33,7 +33,8 @@ function rowFor(table: string, key: string): string {
 describe('a page settings table', () => {
 	it.each(Object.keys(PAGES))('lists every field of %s by label and by key', (slug) => {
 		const fields = fieldsOf(PAGES[slug]?.type ?? '');
-		expect(fields.length).toBeGreaterThan(2);
+		// Rich text has one setting, so the guard is only that there is one.
+		expect(fields.length).toBeGreaterThan(0);
 		const table = tableOf(slug);
 		for (const field of fields) {
 			expect(table).toContain(`**${field.label}**<br>\`${field.key}\``);
@@ -106,6 +107,94 @@ describe('a page settings table', () => {
 		expect(drawn).toEqual(headings);
 	});
 
+	it("lists a Table column's properties, Key to Publish per row", () => {
+		expect(rowFor(tableOf('table'), 'columns')).toContain(
+			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Formula** (`formula`), **Show a total** (`total`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`).',
+		);
+		expect(rowFor(tableOf('table'), 'rows')).toContain('Each row: **Row name** (`label`), **Publishes as** (`key`).');
+	});
+
+	it("lists a Roster's rows with their stat and divider, and its columns with no total", () => {
+		const table = tableOf('roster');
+		expect(rowFor(table, 'rows')).toContain(
+			'Each row: **Row name** (`label`), **Stat** (`stat`), **Publishes as** (`key`), **Divider after** (`dividerAfter`).',
+		);
+		expect(rowFor(table, 'columns')).toContain('Each column:');
+		expect(rowFor(table, 'columns')).not.toContain('Show a total');
+		expect(rowFor(table, 'columns')).toContain('**Publish per row** (`publish`)');
+	});
+
+	it("ends a Passport field's properties with its several-values flag", () => {
+		expect(rowFor(tableOf('passport'), 'fields')).toMatch(/\*\*Several values\*\* \(`list`\)\.( |\|)/);
+	});
+
+	it('heads every row and column property the editor hard-codes in its own words', () => {
+		/*
+		 * The headings the generator writes itself rather than reading off a field
+		 * spec. Each has to be a literal in the editor, at a `createSpan`, a
+		 * `labelled`, a `checkField` or a `listField`, or as the `?? 'Heading'`
+		 * fallback. A flag's label and a `columnOptions.heading` are the spec's,
+		 * read by both sides, so they cannot drift and are not listed.
+		 */
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		const literal = (heading: string) =>
+			new RegExp(
+				`(createSpan\\(\\{ text: |labelled\\([^,]+, |checkField\\([^,]+, |listField\\([^,]+, |\\?\\? )'${heading}'`,
+			).test(source);
+		const spec = (key: string): ConfigFieldSpec => ({ key, kind: 'rows', label: key, description: '' });
+		const hardCoded = [
+			...rowProperties({ ...spec('rows'), statsField: 'stats' }),
+			...rowProperties({ ...spec('columns'), kind: 'columns' }),
+		].map((column) => column.heading);
+		expect(hardCoded).toEqual([
+			'Row name',
+			'Stat',
+			'Publishes as',
+			'Key',
+			'Heading',
+			'Holds',
+			'Formula',
+			'Show a total',
+			'Publish per row',
+			'Hide heading',
+		]);
+		for (const heading of hardCoded) expect(literal(heading), heading).toBe(true);
+	});
+
+	it('orders those headings as the editor draws them', () => {
+		/*
+		 * Each heading's own call, in the order the generator lists them. A
+		 * heading's first literal is not enough: **Stat** names a select earlier
+		 * in the file and **Heading** is a fallback above the grid, so each is
+		 * found at the call that draws it in its row, and those calls have to
+		 * come in this order in the source, which is the order they are drawn.
+		 */
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		const inOrder = (calls: readonly string[]) => {
+			const at = calls.map((call) => source.indexOf(call));
+			for (const [i, call] of calls.entries()) expect(at[i], call).toBeGreaterThan(-1);
+			expect(at, calls.join(' < ')).toEqual([...at].sort((a, b) => a - b));
+		};
+		inOrder([
+			"columns.createSpan({ text: 'Row name' })",
+			"columns.createSpan({ text: 'Stat' })",
+			"columns.createSpan({ text: 'Publishes as' })",
+		]);
+		inOrder([
+			"headings.createSpan({ text: 'Key' })",
+			'headings.createSpan({ text: heading })',
+			"headings.createSpan({ text: 'Holds' })",
+			"labelled(detail, 'Formula')",
+			"checkField(detail, 'Show a total'",
+			"checkField(detail, 'Publish per row'",
+			"checkField(detail, 'Hide heading'",
+		]);
+		const generated = rowProperties({ key: 'columns', kind: 'columns', label: 'Columns', description: '' }).map(
+			(column) => column.heading,
+		);
+		expect(generated).toEqual(['Key', 'Heading', 'Holds', 'Formula', 'Show a total', 'Publish per row', 'Hide heading']);
+	});
+
 	it("labels a stacked row's Type and Default cells with the table's own headings", () => {
 		const css = readFileSync(new URL('../.vitepress/theme/page.css', import.meta.url), 'utf8');
 		const label = (n: number) =>
@@ -148,6 +237,9 @@ describe('a page settings table', () => {
 		(slug) => {
 			const page = PAGES[slug];
 			if (page === undefined) throw new Error(slug);
+			// Nothing to hold where the page supplies no default; Image, which has
+			// none, also declares no `sample` on purpose (`image.ts` header).
+			if (Object.keys(page.defaults).length === 0) return;
 			const component = getComponent(page.type);
 			if (component?.sample === undefined) throw new Error(`${page.type} has no sample.`);
 			for (const [key, value] of Object.entries(page.defaults)) {

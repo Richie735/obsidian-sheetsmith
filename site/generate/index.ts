@@ -21,7 +21,9 @@ function titleFragment(page: ComponentPage, component: ComponentDefinition): str
 	return `# ${componentDisplayName(page.type)}\n\n${component.description}\n`;
 }
 
+/** A value as the names table writes it: text in code, so a reader sees where it starts and ends. */
 function valueText(value: PublishedName['value']): string {
+	if (typeof value === 'string') return `\`${value}\``;
 	return typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value);
 }
 
@@ -40,7 +42,8 @@ export function fragments(): Record<string, string> {
 		if (component === undefined) throw new Error(`No component is registered as "${page.type}".`);
 		out[`${slug}/title.md`] = titleFragment(page, component);
 		out[`${slug}/settings.md`] = settingsTable(component.configFields, page.defaults);
-		out[`${slug}/names.md`] = namesFragment(page);
+		// A component that publishes nothing has no names table; its page says so in prose.
+		if (page.published.length > 0) out[`${slug}/names.md`] = namesFragment(page);
 		for (const [name, example] of Object.entries(page.examples)) {
 			out[`${slug}/${name}.layout.md`] = layoutBlock(example);
 			out[`${slug}/${name}.note.md`] = noteBlock(example);
