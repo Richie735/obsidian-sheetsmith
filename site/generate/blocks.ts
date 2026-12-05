@@ -22,6 +22,8 @@ import { bodiesOf, layoutOf, noteText } from '../samples/files';
  */
 export const START_FROM_LABEL = 'Start from';
 export const PASTE_SOURCE_LABEL = 'Pasted JSON';
+/** The blank source in the same dialog, which getting started's steps name. */
+export const BLANK_SOURCE_LABEL = 'A blank grid';
 
 /** A fence one backtick longer than the longest run of backticks inside it. */
 export function fenceFor(text: string): string {
@@ -50,26 +52,40 @@ export function entryLines(serialised: string, id: string): [number, number] {
 	return [start + 1, end + 1];
 }
 
+/**
+ * The example's layout file as a `json` fence, with the documented entry's lines
+ * highlighted where the example names one. A guide recipe names none: its
+ * subject is the whole small layout.
+ */
+export function layoutFence(example: Example): string {
+	const serialised = serialiseLayout(layoutOf(example));
+	const fence = fenceFor(serialised);
+	const range =
+		example.documented === undefined ? '' : `{${entryLines(serialised, example.documented).join('-')}}`;
+	return [`${fence}json${range}`, serialised.replace(/\n$/, ''), fence, ''].join('\n');
+}
+
+/** How to paste a layout block into the editor, in the **New layout** dialog's own words. */
+export const TRY_IT = `To try it, copy this block, select **${NEW_LAYOUT_LABEL}** in the layout editor, set **${START_FROM_LABEL}** to **${PASTE_SOURCE_LABEL}**, and paste it.`;
+
 /** The layout block, then the sentences that say how to read it and use it. */
 export function layoutBlock(example: Example): string {
-	const serialised = serialiseLayout(layoutOf(example));
-	const [first, last] = entryLines(serialised, example.documented);
-	const fence = fenceFor(serialised);
 	return [
-		`${fence}json{${first}-${last}}`,
-		serialised.replace(/\n$/, ''),
-		fence,
-		'',
+		layoutFence(example),
 		'Every entry also carries an `id`, the name formulas use for it; a `label`, the heading on the sheet and in the note; and a `position` on the grid. The settings table below leaves those three out.',
 		'',
-		`To try it, copy this block, select **${NEW_LAYOUT_LABEL}** in the layout editor, set **${START_FROM_LABEL}** to **${PASTE_SOURCE_LABEL}**, and paste it.`,
+		TRY_IT,
 		'',
 	].join('\n');
 }
 
-/** The note as the example starts, in a fence long enough to hold its own fences. */
-export function noteBlock(example: Example): string {
-	const text = noteText(example, bodiesOf(example));
+/** A note's text in a `markdown` fence long enough to hold its own fences. */
+export function noteFence(text: string): string {
 	const fence = fenceFor(text);
 	return [`${fence}markdown`, text.replace(/\n$/, ''), fence, ''].join('\n');
+}
+
+/** The note as the example starts, in a fence long enough to hold its own fences. */
+export function noteBlock(example: Example): string {
+	return noteFence(noteText(example, bodiesOf(example)));
 }

@@ -30,7 +30,7 @@ Choosing *Expertise* moves Stealth from +5 to +7. A formula reads the option's v
 
 - **Type** a value into the card to set it. Up and Down step a value that is a number.
 - **The note line** under the value holds a few words the number cannot carry, such as the armor that gives a score. Hide it with **Hide note**.
-- **Derived** is a formula over the stored value, which it reads as `value`. The card shows its result in large type, with the typed value in a small pill beneath it, as Dexterity does here.
+- **Derived** is a [formula](/guide/formulas) over the stored value, which it reads as `value`. The card shows its result in large type, with the typed value in a small pill beneath it, as Dexterity does here.
 - **A Computed card** is a Card with **Hide value** and **Hide note** on: only the derived number shows, and nothing is typed. The **Computed** entry in the component picker sets those two, turns **Signed** off and starts the formula at `0`. Initiative here is set up by hand, reading Dexterity with **Signed** left on, so typing 18 into Dexterity moves both to +4.
 - **Options** turn the value into a dropdown. Select a choice to store it.
 

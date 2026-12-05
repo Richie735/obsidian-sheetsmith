@@ -40,7 +40,7 @@ A Track can hold several rows of segments under one heading, each stored under i
 - **Drag** along a row to fill or clear several segments in one gesture. Dragging past either end holds the row empty or full, and releasing commits that. Leaving the row up or down cancels the drag.
 - **The keyboard** steps a focused row: Right and Left add or remove a segment, Space fills the next one, and Home and End empty or fill the row. Up and Down move between rows.
 - **Sense** says which end is the bad end. Pointed at harm, each filled segment takes a deeper share of the accent than the one before it, from about half to the full color, so the row deepens toward its bad end, as stress does here. A progress row takes the accent whole. Selecting a segment is never refused at either end.
-- **A reset**, such as a long rest, is a button the layout adds to the sheet. It can fill the row, empty it, or set it to a formula.
+- **A reset**, such as a long rest, is a button the layout adds to the sheet. It can fill the row, empty it, or set it to a [formula](/guide/formulas).
 
 ## Names other cards can read
 

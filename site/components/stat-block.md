@@ -27,7 +27,7 @@ The note opens with a fenced block holding the uses left, stored once for the wh
 
 <!--@include: ../.generated/stat-block/names.md-->
 
-A form has no name of its own. Its changes reach other cards as modifiers, which each card takes through `mod.self`.
+A form has no name of its own. Its changes reach other cards as modifiers, which each card takes through [`mod.self`](/guide/formulas#modifiers-mod-self-and-mod-name).
 
 ## Settings
 

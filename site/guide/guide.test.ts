@@ -1,0 +1,30 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
+import { BLANK_SOURCE_LABEL, PASTE_SOURCE_LABEL, START_FROM_LABEL } from '../generate/blocks';
+
+/*
+ * The **New layout** dialog's words where a guide page's own prose names them
+ * (`docs/features/user-docs-site.md`, the fourth addendum). A pasting sentence
+ * is generated (`TRY_IT`); a step that walks through the dialog has to be
+ * prose, so it is held here to the same constants `blocks.test.ts` holds to
+ * `src/editor/new-layout.ts`, and a renamed control fails here rather than
+ * leaving a step that names a control the dialog no longer has.
+ */
+
+const page = (name: string): string => readFileSync(new URL(`./${name}.md`, import.meta.url), 'utf8');
+
+describe("a guide page's steps", () => {
+	it("name the New layout dialog's controls in its own words", () => {
+		expect(page('getting-started')).toContain(
+			`Select **${NEW_LAYOUT_LABEL}**, leave **${START_FROM_LABEL}** on **${BLANK_SOURCE_LABEL}**,`,
+		);
+		expect(page('recipes')).toContain(`paste the layout through **${NEW_LAYOUT_LABEL}**`);
+	});
+
+	it('leave the pasting sentence to the generated block', () => {
+		for (const name of ['getting-started', 'formulas', 'recipes']) {
+			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);
+		}
+	});
+});

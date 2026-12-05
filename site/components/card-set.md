@@ -10,7 +10,7 @@
 
 <!--@include: ../.generated/card-set/card-set.note.md-->
 
-The note holds one entry per card, under its key. The modifiers are never stored: the layout owns the one formula every card shares.
+The note holds one entry per card, under its key. The modifiers are never stored: the layout owns the one [formula](/guide/formulas) every card shares.
 
 ## How it works
 

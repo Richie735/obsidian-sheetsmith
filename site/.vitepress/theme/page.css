@@ -143,3 +143,39 @@
 		align-self: center;
 	}
 }
+
+/*
+ * A formula in the formula reference's tables stays on one line. Wrapped, a
+ * long one broke mid-expression with room to spare in the next column, and a
+ * dangling `0)` on its own line read as another formula. Only from 640px,
+ * the width the settings tables stack at too: on a phone a formula held whole
+ * pushed the Gives column off the screen, and a sentence there broke one word a
+ * line, so a narrow screen wraps both columns as it did before. The class is
+ * the generator's (`FORMULA_TABLE_CLASS`, held equal by
+ * `generate/guide.test.ts`).
+ */
+@media (min-width: 640px) {
+	.vp-doc .sheetsmith-docs-formula-table td code {
+		white-space: nowrap;
+	}
+}
+
+/*
+ * The brand button, the home's **Get started**, one indigo step darker. White
+ * on VitePress's own light fill (`#5672cd`) is 4.48:1, under 4.5:1 for its 14px
+ * text, and its dark hover (`#5c73e7`) is 4.15:1. Light now rests at `#3a5ccc`
+ * (5.86:1) and darkens to `#3451b2` (7.08:1) on hover and press; dark keeps its
+ * own fill (`#3e63dd`, 5.21:1) and darkens on hover and press as light does,
+ * where VitePress lightened it.
+ */
+:root {
+	--vp-button-brand-bg: var(--vp-c-indigo-2);
+	--vp-button-brand-hover-bg: var(--vp-c-indigo-1);
+	--vp-button-brand-active-bg: var(--vp-c-indigo-1);
+}
+
+.dark {
+	--vp-button-brand-bg: var(--vp-c-indigo-3);
+	--vp-button-brand-hover-bg: #3a5ccc;
+	--vp-button-brand-active-bg: #3451b2;
+}

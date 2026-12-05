@@ -11,6 +11,9 @@ hero:
     alt: A character sheet drawn by Sheetsmith in Obsidian
   actions:
     - theme: brand
+      text: Get started
+      link: /guide/getting-started
+    - theme: alt
       text: Components
       link: /components/pool
     - theme: alt
@@ -24,8 +27,8 @@ features:
     linkText: See a layout entry
   - title: Connect cards with formulas
     details: A pool's max can read a level card, so changing one moves the other.
-    link: /components/pool
-    linkText: See it on the Pool page
+    link: /guide/formulas
+    linkText: Read the formula reference
   - title: Keep characters as plain notes
     details: A character is a markdown note that names its layout and holds only its values.
     link: /components/pool#in-the-character-note

@@ -18,6 +18,12 @@
  * - `record-set-opened-light-1280.png`, `stat-block-switched-light-1280.png` and
  *   `tab-set-switched-light-1280.png`: a record opened and edited, a form
  *   switched and a tab chosen, each with checks on what moved and what held.
+ * - Every guide page, light and dark at 1280 and light at 390, and four recipe
+ *   interactions: `recipes-circles-light-1280.png` (a death save pressed),
+ *   `recipes-mage-armor-light-1280.png` (Mage Armor turned on),
+ *   `recipes-wild-shape-light-1280.png` (Hawk chosen) and
+ *   `recipes-level-history-light-1280.png` (a level row added), each with
+ *   checks on what moved.
  * - `pool-phone-light-390.png`: a coarse pointer on a 390 × 844 screen, with
  *   the example's own phone detection asserted on `body` before the shot. It
  *   deliberately does not stage the classes itself, so a detection that failed
@@ -25,12 +31,14 @@
  *
  * Then the checks a picture cannot make, one `PASS` or `FAIL` line each, and a
  * non-zero exit if any fails: search finds Pool after an example mounted, the
- * theme toggle still switches, no request leaves the site, typing 5 into Level
- * moves the max to 34 and Increase moves the current to 19, the edits write
+ * theme toggle still switches, no request leaves the site, changing Level to 5
+ * by hand moves the max to 34 on Getting started and on the Pool page, Increase
+ * moves the current to 19, the edits write
  * nothing to storage and request nothing off the site, a reload puts all three
  * numbers back, a site link outside the example keeps the site's color, the
  * Image and Passport pages draw their picture with no request leaving the site,
- * and no request leaves the Record set, Stat block, Group and Tab set pages.
+ * no request leaves the Record set, Stat block, Group and Tab set pages, and
+ * none leaves the three guide pages.
  */
 
 import { createServer } from 'node:http';
@@ -59,10 +67,15 @@ const BASE = (() => {
 	if (match === null) throw new Error('No base path in the built index.html. Run `npm run docs:build` first.');
 	return match[1];
 })();
-const PAGES = readdirSync(join(dist, 'components'))
-	.filter((file) => file.endsWith('.html'))
-	.map((file) => file.slice(0, -'.html'.length))
-	.sort();
+/** The pages a build rendered under one folder, by slug. */
+const builtPages = (folder) =>
+	readdirSync(join(dist, folder))
+		.filter((file) => file.endsWith('.html'))
+		.map((file) => file.slice(0, -'.html'.length))
+		.sort();
+const PAGES = builtPages('components');
+/** The guide's pages, read off the build the same way (the fourth addendum). */
+const GUIDE = builtPages('guide');
 
 const TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -152,19 +165,24 @@ async function shoot(name, width) {
 	console.log(`site/shots/${name}.png`);
 }
 
-/** Press the first element a selector finds, with a real pointer. */
-async function pressAt(selector) {
+/** Press the element a page expression finds, with a real pointer. `what` names it in the error. */
+async function pressFound(expression, what) {
 	const box = await evaluate(`(() => {
-		const el = document.querySelector(${JSON.stringify(selector)});
-		if (el === null) return null;
+		const el = ${expression};
+		if (el === null || el === undefined) return null;
 		el.scrollIntoView({ block: 'center' });
 		const r = el.getBoundingClientRect();
 		return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 	})()`);
-	if (box === null) throw new Error(`Nothing matches ${selector}.`);
+	if (box === null) throw new Error(`Nothing found for ${what}.`);
 	await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
 	await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
 	await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+}
+
+/** Press the first element a selector finds, with a real pointer. */
+async function pressAt(selector) {
+	await pressFound(`document.querySelector(${JSON.stringify(selector)})`, selector);
 }
 
 /** Press a control by its accessible name, with a real pointer. */
@@ -219,18 +237,50 @@ const QTY_TOTAL = `document.querySelector('.sheetsmith-docs-frame tfoot .sheetsm
 const ATHLETICS = `[...document.querySelectorAll('.sheetsmith-docs-frame th.sheetsmith-table-name')]
 	.find((th) => th.textContent.trim() === 'Athletics')?.closest('tr')?.querySelector('.sheetsmith-table-value')?.textContent?.trim() ?? null`;
 
-/** One key pressed and released. */
+/**
+ * One key pressed and released. Enter carries its text; a key with none goes
+ * down raw, which is what makes Chrome run its editing command (End moves the
+ * caret, Backspace deletes).
+ */
 async function key(name, code) {
-	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, ...(name === 'Enter' ? { text: '\r' } : {}) });
+	const enter = name === 'Enter';
+	await send('Input.dispatchKeyEvent', { type: enter ? 'keyDown' : 'rawKeyDown', key: name, code: name, windowsVirtualKeyCode: code, ...(enter ? { text: '\r' } : {}) });
 	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
 }
 
-/** Type over a field's text with real input, and commit it with Enter. */
-async function typeInto(selector, text) {
-	await pressAt(selector);
-	await evaluate(`document.querySelector(${JSON.stringify(selector)}).select()`);
+/** Type over the text of the field a page expression finds, with real input, and commit it with Enter. */
+async function typeFound(expression, what, text) {
+	await pressFound(expression, what);
+	await evaluate(`(${expression}).select()`);
 	await send('Input.insertText', { text });
 	await key('Enter', 13);
+}
+
+/**
+ * Change a number field the way the Getting started page tells a reader to:
+ * select it with a real pointer press, which on a computer places a caret, take
+ * the old number out with End and Backspace, type the new one, press Enter.
+ */
+async function changeByHand(selector, text) {
+	const expression = `document.querySelector(${JSON.stringify(selector)})`;
+	await pressFound(expression, selector);
+	const length = await evaluate(`(${expression}).value.length`);
+	await key('End', 35);
+	for (let i = 0; i < length; i++) await key('Backspace', 8);
+	await send('Input.insertText', { text });
+	await key('Enter', 13);
+}
+
+/** Type over the text of the first field a selector finds, and commit it with Enter. */
+async function typeInto(selector, text) {
+	await typeFound(`document.querySelector(${JSON.stringify(selector)})`, selector, text);
+}
+
+/** Load a page under the base and check that nothing it requested left the site. */
+async function checkNothingLeaves(path, name) {
+	await load(path, { width: 1280, theme: 'light' });
+	const foreign = await evaluate(FOREIGN_REQUESTS);
+	check(`no request leaves the ${name}`, foreign.length === 0, foreign.join(', '));
 }
 
 try {
@@ -247,6 +297,14 @@ try {
 	for (const [theme, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
 		await load('', { width, theme });
 		await shoot(`home-${theme}-${width}`, width);
+	}
+
+	// The guide pages: light and dark at 1280, and light at 390.
+	for (const page of GUIDE) {
+		for (const [theme, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
+			await load(`guide/${page}`, { width, theme });
+			await shoot(`${page}-${theme}-${width}`, width);
+		}
 	}
 
 	// The nav bar alone at 1280, for the search box that takes its free space.
@@ -310,15 +368,24 @@ try {
 	const foreign = await evaluate(FOREIGN_REQUESTS);
 	check('no request leaves the site', foreign.length === 0, foreign.join(', '));
 
-	// Typing 5 into Level moves the max, through the plugin's own write,
-	// re-read and redraw: 10 + 6 × (5 − 1) = 34. Then one press of the Pool's
+	// Getting started's step, as its page words it: select Level's number,
+	// change it to 5, press Enter, and the max reads 10 + 6 × (5 − 1) = 34.
+	await load('guide/getting-started', { width: 1280, theme: 'light' });
+	const firstBefore = await evaluate(POOL_MAX);
+	await changeByHand('.sheetsmith-docs-frame .sheetsmith-card-input', '5');
+	const firstMoved = await until(`${POOL_MAX} === '34'`);
+	check('on Getting started, selecting Level and changing it to 5 moves the max from 22 to 34',
+		firstBefore === '22' && firstMoved, `before ${firstBefore}, after ${await evaluate(POOL_MAX)}`);
+
+	// The same change on the Pool page, which words it the same way, through
+	// the plugin's own write, re-read and redraw. Then one press of the Pool's
 	// increment in the same load, so the reload below has two edits to undo.
 	await load('components/pool', { width: 1280, theme: 'light' });
 	const storedBefore = await evaluate(STORAGE);
 	const maxBefore = await evaluate(POOL_MAX);
-	await typeInto('.sheetsmith-docs-frame .sheetsmith-card-input', '5');
+	await changeByHand('.sheetsmith-docs-frame .sheetsmith-card-input', '5');
 	const moved = await until(`${POOL_MAX} === '34'`);
-	check('typing 5 into Level moves the max from 22 to 34', maxBefore === '22' && moved,
+	check('selecting Level and changing it to 5 moves the max from 22 to 34', maxBefore === '22' && moved,
 		`before ${maxBefore}, after ${await evaluate(POOL_MAX)}`);
 	await press('Increase Hit points');
 	const stepped = await until(`${POOL_CURRENT} === '19'`);
@@ -541,9 +608,83 @@ try {
 
 	// Nothing leaves the last four pages either.
 	for (const page of ['record-set', 'stat-block', 'group', 'tab-set']) {
-		await load(`components/${page}`, { width: 1280, theme: 'light' });
-		const foreignHere = await evaluate(FOREIGN_REQUESTS);
-		check(`no request leaves the ${page} page`, foreignHere.length === 0, foreignHere.join(', '));
+		await checkNothingLeaves(`components/${page}`, `${page} page`);
+	}
+
+	/*
+	 * The recipes' interactions (`docs/features/user-docs-site.md`, the fourth
+	 * addendum). The recipes page draws four examples, so every lookup is scoped
+	 * to the frame holding the example it is about, found by a label only that
+	 * example draws.
+	 */
+	const frame = (label) =>
+		`[...document.querySelectorAll('.sheetsmith-docs-frame')].find((f) => [...f.querySelectorAll('*')].some((el) => el.childElementCount === 0 && el.textContent.trim() === ${JSON.stringify(label)}))`;
+	const inFrame = (label, selector) => `${frame(label)}?.querySelector(${JSON.stringify(selector)})`;
+	// Circles that fill: the second Successes segment pressed fills one more.
+	await load('guide/recipes', { width: 1280, theme: 'light' });
+	const FILLED = `${frame('Death saves')}?.querySelectorAll('.sheetsmith-track-segment-full').length ?? null`;
+	const filledBefore = await evaluate(FILLED);
+	await pressFound(`${frame('Death saves')}?.querySelectorAll('.sheetsmith-track-segment')[1]`, 'the second death save');
+	const filled = await until(`${FILLED} === ${filledBefore + 1}`);
+	check('pressing the second Successes segment fills one more death save, 3 to 4', filledBefore === 3 && filled,
+		`before ${filledBefore}, after ${await evaluate(FILLED)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('recipes-circles-light-1280', 1280);
+
+	// Mage Armor: its Active toggle turned on moves Armor class from 15 to 18.
+	await load('guide/recipes', { width: 1280, theme: 'light' });
+	const MAGE_AC = `${inFrame('Effects', '.sheetsmith-card-derived[aria-label="Armor class"]')}?.textContent?.trim() ?? null`;
+	const acBefore = await evaluate(MAGE_AC);
+	await pressFound(inFrame('Effects', 'button[aria-label="Mage Armor Active"]'), "Mage Armor's Active toggle");
+	const armoredUp = await until(`${MAGE_AC} === '18'`);
+	check('turning Mage Armor on moves Armor class from 15 to 18', acBefore === '15' && armoredUp,
+		`before ${acBefore}, after ${await evaluate(MAGE_AC)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('recipes-mage-armor-light-1280', 1280);
+
+	// Wild Shape: Hawk chosen in the Stat block's picker, as on the Stat block page.
+	await load('guide/recipes', { width: 1280, theme: 'light' });
+	const shapeBeside = (name) =>
+		`${frame('Wild shape')}?.querySelector('input[aria-label=${JSON.stringify(name)}]')?.closest('[data-sheetsmith-component]')?.querySelector('.sheetsmith-card-derived')?.textContent?.trim() ?? null`;
+	const SHAPE_NUMBERS = `[${shapeBeside('Armor class')}, ${shapeBeside('Speed')}].join(' ')`;
+	const shapeBefore = await evaluate(SHAPE_NUMBERS);
+	await evaluate(`(() => {
+		const select = ${inFrame('Wild shape', 'select[aria-label="Wild shape: form in play"]')};
+		select.scrollIntoView({ block: 'center' });
+		select.value = '1';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	const shaped = await until(`${SHAPE_NUMBERS} === '12 10'`);
+	check('choosing Hawk in the recipe moves Armor class 13 to 12 and Speed 40 to 10', shapeBefore === '13 40' && shaped,
+		`before ${shapeBefore}, after ${await evaluate(SHAPE_NUMBERS)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('recipes-wild-shape-light-1280', 1280);
+
+	// Level history: a row named 4 added, with Wizard and an HP of 3, moves Level
+	// 3 to 4 and the max 26 to 31.
+	await load('guide/recipes', { width: 1280, theme: 'light' });
+	const HISTORY = `[${inFrame('Level history', '.sheetsmith-card-derived[aria-label="Level"]')}?.textContent?.trim(), ${inFrame('Level history', '.sheetsmith-pool-max')}?.textContent?.trim()].join(' ')`;
+	const historyBefore = await evaluate(HISTORY);
+	await pressFound(inFrame('Level history', '.sheetsmith-table-add-button'), 'Add row');
+	await until(`(${frame('Level history')})?.contains(document.activeElement) === true && document.activeElement.classList.contains('sheetsmith-table-name-input')`);
+	await send('Input.insertText', { text: '4' });
+	await key('Enter', 13);
+	// The name's commit redraws, so each field is found again in the redrawn row.
+	const CLASS_FIELD = inFrame('Level history', 'input[aria-label="4 Class"]');
+	const HP_FIELD = inFrame('Level history', 'input[aria-label="4 HP"]');
+	await until(`(${CLASS_FIELD}) != null`);
+	await typeFound(CLASS_FIELD, 'the new row\'s Class', 'Wizard');
+	await until(`(${HP_FIELD}) != null`);
+	await typeFound(HP_FIELD, 'the new row\'s HP', '3');
+	const leveled = (await until(`${HISTORY} === '4 31'`)) && (await wait(1500), (await evaluate(HISTORY)) === '4 31');
+	check('adding level 4 with an HP of 3 moves Level 3 to 4 and the max 26 to 31', historyBefore === '3 26' && leveled,
+		`before ${historyBefore}, after ${await evaluate(HISTORY)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('recipes-level-history-light-1280', 1280);
+
+	// Nothing leaves the guide pages either.
+	for (const page of GUIDE) {
+		await checkNothingLeaves(`guide/${page}`, `${page} guide page`);
 	}
 
 	console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);
