@@ -1382,3 +1382,333 @@ A plan for `/land-it`. No `Co-Authored-By` trailer.
   rows publishing, and Table's openness is the question the page answers.
 - **An Image variation per Fit value.** The table describes them, and a picture
   per value is a review instrument, not a page.
+
+---
+
+# Addendum: the last four component pages
+
+Status: shipped (the design version, approved by the owner on 2026-12-05 with
+the amendments folded in: the rest-button sentence on the Record set page, and
+two BACKLOG rows, one on modifiers aimed at a card that does not read
+`mod.self` and one on folding the posture maps into `src/standalone/`; landed
+after the structural, design and claim-check reviews, with the owner's
+land-stop corrections recorded below in point 2, point 8, the `prof` card and
+the truncation row)
+Board card: add the last four component pages on the template the nine existing
+pages share: Record set, Stat block, Group and Tab set. After this the sidebar
+has no "coming" component. The getting-started page, formula reference and
+recipes are the next session's.
+
+Standard route (`docs/WORKFLOW.md` § Routes). The template, the generation, the
+live example, the deploy, the Copy rule and the first addendum's changes all
+carry over. This addendum names only what these four add or bend. Branch
+`feat/user-docs-record-and-container-pages`, off `release/0.13.0`.
+
+## Model question
+
+None. Nothing under `src/` changes: `git diff release/0.13.0 -- src/` is empty
+and `main.js` stays byte-identical to `release/0.13.0` HEAD. Every change is in
+`site/` and `docs/`.
+
+## Smallest version
+
+Four pages, each with one example, its two blocks, its prose, its names (or the
+sentence saying there are none) and its generated table. No posture in the live
+example, so opening a record and then editing it closes the record. No
+generated field properties, so the Record set table says nothing about
+**Maximum from**, **Inside the opened record** or **Shown when**, the three
+things its page leads with. No scripted interactions. It gives up the one
+gesture a Record set exists for, and the proof that a tab switch moves nothing.
+
+## The samples
+
+Page-owned and self-contained. Every body below was read and written back byte
+for byte, every layout parsed and serialised identically, and every name and
+worked result resolved as stated, in a scratch run against `src/standalone/`
+(`readSections`, `applyEdit`, `sheetEnv`, and `planTrigger` for the resets)
+before this was written, and each was drawn at 688 and 310 pixels in both themes.
+No record body copies rules text: each is one or two sentences written for this
+page.
+
+**Record set** (`site/samples/record-set.ts`), *Record set example*, 8 columns,
+`triggers: ["Short rest", "Long rest"]`:
+- A Record set `features`, **Features**, `recordName: "Feature"`,
+  `groupBy: "Origin"`, 5 wide and 5 tall. Its fields, in order:
+  `Timing` (text, on the summary line); `Uses` (number,
+  `maxSource: "record"`, `visibleWhen: "Recharge != 0"`); `Recharge` (level,
+  `input: "select"`, levels *None*, *Short rest*, *Long rest*,
+  `placement: "body"`); `Origin` (text, `placement: "body"`, the group key).
+  Two resets, keys in the parser's order (`trigger`, `column`, `where`,
+  `action`): Short rest fills `Uses` where `Recharge == 1`, Long rest where
+  `Recharge != 0`.
+- The note holds three records: *Steady Breath* (`Timing: Bonus action`,
+  `Uses: 0 / 1`, `Recharge: 1`, `Origin: Training`), *Rallying Call*
+  (`Action`, `Uses: 2 / prof`, `Recharge: 2`, `Training`) and *Night Eyes*
+  (`Always`, `Recharge: 0`, `Heritage`, and no `Uses` entry). Each fence is
+  followed by one sentence of body.
+- A Card `prof`, **Proficiency bonus**, `value: 3`, `hideNote` on, 3 wide, so it
+  matches Ready to use in height.
+- A Computed card `ready`, **Ready to use**, `count(features, Uses > 0)`, which
+  reads 1. 3 wide, row 2.
+
+So one example shows two groups (*Heritage* 1, *Training* 2), a text field that
+is the group key and one that is not, a per-record ceiling typed (`/ 1`) and one
+that is a formula (`/ prof`, drawn `/ 3`), a field hidden by a condition (Night
+Eyes draws no Uses), two fields only inside the opened record, and `count()`.
+Verified: setting Steady Breath's Uses to 1 moves Ready to use from 1 to 2.
+Short rest reaches 1 of 3 records and writes Steady Breath `1 / 1`. Long rest
+reaches 2 of 3 and writes Steady Breath `1 / 1` and Rallying Call `3 / prof`.
+`features` and `features.Uses` do not resolve. Names: none. Defaults map:
+`recordName` `Record`.
+
+**Stat block** (`stat-block.ts`), *Stat block example*, 8 columns: **Wild
+shape**, not a familiar, because only a block with **One at a time by** has a
+picker, a form in play, a tint and `<id>.active`, and the brief asks for all
+four. A familiar is one sentence in the prose: leave **One at a time by** blank
+and every record is listed and applies.
+- A Stat block `wild_shape`, **Wild shape**, `recordName: "Form"`, 6 wide and 6
+  tall at column 1. Fields `Active` (toggle), `HP` (number,
+  `maxSource: "record"`) and `Modifiers` (modifier). `exclusive: "Active"`,
+  `uses: 2`, `spendOnPick: true`, `tint: "green"`. Zones: `vitals`, `changes`,
+  a table zone `attacks` (**Attacks**, columns `Attack` and `Bonus` number) and
+  a text zone `traits` (**Traits**).
+- The note's preamble fence holds `uses: 1`. Then *Wolf* (`Active: yes`,
+  `HP: 11 / 11`, `Modifiers: armor_class = 13; speed = 40`, an Attacks row
+  *Bite* 4, Traits *Keen nose. Runs with the pack.*) and *Hawk* (`Active: no`,
+  `HP: 4 / 4`, `armor_class = 12; speed = 10`, *Talons* 5, *Sharp eyes. Flies
+  high above the trees.*).
+- Cards `armor_class`, **Armor class**, `value: 11`, and `speed`, **Speed**,
+  `value: 30`, each `derived: "value + mod.self"`, `signed: false`, 2 wide at
+  column 7, rows 1 and 2. Placed right of the block so at 390 the block stacks
+  first and the cards it changes follow it.
+
+At rest the Wolf is in play: Armor class and Speed read 13 and 40, tinted green
+with a *Wolf* tag, while their pills keep 11 and 30. Choosing *Hawk* in the
+picker gives 12 and 10, spends the last use (1 to 0), and leaves 11 and 30 in
+the note. Choosing *None* gives 11 and 30 and `wild_shape.active` false. The
+`mod.self` is the claim the page has to make plainly: without it both cards drew
+*"does not take modifiers"*, which the scratch run showed. The page says that a
+card a form changes needs `derived: "value + mod.self"`, and the sample shows it.
+That an author learns this only from the card's own line is a new
+`docs/BACKLOG.md` plugin row (Acceptance criteria), not this branch's to fix.
+
+Names: `wild_shape.active` *true*, `wild_shape.uses` 1. `UNLISTED`:
+`wild_shape.active.value`, the same reading. Defaults map: `recordName`
+`Record`.
+
+**Group** (`group.ts`), *Group example*, 8 columns: a Group `defenses`,
+**Defenses**, 6 wide and 1 tall, holding a Card `armor_class` (**Armor class**,
+`value: 15`, 2 wide) and a Pool `hit_points` (**Hit points**, `max: "22"`,
+`current: 18`, 4 wide). Beside it a Computed card `touch`, **Touch defense**,
+`armor_class - 4`, reads 11. The note holds `## Armor class` and
+`## Hit points` and no section for the group. `defenses.armor_class` does not
+resolve. Names: none.
+
+**Tab set** (`tab-set.ts`), *Tab set example*, 8 columns: a Tab set `pages`,
+**Pages**, 8 wide and 2 tall, with two tabs. **Combat** is a Group (a region)
+holding Armor class (`value: 15`, 2 wide), Hit points (`max: "22"`,
+`current: 18`, 4 wide) and Speed (`value: 30`, 2 wide). **Notes** is one Rich
+text (a single card): *Owes the ferryman two silver.*, then *Meet [[Old Tomas]]
+at the mill before the new moon.* Pressing **Notes** leaves the tab set's height
+unchanged (219px both, measured) and the note text unchanged. `hit_points`
+resolves to 18 whichever tab is open. Names: none.
+
+## Where a page departs from the template
+
+1. **The live example holds the reader's place.** `mount.ts` passes no posture
+   today, so every redraw starts over: opening Steady Breath and committing a
+   Uses closes the record (measured: `false,true,false` to `false,false,false`).
+   It would also put a Tab set back on its first tab and a Stat block back on
+   **In play**. `mountExample` gains three maps for the page's life, one per
+   member pair the harness already passes: `activeTab` with `onActivateTab`,
+   `openRecords` with `onToggleRecord`, and `collapsedGroups` with
+   `onToggleGroup`, keyed by component id, merged into `extras` beside
+   `resource`. With them the record stays open (`false,true,false` both
+   sides). Nothing is stored, and a reload starts over. This duplicates the
+   harness's own maps, accepted as a site copy for now. A new `docs/BACKLOG.md`
+   row asks for the two copies to be folded into one in `src/standalone/` when
+   the harness's checks are retired.
+2. **Record set, Group and Tab set have no names table.** Each has one
+   hand-written sentence instead, as Rich text and Image do. Record set's gives
+   the reason in the code's own words (`record-set.ts`, its header's "It
+   publishes no names at all"): the records are the character's, so the layout
+   cannot know which ones a note holds. It then says `count()` and `sum()` reach
+   the records instead, as Ready to use does. Group's and Tab set's say a
+   component inside publishes the name it would publish at the top level: on
+   Group's page as Touch defense reading `armor_class` shows, and on Tab set's
+   as `hit_points`, not `pages.hit_points`, since Touch defense is Group's
+   sample. The owner accepted both wordings at the land stop.
+3. **`Example` gains optional `triggers`**, which `layoutOf` copies into the
+   layout, so the layout block prints the two Record set resets it binds. There
+   is no reset button in the example: the trigger bar is drawn by the sheet
+   view, not by `src/standalone/`, and a bar drawn by the site would not be the
+   plugin's own code. The prose says what each rest reaches, and `draw.test.ts`
+   holds it through `planTrigger`. The Record set page's How it works says in
+   one sentence that in Obsidian the rest buttons sit at the top of the note,
+   and that this page does not draw them.
+4. **A Record set's and a Stat block's fields get their own properties line.**
+   In `site/generate/settings-table.ts` only:
+   - The line opens *Each field:* where `columnOptions.unit` is `field`, and
+     *Each column:* elsewhere.
+   - **Formula** (`formula`) is listed only where `columnOptions.types` offers
+     `computed`, so Stat block's line drops it.
+   - Three are added from `columnOptions`, in the editor's order: **Maximum
+     from** (`maxSource`) where `holderMax`, **Inside the opened record**
+     (`placement`) where `placement`, and **Shown when** (`visibleWhen`) where
+     `visibleWhen`. The heading test holds **Maximum from** and **Shown when**
+     to `list-fields.ts` literals. **Inside the opened record** is built there
+     from `columnOptions.holder`, so it is exempt on the same terms as
+     `columnOptions.heading`.
+   - A type's own settings stay unlisted, as the first addendum decided. The
+     "names every property the samples write" test gains a commented
+     `TYPE_SETTINGS` exemption holding `levels` and `input`, the two Recharge
+     writes.
+   - Zones get no line. Their editor is not `list-fields.ts`, and the Zones
+     description already names the three types.
+5. **No *coming* line is left.** `componentSidebar` takes its groups as an
+   argument, defaulting to `COMPONENT_GROUPS`. The sidebar test checks the
+   coming branch on a synthetic entry, and checks that every real entry is now a
+   link.
+6. **Wide placements.** Record set 5 of 8, Stat block 6 of 8, Group 6 of 8 and
+   Tab set 8 of 8, on the first addendum's plausible-row rule. At 390 each
+   stacks into one column. Touch defense fills the group's row height beside it,
+   as Armor class did beside Card set.
+7. **Two blocks draw without a markdown renderer.** The Stat block's Traits and
+   the Tab set's Notes are written in what the fallback draws, plain sentences
+   and one wikilink. The Rich text page's sentence about this already covers it,
+   and the Stat block page says text zones render as markdown in Obsidian.
+8. **Group's and Tab set's pages carry one sentence above the settings table**,
+   saying each has no settings beyond how it looks, as Rich text's and Image's
+   do. Kept by the owner at the land stop.
+
+## Description audit
+
+Labels and descriptions these four pages publish, read as a layout author meets
+them on a page with no editor around them. Group's and Tab set's one field each,
+and Record set's **Group by** and **Field names over the list**, read well.
+These do not. None is wrong.
+
+| Component, field | What reads as a developer note |
+| --- | --- |
+| Record set: **Record name** | "the accessible name of a record's name field", "the filler the layout editor previews with" |
+| Record set: **Fields** | Over 1,300 characters, and it gives "Tick 'Inside the opened record'" twice with two different reasons |
+| Stat block: **One at a time by** | "as a companion block, read until Edit is pressed". *Companion block* is SPEC's term |
+| Stat block: **Uses** | "drawn as dots": the counter draws rings, and numerals past six |
+| Stat block: **Brief zone** | "each form's brief", a word nothing on the page or in the editor defines |
+
+Stat block's **Hide label** beside Record set's **Hide the heading** is not a
+developer note: the catalog spells that label three ways (**Hide label**,
+**Hide the label**, **Hide the heading**), and that is a pass of its own.
+
+None is reworded here (Copy rule). Each is added to the existing
+`docs/BACKLOG.md` description rows where the 600-character ceiling allows, and
+otherwise to a new row beside them in the same shape, due before 0.13.0 ships.
+
+## SPEC and code disagreements
+
+1. **Stat block's Uses description says the counter is drawn as dots.** SPEC
+   §4.2 says *uses rings*, and `drawUses` draws up to six `level-ring` marks
+   (`MAX_RINGS`), then numerals.
+
+Nothing else on these four pages contradicts SPEC §2, §3.1 or §4.2. The scratch
+run checked the parser refusing a container three deep, with the sentence
+"a container may hold containers only one level deep".
+
+## Acceptance criteria
+
+- [x] The sidebar links all thirteen components and draws no *coming* line.
+      `sidebar.test.ts` checks the coming branch on a synthetic entry.
+- [x] `samples.test.ts` round-trips the four new samples' layouts, `triggers`
+      included, and every section body byte for byte.
+- [x] `draw.test.ts` draws each with no error mark and holds these results:
+      Ready to use 1, and 2 after Steady Breath's Uses is set to 1. Short rest
+      reaches 1 of 3 records and Long rest 2 of 3, through `planTrigger`, Long
+      rest writing Rallying Call `3 / prof`. `features` does not resolve.
+      `armor_class` and `speed` 13 and 40, then 12 and 10 and
+      `wild_shape.uses` 0 after the switch to Hawk, then 11 and 30 and
+      `wild_shape.active` false with none. `touch` 11, and
+      `defenses.armor_class` does not resolve.
+- [x] Stat block's names resolve (`wild_shape.active` true, `wild_shape.uses`
+      1) and the coverage test passes with `wild_shape.active.value` in
+      `UNLISTED`. Record set's, Group's and Tab set's lists are empty, tied to no
+      `scopeValues`.
+- [x] `mount.test.ts`: after a record is opened and an edit committed, the
+      record is still open; after a tab is chosen and a redraw runs, that tab is
+      still active.
+- [x] `settings-table.test.ts`: Record set's **Fields** reads *Each field:*
+      with **Maximum from**, **Inside the opened record** and **Shown when**.
+      Stat block's has **Maximum from** and no **Formula**. Table's and Roster's
+      lines are unchanged. The defaults maps hold `recordName` `Record` for
+      Record set and Stat block.
+- [x] `npm run docs:shot` writes each new page light 1280, dark 1280 and light
+      390, plus three interaction shots, each with `PASS` lines:
+      `record-set-opened-light-1280.png` (Steady Breath opened, Uses set to 1,
+      Ready to use 1 to 2, the record still open);
+      `stat-block-switched-light-1280.png` (Hawk chosen: Armor class 13 to 12,
+      Speed 40 to 10, the tags read *Hawk*, uses 1 to 0);
+      `tab-set-switched-light-1280.png` (Notes shown, Combat's panel `inert`,
+      the tab set's height unchanged, the note text unchanged). Group has no
+      scripted interaction: its children's gestures are their own pages'.
+- [x] *Nothing leaves the site* passes on all four pages.
+- [x] **The claim check**, after the reviews and before the land stop: every
+      hand-written sentence on the four pages checked against `src/` (gestures,
+      what the note stores and its exact format, defaults, published names and
+      values, every worked result), as a list of page:line, verdict and the
+      source line that shows it. Everything it finds is fixed before the land
+      stop, which shows the list.
+- [x] Gates: `npm test`, `npm run lint`, `npm run build`, `npm run docs:build`.
+      The production `main.js` hash equals `release/0.13.0` HEAD's, and
+      `git diff release/0.13.0 -- src/` is empty.
+- [x] The BACKLOG description rows name all five audit entries, each under the
+      ceiling.
+- [x] Two new `docs/BACKLOG.md` rows, each under the ceiling. **A modifier aimed
+      at a card that does not read `mod.self` changes nothing**: a Stat block
+      form, or any modifier, aimed at such a card leaves the sheet as it was,
+      and the author learns why only from the card's *"does not take
+      modifiers"* line. The layout editor could say so where the form's change
+      is written. Owner decision later. **The live example's posture maps
+      duplicate the harness's**: fold the two copies into one in
+      `src/standalone/` when the harness's checks are retired.
+- [x] The Record set page says in one sentence that the rest buttons sit at the
+      top of the note in Obsidian and are not drawn on the page.
+- [x] A `docs/BACKLOG.md` row, under the ceiling, in § UI: the Stat block's form
+      picker and the Record set's level select truncate their chosen name at
+      narrow widths ("Ha…", "Short r…"). Component drawing in `src/`, an owner
+      decision later.
+
+## Commit boundaries
+
+A plan for `/land-it`. No `Co-Authored-By` trailer.
+
+1. `docs: Hold the reader's place in a live example`. The posture maps in
+   `mount.ts` and their test.
+2. `docs: Generate a record's field properties`. *Each field:*, the three
+   added properties, **Formula** gated on `computed`, `TYPE_SETTINGS`, and the
+   widened heading test.
+3. `docs: Add the Record set and Stat block pages`. Their samples and pages,
+   `Example.triggers` in `layoutOf`, `PAGES`, sidebar entries, the draw-test
+   results and the `UNLISTED` line.
+4. `docs: Add the Group and Tab set pages`. The same for these two, and the
+   sidebar's synthetic coming-line test.
+5. `chore: Check the last pages' interactions in the documentation shots`.
+   `site/shot.mjs`: the three interactions and *Nothing leaves the site* on the
+   four pages.
+6. `docs: Record the last four component pages`. This addendum, the BACKLOG
+   description rows, and the three new rows: modifiers aimed at a card that does
+   not read `mod.self`, folding the posture maps into `src/standalone/`, and the
+   truncated names in the form picker and the level select.
+
+## Deliberately not doing
+
+- **The getting-started page, the formula reference and recipes.** The next
+  session's.
+- **A reset button in the example.** Point 3 above.
+- **A familiar example on the Stat block page.** One sentence covers it.
+- **A picture on a Stat block form.** Passport and Image already show pictures.
+- **A zones properties line**, and a Group variation nesting a group.
+- **Moving the posture maps into `src/standalone/`.** A BACKLOG row, for when
+  the harness's checks are retired.
+- **Telling an author in the layout editor that a target card ignores
+  modifiers.** A BACKLOG row, for an owner decision later.
+- **Rewording any description in `src/`, and the file picker's link-format
+  bug.** BACKLOG rows and owner calls.
