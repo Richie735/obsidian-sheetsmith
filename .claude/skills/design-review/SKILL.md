@@ -49,7 +49,7 @@ prompt does not cover, scoped with `shot.mjs`'s parameters.
 - `harness:calibrate` extracts the real theme palette and settings chrome from
   the installed Obsidian, so what you are looking at is the app's own frame
   rather than an approximation. Skip it and the shots still render, from the
-  hand-written fallback in `harness/theme.css`. Say so in your report if you had
+  hand-written fallback in `src/standalone/theme.css`. Say so in your report if you had
   to.
 - `harness:shot` takes any view the harness can show:
   `node harness/shot.mjs surface=settings theme=dark width=620`.

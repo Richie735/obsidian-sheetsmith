@@ -322,6 +322,13 @@ src/
                    import nothing from obsidian and know no view, which is
                    what lets the harness import them rather than copy them
   ui/              generic building blocks that know nothing of components
+  standalone/      drawing a sheet's sections outside the app, from bodies held
+                   in memory: reading them, applying an edit by write and
+                   re-read, the sheet environment and the base draw, shared by
+                   the harness and the documentation site, and theme.css, their
+                   approximation of Obsidian's default theme. Imports nothing
+                   from obsidian or test/, and nothing main.ts reaches imports
+                   it [checked]
   starters/        the layouts the plugin ships and the flow that installs one.
                    The sources are real layout files, inlined into main.js at
                    build time; the catalog beside them imports nothing from
@@ -476,7 +483,7 @@ findings with the same confidence. Nothing marks the difference.
 
 That is why `.claude/skills/design-review/reference/motion.md` is vendored into
 the repository rather than referenced as an installed skill, and why
-`harness/theme.css` carries a hand-written fallback so the harness works before
+`src/standalone/theme.css` carries a hand-written fallback so the harness works before
 `harness:calibrate` has ever been run.
 
 ### Tests live beside the code they test

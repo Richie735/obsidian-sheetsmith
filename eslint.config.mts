@@ -3,6 +3,23 @@ import globals from 'globals';
 import { globalIgnores, defineConfig } from 'eslint/config';
 
 /**
+ * The refusal that keeps `src/standalone/` out of the plugin.
+ *
+ * `standalone/` draws a sheet outside the app for the harness and the
+ * documentation site (`docs/features/user-docs-site.md`). Nothing `main.ts`
+ * reaches may import it, so the bundle stays byte-identical whatever the site
+ * needs. One object, spread into **every** `no-restricted-imports` block that
+ * matches a file in `src/`: flat config replaces a rule's options per matched
+ * file rather than merging them, so a block of its own would silently lose to
+ * whichever of those comes later for the files they cover.
+ */
+const STANDALONE_REFUSAL = {
+	group: ['**/standalone/**', '**/standalone'],
+	message:
+		'src/standalone/ is for the harness and the documentation site, never the plugin. Nothing main.ts reaches may import it (docs/features/user-docs-site.md).',
+};
+
+/**
  * Why a component may not reach the registry.
  *
  * Worse than importing a sibling directly: `getComponent` hands back every
@@ -97,6 +114,46 @@ export default defineConfig(
 		},
 	},
 	{
+		// The standalone boundary for every other file in `src/` that is not a
+		// test. Ahead of the two blocks below that restrict imports too, so that
+		// for their files theirs wins, and each of them repeats the refusal.
+		files: ['src/**/*.ts'],
+		ignores: ['src/standalone/**', 'src/test/**', 'src/**/*.test.ts'],
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [STANDALONE_REFUSAL] }],
+		},
+	},
+	{
+		// And `standalone/` itself takes nothing from the app and nothing from
+		// `src/test/`, so which `obsidian` it runs against is its host's choice
+		// rather than its own. Both hosts do choose the stub: the harness
+		// imports it, and the site aliases `obsidian` to it, because the
+		// components it draws need the DOM helpers the stub installs. That is
+		// in their configuration, never written into this folder.
+		files: ['src/standalone/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					paths: [
+						{
+							name: 'obsidian',
+							message:
+								'src/standalone/ must not import obsidian: it draws a sheet where there is no app.',
+						},
+					],
+					patterns: [
+						{
+							group: ['**/test/**', '**/test'],
+							message:
+								'src/standalone/ must not import from src/test/: the documentation site bundles it.',
+						},
+					],
+				},
+			],
+		},
+	},
+	{
 		// Hard constraint (CLAUDE.md): parsing and formula evaluation stay free
 		// of the Obsidian API so they run under vitest without launching the
 		// app, and so a parser bug is reproducible in a unit test. Anything
@@ -106,6 +163,7 @@ export default defineConfig(
 			'no-restricted-imports': [
 				'error',
 				{
+					patterns: [STANDALONE_REFUSAL],
 					paths: [
 						{
 							name: 'obsidian',
@@ -479,6 +537,7 @@ export default defineConfig(
 							message:
 								'A component must not import another component. Move the shared behaviour into a module named for what it does — a sibling painter, or src/interaction/ — and import that from both.',
 						},
+						STANDALONE_REFUSAL,
 					],
 					// The registry named by its directory rather than its file.
 					// './index' and '../components/index' are caught by the

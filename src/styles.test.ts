@@ -4676,7 +4676,7 @@ describe('the floating surfaces\' viewport gutter', () => {
 		expect(rule('.sheetsmith-popover')).toMatch(
 			/max-width: min\([^;]*calc\(100vw - 2 \* var\(--size-4-4\)\)\)/,
 		);
-		const theme = readFileSync(new URL('../harness/theme.css', import.meta.url), 'utf8');
+		const theme = readFileSync(new URL('./standalone/theme.css', import.meta.url), 'utf8');
 		expect(/--size-4-4:\s*(\d+)px/.exec(theme)?.[1]).toBe(String(EDGE_GUTTER));
 	});
 });
