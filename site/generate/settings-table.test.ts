@@ -112,6 +112,7 @@ describe('a page settings table', () => {
 			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Formula** (`formula`), **Show a total** (`total`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`).',
 		);
 		expect(rowFor(tableOf('table'), 'rows')).toContain('Each row: **Row name** (`label`), **Publishes as** (`key`).');
+		expect(rowFor(tableOf('table'), 'columns')).not.toContain('Maximum from');
 	});
 
 	it("lists a Roster's rows with their stat and divider, and its columns with no total", () => {
@@ -121,11 +122,74 @@ describe('a page settings table', () => {
 		);
 		expect(rowFor(table, 'columns')).toContain('Each column:');
 		expect(rowFor(table, 'columns')).not.toContain('Show a total');
-		expect(rowFor(table, 'columns')).toContain('**Publish per row** (`publish`)');
+		expect(rowFor(table, 'columns')).toContain(
+			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Formula** (`formula`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`).',
+		);
 	});
 
 	it("ends a Passport field's properties with its several-values flag", () => {
 		expect(rowFor(tableOf('passport'), 'fields')).toMatch(/\*\*Several values\*\* \(`list`\)\.( |\|)/);
+	});
+
+	it('heads the record properties the editor hard-codes in its own words and order', () => {
+		/*
+		 * **Maximum from** and **Shown when** are literals at a `labelled` call.
+		 * **Inside the opened record** is composed there from the field's own
+		 * `holder`, so it is the spec's word, exempt as `columnOptions.heading` is,
+		 * and held here only to sit between the flags and the condition.
+		 */
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		const calls = [
+			"labelled(detail, 'Formula')",
+			"labelled(detail, 'Maximum from')",
+			"checkField(detail, 'Show a total'",
+			"checkField(detail, 'Hide heading'",
+			'`Inside the opened ${holder}`',
+			"labelled(detail, 'Shown when')",
+		];
+		const at = calls.map((call) => source.indexOf(call));
+		for (const [i, call] of calls.entries()) expect(at[i], call).toBeGreaterThan(-1);
+		expect(at, calls.join(' < ')).toEqual([...at].sort((a, b) => a - b));
+		const all = rowProperties({
+			key: 'fields',
+			kind: 'columns',
+			label: 'Fields',
+			description: '',
+			columnOptions: { types: ['number', 'computed'], holderMax: true, placement: true, visibleWhen: true, holder: 'record' },
+		}).map((column) => column.heading);
+		expect(all).toEqual([
+			'Key',
+			'Heading',
+			'Holds',
+			'Formula',
+			'Maximum from',
+			'Show a total',
+			'Publish per row',
+			'Hide heading',
+			'Inside the opened record',
+			'Shown when',
+		]);
+	});
+
+	it("falls back to the editor's own holder word where a list names none", () => {
+		/*
+		 * The word in **Inside the opened …** is the field's `holder`, and where a
+		 * field names none the editor falls back to a literal of its own. The page
+		 * restates that fallback, since sharing it would move `main.js`, so this
+		 * holds the two equal. No shipped list reaches it today: Record set names
+		 * its holder.
+		 */
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		const fallback = /const holder = offers\?\.holder \?\? '([^']+)';/.exec(source)?.[1];
+		expect(fallback).toBeDefined();
+		const headings = rowProperties({
+			key: 'fields',
+			kind: 'columns',
+			label: 'Fields',
+			description: '',
+			columnOptions: { types: ['number'], placement: true },
+		}).map((column) => column.heading);
+		expect(headings).toContain(`Inside the opened ${fallback ?? ''}`);
 	});
 
 	it('heads every row and column property the editor hard-codes in its own words', () => {
@@ -204,6 +268,18 @@ describe('a page settings table', () => {
 		expect(settingsTable(getComponent('pool')?.configFields ?? [], {}).split('\n')[0]).toBe('| Setting | Type | Default | Description |');
 	});
 
+	/**
+	 * Settings a column's type adds on its detail line, which the properties line
+	 * leaves unlisted on purpose: the field's description says a type adds its
+	 * own (`docs/features/user-docs-site.md`, both addenda). By the type that
+	 * adds them, so a key is exempt only on an entry of that type and the same
+	 * key on any other entry still has to be named. A level's are its names and
+	 * its control, the two a Record set's Recharge field writes.
+	 */
+	const TYPE_SETTINGS: Readonly<Record<string, readonly string[]>> = { level: ['levels', 'input'] };
+	const isTypeSetting = (row: Record<string, unknown>, key: string): boolean =>
+		typeof row.type === 'string' && (TYPE_SETTINGS[row.type] ?? []).includes(key);
+
 	it('names every property the samples write on a row', () => {
 		let seen = 0;
 		for (const page of Object.values(PAGES)) {
@@ -217,6 +293,7 @@ describe('a page settings table', () => {
 						const named = new Set(rowProperties(field).map((column) => column.key));
 						for (const row of rows as Record<string, unknown>[]) {
 							for (const key of Object.keys(row)) {
+								if (isTypeSetting(row, key)) continue;
 								seen += 1;
 								expect(named.has(key), `${page.type} ${field.key}: ${key}`).toBe(true);
 							}
