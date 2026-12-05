@@ -4,6 +4,7 @@ import { getComponent } from '../../src/components';
 import { drawSheet, sheetEnv } from '../../src/standalone/draw';
 import { applyEdit, readSections } from '../../src/standalone/sections';
 import { createHeadlineFit } from '../../src/view/headline-fit';
+import { boundTo, planTrigger } from '../../src/view/reset-plan';
 import { PAGES } from '.';
 import type { ScopeEntry } from '../../src/types';
 import type { Example } from './example';
@@ -53,7 +54,7 @@ function opened(slug: string, name: string) {
 		if (found === undefined) throw new Error(`No ${id}.`);
 		return found;
 	};
-	return { example, bodies, read, entry };
+	return { example, layout, live, bodies, read, entry };
 }
 
 /**
@@ -104,6 +105,8 @@ const UNLISTED: Readonly<Record<string, readonly string[]>> = {
 	pool: ['hit_points.value', 'hit_points.temp.value'],
 	track: ['stress.value'],
 	table: ['inventory.Qty.value'],
+	// The same reading as the bare name, which the page lists.
+	'stat-block': ['wild_shape.active.value'],
 	passport: ['character.name.value', 'character.class.value', 'character.species.value', 'character.level.value'],
 	// One stat and one row stand for the rest: STR and Athletics are listed,
 	// and the page's prose says how a stat and a keyed row are read.
@@ -232,4 +235,50 @@ describe('a page sample drawn standalone', () => {
 		expect(read('abilities.STR')).toBe(4);
 		expect(read('abilities.athletics')).toBe(6);
 	});
+
+	it('counts one feature ready to use, and two once Steady Breath has a use back', () => {
+		const { bodies, read, entry } = opened('record-set', 'record-set');
+		expect(read('ready')).toBe(1);
+		applyEdit(entry('features'), { records: { 0: { fields: { Uses: '1 / 1' } } } }, bodies);
+		expect(read('ready')).toBe(2);
+	});
+
+	it('publishes no name for the Record set or its fields', () => {
+		const { read } = opened('record-set', 'record-set');
+		expect(read('features')).toBeUndefined();
+		expect(read('features.Uses')).toBeUndefined();
+	});
+
+	it.each([
+		['Short rest', 1, { 0: { fields: { Uses: '1 / 1' } } }],
+		['Long rest', 2, { 0: { fields: { Uses: '1 / 1' } }, 1: { fields: { Uses: '3 / prof' } } }],
+	])('a %s reaches %i of 3 features and refills what it reaches', (trigger, reached, records) => {
+		// The view's own plan, as the rest button would run it; the example draws no button.
+		const { layout, live } = opened('record-set', 'record-set');
+		const plan = planTrigger(trigger, boundTo(trigger, live), sheetEnv(layout, live).env);
+		expect(plan.failed).toEqual([]);
+		const results = plan.components.flatMap((component) => component.bindings.map((binding) => binding.result));
+		expect(results).toHaveLength(1);
+		const [result] = results;
+		expect(result?.ok && result.reach).toEqual({ reached, of: 3 });
+		expect(plan.edits.map((edit) => edit.data)).toEqual([{ records }]);
+	});
+
+	it('changes Armor class and Speed with the form in play, and spends a use on a switch', () => {
+		const { bodies, read, entry } = opened('stat-block', 'stat-block');
+		expect([read('armor_class'), read('speed'), read('wild_shape.active'), read('wild_shape.uses')]).toEqual([13, 40, true, 1]);
+		// What choosing Hawk in the picker reports: the Wolf out, the Hawk in, a use spent.
+		applyEdit(
+			entry('wild_shape'),
+			{ records: { 0: { fields: { Active: 'no' } }, 1: { fields: { Active: 'yes' } } }, uses: '0' },
+			bodies,
+		);
+		expect([read('armor_class'), read('speed'), read('wild_shape.uses')]).toEqual([12, 10, 0]);
+		// The note keeps the cards' own values: a form changes what is drawn, never what is stored.
+		expect([bodies.get('armor_class'), bodies.get('speed')]).toEqual(['```sheet\nvalue: 11\n```', '```sheet\nvalue: 30\n```']);
+		// And None: no form in play.
+		applyEdit(entry('wild_shape'), { records: { 1: { fields: { Active: 'no' } } } }, bodies);
+		expect([read('armor_class'), read('speed'), read('wild_shape.active')]).toEqual([11, 30, false]);
+	});
+
 });

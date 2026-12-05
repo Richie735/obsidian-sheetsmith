@@ -18,11 +18,21 @@ import {
 import { walkLayout } from '../../src/view/grid-cells';
 import type { Example } from './example';
 
+/**
+ * A section body that is one `sheet` fence holding these lines, the shape a
+ * scalar component stores. For writing a sample's body, which `samples.test.ts`
+ * then holds to reading back and writing byte for byte.
+ */
+export function sheetFence(...lines: string[]): string {
+	return ['```sheet', ...lines, '```'].join('\n');
+}
+
 /** The example's layout file, as `serialiseLayout` would be handed it. */
 export function layoutOf(example: Example): Layout {
 	return {
 		name: example.layoutName,
 		columns: example.columns,
+		...(example.triggers === undefined ? {} : { triggers: example.triggers }),
 		...(example.functions === undefined ? {} : { functions: example.functions }),
 		components: example.samples.map((sample) => sample.config),
 	};

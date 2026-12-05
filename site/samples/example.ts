@@ -16,6 +16,12 @@ export interface Example {
 	layoutName: string;
 	/** The layout's grid width, set so the documented card sits like a real one. */
 	columns: number;
+	/**
+	 * The layout's reset triggers, where the example binds any. The layout block
+	 * prints them; the example draws no rest button, because the sheet view draws
+	 * the trigger bar and `src/standalone/` does not.
+	 */
+	triggers?: string[];
 	/** The layout's function library, where the example needs one. */
 	functions?: string[];
 	/** Every component in the layout, with what the note stores for it. */

@@ -47,8 +47,8 @@ export const COMPONENT_GROUPS: readonly ComponentGroup[] = [
 	{
 		heading: 'Records',
 		components: [
-			{ type: 'record-set', name: 'Record set' },
-			{ type: 'stat-block', name: 'Stat block' },
+			{ type: 'record-set', name: 'Record set', page: '/components/record-set' },
+			{ type: 'stat-block', name: 'Stat block', page: '/components/stat-block' },
 		],
 	},
 	{

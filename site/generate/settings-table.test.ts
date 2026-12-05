@@ -131,6 +131,24 @@ describe('a page settings table', () => {
 		expect(rowFor(tableOf('passport'), 'fields')).toMatch(/\*\*Several values\*\* \(`list`\)\.( |\|)/);
 	});
 
+	it("lists a Record set's fields as fields, with a record's own maximum, placement and condition", () => {
+		expect(rowFor(tableOf('record-set'), 'fields')).toContain(
+			'Each field: **Key** (`key`), **Name** (`name`), **Holds** (`type`), **Formula** (`formula`), **Maximum from** (`maxSource`), **Inside the opened record** (`placement`), **Shown when** (`visibleWhen`).',
+		);
+	});
+
+	it("names a columns list's type by what the editor calls its entries", () => {
+		for (const slug of ['record-set', 'stat-block']) expect(rowFor(tableOf(slug), 'fields'), slug).toContain('| List of fields |');
+		expect(rowFor(tableOf('table'), 'columns')).toContain('| List of columns |');
+		expect(rowFor(tableOf('roster'), 'columns')).toContain('| List of columns |');
+	});
+
+	it("lists a Stat block's fields with a record's own maximum and no formula", () => {
+		const row = rowFor(tableOf('stat-block'), 'fields');
+		expect(row).toContain('Each field: **Key** (`key`), **Name** (`name`), **Holds** (`type`), **Maximum from** (`maxSource`).');
+		expect(row).not.toContain('**Formula**');
+	});
+
 	it('heads the record properties the editor hard-codes in its own words and order', () => {
 		/*
 		 * **Maximum from** and **Shown when** are literals at a `labelled` call.
@@ -303,6 +321,10 @@ describe('a page settings table', () => {
 			}
 		}
 		expect(seen).toBeGreaterThan(0);
+	});
+
+	it("writes a record's name as Record by default on a Record set and a Stat block", () => {
+		for (const slug of ['record-set', 'stat-block']) expect(rowFor(tableOf(slug), 'recordName'), slug).toContain('| `Record` |');
 	});
 
 	it("writes Track's marks default as 1, from the page's own map", () => {

@@ -12,8 +12,10 @@ import { CARD_SET_PAGE } from './card-set';
 import { IMAGE_PAGE } from './image';
 import { PASSPORT_PAGE } from './passport';
 import { POOL_PAGE } from './pool';
+import { RECORD_SET_PAGE } from './record-set';
 import { RICH_TEXT_PAGE } from './rich-text';
 import { ROSTER_PAGE } from './roster';
+import { STAT_BLOCK_PAGE } from './stat-block';
 import { TABLE_PAGE } from './table';
 import { TRACK_PAGE } from './track';
 
@@ -27,6 +29,8 @@ export const PAGES: Readonly<Record<string, ComponentPage>> = {
 	'rich-text': RICH_TEXT_PAGE,
 	image: IMAGE_PAGE,
 	passport: PASSPORT_PAGE,
+	'record-set': RECORD_SET_PAGE,
+	'stat-block': STAT_BLOCK_PAGE,
 };
 
 /** An example by its name, which is unique across the site. */

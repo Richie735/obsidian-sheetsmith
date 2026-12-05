@@ -44,7 +44,7 @@ describe('the component sidebar', () => {
 	it('draws a page as a link and every other component as a coming line', () => {
 		const items = componentSidebar().flatMap((section) => section.items);
 		expect(items).toContainEqual({ text: 'Pool', link: '/components/pool' });
-		expect(items).toContainEqual({ text: 'Record set, coming' });
+		expect(items).toContainEqual({ text: 'Group, coming' });
 		expect(items).toHaveLength(entries.length);
 	});
 });
