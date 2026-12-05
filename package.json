@@ -15,7 +15,10 @@
 		"harness:watch": "node harness/build.mjs --watch",
 		"harness:calibrate": "node harness/calibrate.mjs",
 		"harness:shot": "node harness/shot.mjs",
-		"vault:check": "node vault-check/run.mjs"
+		"vault:check": "node vault-check/run.mjs",
+		"docs:build": "node site/generate.mjs && vitepress build site",
+		"docs:dev": "node site/generate.mjs && vitepress dev site",
+		"docs:preview": "vitepress preview site"
 	},
 	"keywords": [
 		"obsidian",
@@ -39,6 +42,7 @@
 		"obsidian": "latest",
 		"typescript": "^5.8.3",
 		"typescript-eslint": "^8.59.1",
+		"vitepress": "1.6.4",
 		"vitest": "^4.1.10"
 	}
 }

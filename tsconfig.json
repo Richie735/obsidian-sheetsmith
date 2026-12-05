@@ -39,5 +39,12 @@
 		"allowSyntheticDefaultImports": true,
 		"lib": ["ES2022", "DOM"]
 	},
-	"include": ["src/**/*.ts", "harness/**/*.ts"]
+	// `site/.vitepress/**` is spelled out because a `**` include skips
+	// dot-directories, and the site's config and theme live in one.
+	"include": [
+		"src/**/*.ts",
+		"harness/**/*.ts",
+		"site/**/*.ts",
+		"site/.vitepress/**/*.ts"
+	]
 }

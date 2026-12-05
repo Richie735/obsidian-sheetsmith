@@ -69,6 +69,13 @@ export default defineConfig(
 		'cdp/*.mjs',
 		'vault-check/**/*.mjs',
 		'vault-check/out',
+		// The documentation site's Node scripts, on the same footing as the
+		// harness's above, and what its build and shots write.
+		'site/*.mjs',
+		'site/.vitepress/dist',
+		'site/.vitepress/cache',
+		'site/.generated',
+		'site/shots',
 		'package.json',
 		'package-lock.json',
 		'tsconfig.json',
@@ -197,6 +204,24 @@ export default defineConfig(
 		files: ['harness/**/*.ts'],
 		rules: {
 			'obsidianmd/no-nodejs-modules': 'off',
+		},
+	},
+	{
+		// The documentation site's VitePress config, which runs in Node at build
+		// time and needs `node:url` to point the `obsidian` alias at the stub.
+		// That file alone: the theme beside it runs in a reader's browser.
+		files: ['site/.vitepress/config.ts'],
+		rules: {
+			'obsidianmd/no-nodejs-modules': 'off',
+		},
+	},
+	{
+		// The site's theme builds on Vue, which arrives with VitePress and is
+		// pinned through it. Listing it as a dependency of its own would be a
+		// second version to keep in step with the one VitePress was built for.
+		files: ['site/.vitepress/theme/**/*.ts'],
+		rules: {
+			'import/no-extraneous-dependencies': 'off',
 		},
 	},
 	{
@@ -603,7 +628,7 @@ export default defineConfig(
 		// the helpers these rules ask code to use, so telling it to use them
 		// is circular; tests build fixtures with the standard API for the
 		// same reason components do.
-		files: ['src/test/**/*.ts', 'src/**/*.test.ts'],
+		files: ['src/test/**/*.ts', 'src/**/*.test.ts', 'site/**/*.test.ts'],
 		rules: {
 			'obsidianmd/prefer-create-el': 'off',
 			'obsidianmd/prefer-instanceof': 'off',
