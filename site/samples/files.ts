@@ -1,0 +1,65 @@
+/*
+ * An example as the two files a reader would have: its layout, and the
+ * character note holding its values.
+ *
+ * Shared by the generator, which prints both as code blocks, and the live
+ * example, which keeps the note in step with every press. One builder for both,
+ * so the note under a live example and the note block beside it are the same
+ * text whenever nothing has been pressed.
+ */
+
+import type { Layout } from '../../src/parse/layout';
+import {
+	newCharacterNote,
+	parseCharacter,
+	serialiseCharacter,
+	setSectionBody,
+} from '../../src/parse/character';
+import { walkLayout } from '../../src/view/grid-cells';
+import type { Example } from './example';
+
+/** The example's layout file, as `serialiseLayout` would be handed it. */
+export function layoutOf(example: Example): Layout {
+	return {
+		name: example.layoutName,
+		columns: example.columns,
+		...(example.functions === undefined ? {} : { functions: example.functions }),
+		components: example.samples.map((sample) => sample.config),
+	};
+}
+
+/**
+ * What the note stores for each component, by id, in layout order and
+ * including a container's children, as the harness keys its bodies.
+ */
+export function bodiesOf(example: Example): Map<string, string | null> {
+	return new Map(
+		example.samples.flatMap((sample) =>
+			walkLayout([sample.config]).map(
+				(entry): [string, string | null] => [
+					entry.config.id,
+					entry.config === sample.config
+						? sample.body
+						: (sample.children?.[entry.config.id] ?? null),
+				],
+			),
+		),
+	);
+}
+
+/**
+ * The character note: frontmatter naming the layout, then one section per
+ * component that stores anything, written through the plugin's own writers.
+ */
+export function noteText(
+	example: Example,
+	bodies: ReadonlyMap<string, string | null>,
+): string {
+	let note = parseCharacter(newCharacterNote(example.layoutName));
+	for (const { config } of walkLayout(layoutOf(example).components)) {
+		const body = bodies.get(config.id) ?? null;
+		if (body === null) continue;
+		note = setSectionBody(note, config.label, body);
+	}
+	return serialiseCharacter(note);
+}
