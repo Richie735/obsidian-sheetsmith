@@ -12,6 +12,9 @@
  * - The home page, light and dark at 1280 and light at 390, and
  *   `nav-search-light-1280.png`, the nav bar alone, for its search box.
  * - `pool-stepped-light-1280.png`: Pool's increment pressed once.
+ * - `card-chosen-light-1280.png`, `card-set-changed-light-1280.png`,
+ *   `table-added-light-1280.png` and `roster-changed-light-1280.png`: one edit
+ *   on each of those pages, each with a check that its number moved.
  * - `pool-phone-light-390.png`: a coarse pointer on a 390 × 844 screen, with
  *   the example's own phone detection asserted on `body` before the shot. It
  *   deliberately does not stage the classes itself, so a detection that failed
@@ -22,7 +25,8 @@
  * theme toggle still switches, no request leaves the site, typing 5 into Level
  * moves the max to 34 and Increase moves the current to 19, the edits write
  * nothing to storage and request nothing off the site, a reload puts all three
- * numbers back, and a site link outside the example keeps the site's color.
+ * numbers back, a site link outside the example keeps the site's color, and the
+ * Image and Passport pages draw their picture with no request leaving the site.
  */
 
 import { createServer } from 'node:http';
@@ -202,6 +206,29 @@ const STORAGE = `JSON.stringify([localStorage, sessionStorage].map((store) =>
  */
 const FOREIGN_REQUESTS = `performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => !name.startsWith(location.origin + '/'))`;
 
+/** What the card named `name` shows in large type: a Computed card is named by its derived number. */
+const derivedNamed = (name) =>
+	`document.querySelector('.sheetsmith-docs-frame .sheetsmith-card-derived[aria-label=${JSON.stringify(name)}]')?.textContent?.trim() ?? null`;
+/** What the Table example's Qty total reads now. */
+const QTY_TOTAL = `document.querySelector('.sheetsmith-docs-frame tfoot .sheetsmith-table-value')?.textContent?.trim() ?? null`;
+/** What the Roster example's Athletics row reads in its Bonus column. */
+const ATHLETICS = `[...document.querySelectorAll('.sheetsmith-docs-frame th.sheetsmith-table-name')]
+	.find((th) => th.textContent.trim() === 'Athletics')?.closest('tr')?.querySelector('.sheetsmith-table-value')?.textContent?.trim() ?? null`;
+
+/** One key pressed and released. */
+async function key(name, code) {
+	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, ...(name === 'Enter' ? { text: '\r' } : {}) });
+	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
+}
+
+/** Type over a field's text with real input, and commit it with Enter. */
+async function typeInto(selector, text) {
+	await pressAt(selector);
+	await evaluate(`document.querySelector(${JSON.stringify(selector)}).select()`);
+	await send('Input.insertText', { text });
+	await key('Enter', 13);
+}
+
 try {
 	for (const page of PAGES) {
 		for (const theme of ['light', 'dark']) {
@@ -266,8 +293,7 @@ try {
 	));
 	check('search finds the Pool page after an example mounted', home && found,
 		!home ? 'the Home link did not navigate' : !opened ? 'the search box did not open' : 'no result links to components/pool');
-	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+	await key('Escape', 27);
 
 	// The site's own appearance switch, still working with the stub installed.
 	const darkBefore = await evaluate(`document.documentElement.classList.contains('dark')`);
@@ -286,11 +312,7 @@ try {
 	await load('components/pool', { width: 1280, theme: 'light' });
 	const storedBefore = await evaluate(STORAGE);
 	const maxBefore = await evaluate(POOL_MAX);
-	await pressAt('.sheetsmith-docs-frame .sheetsmith-card-input');
-	await evaluate(`document.querySelector('.sheetsmith-docs-frame .sheetsmith-card-input').select()`);
-	await send('Input.insertText', { text: '5' });
-	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+	await typeInto('.sheetsmith-docs-frame .sheetsmith-card-input', '5');
 	const moved = await until(`${POOL_MAX} === '34'`);
 	check('typing 5 into Level moves the max from 22 to 34', maxBefore === '22' && moved,
 		`before ${maxBefore}, after ${await evaluate(POOL_MAX)}`);
@@ -345,6 +367,97 @@ try {
 	check('a site link outside the example keeps the site\'s color, not the harness accent',
 		link.themed && link.color === link.parent && link.decoration === 'none',
 		JSON.stringify(link));
+
+	/*
+	 * The new pages' interactions (`docs/features/user-docs-site.md`, addendum):
+	 * one edit each, through the page's own controls, a shot of the result, and
+	 * a check that the number the edit should move moved.
+	 */
+
+	// The toggle check above stored the site's appearance, which outranks the
+	// emulated scheme on every later load. Cleared, so these shots are light as
+	// their names say.
+	await evaluate(`localStorage.removeItem('vitepress-theme-appearance')`);
+
+	// Card: Expertise chosen in Training's dropdown moves Stealth from +5 to +7.
+	// A native select's own list is drawn by the browser, outside the page, so
+	// the choice is set on the element and its change event fired, which is what
+	// choosing from that list does.
+	await load('components/card', { width: 1280, theme: 'light' });
+	const stealthBefore = await evaluate(derivedNamed('Stealth'));
+	await evaluate(`(() => {
+		const select = document.querySelector('select[aria-label="Training"]');
+		select.scrollIntoView({ block: 'center' });
+		select.value = '2';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	const chose = await until(`${derivedNamed('Stealth')} === '+7'`);
+	check('choosing Expertise moves Stealth from +5 to +7', stealthBefore === '+5' && chose,
+		`before ${stealthBefore}, after ${await evaluate(derivedNamed('Stealth'))}`);
+	// Scrolled to the variation above, the sticky nav and sidebar would be
+	// captured partway down the full-page shot.
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('card-chosen-light-1280', 1280);
+
+	// Card set: 18 typed into DEX moves Armor class from 12 to 14.
+	await load('components/card-set', { width: 1280, theme: 'light' });
+	const armorBefore = await evaluate(derivedNamed('Armor class'));
+	await typeInto('input[aria-label="Dexterity"]', '18');
+	const armored = await until(`${derivedNamed('Armor class')} === '14'`);
+	check('typing 18 into DEX moves Armor class from 12 to 14', armorBefore === '12' && armored,
+		`before ${armorBefore}, after ${await evaluate(derivedNamed('Armor class'))}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('card-set-changed-light-1280', 1280);
+
+	// Table: a carried row added with a Qty of 2 and a Weight of 3 moves all
+	// three numbers, which is what the page's How it works line says. Add row
+	// puts focus in the new row's name.
+	await load('components/table', { width: 1280, theme: 'light' });
+	const TABLE_NUMBERS = `[${QTY_TOTAL}, ${derivedNamed('Carried load')}, ${derivedNamed('Things carried')}].join(' ')`;
+	const tableBefore = await evaluate(TABLE_NUMBERS);
+	await pressAt('.sheetsmith-docs-frame .sheetsmith-table-add-button');
+	await until(`document.activeElement?.classList.contains('sheetsmith-table-name-input') === true`);
+	await send('Input.insertText', { text: 'Rations' });
+	await key('Enter', 13);
+	// The name's commit writes the row and redraws, so the Qty field is found
+	// again by its name in the redrawn row rather than reached by Tab.
+	await until(`document.querySelector('input[aria-label="Rations Qty"]') !== null`);
+	await typeInto('input[aria-label="Rations Qty"]', '2');
+	await until(`document.querySelector('input[aria-label="Rations Weight"]') !== null`);
+	await typeInto('input[aria-label="Rations Weight"]', '3');
+	await wait(500);
+	await pressAt('button[aria-label="Rations Carried"]');
+	// Held after the redraw too, so a number painted from a draft and then lost
+	// on the write cannot pass.
+	const added = (await until(`${TABLE_NUMBERS} === '9 21 3'`)) && (await wait(1500), (await evaluate(TABLE_NUMBERS)) === '9 21 3');
+	check('adding a carried row with a Qty of 2 and a Weight of 3 moves the Qty total 7 to 9, Carried load 15 to 21 and Things carried 2 to 3',
+		tableBefore === '7 15 2' && added, `before ${tableBefore}, after ${await evaluate(TABLE_NUMBERS)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('table-added-light-1280', 1280);
+
+	// Roster: 18 typed into STR moves Athletics from 5 to 6.
+	await load('components/roster', { width: 1280, theme: 'light' });
+	const athleticsBefore = await evaluate(ATHLETICS);
+	await typeInto('input[aria-label="Strength value"]', '18');
+	const strong = await until(`${ATHLETICS} === '6'`);
+	check('typing 18 into STR moves Athletics from 5 to 6', athleticsBefore === '5' && strong,
+		`before ${athleticsBefore}, after ${await evaluate(ATHLETICS)}`);
+	await evaluate('window.scrollTo(0, 0)');
+	await shoot('roster-changed-light-1280', 1280);
+
+	// The two pages that draw a picture: it is drawn, from the site's own
+	// origin, and nothing else leaves the site either.
+	for (const page of ['image', 'passport']) {
+		await load(`components/${page}`, { width: 1280, theme: 'light' });
+		const drew = await until(`(() => {
+			const img = document.querySelector('.sheetsmith-docs-frame img');
+			return img !== null && img.complete && img.naturalWidth > 0 && img.src.startsWith(location.origin + '/');
+		})()`);
+		const foreignHere = await evaluate(FOREIGN_REQUESTS);
+		check(`the ${page} page draws its picture and no request leaves the site`, drew && foreignHere.length === 0,
+			drew ? foreignHere.join(', ') : 'no picture drawn from the site');
+	}
+
 	console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);
 } finally {
 	await browser.close();
