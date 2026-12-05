@@ -1712,3 +1712,644 @@ A plan for `/land-it`. No `Co-Authored-By` trailer.
   modifiers.** A BACKLOG row, for an owner decision later.
 - **Rewording any description in `src/`, and the file picker's link-format
   bug.** BACKLOG rows and owner calls.
+
+---
+
+# Addendum: getting started, formulas and recipes
+
+Status: shipped (the full design, approved by the owner on 2026-12-05 with
+four amendments folded in: the circles recipe stops at the honest answer, with
+no CSS snippet or class name anywhere on the site; the formula reference tells
+the reader that two cards each showing `?` with an unknown name for the other
+are a loop, not a typo; the four disagreements, the touch-screen row, thirteen
+component pages, the Guide link in the top nav and the unique-name test
+accepted as proposed; and `docs:shot` re-run after the last prose fix; landed
+after the structural, design and claim-check reviews, with the owner's
+land-stop corrections: the home's brand button darkened to reach 4.5:1 in both
+themes, SPEC §5's sentence naming all four components an aggregate walks, the
+Level step on Getting started and Pool saying how the field opens, the formula
+link on the Image, Rich text and Tab set pages, and a BACKLOG row on a Table's
+text column heading)
+Board card: finish the user documentation site with its last three parts: a
+getting-started page, a formula reference, and recipes. The site, its deploy,
+the component page template and all thirteen component pages already ship on
+`release/0.13.0`.
+
+Standard route (`docs/WORKFLOW.md` § Routes): every mechanism these pages need
+exists (samples, the generator, the live example, the shot script, the claim
+check). Stops: spec approval, the land stop. Branch
+`feat/user-docs-guide-pages`, off `release/0.13.0`. Nothing in the plugin
+changes, so `npm run vault:check` is not run.
+
+## Model question
+
+None. Nothing under `src/` changes: `git diff release/0.13.0 -- src/` is empty
+and the production `main.js` hashes to
+`ce51d203db835543405c0be3fc9ba95ebf29034bf6ffc1d9770c23f58c4c15bb`, as on
+`release/0.13.0`. Every change is in `site/` and `docs/`. A plugin problem these
+pages reveal becomes a `docs/BACKLOG.md` row, never a fix.
+
+## Why these pages, and where each question is answered
+
+Readers asked about four things that already ship. The docs are where they got
+lost, so each one gets a named place:
+
+| What readers asked about | Answered on | Section |
+| --- | --- | --- |
+| `if()` | Formulas | *Comparisons and if()* |
+| A Track drawn as filled circles | Recipes | *Circles that fill* |
+| Rows a character adds | Formulas, then Recipes | *Adding up rows*, then *Level history* |
+| Formulas updating live | Getting started, then Formulas | *See it move*, then *Where a formula goes* |
+
+The circles answer is not the one the reader hoped for: no setting draws
+circles today, and the page says so and stops there (*Circles that fill*,
+below).
+
+## Smallest version
+
+The three pages and their sidebar section, with **no live example on any of
+them**. Getting started points at the Pool page's example instead of drawing
+its own. The formula reference shows its sample sheet as code blocks only.
+Every recipe is code blocks and prose. The formula examples test, the
+round-trip tests and the draw-test results all stay, so nothing a page states
+goes unchecked. It gives up pressing anything on these pages: the reader
+cannot fill a death save, cannot flip Mage Armor and watch
+Armor class move, and cannot add a level row and watch Level and Hit points
+follow. No interaction shots.
+
+Everything below is the full version.
+
+**One land, not two.** The three pages fit one session, and splitting the
+recipes off would leave two of the four questions (circles, level history)
+unanswered for a whole session. Every new mechanism is small and sits on one
+that exists: a second example registry beside `PAGES`, one test file running
+formulas through the evaluator, generated tables, and rest notes generated
+through `planTrigger`. The real cost is the claim check over about three times
+the prose of the last addendum. The commit boundaries keep the recipes in a
+commit of their own, so if the owner prefers to split, the recipes move to a
+following session as they stand, with nothing to rework.
+
+## Where things live
+
+```
+site/guide/
+  getting-started.md
+  formulas.md
+  recipes.md
+site/samples/
+  guide.ts           GUIDE_EXAMPLES: the getting-started example and the
+                     recipes' examples, by name. exampleNamed() searches PAGES,
+                     then this, then the formula sheet, so names stay unique
+                     across the site (a test holds that).
+  formulas.ts        The formula reference: its sample sheet, a ring example,
+                     and every example formula with what it gives.
+  formulas.test.ts   Runs every example through the real evaluator.
+  recipes.test.ts    The recipes' results and the rest notes.
+site/generate/       Gains the guide fragments (below).
+site/.vitepress/
+  sidebar.ts         Gains GUIDE_SECTION and siteSidebar().
+  config.ts          Sidebar from siteSidebar(); a Guide link in the top nav.
+```
+
+Generated fragments go under `site/.generated/guide/`:
+`getting-started/<name>.layout.md` and `.note.md`; `formulas/<section>.md` (one
+example table per section) and `formulas/sheet.layout.md` and `.note.md`;
+`recipes/<name>.layout.md` and `.note.md`; and `recipes/rests.after-short-rest.note.md`
+and `recipes/rests.after-long-rest.note.md`. Same builders as the component
+pages (`layoutBlock`, `noteBlock`).
+
+## Navigation and the home page
+
+- **Sidebar.** A *Guide* section first, above *Values*: **Getting started**,
+  **Formulas**, **Recipes**, linking `/guide/getting-started`, `/guide/formulas`,
+  `/guide/recipes`. `GUIDE_SECTION` is plain data in `sidebar.ts`, and
+  `siteSidebar()` returns it followed by `componentSidebar()`. `config.ts` uses
+  `siteSidebar()`. `sidebar.test.ts` keeps every existing test on
+  `COMPONENT_GROUPS` unchanged, so the component list is still held to the
+  registry. It adds two: the Guide section comes first, and every Guide link
+  names an existing page.
+- **Top nav.** *Home*, *Guide* (to getting started, `activeMatch: '/guide/'`),
+  *Components*, GitHub.
+- **Home page: the primary action becomes *Get started*,** linking
+  `/guide/getting-started`. *Components* stays as the second action, now
+  `alt`, and GitHub third. **Why:** a reader arriving from a link has no plugin,
+  no layout and no note. The Pool page assumes all three exist and starts with
+  a Pool's settings. Getting started is the one page that starts from nothing
+  and ends at the component pages, so it is the right first press. The
+  *Connect cards with formulas* card links to `/guide/formulas` instead of the
+  Pool page, with the link text *Read the formula reference*. `home.test.ts`'s
+  `pageExists` learns `/guide/<slug>`, and a new test holds the hero's actions
+  (the six-space `link:` lines) to existing pages, with *Get started* first.
+
+## Getting started
+
+Sections, in order:
+
+1. **`# Getting started`**, then one line: install the plugin, build a
+   two-card layout, make a character from it, and watch a formula follow a
+   value.
+2. **Install.** Steps 1 and 2 from README § Install, word for word in
+   substance: Obsidian 1.9.0 or newer, **Settings → Community plugins**,
+   **Browse**, search, install, **Enable**. The README's advice to try a new
+   vault first. One sentence on the fast path: **Sheetsmith: Add a starter
+   layout** then **Sheetsmith: Create a character** gives a full sheet at once,
+   and this page builds a small one so each part is visible.
+3. **Make a layout.**
+   - Run **Sheetsmith: Open layout editor** from the command palette.
+   - Select **New layout**, leave **Start from** on **A blank grid**, type a
+     **Name**, and select **Create**. The file is a `.sheetsmith` file in the
+     layout folder, **Sheetsmith layouts** by default (README § Layout files).
+   - Beside **Add component**, select **Choose**, choose **Card**, and select
+     **Add Card**. In its
+     form set **Label** to *Level* and **ID** to `level`. One sentence: the ID
+     is the name formulas use, and the label is the heading.
+   - Add a **Pool** the same way, labeled *Hit points*, and set **Max formula**
+     to `10 + 6 * (level - 1)`.
+   - The shortcut: copy the layout block below, select **New layout**, choose
+     **Pasted JSON** under **Start from**, and paste, as the component pages
+     say.
+   - Then the layout block (`json`, Pool entry highlighted).
+4. **Make a character.** Run **Sheetsmith: Create a character** and choose the
+   layout. The note opens as a sheet. It holds only the frontmatter line naming
+   the layout until a value is set (`newCharacterNote`). Then the note block as
+   the example starts, and one line: **Open as Markdown** in the note's
+   **More options** menu shows this text, and **Open as sheet** goes back.
+5. **See it move.** The live example, then: select Level's number, change
+   the 3 to 5 and press Enter, and the max moves from 22 to 34. A press on a
+   computer places a caret and a tap selects the number
+   (`interaction/editable.ts` `selectNumberOnFocus`); Enter or leaving the
+   field commits. `docs:shot` does it by hand on this page and on Pool's. The note never stores the max while it is a formula, so
+   every character on the layout follows the same rule, and a change shows the
+   moment it is made, with nothing to refresh.
+6. **Where next.** The component pages (the sidebar's other sections), the
+   formula reference, and the recipes, each a link.
+
+**The sample** (`site/samples/guide.ts`, `getting-started`): layout *My first
+sheet*, 6 columns. A Card `level`, **Level**, `value: 3`. A Pool `hit_points`,
+**Hit points**, `max: "10 + 6 * (level - 1)"`, `current: 18`. No temporary
+points: the page builds what the steps say and nothing more. Max 22, and 34
+after Level is 5 (`draw.test.ts`).
+
+## Formulas
+
+### The sample sheet
+
+Every example on the page reads one sheet, drawn live at the top of the page
+under one sentence (*Every example on this page reads this sheet, as it
+starts*), and printed as layout and note blocks in the last section. It is
+`FORMULA_SHEET` in `site/samples/formulas.ts`, layout *Formula examples*, 8
+columns:
+
+- Functions: `mod(score) = floor((score - 10) / 2)`,
+  `prof = ceil(level / 4) + 1`, and `# Lines starting with # are notes`.
+- A Card `level`, **Level**, `value: 5`.
+- A Card set `abilities`, **Abilities**, STR 8, DEX 16, CON 14,
+  `derived: "floor((value - 10) / 2)"`.
+- A Computed card `armor_class`, **Armor class**,
+  `derived: "10 + abilities.DEX + mod.self"`.
+- A Table `effects`, **Effects**, `rowHeader: "Effect"`, `openRows: true`,
+  columns `Active` (toggle) and `Modifiers` (modifier). One row:
+  `| Shield of Faith | yes | armor_class += 2 when Active |`.
+- A Table `inventory`, **Inventory**, the Table page's columns (`Qty` with a
+  total, `Weight`, `Load` computed `Qty * Weight`, `Carried` toggle) and rows
+  (Rope 1 × 10 carried, Torch 5 × 1 carried, Tent 1 × 20 not).
+- A Track `spell_slots`, **Spell slots**, rows `L1` (4) and `L2` (3), storing
+  `L1: 1`, `L2: 0`.
+
+### Every example is run, not trusted
+
+An example is a `FormulaExample`: `formula`, and `gives`, a number, `true`,
+`false`, or `{ error: '<sentence>' }`. Optional members say where it runs:
+
+- **`on`**, a component id: the example is that component's own formula. The
+  test asserts the component's formula field holds exactly `formula`, then
+  reads the name off the sheet. This is how `value`, `mod.self` and row names
+  are shown in the place they mean something.
+- **`scope`**, values layered over the sheet the way a component's own data
+  is, for an example stated *"on a card holding 3"*.
+- **`library`**, function lines to use instead of the sheet's, for the
+  library's own failures.
+- **`sheet: 'new'`**, the same layout with every body empty, for *"on a new
+  character"*.
+
+`formulas.test.ts` builds the sheet through `readSections` and `sheetEnv`, and
+evaluates each example with `evaluate(formula, scope, callsFrom(env))` from
+`src/formula/`. That is the evaluator and the function environment a card uses.
+A number or a boolean must equal `gives`. An error must throw a `FormulaError`
+whose message equals the stated sentence. Library lines are checked through
+`parseFunctions` and its `problems`. The ring example is two cards whose
+explanations are read through `makeFieldExplainer`.
+
+**The page holds no example by hand.** Each section's examples reach it as a
+generated table, `| Formula | Gives |`: the formula in code, the result in code,
+or `?` followed by the sentence in italics. `formulas.test.ts` also asserts that
+`formulas.md` contains no code fence and no table row of its own, and that it
+includes every section's fragment exactly once. The prose may name a function
+or a name in code (`if()`, `.left`). It never states a result that is not in
+the module, and the claim check enforces that.
+
+Every result below was run against the real evaluator in a scratch build of
+this sheet before this was written.
+
+### Sections, in order
+
+1. **`# Formulas`**, one line: *A formula works a number out from other values
+   on the sheet.*
+2. **Where a formula goes.** The live sample sheet. Any setting whose type
+   column on a component page reads *Number or formula* takes one, such as a
+   Pool's **Max formula**, a Track's **Segments** and a Card's **Derived**; so
+   does a Table's computed column, under **Columns**. A value a formula works out is read-only on the sheet. It is
+   worked out again whenever a value it reads changes, so it is never out of
+   date and not stored in the note, except that a reset writes the number its
+   formula works out into the note when it applies (the rest recipe's Hit dice
+   1 to 3). Change DEX above and Armor class follows
+   at once. (This answers *updating live*.)
+3. **Numbers and operators.** `2 + 3 * 4` 14; `(2 + 3) * 4` 20; `7 / 2` 3.5;
+   `7 % 2` 1; `-level` -5; `0.5 * 3` 1.5. Errors: `.5 + 1` *Unexpected character
+   "." in formula.* (write the leading 0); `2 ^ 3` *Unexpected character "^" in
+   formula.* (there is no power operator); `level / 0` *Division by zero.* A
+   formula cannot hold words: there are no quoted strings.
+4. **Comparisons and if().** `<`, `<=`, `>` and `>=` compare numbers; `==`
+   and `!=` compare any two values; `!` flips true and false. `level >= 5` true; `level == 5` true; `level != 5`
+   false; `level > 3 && level < 10` true; `!(level > 3)` false;
+   `if(level >= 5, 3, 2)` 3; `if(abilities.DEX >= 3, prof * 2, prof)` 6;
+   `if(level > 0, 10 / level, 1 / 0)` 2 (only the branch taken is worked out).
+   Errors: `if(level >= 5, 3)` *if() takes a condition and two results.*;
+   `if(level, 1, 0)` *if() condition needs true or false, got "5".*;
+   `1 < 2 < 3` *"<" needs a number, got "true".* (comparisons do not chain:
+   join two with `&&`). A sentence: a checkbox, a toggle cell and a flag are
+   true or false to a formula, so `if()` takes them as they are.
+   (This answers *if()*.)
+5. **Standard helpers.** `floor(7 / 2)` 3; `ceil(7 / 2)` 4; `round(2.5)` 3;
+   `min(level, 3)` 3; `max(1, level, 3)` 5; `abs(-4)` 4. Errors: `floor(1, 2)`
+   *floor() takes 1 argument.*; `max()` *max() needs at least one argument.*
+   (`min()` and `max()` take one or more.) A layout cannot redefine any of these, nor `if`, `sum` or `count`.
+   `round()` of a negative half is not shown: it rounds toward the larger
+   number (`round(-2.5)` is -2), which is the language's own behavior but not
+   worth teaching on this page.
+6. **Names.** A formula reads another component by its **ID**, never its label,
+   so renaming a label breaks nothing. An ID is letters, digits and
+   underscores, not starting with a digit, and a hyphen in one is rewritten to
+   an underscore when the layout loads. `level` 5. **A bare name gives what the
+   card shows, not what the note stores:** `abilities.DEX` 3, the modifier in
+   large type, and `abilities.DEX.value` 16, the stored score. A Card set, or
+   a Track with rows, is read through its members (`abilities.DEX`,
+   `spell_slots.L1`), and its bare ID names nothing: `abilities` *Unknown name
+   "abilities".* `.left` is the segments still empty in a Track row:
+   `spell_slots.L1` 1, `spell_slots.L1.left` 3. A name the sheet does not
+   publish fails rather than reading zero: `armour_class` *Unknown name
+   "armour_class".* Where to find a name: the layout editor suggests names as
+   you type in a formula field, and the top of a component's form lists every
+   name it publishes, each one copyable. Each component page's *Names other
+   cards can read* lists them too.
+7. **Adding up rows: sum() and count().** `sum(<component>, <per row>,
+   [<condition>])` and `count(<component>, [<condition>])`. The first argument
+   names a Table, a Record set, a Roster or a Stat block. The rest are worked
+   out once per row, reading
+   that row's columns by key first, then the sheet. `sum(inventory, Weight)`
+   31; `sum(inventory, Qty * Weight)` 35; `sum(inventory, Load, Carried)` 15;
+   `count(inventory)` 3; `count(inventory, Carried)` 2;
+   `count(inventory, Qty > 1)` 1; on a new character `count(inventory)` 0 (an
+   empty table is 0, not an error). **Rows a character adds are counted like
+   any other**, and this is how a formula reaches them at all, since those rows
+   have no name of their own; the Level history recipe is built on it. Errors:
+   `sum(inventory, Carried)` *Row "Rope": sum() adds numbers up and this is yes
+   or no. Count the rows it holds for instead, with count(inventory,
+   <condition>).*; `sum(inventory, Wieght)` *Row "Rope": unknown name
+   "Wieght".* (one bad row fails the whole sum, and names the row);
+   `count(spell_slots)` with its sentence (a Track has no rows to walk).
+   A column total is also a name: `inventory.Qty` 7.
+   (This answers *rows a character adds*.)
+8. **Modifiers: mod.self and mod.<name>.** A modifier on a row pushes a change
+   at a name, and a formula reads what was pushed through `mod.`. The target's
+   own formula reads its own slot as `mod.self`: Armor class is
+   `10 + abilities.DEX + mod.self`, which gives 15 with Shield of Faith on
+   (`on: armor_class`). Anywhere else, `mod.<name>`: `mod.armor_class` 2.
+   `mod.level` 0, because nothing pushes at Level. `mod.armour_class` *Unknown
+   name "mod.armour_class".*, because a typo must not read as zero. A card
+   whose formula reads no `mod.self` takes no modifiers: the layout editor
+   reports a modifier aimed at one, and that modifier's cell on the sheet says
+   it changes nothing. Sets and At least are in the Mage Armor recipe, linked.
+9. **The layout's function library.** In the layout editor's **Function
+   library**, one definition per line: `name(a, b) = expression`, or
+   `name = expression` for a named value. Lines starting with `#` are notes.
+   `mod(abilities.DEX.value)` 3; `prof` 3; `prof()` 3 (both spellings work).
+   **A function sees its own parameters and the sheet, never the card that
+   called it:** on a card holding 3, `value + 1` 4, but with
+   `bonus = value + 1` in the library, `bonus` *Unknown name "value".*
+   (`scope` and `library`). Calling it wrong: `mod(1, 2)` *mod() takes 1
+   argument, got 2.*; `mod` *"mod" is a function the layout defines; call it as
+   mod(score).* **A line that does not parse is reported, not fatal:** the
+   editor names it under the field and leaves it out of the library, and every
+   other line still works. `half(x) = x /` is reported as *Expected a value in
+   formula.*, and a formula calling it fails on its own card with
+   `half(4)` *Unknown function "half".* `floor(x) = x` is reported as
+   *"floor" is built in and cannot be redefined by a layout.* A function defined
+   in terms of itself fails where it is called: with `loop = loop + 1`,
+   `loop` *Function "loop" is defined in terms of itself.*
+10. **When a formula fails.** The card shows `?` where its number would be,
+    and on a computer holding the pointer over the `?` shows the sentence this
+    page quotes. That component fails, and so does any formula that reads it;
+    every other card on the sheet keeps working. **A ring of formulas** (two cards each reading the other) leaves
+    both showing `?`, and each card's sentence names the other card as an
+    unknown name, here *Unknown name "ring_b".* One sentence tells the reader
+    how to recognize it: two cards both showing `?` with *Unknown name*, where
+    each reads the other, are a loop and not a typo, and breaking either
+    formula fixes both. The page says plainly that nothing catches a loop when
+    the layout is saved: the runtime guards stop it on the sheet, where it
+    shows as two `?`s and every other card keeps working. The ring example, `RING` in `formulas.ts`, is a two-card layout
+    the test reads and the page does not draw.
+11. **The sample sheet.** Its layout block and note block.
+
+## Recipes
+
+One page, five `##` recipes, each opening with one sentence on what it builds.
+Each has the whole small layout file and the note, generated, so it can be
+pasted through **New layout** as the component pages say. A recipe is
+live-rendered where pressing it shows the point. Samples in
+`site/samples/guide.ts`; results held by `recipes.test.ts` and `draw.test.ts`.
+Every layout and body below was round-tripped byte for byte, and every result
+reached, in the scratch build.
+
+### Circles that fill (live)
+
+**The honest answer first:** a Track draws its segments as rounded squares,
+and no setting draws them as circles. A one-segment Track is a ring (the
+Checkbox), and a Track whose rows are all one segment long is a checklist of
+rings, each its own yes or no rather than a run that fills in order. The
+recipe says that and stops there: no CSS snippet and no class name appears
+anywhere on the site.
+
+- **The sample**, *Death saves recipe*, 6 columns: a Track `death_saves`,
+  **Death saves**, rows `successes` (**Successes**, 3) and `failures`
+  (**Failures**, 3, `sense: "harm"`), storing `successes: 1`, `failures: 2`.
+  `death_saves.successes` 1 and `death_saves.failures.left` 1.
+- **Live**, the Track as the plugin draws it: select a segment to fill a
+  row, select the last filled one to empty it. Live because a reader asking
+  about the shape should see the shape the plugin actually draws, and fill and
+  empty it.
+- A `docs/BACKLOG.md` row records the request (below).
+
+### Mage Armor (live)
+
+A spell the character turns on, which changes Armor class. It shows the two
+operators that replace a number rather than add to it.
+
+- **The sample**, *Mage Armor recipe*, 8 columns. Layout `modifiers`:
+  *Mage Armor* (`target: armor_class`, `operator: override`,
+  `amount: "13 + dexterity"`, `when: "Active"`); *Barkskin* (`operator:
+  upgrade`, `amount: "16"`, `when: "Active"`); *Shield of Faith*
+  (`amount: "2"`, `when: "Active"`). A Card `dexterity`, **Dexterity**,
+  `derived: "floor((value - 10) / 2)"`, `value: 16`. A Computed card
+  `armor_class`, **Armor class**, `derived: "10 + dexterity + mod.self"`. A
+  Table `effects`, **Effects**, `rowHeader: "Effect"`, declared rows *Mage
+  Armor*, *Barkskin*, *Shield of Faith*, columns `Active` (toggle) and
+  `Modifiers` (modifier). The note's rows: Mage Armor `no`, Barkskin `no`,
+  Shield of Faith `yes`, each `Modifiers` cell naming its definition.
+- **Results:** at rest 15 (13 plus Shield of Faith's 2). Mage Armor on: 18.
+  **Sets** replaces what the formula came to with 13 + DEX and adds the other
+  bonuses on top, which is how the spell reads. Barkskin on instead: 16.
+  **At least** keeps the higher of the formula's result, 15, and 16, so Shield
+  of Faith's 2 does not lift it past 16. Both on: 18.
+- The page says why `mod.self` has to be in Armor class's formula, linking the
+  Formulas section, and that the editor's words for the operators are **Adds
+  to**, **Sets** and **At least**.
+- Live because flipping a toggle and watching Armor class move is the point.
+  The interaction shot presses Mage Armor's **Active**.
+
+### Wild Shape (live, reusing the Stat block sample)
+
+The Stat block page's sample is exactly this recipe: forms that each change
+Armor class and Speed, one in play at a time, spending a use on a switch. The
+recipe reuses it rather than copying it: `<LiveExample sample="stat-block" />`
+and the Stat block page's generated blocks. The prose is a recipe's: what
+**One at a time by**, **Uses** and the Modifiers field each do, the
+`value + mod.self` the cards need, and a link to the Stat block page for the
+rest. Results as that page holds them: Wolf in play 13 and 40; Hawk chosen 12
+and 10 with a use spent. Live because the switch is the point. The interaction
+shot chooses Hawk.
+
+### Rest buttons (not live)
+
+Two triggers and the bindings that answer them, including `where`.
+
+- **The sample**, *Rest recipe*, 8 columns, `triggers: ["Short rest", "Long
+  rest"]`:
+  - A Card `level`, **Level**, `value: 4`.
+  - A Pool `hit_points`, **Hit points**, `max: "8 * level"`, `hasTemp: true`,
+    current 9, temp 3, bound to Long rest with `action: "full"` and
+    `buffer: "clear"`.
+  - A Pool `hit_dice`, **Hit dice**, `max: "level"`, current 1, bound to Long
+    rest with `action: "formula"` and
+    `to: "min(hit_dice.max, hit_dice + max(1, floor(level / 2)))"`.
+  - A Track `spell_slots`, **Spell slots**, rows `L1` (4) and `L2` (2), storing
+    `L1: 3`, `L2: 2` (filled segments are slots spent), bound to Long rest with
+    `action: "empty"`.
+  - A Record set `features`, **Features**, fields `Uses` (number,
+    `maxSource: "record"`) and `Recharge` (level, select, *None*, *Short
+    rest*, *Long rest*). Records *Second Wind* (`Uses: 0 / 1`, `Recharge: 1`)
+    and *Action Surge* (`Uses: 0 / 1`, `Recharge: 2`). Bindings: Short rest
+    fills `Uses` where `Recharge == 1`; Long rest fills it where
+    `Recharge != 0`.
+- **Results**, through `planTrigger`: Short rest reaches 1 of 2 features and
+  gives Second Wind its use back, touching nothing else. Long rest fills Hit
+  points to 32 and clears the temporary points, brings Hit dice from 1 to 3,
+  empties both spell slot rows, and refills both features.
+- **The note after each rest is generated**, not written: the generator runs
+  `planTrigger` on the sample, writes its edits through each component's own
+  `write`, and prints the result as `rests.after-short-rest.note.md` and
+  `rests.after-long-rest.note.md`. So the page cannot show a rest the plugin
+  would not perform.
+- The page says: a layout declares its triggers under **Reset triggers**, each
+  component binds in its own settings, a component may bind to several
+  triggers (which is how a long rest also covers a short one), `where` reaches
+  only the records it admits (Record set only), and in Obsidian the buttons sit
+  at the top of the sheet and ask before they apply, with an undo.
+- **Not live**, because the rest buttons are drawn by the sheet view and not
+  by `src/standalone/` (third addendum, point 3). A bar drawn by the site would
+  not be the plugin's own code. The before and after notes stand in for it.
+
+### Level history (live)
+
+**What it is built from today:** a Table with **Characters may add rows** on,
+one row per level gained, plus `count()` and `sum()`. Nothing else is needed,
+so it stays, and it is the recipe that shows rows a character adds feeding
+formulas.
+
+- **The sample**, *Level history recipe*, 8 columns, functions
+  `mod(score) = floor((score - 10) / 2)`. A Card `con`, **Constitution**,
+  `derived: "mod(value)"`, `value: 14`. A Table `level_history`, **Level
+  history**, `rowHeader: "Level"`, `openRows: true`, columns `Class` (text) and
+  `HP` (number, total). Rows `1` Fighter 10, `2` Fighter 6, `3` Wizard 4, all
+  the character's own. A Computed card `level`, **Level**,
+  `count(level_history)`. A Pool `hit_points`, **Hit points**,
+  `max: "sum(level_history, HP) + level * con"`, current 20.
+- **Results:** Level 3, max 26 (20 + 3 × 2). Adding row `4` Wizard 3 makes
+  Level 4 and max 31.
+- The page says how to count the levels of one class: a formula holds no
+  words, but `count(level_history, Class == chosen_class)` compares the Class
+  column with a Card whose options store class names, 1 with Wizard chosen
+  (held in `recipes.test.ts`).
+- Live because adding a row and watching two cards follow is the point. The
+  interaction shot adds row 4 with **Add row**.
+
+## SPEC and code disagreements
+
+The pages follow the code.
+
+1. **SPEC §5 says circular references are caught when the layout is saved.**
+   Nothing in `src/` checks for one at save: there is no cycle detection in
+   `src/parse/` or `src/editor/`, and `parseFunctions` does not look for
+   functions calling each other (§5 itself says this last part elsewhere). Only
+   the runtime guards exist (`buildSheetScope`'s `active` set in
+   `formula/sheet.ts`, the row walk's guard in `formula/rows.ts`, `callDefined`
+   in `formula/expression.ts`). And a two-card ring does not say it is a ring:
+   the guard answers nothing, so each card reads *Unknown name "<the other>".*
+   The page says what happens. A BACKLOG row records both.
+2. **The aggregate's refusal says only a table has rows.** `formula/rows.ts`
+   line 140: *"Only a table does"*. Table, Record set, Roster and Stat block
+   all declare `scopeRows`, and `count()` over each works (the Record set
+   page's `count(features, Uses > 0)`). The page quotes the sentence as it is,
+   on a Track, where it is true. A BACKLOG row. SPEC §5 was wrong here too: its
+   aggregate paragraph said `scopeRows` is what "Table and Record set both
+   declare", while its own §4.2 has Roster and Stat block publishing it.
+   **Fixed in SPEC**: that sentence now names all four, as the page does.
+3. **`vocabulary.ts`'s header calls SPEC §5's rows sentence stale.** SPEC has
+   since been corrected, so the comment is the stale one. A comment only, not
+   on any page, recorded and not fixed.
+4. **SPEC §5 lists the helpers and never the operators.** The code has `%`
+   (`Modulo by zero.`), `!`, `&&` and `||`, and no `^`. The page lists what the
+   code accepts. Not a contradiction, an omission, recorded so SPEC can gain a
+   sentence when someone next edits §5.
+
+## Acceptance criteria
+
+**Pages and navigation**
+- [x] `site/guide/getting-started.md`, `formulas.md` and `recipes.md` exist,
+      with the sections above, and each of the four reader questions is
+      answered in the section the table above names.
+- [x] The sidebar opens with *Guide* (Getting started, Formulas, Recipes)
+      above *Values*. `sidebar.test.ts` still holds every component to the
+      registry, and holds the Guide section first with every link existing.
+- [x] The top nav has *Guide*. The home page's first action is *Get started*
+      to `/guide/getting-started`, *Components* is second and `alt`, and the
+      formulas card links `/guide/formulas`. `home.test.ts` holds the hero's
+      actions and every card link to existing pages.
+- [x] Every component page that mentions a formula gains one link to the
+      formula reference, and no other change: Card, Card set, Pool, Track,
+      Table, Roster, Record set and Stat block, and at the land stop Image,
+      Rich text and Tab set. A diff of `site/components/` shows only those
+      links and the Pool page's one sentence on changing Level.
+
+**Formulas**
+- [x] `formulas.test.ts` runs every `FormulaExample` through `evaluate` with
+      `callsFrom` and passes: each number and boolean equal, each error's
+      message equal, each `on` example's formula equal to the component's own
+      field, each library problem equal to `parseFunctions`' message, and the
+      ring's two explanations equal to *Unknown name "ring_b".* and *Unknown
+      name "ring_a".*
+- [x] `formulas.md` has no code fence and no table row of its own, and includes
+      each section's fragment exactly once (test).
+- [x] The sample sheet and the ring example round-trip byte for byte
+      (`samples.test.ts` walks them) and the sheet draws with no error mark.
+
+**Recipes and getting started**
+- [x] Every guide example's layout and bodies round-trip byte for byte, and
+      draws with no error mark (`samples.test.ts`, `draw.test.ts`).
+- [x] `draw.test.ts` holds: getting started max 22, then 34 at Level 5; death
+      saves `death_saves.successes` 1 and `death_saves.failures.left` 1; Mage
+      Armor 15 at rest, 18 with Mage Armor on, 16 with Barkskin on instead, 18
+      with both; level history Level 3 and max 26, then 4 and 31 after row 4 is
+      added.
+- [x] `recipes.test.ts` holds Short rest reaching 1 of 2 features and Long rest
+      writing Hit points 32 with temp 0, Hit dice 3, both slot rows 0 and both
+      features `1 / 1`, through `planTrigger`. The two after-rest note
+      fragments equal the notes those edits write.
+- [x] Example names are unique across `PAGES`, the getting started and recipe
+      examples and the formula sheet (`namedExamples()`, test).
+
+**The claim check, before the land stop**
+- [x] Every hand-written sentence on the three pages checked against `src/`:
+      every control name, command name and menu path, every gesture, every
+      stated result, every error sentence, what the note stores. Shown at the
+      land stop as two tables: **sentences fixed** (`page:line`, was, now,
+      source) and **claims checked true** (`page:line`, claim, source). Nothing
+      it finds is left unfixed at the land stop.
+
+**Rows, gates and shots**
+- [x] New `docs/BACKLOG.md` rows, each under the ceiling and with a waiting-on
+      cell: **a formula ring reads as a typo, and nothing catches one at save**
+      (`formula/sheet.ts`, `editor/`; a ring sentence from the guard, or a
+      save-time report; owner decision); **the aggregate's refusal says only a
+      table has rows** (`formula/rows.ts`; reword; changes `main.js`; next pass
+      over `src/formula/`); **readers ask for filled circles for a Track's
+      segments, and no setting draws them** (`components/track.ts`,
+      `styles/sheet.css`; a supported shape setting for a Track's segments,
+      then the recipe shows it; owner decision); and **a
+      Card's `?` explains itself only in a `title`**, which a touch screen
+      cannot raise (`components/card-face.ts`; owner decision); and, at the
+      land stop, **a Table's text column heading is centred over left-aligned
+      cells** (`styles/sheet.css`; owner decision).
+- [x] Gates: `npm test`, `npm run lint`, `npm run build`, `npm run docs:build`,
+      `npm run docs:shot`. `main.js` hashes to `ce51d203…c58c4c15bb` and
+      `git diff release/0.13.0 -- src/` is empty.
+- [x] `docs:shot` reads the guide pages off `dist/guide/` as it reads
+      `dist/components/`, and the land stop shows each new page light and dark
+      at 1280 and light at 390 (`getting-started-*`, `formulas-*`,
+      `recipes-*`), plus four interaction shots with `PASS` lines:
+      `recipes-circles-light-1280.png` (a death save pressed, one more segment
+      filled);
+      `recipes-mage-armor-light-1280.png` (Mage Armor on, Armor class 15 to
+      18); `recipes-wild-shape-light-1280.png` (Hawk chosen, 13 and 40 to 12
+      and 10); `recipes-level-history-light-1280.png` (row 4 added, Level 3 to
+      4, max 26 to 31). *Nothing leaves the site* passes on all three pages.
+- [x] `npm run docs:shot` is re-run after the last prose fix, including the
+      claim check's, so the land stop's PNGs show the final prose.
+
+## Commit boundaries
+
+Re-derived at the land from what was built. The three pages share one
+generator (`site/generate/guide.ts`), one example index and the tests that walk
+it, so a commit per page would not build alone; they land as one. No
+`Co-Authored-By` trailer on any of them.
+
+1. `docs: Add the getting started page, the formula reference and the
+   recipes`. `getting-started.ts`, `formulas.ts`, `recipes.ts` and their tests,
+   `namedExamples()`, `computed()`, the guide fragments and their frame in the
+   generator with `BLANK_SOURCE_LABEL`, the three pages and
+   `site/guide/guide.test.ts`, the Guide sidebar section and top nav, the home
+   page's actions and card, the formula table rule in `page.css`, the Pool
+   page's sentence on changing Level, and their tests.
+2. `docs: Link the formula reference from the component pages`. One link on
+   each of eleven pages.
+3. `fix: Darken the documentation site's brand button`. The `page.css` rule.
+4. `chore: Shoot the guide pages and their interactions`. `site/shot.mjs`.
+5. `docs: Name every component an aggregate walks`. The one sentence in
+   `docs/SPEC.md` §5.
+6. `docs: Record the guide pages`. This addendum, the PATTERNS §10 sentence,
+   and the five BACKLOG rows.
+
+## Deliberately not doing
+
+- **Anything under `src/`.** No fix to the ring's message, the aggregate's
+  sentence, the Card's touch explanation or a circle shape for segments:
+  BACKLOG rows.
+- **A CSS snippet or any class name on the site.** Circles wait for a
+  supported setting.
+- **The `configFields` descriptions.** Their rewrite is separate work, already
+  in `docs/BACKLOG.md`.
+- **The component pages beyond one formula link each**, and the Pool page's
+  one sentence on changing Level.
+- **The deploy workflow**, and `npm run vault:check`.
+- **A rest button on the site.** The sheet view draws it, not
+  `src/standalone/`.
+- **One page per recipe.** Five sections on one page; the sidebar has one
+  Recipes entry.
+- **A class-count card on the Level history sample.** The page gives the
+  formula and `recipes.test.ts` holds it; the sample sheet stays three cards.
+- **Teaching `self` and `stat`** (Roster's row-scope names), `visibleWhen`, and
+  a record's ceiling formula on the formula page. Each is on its component's
+  page already; the formula page links the Roster and Record set pages in one
+  sentence.
+- **Explaining bonus types and modifier groups.** The Mage Armor recipe uses
+  untyped modifiers only.

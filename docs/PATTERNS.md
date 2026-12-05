@@ -1193,9 +1193,14 @@ decided.
   consumer that draws each string, `view/open-as-sheet.test.ts`, which asserts
   every door and both commands read `TEXT`, and the lint, which holds its case
   (§1). A deleted key fails to compile at its sites rather than passing a walk.
-  The case reaches `site/samples/*.ts`, which hold one page's sample data each and
-  nothing else: `samples.test.ts` and `draw.test.ts` hold every one through the
-  round trip, the draw, the names it lists and the names its component publishes.
+  The case reaches `site/samples/*.ts`, which hold one page's sample data each,
+  and the types that data is written in: `samples.test.ts` and `draw.test.ts`
+  hold every one through the round trip, the draw, the names it lists and the
+  names its component publishes. A guide page whose claims a draw cannot check
+  takes a test file beside its module instead of being an exception to the rule:
+  `formulas.test.ts` runs every example `formulas.ts` prints through the
+  evaluator, and holds the formula ring, the one example nothing draws, and
+  `recipes.test.ts` holds the rest recipe's results through the view's own plan.
   **A note-format primitive is tested through the round trip it is part of.**
   `parse/lines.ts`, `parse/layout-walk.ts` and `parse/markdown-body.ts` are the
   third, and this clause is written because the two above did not describe them —
