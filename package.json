@@ -18,7 +18,8 @@
 		"vault:check": "node vault-check/run.mjs",
 		"docs:build": "node site/generate.mjs && vitepress build site",
 		"docs:dev": "node site/generate.mjs && vitepress dev site",
-		"docs:preview": "vitepress preview site"
+		"docs:preview": "vitepress preview site",
+		"docs:shot": "node site/shot.mjs"
 	},
 	"keywords": [
 		"obsidian",
