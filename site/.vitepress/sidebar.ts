@@ -1,0 +1,83 @@
+/*
+ * The site's component list, as plain data.
+ *
+ * Plain rather than computed from the registry because VitePress loads its
+ * config through a bundler that leaves bare imports external and applies no
+ * alias, so reaching `src/components/` from here would load the real `obsidian`
+ * package, which has no runtime (`docs/features/user-docs-site.md`). So the names
+ * are written out, and `sidebar.test.ts` holds them to the registry instead:
+ * every registered type has exactly one entry, each entry's name is the one the
+ * layout editor shows, and every linked page exists.
+ */
+
+export interface ComponentEntry {
+	/** The registered type, as a layout file names it. */
+	type: string;
+	/** What the layout editor calls it (`componentDisplayName`). */
+	name: string;
+	/** The page's path under the site root, where the page exists yet. */
+	page?: string;
+}
+
+export interface ComponentGroup {
+	heading: string;
+	components: readonly ComponentEntry[];
+}
+
+export const COMPONENT_GROUPS: readonly ComponentGroup[] = [
+	{
+		heading: 'Values',
+		components: [
+			{ type: 'card', name: 'Card' },
+			{ type: 'card-set', name: 'Card set' },
+			{ type: 'pool', name: 'Pool', page: '/components/pool' },
+			{ type: 'track', name: 'Track', page: '/components/track' },
+			{ type: 'table', name: 'Table' },
+			{ type: 'roster', name: 'Roster' },
+		],
+	},
+	{
+		heading: 'Text and pictures',
+		components: [
+			{ type: 'rich-text', name: 'Rich text' },
+			{ type: 'image', name: 'Image' },
+			{ type: 'passport', name: 'Passport' },
+		],
+	},
+	{
+		heading: 'Records',
+		components: [
+			{ type: 'record-set', name: 'Record set' },
+			{ type: 'stat-block', name: 'Stat block' },
+		],
+	},
+	{
+		heading: 'Containers',
+		components: [
+			{ type: 'group', name: 'Group' },
+			{ type: 'tab-set', name: 'Tab set' },
+		],
+	},
+];
+
+/** One sidebar line: a link where the page exists, a "coming" line where not. */
+export interface SidebarItem {
+	text: string;
+	link?: string;
+}
+
+export interface SidebarSection {
+	text: string;
+	items: SidebarItem[];
+}
+
+export function componentSidebar(): SidebarSection[] {
+	return COMPONENT_GROUPS.map((group) => ({
+		text: group.heading,
+		items: group.components.map((entry) =>
+			entry.page === undefined
+				? { text: `${entry.name}, coming` }
+				: { text: entry.name, link: entry.page },
+		),
+	}));
+}

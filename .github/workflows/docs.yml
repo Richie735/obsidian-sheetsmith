@@ -1,0 +1,81 @@
+name: Deploy documentation site
+
+# The site describes the plugin a reader can install, so it is built from a
+# published release and nothing else (docs/features/user-docs-site.md).
+#
+# `release: published` fires when the owner publishes the draft `release.yml`
+# made. GitHub starts no workflow from an event GITHUB_TOKEN caused, which is
+# why the draft's creation never triggers this; if publishing ever moves into a
+# workflow under GITHUB_TOKEN, this trigger goes silent.
+#
+# A dispatch rebuilds the latest published release. `site_ref` is the path for a
+# prose fix between releases: only `site/` is taken from that ref, so every
+# generated table, code block and live example still comes from the release's
+# own `src/`.
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+        inputs:
+            site_ref:
+                description: 'A branch or tag to take site/ from, such as the open release branch. Leave empty to rebuild the latest release as it is.'
+                required: false
+                default: ''
+
+permissions:
+    contents: read
+    pages: write
+    id-token: write
+
+concurrency:
+    group: pages
+    cancel-in-progress: false
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+                  ref: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+
+            - name: Check out the latest published release
+              if: github.event_name == 'workflow_dispatch'
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  SITE_REF: ${{ inputs.site_ref }}
+              run: |
+                  tag="$(gh release view --json tagName -q .tagName)"
+                  git checkout "$tag"
+                  if [ -n "$SITE_REF" ]; then
+                    git fetch origin "$SITE_REF"
+                    git checkout FETCH_HEAD -- site/
+                  fi
+
+            - name: Use Node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: 'npm'
+
+            - name: Build the site
+              run: |
+                  npm ci
+                  npm run docs:build
+
+            - uses: actions/configure-pages@v6
+
+            - uses: actions/upload-pages-artifact@v5
+              with:
+                  path: site/.vitepress/dist
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - id: deployment
+              uses: actions/deploy-pages@v5

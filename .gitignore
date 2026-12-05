@@ -35,6 +35,13 @@ harness/dist
 harness/obsidian.generated.css
 harness/shots
 
+# The documentation site's generated fragments, build output, cache and
+# land-stop shots: all rebuilt by `npm run docs:build` and `npm run docs:shot`.
+site/.generated
+site/.vitepress/dist
+site/.vitepress/cache
+site/shots
+
 # The vault check's backup, manifest and screenshots, per run.
 vault-check/out
 

@@ -404,9 +404,14 @@ describe('the grid has one renderer', () => {
 	// listed: it takes `innerPlacement` as well, to give each container's grid a
 	// schematic of its own size, so it would need a rule of its own here rather
 	// than this one.
+	//
+	// The harness and the documentation site draw through `standalone/draw.ts`,
+	// so that is the host here. Neither of them is, and each is held below to
+	// drawing through `drawSheet` and taking nothing from the grid module but
+	// the walk.
 	const HOSTS = [
 		'./sheet-view.ts',
-		'../../harness/harness.ts',
+		'../standalone/draw.ts',
 		'../editor/component-preview.ts',
 	] as const;
 
@@ -437,6 +442,27 @@ describe('the grid has one renderer', () => {
 
 		// And it builds no cell of its own. Quoted, so a comment mentioning the
 		// class is not a failure.
+		for (const owned of ['sheetsmith-cell', 'sheetsmith-subgrid']) {
+			expect(source).not.toContain(`'${owned}'`);
+			expect(source).not.toContain(`"${owned}"`);
+			expect(source).not.toContain(`\`${owned}\``);
+		}
+	});
+
+	/** The two hosts that draw through `standalone/draw.ts` rather than `renderGrid`. */
+	const STANDALONE_HOSTS = [
+		'../../harness/harness.ts',
+		'../../site/.vitepress/theme/demo/mount.ts',
+	] as const;
+
+	it.each(STANDALONE_HOSTS)('%s draws through drawSheet, never renderGrid', (host) => {
+		const source = readFileSync(new URL(host, import.meta.url), 'utf8');
+		expect(source.length).toBeGreaterThan(2000);
+		// At most the walk: `renderGrid` taken here is a second draw loop beside
+		// standalone's, and `placeCell` or `openSubgrid` a second descent.
+		expect(imported(source).filter((name) => name !== 'walkLayout')).toEqual([]);
+		expect(source).not.toContain('renderGrid(');
+		expect(source.match(/drawSheet\(/g)).toHaveLength(1);
 		for (const owned of ['sheetsmith-cell', 'sheetsmith-subgrid']) {
 			expect(source).not.toContain(`'${owned}'`);
 			expect(source).not.toContain(`"${owned}"`);
@@ -516,6 +542,12 @@ describe('the placement rule has one reader', () => {
 		const harness = readFileSync(join(ROOT, '..', 'harness', 'harness.ts'), 'utf8');
 		expect(harness).toContain('walkLayout(');
 		expect(harness).not.toContain('walkComponents(');
+		// And neither does the harness's renderer, which `standalone/` now holds:
+		// it is inside `src/`, so `sources()` above already reads it, and this says
+		// so by name in case the scan's reach ever changes.
+		const standalone = readFileSync(join(ROOT, 'standalone', 'draw.ts'), 'utf8');
+		expect(standalone).toContain('walkLayout(');
+		expect(standalone).not.toContain('walkComponents(');
 	});
 
 	it('is what the editor asks rather than something it works out', () => {

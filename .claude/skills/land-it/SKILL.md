@@ -34,9 +34,11 @@ it: the commits, and the merge that ends the run.
 npm test
 npm run lint
 npm run build
+npm run docs:build
 ```
 
-All three must pass. **Stop and report if any fails.** Do not commit around a
+All four must pass. `docs:build` is the documentation site, whose pages draw
+components through the plugin's own code (`docs/WORKFLOW.md` § Gates). **Stop and report if any fails.** Do not commit around a
 failure, and do not "fix" a test by changing what it asserts.
 
 Note the lint warning count. The repo's baseline is 2, both in `src/settings.ts`

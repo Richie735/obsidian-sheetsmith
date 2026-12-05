@@ -1,6 +1,7 @@
 /*
- * An approximation of Obsidian's default theme variables, for the harness only.
- * Never shipped, never imported by the plugin.
+ * An approximation of Obsidian's default theme variables, for the harness and
+ * the documentation site's live examples. Never shipped in the plugin, never
+ * imported by anything main.ts reaches.
  *
  * These are the variables styles.css actually consumes, and no others. Values
  * follow Obsidian's defaults closely enough to judge layout, contrast, spacing

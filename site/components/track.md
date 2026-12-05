@@ -1,0 +1,57 @@
+<!--@include: ../.generated/track/title.md-->
+
+<LiveExample sample="track" />
+
+## In the layout
+
+<!--@include: ../.generated/track/track.layout.md-->
+
+## In the character note
+
+<!--@include: ../.generated/track/track.note.md-->
+
+The note holds the marks, one per filled segment here. The length and which end is the bad end are the layout's.
+
+## Variations
+
+### Checkbox
+
+One segment is a checkbox: one ring, stored in the note as `yes` or `no`. It is the **Checkbox** entry in the component picker.
+
+<LiveExample sample="track-checkbox" />
+
+<!--@include: ../.generated/track/track-checkbox.layout.md-->
+
+<!--@include: ../.generated/track/track-checkbox.note.md-->
+
+### Several rows
+
+A Track can hold several rows of segments under one heading, each stored under its own key. Here the Computed card reads `spell_slots.L1.left`, so selecting a first-level slot moves the number beside it.
+
+<LiveExample sample="track-rows" />
+
+<!--@include: ../.generated/track/track-rows.layout.md-->
+
+<!--@include: ../.generated/track/track-rows.note.md-->
+
+## How it works
+
+- **Select** a segment to fill the row up to it. Select the last filled segment again to clear it.
+- **Drag** along a row to fill or clear several segments in one gesture. Releasing off the row changes nothing.
+- **The keyboard** steps a focused row: Right and Left add or remove a segment, Space fills the next one, and Home and End empty or fill the row. Up and Down move between rows.
+- **Sense** says which end is the bad end. Pointed at harm, the row grades toward a warning color as it fills, as stress does here. Selecting a segment is never refused at either end.
+- **A reset**, such as a long rest, is a button the layout adds to the sheet. It can fill the row, empty it, or set it to a formula.
+
+## Names other cards can read
+
+<!--@include: ../.generated/track/names.md-->
+
+A row in a Track with rows is read by its key, as `spell_slots.L1`, and `spell_slots.L1.left` is the segments still empty in it.
+
+## Settings
+
+<div class="sheetsmith-docs-settings">
+
+<!--@include: ../.generated/track/settings.md-->
+
+</div>

@@ -1927,7 +1927,7 @@ response to a gesture updates in place.
 
 **An approximation in the harness for something the plugin should own is worse
 than no approximation.** The unresolved-link colour was written into
-`harness/theme.css` first, so the harness showed the two link states as different
+`harness/theme.css` (now `src/standalone/theme.css`) first, so the harness showed the two link states as different
 shades while the app showed them identical — the instrument was kinder than the
 thing, and the review passed. When a stand-in makes a shot look right, check
 which stylesheet is doing the work.
@@ -1936,7 +1936,7 @@ Run `npm run harness:calibrate` first. It reads the installed Obsidian's own
 `app.css` out of its asar and generates the real theme palette and settings
 chrome, so the harness borrows Obsidian's frame instead of approximating it.
 Re-run it after an Obsidian update. Without it the harness falls back to the
-hand-written approximation in `harness/theme.css` and is close but not exact.
+hand-written approximation in `src/standalone/theme.css` and is close but not exact.
 
 `npm run harness:shot` renders every view to `harness/shots/`, covering both
 themes, all three screens, the narrow reflow on each, the larger text size, a

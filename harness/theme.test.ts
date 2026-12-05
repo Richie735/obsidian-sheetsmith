@@ -1,5 +1,5 @@
 /*
- * Cascade guard on harness/theme.css.
+ * Cascade guard on src/standalone/theme.css, the harness's approximation of Obsidian.
  *
  * The harness stands in for Obsidian's own chrome, so its rules compete with
  * each other the way a theme's do — and lost the same way once already. An icon
@@ -17,7 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const CSS = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
+const CSS = readFileSync(new URL('../src/standalone/theme.css', import.meta.url), 'utf8');
 
 /**
  * A selector list split into its selectors.

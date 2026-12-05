@@ -322,6 +322,13 @@ src/
                    import nothing from obsidian and know no view, which is
                    what lets the harness import them rather than copy them
   ui/              generic building blocks that know nothing of components
+  standalone/      drawing a sheet's sections outside the app, from bodies held
+                   in memory: reading them, applying an edit by write and
+                   re-read, the sheet environment and the base draw, shared by
+                   the harness and the documentation site, and theme.css, their
+                   approximation of Obsidian's default theme. Imports nothing
+                   from obsidian or test/, and nothing main.ts reaches imports
+                   it [checked]
   starters/        the layouts the plugin ships and the flow that installs one.
                    The sources are real layout files, inlined into main.js at
                    build time; the catalog beside them imports nothing from
@@ -340,8 +347,8 @@ gesture used by pools belongs in `interaction/`, not in `components/`.
 
 ### Tooling folders beside `src/`
 
-Two top-level folders hold Node-run tooling. Neither is bundled into `main.js`,
-and this file applies to both as it does to `src/`, §1's ladder included.
+Three top-level folders hold tooling. None is bundled into `main.js`, and this
+file applies to all three as it does to `src/`, §1's ladder included.
 
 ```
 cdp/               one Chrome DevTools Protocol session over a WebSocket,
@@ -356,10 +363,17 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    SHEETSMITH_TEST_VAULT names, and only through its guard:
                    refuse, back up, restore, verify. It knows no component,
                    and finds one by what every component carries
+site/              the user documentation, built by VitePress and published to
+                   GitHub Pages from a published release. Each component page's
+                   samples live under samples/, its settings tables and code
+                   blocks are generated from the registry by generate/ before
+                   the build, and its live example draws through
+                   src/standalone/ in a client-only chunk
 ```
 
 Their `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`
-includes no `.mjs`, so neither lint nor type check covers them. That gap is a
+includes no `.mjs`, so neither lint nor type check covers them. `site/`'s `.ts`,
+its `.vitepress/` included, is covered by both. That gap is a
 `docs/BACKLOG.md` row, not a licence. Their `.test.mjs` files are the exception:
 vitest's default include runs them.
 
@@ -476,7 +490,7 @@ findings with the same confidence. Nothing marks the difference.
 
 That is why `.claude/skills/design-review/reference/motion.md` is vendored into
 the repository rather than referenced as an installed skill, and why
-`harness/theme.css` carries a hand-written fallback so the harness works before
+`src/standalone/theme.css` carries a hand-written fallback so the harness works before
 `harness:calibrate` has ever been run.
 
 ### Tests live beside the code they test

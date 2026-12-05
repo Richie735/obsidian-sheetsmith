@@ -1,0 +1,179 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { getComponent } from '../../src/components';
+import type { ConfigFieldSpec } from '../../src/types';
+import { PAGES } from '../samples';
+import { walkLayout } from '../../src/view/grid-cells';
+import { EXTRA_ROW_PROPERTIES, KIND_NAMES, SETTINGS_HEADINGS, rowProperties, settingsTable, specCarriesDefault } from './settings-table';
+
+/*
+ * The settings tables a component page ends with, generated from the field list
+ * the layout editor draws (`docs/features/user-docs-site.md`, generation).
+ */
+
+function fieldsOf(type: string): readonly ConfigFieldSpec[] {
+	const component = getComponent(type);
+	if (component === undefined) throw new Error(`No component "${type}".`);
+	return component.configFields;
+}
+
+function tableOf(slug: string): string {
+	const page = PAGES[slug];
+	if (page === undefined) throw new Error(`No page "${slug}".`);
+	return settingsTable(fieldsOf(page.type), page.defaults);
+}
+
+/** The table row whose Setting cell names this key. */
+function rowFor(table: string, key: string): string {
+	const row = table.split('\n').find((line) => line.includes(`<br>\`${key}\` |`));
+	if (row === undefined) throw new Error(`No row for "${key}".`);
+	return row;
+}
+
+describe('a page settings table', () => {
+	it.each(Object.keys(PAGES))('lists every field of %s by label and by key', (slug) => {
+		const fields = fieldsOf(PAGES[slug]?.type ?? '');
+		expect(fields.length).toBeGreaterThan(2);
+		const table = tableOf(slug);
+		for (const field of fields) {
+			expect(table).toContain(`**${field.label}**<br>\`${field.key}\``);
+		}
+	});
+
+	it('names every kind of field', () => {
+		// The type check is the real guard: `KIND_NAMES` is a Record over the
+		// whole union. This holds the names to being words.
+		for (const name of Object.values(KIND_NAMES)) expect(name.trim()).not.toBe('');
+	});
+
+	it("says when a Pool's Max formula is shown, and Max's default", () => {
+		const table = tableOf('pool');
+		expect(rowFor(table, 'max')).toContain('Shown when **Max** is `calculated`.');
+		expect(rowFor(table, 'maxSource')).toContain('| `calculated` |');
+		expect(rowFor(table, 'max')).toContain('| None |');
+	});
+
+	it('reads a boolean controller as on or off', () => {
+		const fields: ConfigFieldSpec[] = [
+			{ key: 'flag', kind: 'boolean', label: 'Flag', description: 'A flag.' },
+			{
+				key: 'other',
+				kind: 'text',
+				label: 'Other',
+				description: 'Another.',
+				visibleWhen: { key: 'flag', equals: true },
+			},
+			{
+				key: 'third',
+				kind: 'text',
+				label: 'Third',
+				description: 'A third.',
+				visibleWhen: { key: 'flag', equals: false },
+			},
+		];
+		const table = settingsTable(fields, {});
+		expect(rowFor(table, 'other')).toContain('Shown when **Flag** is on.');
+		expect(rowFor(table, 'third')).toContain('Shown when **Flag** is off.');
+	});
+
+	it('puts a grouped field under its group heading, after the ungrouped ones', () => {
+		const table = tableOf('pool');
+		const heading = table.indexOf('### Appearance');
+		expect(heading).toBeGreaterThan(table.indexOf('`hasTemp`'));
+		expect(table.indexOf('`hideFill`')).toBeGreaterThan(heading);
+	});
+
+	it("lists a Track row's properties: Key, Name, Length, Segments and Sense", () => {
+		expect(rowFor(tableOf('track'), 'rows')).toContain(
+			'Each row: **Key** (`key`), **Name** (`name`), **Length** (`maxSource`), **Segments** (`count`), **Sense** (`sense`).',
+		);
+	});
+
+	it("heads a Track row's extra properties in the editor's own words and order", () => {
+		/*
+		 * The editor writes these three headings as literals at `createSpan`, so
+		 * the page restates them and this holds the two equal. Exporting one list for both would move
+		 * `main.js` for a documentation page.
+		 */
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		// The block the editor draws only for a row with a count, Track's.
+		const from = source.indexOf('if (withCount) {');
+		expect(from).toBeGreaterThan(-1);
+		const block = source.slice(from, source.indexOf('\n\t\t}', from));
+		const drawn = [...block.matchAll(/columns\.createSpan\(\{ text: '([^']+)' \}\)/g)].map((m) => m[1]);
+		const headings = (EXTRA_ROW_PROPERTIES['track-rows'] ?? []).map((column) => column.heading);
+		expect(headings).toEqual(['Length', 'Segments', 'Sense']);
+		expect(drawn).toEqual(headings);
+	});
+
+	it("labels a stacked row's Type and Default cells with the table's own headings", () => {
+		const css = readFileSync(new URL('../.vitepress/theme/page.css', import.meta.url), 'utf8');
+		const label = (n: number) =>
+			new RegExp(`td:nth-child\\(${n}\\)::before \\{\\s*content: '([^']+): '`).exec(css)?.[1];
+		expect(label(2)).toBe(SETTINGS_HEADINGS[1]);
+		expect(label(3)).toBe(SETTINGS_HEADINGS[2]);
+		expect(settingsTable(getComponent('pool')?.configFields ?? [], {}).split('\n')[0]).toBe('| Setting | Type | Default | Description |');
+	});
+
+	it('names every property the samples write on a row', () => {
+		let seen = 0;
+		for (const page of Object.values(PAGES)) {
+			const fields = fieldsOf(page.type);
+			for (const example of Object.values(page.examples)) {
+				for (const { config } of walkLayout(example.samples.map((sample) => sample.config))) {
+					if (config.type !== page.type) continue;
+					for (const field of fields.filter((one) => rowProperties(one).length > 0)) {
+						const rows = (config as unknown as Record<string, unknown>)[field.key];
+						if (!Array.isArray(rows)) continue;
+						const named = new Set(rowProperties(field).map((column) => column.key));
+						for (const row of rows as Record<string, unknown>[]) {
+							for (const key of Object.keys(row)) {
+								seen += 1;
+								expect(named.has(key), `${page.type} ${field.key}: ${key}`).toBe(true);
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(seen).toBeGreaterThan(0);
+	});
+
+	it("writes Track's marks default as 1, from the page's own map", () => {
+		expect(rowFor(tableOf('track'), 'marks')).toContain('| `1` |');
+	});
+
+	it.each(Object.keys(PAGES))(
+		"holds %s's own defaults to keys the spec has none for, and to what absence means",
+		(slug) => {
+			const page = PAGES[slug];
+			if (page === undefined) throw new Error(slug);
+			const component = getComponent(page.type);
+			if (component?.sample === undefined) throw new Error(`${page.type} has no sample.`);
+			for (const [key, value] of Object.entries(page.defaults)) {
+				const field = fieldsOf(page.type).find((one) => one.key === key);
+				expect(field, key).toBeDefined();
+				expect(specCarriesDefault(field as ConfigFieldSpec), key).toBe(false);
+				for (const example of Object.values(page.examples)) {
+					for (const { config } of example.samples) {
+						if (config.type !== page.type) continue;
+						const absent = { ...config } as Record<string, unknown>;
+						delete absent[key];
+						const stated = { ...absent, [key]: Number.isNaN(Number(value)) ? value : Number(value) };
+						expect(component.sample(stated as unknown as typeof config), `${example.layoutName}: ${key}`).toBe(
+							component.sample(absent as unknown as typeof config),
+						);
+					}
+				}
+			}
+		},
+	);
+
+	it('would refuse a default for a key whose spec carries one', () => {
+		const pool = fieldsOf('pool');
+		const maxSource = pool.find((field) => field.key === 'maxSource');
+		const hasTemp = pool.find((field) => field.key === 'hasTemp');
+		expect(specCarriesDefault(maxSource as ConfigFieldSpec)).toBe(true);
+		expect(specCarriesDefault(hasTemp as ConfigFieldSpec)).toBe(true);
+	});
+});

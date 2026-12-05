@@ -201,8 +201,13 @@ settles a question, so the next session does not look it up again.
 
 ## Gates
 
-Nothing lands without `npm test`, `npm run lint` and `npm run build`. Lint runs
-at `--max-warnings 0`, so a warning fails exactly like an error.
+Nothing lands without `npm test`, `npm run lint`, `npm run build` and
+`npm run docs:build`. Lint runs at `--max-warnings 0`, so a warning fails
+exactly like an error. `docs:build` builds the documentation site, whose pages
+draw components through the plugin's own code, so a component change can break
+it. It is a land gate because it is cheap: measured cold, cache and `dist`
+removed first, it took about 3 seconds. If it ever adds more than 30 seconds to
+a land, it moves to `/release`'s gates alone (`docs/features/user-docs-site.md`).
 
 Run `caffeinate -dis` for the duration of an orchestrated session. The dev
 agent has died to machine sleep mid-response; keeping the machine awake is

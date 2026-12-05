@@ -11,22 +11,10 @@
 
 import { encodeComponentCopy } from '../src/parse/component-clipboard';
 import type { ComponentConfig } from '../src/types';
+import type { Sample } from '../src/standalone/sample';
 import { entryConfig } from '../src/test/palette-entry';
 
-export interface Sample {
-	config: ComponentConfig;
-	/** Section body as it would appear in a character note. */
-	body: string | null;
-	/**
-	 * Section bodies for the components inside this one, by component id.
-	 *
-	 * A container has no section of its own, and its children's sections are
-	 * ordinary `##` headings in the same flat note — so they are keyed by id
-	 * here for the reason the harness keys everything else by id: a layout edit
-	 * must never lose a stored value.
-	 */
-	children?: Record<string, string | null>;
-}
+export type { Sample };
 
 /** The populated sheet: every component holding plausible values. */
 export const SAMPLES: Sample[] = [

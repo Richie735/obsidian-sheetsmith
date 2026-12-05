@@ -4,6 +4,8 @@ Build interactive character sheets for any tabletop RPG in [Obsidian](https://ob
 
 Sheetsmith knows arithmetic and nothing about any game. Every rule lives in the layout you build, so one plugin serves D&D 5e, Pathfinder 2e, Forged in the Dark games, Call of Cthulhu, or a system you wrote yourself. It ships with starter layouts for 5e, PF2e and Forged in the Dark.
 
+The [documentation](https://richie735.github.io/obsidian-sheetsmith/) draws components live, beside the layout entry and the note that make each one.
+
 ![A 5e character sheet built with Sheetsmith, in Obsidian's dark theme](https://raw.githubusercontent.com/Richie735/obsidian-sheetsmith/main/images/character-sheet.png)
 
 ## Features
