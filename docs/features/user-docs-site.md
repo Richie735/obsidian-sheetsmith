@@ -948,3 +948,437 @@ was built, keeping every commit green. No `Co-Authored-By` trailer.
   steps.
 - **The site as a review instrument.** Design review still reads the harness and
   the app, not these pages.
+
+---
+
+# Addendum: seven more component pages
+
+Status: shipped (the design version, approved by the owner on 2026-12-05, landed
+after the spec, structural, design and owner reviews). The
+Rich text approach is accepted as written: a sample faithful to the fallback,
+the sentence under it, and no renderer this session. Moving the stand-in and a
+real renderer stay later owner decisions, recorded only in *Rich text has no
+renderer here*. The coordinator's three corrections (the heading check in
+`list-fields.ts`, the `hideLabel` skip, where the `namePosition` paragraph
+sits) are accepted as made.
+Board card: add seven component pages on the template the Pool and Track pages
+set: Card, Card set, Table, Roster, Rich text, Image and Passport. Record set,
+Stat block, Group and Tab set are a later session's, and the getting-started
+page, formula reference and recipes a later one still.
+
+Standard route (`docs/WORKFLOW.md` § Routes). The template, the generation, the
+live example, the deploy and the Copy rule above all carry over unchanged. This
+addendum names only what these seven add or bend. Branch
+`feat/user-docs-component-pages`, off `release/0.13.0`.
+
+## Model question
+
+None. Nothing under `src/` changes, so no component, contract, published name
+or note is touched, and `main.js` stays byte-identical to `release/0.13.0` HEAD.
+Every change is in `site/` and `docs/`.
+
+## Smallest version
+
+Seven pages, each with one example, its two blocks, its prose, its names and its
+generated table. Card's dropdown joins its primary example instead of being a
+variation. The row-properties change below is cut to Passport's `list` flag
+alone, so Table and Roster print no *Each row* line, and their prose names the
+column properties the sample writes. There are no scripted interactions beyond
+Table's added row. That gives up the generated column list a Table reader needs
+most, and three of the four interaction checks.
+
+## The samples
+
+Each sample is page-owned and self-contained, as Pool's is. Where a formula reads
+another card, the sample carries that card. Every row and column below was read
+and written back byte for byte, and every name resolved to the value stated, in
+a scratch run against `src/standalone/` before this was written.
+
+**Card** (`site/samples/card.ts`), primary *Card example*, 6 columns:
+- A Card `dexterity`, **Dexterity**, `derived: "floor((value - 10) / 2)"`, at
+  `value: 14` with `note: Light armor`, 2 wide. It shows the typed number, the
+  derived +2 above it and the note line.
+- A Computed card `initiative`, **Initiative**, `derived: "dexterity"`,
+  `hideValue` and `hideNote` on, 2 wide. It is the **Computed** palette entry, and
+  typing 18 into Dexterity moves both to +4.
+
+Variation **Dropdown**: a Card `training`, **Training**, with `options` `0`
+*Untrained*, `1` *Proficient* and `2` *Expertise*, at `value: 1`. Beside it a
+Computed card `stealth`, **Stealth**, `derived: "3 + 2 * training"`, reads +5.
+Choosing *Expertise* moves it to +7. That is SPEC §5's rule shown rather than
+told: the formula reads the option's value, 1, never the word *Proficient*.
+
+Names: `dexterity` 2, `dexterity.value` 14. Defaults map: `key` `value`.
+
+**Card set** (`card-set.ts`), *Card set example*, 8 columns:
+- A Card set `abilities`, **Abilities**, with the six entries `STR` … `CHA`, each
+  with its full name, and `derived: "floor((value - 10) / 2)"`. It stores
+  10, 14, 13, 12, 15 and 8, and is 5 wide.
+- A Computed card `armor_class`, **Armor class**, `derived:
+  "10 + abilities.DEX"`, `signed` off, 3 wide. It reads 12, and typing 18 into
+  DEX moves it to 14.
+
+Names: `abilities.DEX` 2, `abilities.DEX.value` 14, `abilities.STR` 0. The prose
+says the bare name is the number in large type and `.value` the stored number
+behind it.
+
+**Table** (`table.ts`), *Inventory example*, 8 columns:
+- A Table `inventory`, **Inventory**, with `rowHeader: "Item"`, `openRows: true`
+  and no declared rows. Its columns are `Qty` (number, `total: true`), `Weight`
+  (number), `Load` (computed, `formula: "Qty * Weight"`) and `Carried`
+  (toggle). The note holds Rope 1 × 10 carried, Torch 5 × 1 carried, and Tent
+  1 × 20 not carried. It is 6 wide and 2 tall, so Carried draws whole and
+  nothing scrolls sideways at 1280.
+- A Computed card `carried_load`, **Carried load**,
+  `sum(inventory, Load, Carried)`, which reads 15. 2 wide, row 1.
+- A Computed card `things_carried`, **Things carried**,
+  `count(inventory, Carried)`, which reads 2. 2 wide, row 2.
+
+So the one example shows a character's own rows, a computed column, a column
+total (Qty 7) and both aggregates. Adding a row with a Qty and a Weight and
+marking it carried moves all three. A blank Weight reads as 0
+(`typed-value.ts`), so a row with a Qty alone moves the total and leaves Carried
+load at 15, and the page says so. The How it works prose answers the launch
+thread's question in its first line: **Characters may add rows** is a setting,
+and it is on here.
+
+Names: `inventory.Qty` 7, the column's total. The prose says why a character's
+row has no name a formula can read, and that `sum()` and `count()` reach those
+rows instead. Defaults map: `rowHeader` `Name`.
+
+**Roster** (`roster.ts`), *Roster example*, 6 columns: the case it was built
+for. A Roster `abilities`, **Abilities**, with `cardLayout: true`, so there is one
+card per stat with its rows hanging off it:
+- stats `STR`, `DEX` and `WIS`, storing 16, 14 and 12, with
+  `derived: "floor((value - 10) / 2)"` and `signed` on;
+- rows Athletics (STR), Acrobatics and Stealth (DEX), and Insight and Perception
+  (WIS), each keyed by its lowercase name;
+- columns `Prof` (number) and `Bonus` (computed, `"stat + Prof * 2"`,
+  `publish: true`).
+
+It is 6 wide and 3 tall. Typing 18 into STR moves STR from +3 to +4 and
+Athletics from 5 to 6.
+
+Names: `abilities.STR` 3, `abilities.STR.value` 16, `abilities.athletics` 5.
+Defaults map: `rowHeader` `Name`.
+
+**Table's and Roster's `namePosition` gets no default.** Both descriptions
+(`table.ts`, `roster.ts`) imply that absence means first, but neither
+component's `sample` reads the key, because the note always keeps the name
+first. So the defaults test would pass whatever value it was given, and the
+table writes *None*.
+
+**Rich text** (`rich-text.ts`), *Rich text example*: a Rich text `backstory`,
+**Backstory**, 4 wide and 2 tall, holding two paragraphs, the second opening on
+`[[The Lantern Guild]]`, so the link is on screen in the note block at 1280 and
+inside the box at 390. Plain paragraphs and one wikilink, for the reason
+under *Rich text has no renderer here* below. The prose says the note stores the
+markdown as written, with no fence, and that the box is the placement: text
+longer than the box scrolls inside it. Names: none.
+
+**Image** (`image.ts`), *Image example*: an Image `portrait`, **Portrait**, 2
+wide and 3 tall, whose note holds `![[Portrait.png]]`. The prose says the note
+stores an embed, so renaming the file in the vault keeps the sheet working, that
+the box is the placement, and that **Fit** decides what the picture does inside
+it. Names: none.
+
+**Passport** (`passport.ts`), *Passport example*, 6 columns: a Passport
+`character`, **Character**, `hideLabel` on, 6 wide and 2 tall. Its fields are
+`class` (**Class**, `list: true`), `species` (**Species**) and `level`
+(**Level**). The note holds `![[Portrait.png]]`, then a fence with
+`name: Mira Thornwood`, `class: Fighter 1; Wizard 4`, `species: Half-elf` and
+`level: 5`. The class draws as two chips, which is a field with several values.
+
+Names: `character.name` *Mira Thornwood*, `character.class`
+*Fighter 1; Wizard 4*, `character.species` *Half-elf*, `character.level` 5. The
+prose says a text name can be shown but not added to, the same rule as a Card
+dropdown whose stored values are words, and that a field whose key the note
+cannot hold, or repeats another's, publishes nothing. Defaults map:
+`nameKey` `name`.
+
+**The picture.** Image and Passport share one file,
+`site/public/images/samples/portrait.svg`. It is an original flat SVG drawn for
+the site: a hooded traveler's silhouette against a dusk sky, no text, no real
+person and no existing character. It declares `width="300" height="400"` as well
+as a `viewBox`, so it has an intrinsic size and is not square, on
+`harness/harness.ts`'s own lesson that a sizeless SVG stretches to any box and
+hides how **Fit** behaves. The note names `Portrait.png`, the spelling a reader's
+vault would hold, and the example's own map turns that name into the site file
+(below).
+
+## Where a page departs from the template
+
+1. **Rich text and Image have no *Names other cards can read* table.** They
+   publish nothing (SPEC §4.2: no strings in the language). In its place each
+   page has one hand-written sentence saying so and why. `draw.test.ts`'s "lists
+   names that resolve" stops requiring a non-empty list. Instead a page's list
+   is empty **exactly when** its component declares no `scopeValues`.
+2. **Image and Passport draw a picture.** `Example` gains an optional
+   `pictures` map, from the note's target to a path under `site/public/`.
+   `mount.ts` passes standalone's existing `extras` a `resource` that answers
+   from that map through VitePress's `withBase`, and null for any other target.
+   Same origin, so no request leaves the site. This is site code on a seam
+   `src/standalone/draw.ts` already has, not a `src/` change.
+3. **Passport's names are text.** `PublishedName.value` widens to
+   `number | boolean | string`, and `names.md` writes a string in code.
+4. **Card set, Table and Roster are wider than half the content column.** The
+   half-width rule was Pool's and Track's. Six abilities or a five-column table
+   placed at half width is not a plausible sheet. They take a plausible row
+   instead, as the template's placement sentence already allows. Card set is 5
+   of 8 columns, where its six cards wrap to two rows of three at 1280 with
+   every name whole; at 6 wide they wrapped four and two and clipped
+   *Constitution* and *Intelligence*.
+5. **The defaults test skips a page whose map is empty.** It throws today when a
+   component has no `sample`, before it reads the map, and Image declares none
+   (on purpose, `image.ts` header). Image's map is empty, so the check has
+   nothing to hold.
+6. **The sidebar test's coming-line example** moves from *Card, coming* to
+   *Record set, coming*, since Card becomes a link.
+7. **A sample with `hideLabel` on draws no label text.** Passport's does, so
+   `draw.test.ts`'s "draws every component with no error mark" skips the
+   `textContent` check on the label for any sample whose config has `hideLabel`
+   on. It checks the component's own text instead: Passport's name,
+   *Mira Thornwood*, has to be drawn. The skip is chosen over checking the
+   accessible name because whether a hidden label still names the component to
+   assistive tech is the component's rule, and it differs between components.
+   Image's announces it and Passport's face names itself. That is a component
+   test's business, not the site's.
+
+**Table is the first sample with character-owned rows**, which the Pool and Track
+samples avoided (Design, *Form fields*). Its **Add row** draft draws a name
+input, and a character's row opens the anchored panel. If a shot shows a field
+that no longer reads as one, the fix is an unlayered rule in `demo.css` under the
+frame's class, never `styles.css`, as already written above.
+
+**A wide example on a phone.** If Card set, Table or Roster overflows its frame
+at 390, the frame scrolls sideways (site CSS). The land stop says which pages
+needed it.
+
+### Every list field's row properties
+
+The settings table prints *Each row:* only from `entryColumns` and from
+`EXTRA_ROW_PROPERTIES['track-rows']`. So it says nothing about a Table's or a
+Roster's rows and columns, the fields a Table reader needs most, and nothing
+about Passport's per-entry `list` checkbox. The "names every property the samples
+write on a row" test passes today only because it skips any field whose list is
+empty, and these samples write `label`, `stat`, `key`, `type`, `formula`,
+`total`, `publish` and `list`.
+
+`rowProperties` grows, in `site/generate/settings-table.ts` only:
+- A field's `entryFlag` or `rowFlag` adds `{ key, heading: label }`, giving
+  Passport's **Several values** (`list`) and Roster's **Divider after**
+  (`dividerAfter`).
+- `rows` gets the rows editor's headings: **Row name** (`label`), then **Stat**
+  (`stat`) only where the field declares `statsField`, then **Publishes as**
+  (`key`).
+- `columns` gets the columns editor's grid: **Key** (`key`), the field's
+  `columnOptions.heading` or **Heading** (`name`), and **Holds** (`type`). Then
+  come the detail line's **Formula** (`formula`), **Show a total** (`total`),
+  **Publish per row** (`publish`) and **Hide heading** (`hideHeading`), in the
+  editor's order, each flag unless `columnOptions` refuses it. Roster refuses
+  `total`.
+- For `columns` the line reads *Each column:*.
+
+The test that holds Track's three headings to `src/editor/list-fields.ts` widens
+to the headings the editor hard-codes: **Row name**, **Stat**, **Publishes as**,
+**Key**, **Heading**, **Holds**, **Formula**, **Show a total**, **Publish per
+row** and **Hide heading**, in that order, which a second test reads off the
+calls that draw them. Each must appear there as a string literal, and the scan
+accepts the `?? 'Heading'` fallback form (`list-fields.ts`, around line 1223) as
+well as a `createSpan`, `labelled` or `checkField` argument. Headings the
+generator reads off the field spec are exempt, as `entryColumns` already is: an
+`entryFlag` or `rowFlag` label (**Several values**, **Divider after**) and a
+`columnOptions.heading`. They cannot drift from the editor, because the editor
+reads the same spec. A type-specific setting such as **Level names** is not
+listed, and the column description already says a type adds its own. The
+existing test then covers the new samples with no change.
+
+### Rich text has no renderer here
+
+**`src/standalone/` has no markdown renderer.** The site passes no
+`renderMarkdown`, so Rich text draws its own fallback, `paintParagraphs` in
+`rich-text.ts`: paragraphs, with wikilinks as links, and **no other markdown**.
+`*italic*` keeps its asterisks, and a list is drawn as its source lines. The
+harness's stand-in (`harness/stand-in-markdown.ts`) is not in standalone and
+does not stand alone either. It installs over the stub's `MarkdownRenderer` and
+runs through `view/markdown-pass.ts` with a fake app, and even then it draws only
+lists and emphasis.
+
+No renderer is designed here. The page does this instead:
+- The live example draws the fallback, with a sample written in what the
+  fallback draws faithfully: paragraphs and one wikilink. Nothing on screen is
+  wrong; it is a subset of what the app draws.
+- Under the example the page says plainly that Obsidian renders the block's
+  markdown (headings, lists, emphasis, embeds), and that this example shows
+  paragraphs and links only. The note block shows the markdown as stored.
+- A wikilink press is already harmless: `followLink` calls `preventDefault`
+  whether or not a link context exists, so it navigates nowhere.
+
+Two later options are the owner's call, not this session's. One is to move the
+stand-in into `src/standalone/`, which does not reach `main.js`. The other is a
+real renderer for the site. Either is its own spec.
+
+## Description audit
+
+Every `configFields` label and description these seven pages publish was read
+as a layout author meets it on a page with no editor around it. Labels all read
+well. These descriptions do not:
+
+| Component, field | What reads as a developer note |
+| --- | --- |
+| Card, Card set: **Effective value** | `value + mod.self` as the example, and "the small value pill" |
+| Roster: **Stat value after modifiers** | `value + mod.self`, and a sentence explaining why the field reverts on focus |
+| Roster: **Stat reading** | Cites `mod(value)`, which is not a built-in (`floor`, `ceil`, `round`, `abs`, `min`, `max`). It fails on a layout with no `mod` function |
+| Table: **Rows**, **Columns**; Table, Roster: **Row groups** | "published value", "published per row", "named expressions": *publish* is SPEC's word |
+| Table: **Characters may add rows** | "aggregate over the rows", where a reader needs `sum()` or `count()` |
+| Roster: **Columns** | "Text, modifier and target columns are not offered". No column type is called *target* |
+| Image, Passport: **Fit** | Names *Fitted*, *Cropped*, *Stretched*. The editor's menu, and the page's Type column, show `contain`, `cover`, `stretch` |
+| Card: **Key**; Passport: **Name key** | "the component id above", which is above in the editor but not on a page. Passport's also gives an implementation reason ("two controls cannot write one entry") |
+
+None is reworded here (Copy rule). The `docs/BACKLOG.md` row that holds Track's
+four is joined by four more rows, five in all, split so each stays under
+`src/backlog.test.ts`'s 600-character ceiling: Roster's **Stat reading** on a row
+of its own, marked wrong rather than unclear, since an author following it on a
+layout with no `mod` function gets a failing card; then Effective value; then
+Table's and Roster's *publish* wording; then Fit, Key and Name key. Those edits
+are made on this branch, and they land with the addendum. Each stays due before
+0.13.0 ships, since these pages go public with 0.13.0. Rich text's and the rest of Card's, Card set's and Passport's
+descriptions read to a layout author already.
+
+## The owner's corrections at the land stop
+
+The owner checked every page's prose against `src/` claim by claim. The fixes
+are in the pages; three reach past them:
+- **The caption under every example** now reads *"Drawn by the plugin's own
+  code, in an approximation of Obsidian's default theme rather than yours, and
+  only light or dark follows this site. Text fields are drawn without the app's
+  own field styling, and a tablet gets the desktop controls. Nothing you change
+  here is saved."* The earlier wording, quoted in the template above, said
+  colors and fonts follow the site. The frame sets the approximation's own font
+  stack (`example.css`, as `theme.css` does), and in the built site a card's
+  field computes no border and a transparent background, the site's reset of
+  inputs, which is what the text-fields sentence states.
+- **Pool's and Track's pages** are corrected too: a pool with no max has no
+  ceiling and no fill bar and still steps down, a harm run deepens through the
+  accent from about half to full rather than turning a warning color, and a drag past either end holds
+  there while leaving the row vertically cancels.
+- **Left as they are, on the owner's call:** Armor class filling both rows
+  beside Card set, and Passport's wrapped names cell.
+
+## SPEC and code disagreements
+
+The code is what ships. Each of these is for `/land-it` or the owner, not this
+build:
+1. **Roster's §4.2 *Config* line omits `cardLayout` and `hideColumnHeadings`.**
+   Both ship as settings, and `cardLayout` is the shape this page leads with.
+2. **Roster's Columns description names a *target* column.** §4.2 says the set is
+   Table's minus `text` and `modifier`, and the code offers no type of that name.
+3. **Roster's Stat reading description cites `mod(value)`.** No built-in has that
+   name, and §5's built-ins do not include it.
+4. **The Fit description and the editor disagree on the option words.** The
+   description uses *Fitted*, *Cropped* and *Stretched*. SPEC and the editor's
+   menu use `contain`, `cover` and `stretch`.
+5. **Table's §4.2 *Config* line gives a row as "a `label` plus optional
+   `values`".** The code and the field description also carry a row `key`, the
+   name a formula reads the row by, and `short`.
+
+## Acceptance criteria
+
+- [x] The sidebar links Card, Card set, Table, Roster, Rich text, Image and
+      Passport. Record set, Stat block, Group and Tab set stay *coming* lines.
+      The coverage test, `site/.vitepress/sidebar.test.ts`, passes.
+- [x] `draw.test.ts` checks a sample's label text only where `hideLabel` is
+      off, and checks Passport's drawn name, *Mira Thornwood*, instead.
+- [x] `site/samples/samples.test.ts` round-trips every new sample's layout and
+      section bodies byte for byte. `site/samples/draw.test.ts` draws each with
+      no error mark and resolves every listed name to its stated value, text
+      included.
+- [x] `draw.test.ts` holds four moves, each on its sample. Training set to 2
+      moves `stealth` from 5 to 7. DEX set to 18 moves `armor_class` from 12 to
+      14. A carried row added with a Qty of 2 and a Weight of 3 moves
+      `inventory.Qty` from 7 to 9, `carried_load` from 15 to 21 and
+      `things_carried` from 2 to 3, and one with a Qty and no Weight leaves
+      `carried_load` at 15. STR set to 18 moves `abilities.athletics` from 5
+      to 6.
+- [x] `draw.test.ts` reads every name the documented component publishes off
+      its own `scopeValues`, with `.value` and `.left` where an entry carries
+      them, and fails on one that is neither in the page's table nor in
+      `UNLISTED`, the test's commented list of names left out on purpose. It
+      failed on `character.species` before Passport's table listed it.
+- [x] Rich text's and Image's published lists are empty, and the test ties
+      that to the component declaring no `scopeValues`.
+- [x] `site/generate/settings-table.test.ts` lists every field of all nine pages
+      by label and key. Table's **Columns** reads *Each column:* with Key,
+      Heading, Holds, Formula, Show a total, Publish per row and Hide heading,
+      in the editor's order, which a test reads off `list-fields.ts`.
+      Roster's has no Show a total. Passport's **Fields** ends with **Several
+      values** (`list`). Every heading is a literal in `list-fields.ts`, and
+      every row property the samples write is named.
+- [x] The defaults maps hold: Card `key` `value`, Table and Roster `rowHeader`
+      `Name`, Passport `nameKey` `name`. Image's empty map no longer throws.
+- [x] Image and Passport draw `portrait.svg` from the site's own origin.
+      `mount.test.ts` holds `resource` to answering a mapped target and null
+      otherwise. A test holds every embed target in a sample to its example's
+      `pictures`, and every mapped file to existing under `site/public/`.
+- [x] Rich text's page says the example shows paragraphs and links only and
+      that Obsidian renders the block's markdown. Rich text's and Image's pages
+      carry one sentence under Settings saying they have appearance settings
+      only.
+- [x] `npm run docs:shot` passes and writes, per new page, the four shots the
+      page loop already makes, plus `card-chosen-light-1280.png`,
+      `card-set-changed-light-1280.png`, `table-added-light-1280.png` and
+      `roster-changed-light-1280.png`. Each of those four also prints a `PASS`
+      line for the number moving: Stealth +5 to +7, Armor class 12 to 14, the
+      Qty total, Carried load and Things carried from 7, 15, 2 to 9, 21, 3,
+      Athletics 5 to 6. Rich text, Image and Passport have no
+      scripted interaction. Their edits write text that moves nothing else, so a
+      before and after would prove nothing `draw.test.ts` does not.
+- [x] *Nothing leaves the site* also runs on the Image and Passport pages.
+- [x] The land stop shows each new page light at 1280, dark at 1280 and light at
+      390, plus the four interaction shots. At 390 no example overflows its frame
+      unless the frame scrolls, and the land stop names which pages needed that.
+- [x] Gates: `npm test`, `npm run lint`, `npm run build` and
+      `npm run docs:build`. The production `main.js` hash equals
+      `release/0.13.0` HEAD's, and `git diff release/0.13.0 -- src/` is empty.
+- [x] The `docs/BACKLOG.md` description rows, Track's and the four beside it,
+      together name every row of the audit table, each under the 600-character
+      ceiling, with Roster's **Stat reading** marked wrong. Beside them: Pool's
+      Max description, Table's em dash, `theme.css`'s light-only tag colors,
+      Roster's heading rank, and the site's lost Qty.
+- [x] `docs/PATTERNS.md` §10 says its data-only exception reaches
+      `site/samples/*.ts`.
+
+## Commit boundaries
+
+A plan for `/land-it`. No `Co-Authored-By` trailer.
+
+1. `docs: Generate the row properties of every list field`. `rowProperties` with
+   flags, rows and columns, *Each column:*, and the widened heading test.
+2. `docs: Draw a sample's pictures from the site's own files`. `Example.pictures`,
+   `resource` in `mount.ts`, `portrait.svg`, text published values, the empty
+   names rule, the defaults test's skip, the `hideLabel` skip in the draw
+   test, and their tests.
+3. `docs: Add the Card, Card set, Table and Roster pages`. Their samples, pages,
+   `PAGES` and sidebar entries, the sidebar test's example line, and the three
+   moves in `draw.test.ts`.
+4. `docs: Add the Rich text, Image and Passport pages`. The same for these
+   three, the dark tag colors in `demo.css`, the published-names coverage test
+   with `UNLISTED`, the PATTERNS §10 line, and the owner's prose corrections to
+   the Pool and Track pages and the example caption.
+5. `chore: Check the new pages' interactions in the documentation shots`.
+   `site/shot.mjs`: the four interactions and *Nothing leaves the site* on
+   Image and Passport.
+6. `docs: Record the seven component pages`. This addendum, the four BACKLOG
+   description rows beside Track's, and the five rows the land stop raised.
+
+## Deliberately not doing
+
+- **Record set, Stat block, Group, Tab set, the getting-started page, the formula
+  reference and recipes.** These are later sessions'.
+- **Rewording any description in `src/components/`.** That is the BACKLOG row.
+- **Fixing the SPEC disagreements above.** They are listed for the owner.
+- **A markdown renderer for the site**, or moving the harness's stand-in.
+- **A Table variation with declared, keyed rows.** Roster's example shows keyed
+  rows publishing, and Table's openness is the question the page answers.
+- **An Image variation per Fit value.** The table describes them, and a picture
+  per value is a review instrument, not a page.
