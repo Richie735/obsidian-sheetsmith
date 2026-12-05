@@ -281,4 +281,18 @@ describe('a page sample drawn standalone', () => {
 		expect([read('armor_class'), read('speed'), read('wild_shape.active')]).toEqual([11, 30, false]);
 	});
 
+	it('reads a card inside a group by its own id, never through the group', () => {
+		const { read } = opened('group', 'group');
+		expect(read('armor_class')).toBe(15);
+		expect(read('touch')).toBe(11);
+		expect(read('defenses')).toBeUndefined();
+		expect(read('defenses.armor_class')).toBeUndefined();
+	});
+
+	it('resolves a card on a tab whichever tab is open', () => {
+		const { read } = opened('tab-set', 'tab-set');
+		expect(read('hit_points')).toBe(18);
+		expect(read('armor_class')).toBe(15);
+		expect(read('pages')).toBeUndefined();
+	});
 });

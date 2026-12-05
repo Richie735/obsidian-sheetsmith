@@ -41,10 +41,30 @@ describe('the component sidebar', () => {
 		}
 	});
 
-	it('draws a page as a link and every other component as a coming line', () => {
+	it('draws every component as a link to its page, with no coming line left', () => {
 		const items = componentSidebar().flatMap((section) => section.items);
-		expect(items).toContainEqual({ text: 'Pool', link: '/components/pool' });
-		expect(items).toContainEqual({ text: 'Group, coming' });
 		expect(items).toHaveLength(entries.length);
+		expect(items).toContainEqual({ text: 'Pool', link: '/components/pool' });
+		expect(items).toContainEqual({ text: 'Tab set', link: '/components/tab-set' });
+		for (const item of items) expect(item.link, item.text).toBeDefined();
+	});
+
+	it('draws a component with no page yet as a coming line', () => {
+		// Synthetic: every real entry has a page, so only a handed-in list reaches this branch.
+		const sections = componentSidebar([
+			{
+				heading: 'Later',
+				components: [
+					{ type: 'pool', name: 'Pool', page: '/components/pool' },
+					{ type: 'future', name: 'Future' },
+				],
+			},
+		]);
+		expect(sections).toEqual([
+			{
+				text: 'Later',
+				items: [{ text: 'Pool', link: '/components/pool' }, { text: 'Future, coming' }],
+			},
+		]);
 	});
 });
