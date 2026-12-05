@@ -4,7 +4,7 @@ import { getComponent } from '../../src/components';
 import type { ConfigFieldSpec } from '../../src/types';
 import { PAGES } from '../samples';
 import { walkLayout } from '../../src/view/grid-cells';
-import { EXTRA_ROW_PROPERTIES, KIND_NAMES, rowProperties, settingsTable, specCarriesDefault } from './settings-table';
+import { EXTRA_ROW_PROPERTIES, KIND_NAMES, SETTINGS_HEADINGS, rowProperties, settingsTable, specCarriesDefault } from './settings-table';
 
 /*
  * The settings tables a component page ends with, generated from the field list
@@ -104,6 +104,15 @@ describe('a page settings table', () => {
 		const headings = (EXTRA_ROW_PROPERTIES['track-rows'] ?? []).map((column) => column.heading);
 		expect(headings).toEqual(['Length', 'Segments', 'Sense']);
 		expect(drawn).toEqual(headings);
+	});
+
+	it("labels a stacked row's Type and Default cells with the table's own headings", () => {
+		const css = readFileSync(new URL('../.vitepress/theme/page.css', import.meta.url), 'utf8');
+		const label = (n: number) =>
+			new RegExp(`td:nth-child\\(${n}\\)::before \\{\\s*content: '([^']+): '`).exec(css)?.[1];
+		expect(label(2)).toBe(SETTINGS_HEADINGS[1]);
+		expect(label(3)).toBe(SETTINGS_HEADINGS[2]);
+		expect(settingsTable(getComponent('pool')?.configFields ?? [], {}).split('\n')[0]).toBe('| Setting | Type | Default | Description |');
 	});
 
 	it('names every property the samples write on a row', () => {

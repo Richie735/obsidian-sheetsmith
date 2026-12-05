@@ -1,0 +1,25 @@
+/*
+ * What the live example's stylesheets need undone or added on a documentation
+ * page. Loaded after `src/standalone/theme.css` and `styles.css`, and nothing in
+ * here reaches inside a sheet's own rules: a look problem in an example is fixed
+ * here, never in `styles.css` (`docs/features/user-docs-site.md`).
+ *
+ * VitePress ships one stylesheet for the whole site, so everything the example
+ * chunk imports is on every page, not just the ones with an example. That is
+ * harmless for nearly all of it: the approximation sits in a layer the site's
+ * unlayered CSS beats, its palette keys on `body` classes only an example puts
+ * there, and `styles.css` matches nothing outside `.sheetsmith-*`.
+ */
+
+/*
+ * The one unlayered rule in `theme.css` the site's own pages would meet: its
+ * bare `a`, which gives a link the harness's accent and underline. On every
+ * site link it beat VitePress's own bare `a` on source order. Re-stated with
+ * VitePress's values, at the same weight and later, for every link outside an
+ * example, so the site's nav, sidebar and footer keep their look and a link
+ * inside an example keeps the harness's.
+ */
+a:where(:not(.sheetsmith-docs-frame a)) {
+	color: inherit;
+	text-decoration: inherit;
+}

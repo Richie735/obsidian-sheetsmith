@@ -1,0 +1,135 @@
+/*
+ * The live example's client-only chunk: everything the plugin needs to draw a
+ * sheet in a reader's browser, and the drawing.
+ *
+ * Imported dynamically by `live-example.ts` on mount, so the stub's DOM helpers,
+ * the plugin's stylesheet and `src/standalone/` reach only a page that shows an
+ * example (`docs/features/user-docs-site.md`).
+ *
+ * **Nothing is written anywhere.** The example holds the note's bodies in a
+ * `Map` for the page's life, an edit goes through the component's own write and
+ * re-read and is drawn again, and a reload puts the sample back. No storage, no
+ * request, no vault.
+ */
+
+// First, and spelled out: under the site's alias this is the stub, and
+// importing it installs the DOM helpers the app installs before any plugin code
+// runs — the rule `vitest.config.ts` states for its setup file, rather than
+// leaving it to a component reaching `setIcon`.
+import 'obsidian';
+import '../../../../src/standalone/theme.css';
+import '../../../../styles.css';
+import './demo.css';
+import { Platform } from 'obsidian';
+import { drawSheet } from '../../../../src/standalone/draw';
+import { readSections } from '../../../../src/standalone/sections';
+import { createHeadlineFit, resizeObserverOf } from '../../../../src/view/headline-fit';
+import { capturePosture, restorePosture } from '../../../../src/view/sheet-posture';
+import { exampleNamed } from '../../../samples';
+import { bodiesOf, layoutOf, noteText } from '../../../samples/files';
+
+/** What the component holds on to between mount and unmount. */
+export interface MountedExample {
+	setDark(dark: boolean): void;
+	destroy(): void;
+}
+
+/** The classes the app puts on `body` on a phone, staged here on the same body. */
+const PHONE_CLASSES = ['is-mobile', 'is-phone'];
+const THEME_CLASSES = ['theme-light', 'theme-dark'];
+
+/** How many examples are on the page now, so the first decides and the last cleans up. */
+let mountedCount = 0;
+
+/**
+ * Whether this device is a phone, as Obsidian would decide it: a coarse pointer
+ * on a screen whose short side is phone-sized. Read from the screen and not the
+ * viewport, so a narrow desktop window is not a phone and a rotation changes
+ * nothing; a tablet's short side is over 600, so it is not one either.
+ */
+export function isPhone(win: Window): boolean {
+	return (
+		win.matchMedia('(pointer: coarse)').matches &&
+		Math.min(win.screen.width, win.screen.height) < 600
+	);
+}
+
+/**
+ * The first example on a page decides the platform, once, before anything
+ * draws, and marks `body` the way the app does: there rather than on the frame,
+ * because a popover and the anchored panel hang off `body` and would otherwise
+ * draw as desktop beside a phone card.
+ */
+function enterPage(body: HTMLElement): void {
+	mountedCount += 1;
+	if (mountedCount > 1) return;
+	const phone = isPhone(body.win);
+	Platform.isMobile = phone;
+	for (const name of PHONE_CLASSES) body.toggleClass(name, phone);
+}
+
+/** The last example leaving puts `body` back as the site had it. */
+function leavePage(body: HTMLElement): void {
+	mountedCount = Math.max(0, mountedCount - 1);
+	if (mountedCount > 0) return;
+	body.removeClass(...PHONE_CLASSES, ...THEME_CLASSES);
+}
+
+/**
+ * The palette follows the site's own light and dark switch. On `body`, which is
+ * what `theme.css`'s palette blocks key on, for the same reason the phone
+ * classes are there.
+ */
+function setTheme(body: HTMLElement, dark: boolean): void {
+	body.toggleClass('theme-dark', dark);
+	body.toggleClass('theme-light', !dark);
+}
+
+export function mountExample(
+	sheet: HTMLElement,
+	noteHost: HTMLElement,
+	name: string,
+	dark: boolean,
+): MountedExample {
+	const body = sheet.ownerDocument.body;
+	const example = exampleNamed(name);
+	if (example === undefined) {
+		sheet.createEl('p', { cls: 'sheetsmith-docs-missing', text: `No example is called "${name}".` });
+		return { setDark: () => undefined, destroy: () => undefined };
+	}
+
+	enterPage(body);
+	setTheme(body, dark);
+
+	const layout = layoutOf(example);
+	const bodies = bodiesOf(example);
+	const live = readSections(layout.components, bodies);
+	const headlineFit = createHeadlineFit(resizeObserverOf(sheet));
+
+	const disclosure = noteHost.createEl('details');
+	disclosure.createEl('summary', { text: 'What the note holds now' });
+	const noteCode = disclosure.createEl('pre').createEl('code');
+
+	let root: HTMLElement | null = null;
+	const draw = (): void => {
+		// The view's own focus and scroll carried across the rebuild a commit
+		// makes, as the harness and the sheet view both do.
+		const before = root?.isConnected === true ? root : null;
+		const posture = before === null ? null : capturePosture(before);
+		sheet.replaceChildren();
+		root = drawSheet(sheet, { layout, live, bodies, headlineFit, redraw: draw });
+		if (posture !== null) restorePosture(root, posture);
+		noteCode.setText(noteText(example, bodies));
+	};
+	draw();
+
+	return {
+		setDark: (next) => setTheme(body, next),
+		destroy: () => {
+			headlineFit.disconnect();
+			sheet.replaceChildren();
+			noteHost.replaceChildren();
+			leavePage(body);
+		},
+	};
+}

@@ -449,9 +449,10 @@ describe('the grid has one renderer', () => {
 		}
 	});
 
-	/** The hosts that draw through `standalone/draw.ts` rather than `renderGrid`. */
+	/** The two hosts that draw through `standalone/draw.ts` rather than `renderGrid`. */
 	const STANDALONE_HOSTS = [
 		'../../harness/harness.ts',
+		'../../site/.vitepress/theme/demo/mount.ts',
 	] as const;
 
 	it.each(STANDALONE_HOSTS)('%s draws through drawSheet, never renderGrid', (host) => {

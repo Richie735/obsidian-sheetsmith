@@ -1,0 +1,54 @@
+/*
+ * The frame a live example draws in.
+ *
+ * The frame stands for an Obsidian pane: the approximation's own font stack and
+ * its `--background-primary`, so the card sits on an Obsidian-colored pane
+ * rather than on the site's page. Those variables exist once an example has put
+ * `theme-light` or `theme-dark` on `body` (`src/standalone/theme.css`), so each
+ * falls back to the site's own until then, which is what the placeholder sits
+ * on before the demo loads.
+ */
+
+.sheetsmith-docs-example {
+	margin: 16px 0;
+}
+
+.sheetsmith-docs-frame {
+	padding: 16px;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 8px;
+	background-color: var(--background-primary, var(--vp-c-bg-soft));
+	color: var(--text-normal, var(--vp-c-text-1));
+	font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	font-size: 16px;
+	line-height: normal;
+	/* A sheet wider than the frame scrolls inside it rather than past the page. */
+	overflow-x: auto;
+}
+
+.sheetsmith-docs-waiting {
+	margin: 0;
+	color: var(--vp-c-text-2);
+	font-size: 14px;
+}
+
+.sheetsmith-docs-caption {
+	margin: 8px 0 0;
+	color: var(--vp-c-text-2);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.sheetsmith-docs-note:empty {
+	display: none;
+}
+
+.sheetsmith-docs-note {
+	margin-top: 8px;
+}
+
+.sheetsmith-docs-note summary {
+	cursor: pointer;
+	color: var(--vp-c-text-2);
+	font-size: 13px;
+}

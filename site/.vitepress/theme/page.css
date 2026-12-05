@@ -1,0 +1,145 @@
+/*
+ * The site's own pages, where VitePress's defaults do not fit what the
+ * generator writes into them. The live example's frame is `example.css`.
+ */
+
+/*
+ * Code blocks indent by two columns a tab. The layout block is the serialiser's
+ * own output, indented with tabs, and VitePress draws a tab as four columns, so
+ * a nested row ran off a phone's screen. Only the display changes: a copied
+ * block keeps its tabs, byte for byte what `serialiseLayout` writes. VitePress's
+ * own selector, so this wins on order rather than specificity.
+ */
+.vp-doc [class*='language-'] pre,
+.vp-doc [class*='language-'] code {
+	tab-size: 2;
+}
+
+/*
+ * The settings tables on a phone. Four columns do not fit at 390: VitePress
+ * scrolls a table sideways, so the Description column sat past the edge and a
+ * long one became a strip one letter wide. Below 640px each row stacks instead,
+ * its cells full-width lines under the setting's name. The heading row goes, so
+ * the two short cells say what they are themselves, in the generator's own
+ * words (`SETTINGS_HEADINGS`, held equal by `settings-table.test.ts`).
+ */
+@media (max-width: 639px) {
+	.vp-doc .sheetsmith-docs-settings table,
+	.vp-doc .sheetsmith-docs-settings tbody,
+	.vp-doc .sheetsmith-docs-settings tr,
+	.vp-doc .sheetsmith-docs-settings td {
+		display: block;
+		width: auto;
+	}
+
+	.vp-doc .sheetsmith-docs-settings table {
+		overflow-x: visible;
+		border-top: 1px solid var(--vp-c-divider);
+	}
+
+	/* Visually hidden rather than gone, for a reader that still walks it. */
+	.vp-doc .sheetsmith-docs-settings thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.vp-doc .sheetsmith-docs-settings tr {
+		padding: 10px 0;
+		border-top: none;
+		border-bottom: 1px solid var(--vp-c-divider);
+	}
+
+	.vp-doc .sheetsmith-docs-settings td {
+		padding: 2px 12px;
+		border: none;
+	}
+
+	.vp-doc .sheetsmith-docs-settings td:nth-child(2)::before {
+		content: 'Type: ';
+		color: var(--vp-c-text-2);
+	}
+
+	.vp-doc .sheetsmith-docs-settings td:nth-child(3)::before {
+		content: 'Default: ';
+		color: var(--vp-c-text-2);
+	}
+
+	.vp-doc .sheetsmith-docs-settings td:nth-child(4) {
+		padding-top: 6px;
+	}
+}
+
+/*
+ * The nav's search box takes the free space between the title and the links
+ * on the right, from the width where VitePress first draws it as a box.
+ * VitePress grows the search slot already but leaves the button inside it at
+ * its content's width; growing the button's own holder is what fills the slot.
+ * Below 768px VitePress draws the search as an icon, which stays.
+ */
+@media (min-width: 768px) {
+	.VPNavBarSearch #local-search {
+		flex-grow: 1;
+		padding-right: 24px;
+	}
+
+	.VPNavBarSearch .DocSearch-Button {
+		width: 100%;
+	}
+
+	.VPNavBarSearch .DocSearch-Button-Keys {
+		margin-left: auto;
+	}
+
+	/*
+	 * Grown this wide, VitePress's fill is all that marks the box, and it sits
+	 * barely off the page color, nearly invisible in dark. A hairline gives it
+	 * an edge; VitePress's own brand border still takes over on hover.
+	 */
+	.VPNavBarSearch .DocSearch-Button:not(:hover) {
+		border-color: var(--vp-c-divider);
+	}
+}
+
+/*
+ * The hero's picture is a screenshot of a whole sheet, not a logo. VitePress
+ * sizes a hero image as a logo, centered in a fixed square of 192 to 320px,
+ * which drew the sheet too small to read. Here it fills its column instead:
+ * above the heading on a narrow screen, and beside it from 960px, where the
+ * text takes a little under half the row and the picture the rest.
+ */
+.VPHero.has-image .image {
+	margin: 0 0 32px;
+}
+
+.VPHero.has-image .image-container {
+	width: 100%;
+	max-width: 640px;
+	height: auto;
+	transform: none;
+}
+
+.VPHero.has-image .image-src {
+	position: static;
+	width: 100%;
+	max-width: 100%;
+	max-height: none;
+	transform: none;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 8px;
+}
+
+@media (min-width: 960px) {
+	.VPHero.has-image .main {
+		width: 45%;
+	}
+
+	.VPHero.has-image .image {
+		margin: 0 0 0 48px;
+		min-height: 0;
+		align-self: center;
+	}
+}

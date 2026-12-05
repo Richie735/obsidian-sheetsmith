@@ -976,6 +976,7 @@ describe('the sheet has one modifier assembly', () => {
 	 */
 	const STANDALONE_HOSTS = [
 		'../../harness/harness.ts',
+		'../../site/.vitepress/theme/demo/mount.ts',
 	] as const;
 
 	it.each(STANDALONE_HOSTS)('%s goes through standalone and spells no step of it', (host) => {
