@@ -21,12 +21,23 @@ import type { ComponentConfig } from '../../src/types';
 import type { Example } from './example';
 
 /**
+ * A `sheet` fence holding these lines and nothing around it: the shape a record
+ * or a Stat block's own fence takes inside a section body that has its own
+ * framing. A whole section body is `sheetFence`.
+ */
+export function fenceBlock(...lines: string[]): string {
+	return ['```sheet', ...lines, '```'].join('\n');
+}
+
+/**
  * A section body that is one `sheet` fence holding these lines, the shape a
- * scalar component stores. For writing a sample's body, which `samples.test.ts`
- * then holds to reading back and writing byte for byte.
+ * scalar component stores, opening on the blank line the plugin writes after a
+ * heading it creates (`freshBody` in `src/parse/fenced.ts`). For writing a
+ * sample's body, which `samples.test.ts` then holds to reading back and writing
+ * byte for byte, and to opening as the component's own write does.
  */
 export function sheetFence(...lines: string[]): string {
-	return ['```sheet', ...lines, '```'].join('\n');
+	return `\n${fenceBlock(...lines)}`;
 }
 
 /**

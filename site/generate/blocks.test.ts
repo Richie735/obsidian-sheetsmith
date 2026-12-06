@@ -7,13 +7,16 @@ import { layoutOf } from '../samples/files';
 import { RECIPE_EXAMPLES } from '../samples/recipes';
 import {
 	BLANK_SOURCE_LABEL,
+	ENTRY_KEYS,
 	entryLines,
+	entrySentences,
 	fenceFor,
 	layoutFence,
 	layoutBlock,
 	noteBlock,
 	PASTE_SOURCE_LABEL,
 	START_FROM_LABEL,
+	withArticle,
 } from './blocks';
 
 /*
@@ -54,6 +57,52 @@ describe('the layout block', () => {
 		expect(block).toContain(
 			`select **${NEW_LAYOUT_LABEL}** in the layout editor, set **${START_FROM_LABEL}** to **${PASTE_SOURCE_LABEL}**, and paste it.`,
 		);
+	});
+});
+
+describe("the layout block's sentences on id and label", () => {
+	/** The sentences under a page's first example. */
+	const said = (slug: string): string => {
+		const example = Object.values(PAGES[slug]?.examples ?? {})[0];
+		if (example === undefined) throw new Error(`No example on ${slug}.`);
+		return entrySentences(example);
+	};
+
+	it.each(examples)('%s opens on what every entry carries', (_name, example) => {
+		expect(layoutBlock(example)).toContain(`\n${ENTRY_KEYS} Here \`${example.documented ?? ''}\``);
+	});
+
+	it.each(['rich-text', 'image', 'group', 'tab-set'])('says %s publishes nothing', (slug) => {
+		expect(said(slug)).toMatch(/publishes nothing, so no formula reads it\./);
+		expect(said(slug)).not.toContain('formulas read');
+	});
+
+	it.each(['group', 'tab-set'])('says %s has no section in the note', (slug) => {
+		expect(said(slug)).toMatch(/has no section in the note\.$/);
+	});
+
+	it("calls a Passport's id the first half of its names, and says its label is hidden here", () => {
+		expect(said('passport')).toContain('Here `character` is the first half of every name Character publishes, as `character.name`.');
+		expect(said('passport')).toContain('**Hide label** keeps it off the sheet here.');
+	});
+
+	it("takes an article by paste.ts's own rule", () => {
+		/*
+		 * `aType` in `src/editor/paste.ts` is the plugin's spelling, unexported, and
+		 * exporting it would move `main.js`. So the rule is restated and held here
+		 * to the same text, and to what it gives.
+		 */
+		const rule = "`${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`";
+		for (const file of ['../../src/editor/paste.ts', './blocks.ts']) {
+			expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toContain(rule);
+		}
+		expect(withArticle('Image')).toBe('an Image');
+		expect(withArticle('Pool')).toBe('a Pool');
+	});
+
+	it('calls a bare published id the name formulas read, and a list the first argument of sum() and count()', () => {
+		expect(said('pool')).toContain('Here `hit_points` is the name formulas read Hit points by.');
+		expect(said('record-set')).toContain('Here `features` is the first argument `sum()` and `count()` take to read the rows of Features.');
 	});
 });
 

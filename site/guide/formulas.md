@@ -10,11 +10,13 @@ Every example on this page reads this sheet, as it starts:
 
 Any setting whose Type on a component page reads *Number or formula* takes one, such as a Pool's **Max formula**, a Track's **Segments** and a Card's **Derived**. So does a Table's computed column, under **Columns**.
 
-A value a formula works out is read-only on the sheet. It is worked out again whenever a value it reads changes, so it is never out of date, and it is not stored in the note. A reset is the one exception: when it applies, the number its formula works out is written into the note, as the [Rest buttons](/guide/recipes#rest-buttons) recipe shows. Change DEX in the sheet above, and Armor class follows at once.
+A value a formula works out is read-only on the sheet. It is worked out again whenever a value it reads changes, so it is never out of date, and it is not stored in the note's sections. Two things do write a result into the note. A reset, when it applies, writes the number its formula works out, as the [Rest buttons](/guide/recipes#rest-buttons) recipe shows. And a value the layout lists under **Promoted fields** is copied into the note's frontmatter as a property, so other plugins can read it, and the sheet keeps that copy up to date. Change DEX in the sheet above, and Armor class follows at once.
 
 ## Numbers and operators
 
-`+`, `-`, `*` and `/` work as in arithmetic, with multiplication and division first, and parentheses to group. `%` is the remainder after a division.
+`+`, `-`, `*` and `/` work as in arithmetic, with multiplication and division first, and parentheses to group. `%` is the remainder after a division, and it keeps the sign of the number on its left. Dividing by zero, or taking a remainder by zero, fails.
+
+Decimals are worked out the way a computer stores them, and a card's result is not rounded for you, so adding two decimals can show a long tail. Wrap the result in `round()`, or multiply, round and divide to keep one decimal place.
 
 <!--@include: ../.generated/guide/formulas/numbers.md-->
 
@@ -22,15 +24,17 @@ A formula cannot hold words: there are no quoted strings.
 
 ## Comparisons and if()
 
-`<`, `<=`, `>` and `>=` compare two numbers, and `==` and `!=` compare any two values; each gives true or false. `&&` is and, `||` is or, and `!` turns true into false and false into true. `if(condition, then, otherwise)` gives its second argument where the condition is true, and its third where it is false.
+`<`, `<=`, `>` and `>=` compare two numbers, and `==` and `!=` compare any two values; each gives true or false. `==` is strict: a value equals only a value of the same kind, so `true` never equals `1`. `&&` is and, `||` is or, and `!` turns true into false and false into true. `true` and `false` can be written into a formula as they are. `if(condition, then, otherwise)` gives its second argument where the condition is true, and its third where it is false.
+
+Arithmetic is worked out first, then comparisons, then `&&`, then `||`. `!` applies only to the value right after it, so write `!(level > 3)` with parentheses: `!level > 3` applies `!` to Level alone, and fails.
 
 <!--@include: ../.generated/guide/formulas/comparisons.md-->
 
-A checkbox, a toggle cell and a flag are true or false to a formula, so `if()` takes them as they are, with no comparison.
+A checkbox, a toggle cell and a flag are true or false to a formula, so `if()` takes them as they are, with no comparison. Test one as it is, not with `== 1`, which is always false, and do not add it to a number, which fails.
 
 ## Standard helpers
 
-`floor()` rounds down, `ceil()` rounds up, and `round()` rounds to the nearest whole number. `min()` and `max()` take one or more arguments, and `abs()` drops a minus sign.
+`floor()` rounds down, `ceil()` rounds up, and `round()` rounds to the nearest whole number, taking a half up, toward the larger number, so `round(-2.5)` is -2. `min()` and `max()` take one or more arguments, and `abs()` drops a minus sign.
 
 <!--@include: ../.generated/guide/formulas/helpers.md-->
 
@@ -38,19 +42,21 @@ A layout cannot redefine any of these, nor `if`, `sum` or `count`.
 
 ## Names
 
-A formula reads another component by its **ID**, never its label, so renaming a label breaks nothing. An ID is letters, digits and underscores, and does not start with a digit. A hyphen in one is rewritten to an underscore when the layout loads.
+A formula reads another component by its **ID**, never its label, so renaming a label breaks nothing. An ID is letters, digits and underscores, and does not start with a digit. A hyphen in one is rewritten to an underscore when the layout loads. `mod` and `self` are reserved: the layout editor refuses either as an ID, and a layout that already uses one has it renamed with a number when it loads, such as `mod_2`.
 
-**A bare name gives what the card shows, not what the note stores.** On a Card set whose entries derive a modifier, `abilities.DEX` is the modifier in large type, and `abilities.DEX.value` is the score behind it. A Card set, or a Track with rows, is read through its members, as `abilities.DEX` or `spell_slots.L1`, and its bare ID names nothing. In a Track row, `.left` is the segments still empty.
+**A bare name gives what the card shows, not what the note stores.** On a Card set whose entries derive a modifier, `abilities.DEX` is the modifier in large type, and `abilities.DEX.value` is the score behind it. A Card set, or a Track with rows, is read through its members, as `abilities.DEX` or `spell_slots.L1`, and its bare ID names nothing. In a Track row, `.left` is the segments still empty. The one exception is a Card with **Options**: it shows the chosen option's label, and a formula reads the option's value, which is what the note stores.
 
 <!--@include: ../.generated/guide/formulas/names.md-->
 
-A name the sheet does not publish fails rather than reading as zero, so a typo shows at once.
+A name the sheet does not publish fails rather than reading as zero, so a typo shows at once. So does a value that is still blank, such as Level on a new character: the formula fails with *Unknown name* until the value holds something.
 
 To find a name, start typing in a formula field in the layout editor, which suggests the names on the sheet. The top of a component's form lists every name it publishes, each one copyable, and each component page lists them under *Names other cards can read*. A [Roster](/components/roster) row and a [Record set](/components/record-set) record have names of their own inside them, which their pages explain.
 
 ## Adding up rows: sum() and count()
 
 `sum(table, per row, condition)` adds up a value worked out once per row, and `count(table, condition)` counts rows. The first argument names a Table, a Record set, a Roster or a Stat block, and the condition is optional. The rest is worked out once for each row, reading that row's columns by key first, then the sheet.
+
+The sentence for a component with no rows says *Only a table does*. It means any of the four.
 
 <!--@include: ../.generated/guide/formulas/rows.md-->
 
@@ -86,7 +92,7 @@ The card shows `?` where its number would be. On a computer, holding the pointer
 
 <!--@include: ../.generated/guide/formulas/ring.md-->
 
-So two cards both showing `?` with *Unknown name*, where each reads the other, are a loop and not a typo, and changing either formula so it no longer reads the other fixes both. Nothing catches a loop when the layout is saved. The sheet stops it where it is drawn, as two `?`s, and every other card keeps working.
+So two cards both showing `?` with *Unknown name*, where each reads the other, are a loop and not a typo or a value still blank, and changing either formula so it no longer reads the other fixes both. Nothing catches a loop when the layout is saved. The sheet stops it where it is drawn, as two `?`s, and every other card keeps working.
 
 ## The sample sheet
 

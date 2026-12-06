@@ -6,7 +6,7 @@ Install the plugin, build a layout with two cards, make a character from it, and
 
 Sheetsmith needs Obsidian 1.9.0 or newer.
 
-1. In **Settings → Community plugins**, select **Browse**, search for **Sheetsmith**, and install it.
+1. In **Settings → Community plugins**, select **Turn on community plugins** if the vault is still in Restricted mode. Then select **Browse**, search for **Sheetsmith**, and install it.
 2. Select **Enable**.
 
 Try it in a new vault first. The plugin rewrites note bodies, and it has not yet been used in many vaults besides its author's.
@@ -20,15 +20,20 @@ A layout is the sheet's design: which cards it has, where they sit, and what the
 1. Run **Sheetsmith: Open layout editor** from the command palette.
 2. Select **New layout**, leave **Start from** on **A blank grid**, type a **Name**, and select **Create**. The layout is a `.sheetsmith` file in the layout folder, **Sheetsmith layouts** unless you changed it in the plugin's settings.
 3. Beside **Add component**, select **Choose**, choose **Card**, and select **Add Card**. In its form, set **Label** to *Level* and **ID** to `level`. The ID is the name formulas use for the card, and the label is its heading.
-4. Add a **Pool** the same way, labeled *Hit points*, and set its **Max formula** to `10 + 6 * (level - 1)`.
+4. The list stays open, and its button now reads **Done**. Choose **Pool** in the same list and select **Add Pool**. In its form, set **Label** to *Hit points*, **ID** to `hit_points`, and **Max formula** to `10 + 6 * (level - 1)`.
+5. Arrange the two side by side. The editor puts each new component at the left edge, on the next free row, two columns wide. Drag a component on the grid to move it and drag its corner to size it, or type its numbers under **Position**: Level at `col` 1, `row` 1, `width` 1, and Hit points at `col` 2, `row` 1, `width` 3.
 
-The same layout, written out whole:
+The same layout, written out whole, once arranged:
 
 <!--@include: ../.generated/guide/getting-started/getting-started.layout.md-->
 
 ## Make a character
 
-Run **Sheetsmith: Create a character** and choose the layout. The character is an ordinary note, and it opens as a sheet. Until you set a value it holds only the frontmatter line naming its layout. With Level and Hit points set, as in the example below, it holds this:
+Run **Sheetsmith: Create a character** and choose the layout. The character is an ordinary note, and it opens as a sheet. Until you set a value it holds only the frontmatter line naming its layout.
+
+On a new character Level is blank, so Hit points' max shows `?`. On a computer, holding the pointer over it shows *Unknown name "level".* Select Level's number and type 3: the `?` clears once Level holds a number, and the max reads 22.
+
+With Level and Hit points set, as in the example below, the note holds this:
 
 <!--@include: ../.generated/guide/getting-started/getting-started.note.md-->
 

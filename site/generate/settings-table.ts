@@ -8,6 +8,9 @@
  * the editor draws them (`docs/features/user-docs-site.md`).
  */
 
+import { COLUMN_TYPES, type ColumnType } from '../../src/components/column-types';
+import { TEXT } from '../../src/en';
+import { BUILT_IN_ZONES, ZONE_TYPES, type ZoneType } from '../../src/parse/zones';
 import { entryUnit } from '../../src/types';
 import type { ConfigFieldSpec, EntryColumnSpec } from '../../src/types';
 
@@ -69,24 +72,21 @@ function rowsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
 }
 
 /**
- * What the columns editor draws on each column: its grid of key, heading and
- * type, then the detail line, in the editor's order: the formula, where the
- * list offers a computed type; a record's own maximum; the three flags; where
- * the record draws the field; and the condition it is shown on. A control the
+ * What the columns editor draws on every column, whatever it holds: its grid of
+ * key, heading and type, then the detail line's controls every type shares, in
+ * the editor's order: the two flags a value can carry, the heading's, where the
+ * record draws the field, and the condition it is shown on. A control the
  * field's `columnOptions` withholds is left out, as the editor leaves it out.
- * The heading's word and the holder's are the field's own where it names them.
- * Every other literal here is held to `list-fields.ts` by the test.
+ * What one type adds is `typeProperties`. The heading's word and the holder's
+ * are the field's own where it names them. Every other literal here is held to
+ * `list-fields.ts` by the test.
  */
 function columnsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
 	const offers = field.columnOptions;
-	// No `columnOptions` is Table's default, which offers every type.
-	const offersComputed = offers === undefined || offers.types.includes('computed');
 	return [
 		{ key: 'key', heading: 'Key' },
 		{ key: 'name', heading: offers?.heading ?? 'Heading' },
 		{ key: 'type', heading: 'Holds' },
-		...(offersComputed ? [{ key: 'formula', heading: 'Formula' }] : []),
-		...(offers?.holderMax === true ? [{ key: 'maxSource', heading: 'Maximum from' }] : []),
 		...(offers?.total === false ? [] : [{ key: 'total', heading: 'Show a total' }]),
 		...(offers?.publish === false ? [] : [{ key: 'publish', heading: 'Publish per row' }]),
 		...(offers?.hideHeading === false ? [] : [{ key: 'hideHeading', heading: 'Hide heading' }]),
@@ -98,27 +98,157 @@ function columnsProperties(field: ConfigFieldSpec): EntryColumnSpec[] {
 }
 
 /**
- * What one entry of a list is called at the head of its properties line: a
- * columns list's own word, through the editor's one spelling of its default
- * (*Each field:* on a Record set), and a row for every other list.
+ * The words the columns editor's **Holds** menu shows for each type, restated
+ * from the literal `COLUMN_TYPE_LABELS` in `src/editor/list-fields.ts`, which
+ * `main.ts` reaches, and held equal to it by the test. A `Record` over the
+ * shared union, so a new type fails the type check until it has a word here.
  */
-function entryWord(field: ConfigFieldSpec): string {
-	return field.kind === 'columns' ? entryUnit(field.columnOptions) : 'row';
+export const COLUMN_TYPE_WORDS: Record<ColumnType, string> = {
+	text: 'Text',
+	number: 'Number',
+	level: 'Level',
+	toggle: 'Yes or no',
+	computed: 'Computed',
+	modifier: 'Modifier',
+};
+
+/**
+ * What the columns editor adds to a column's detail line for what it holds, in
+ * its order, by type: a number's bounds and, where the list offers it, whose
+ * maximum it is; a level's names, its count while it has none, and its
+ * control; a computed column's formula and sign; a text column's secondary
+ * flag. Only the types the field offers, in the order the menu offers them. A
+ * level's **Levels** is drawn only while it has no names, which the line says.
+ */
+export function typeProperties(field: ConfigFieldSpec): ReadonlyMap<ColumnType, readonly EntryColumnSpec[]> {
+	const offers = field.columnOptions;
+	const offered = COLUMN_TYPES.filter((type) => offers === undefined || offers.types.includes(type));
+	const added: Partial<Record<ColumnType, readonly EntryColumnSpec[]>> = {
+		number: [
+			{ key: 'min', heading: 'Minimum' },
+			{ key: 'max', heading: 'Maximum' },
+			...(offers?.holderMax === true ? [{ key: 'maxSource', heading: 'Maximum from' }] : []),
+		],
+		level: [
+			{ key: 'levels', heading: 'Level names' },
+			{ key: 'max', heading: 'Levels' },
+			{ key: 'input', heading: 'Control' },
+		],
+		computed: [
+			{ key: 'formula', heading: 'Formula' },
+			{ key: 'signed', heading: 'Signed' },
+		],
+		text: [{ key: 'secondary', heading: 'Secondary text' }],
+	};
+	const out = new Map<ColumnType, readonly EntryColumnSpec[]>();
+	for (const type of offered) {
+		const own = added[type];
+		if (own !== undefined) out.set(type, own);
+	}
+	return out;
 }
 
-/** Every per-row property a list field's rows carry, as the table names them. */
+/**
+ * What one entry of a list is called at the head of its properties line: a
+ * columns list's own word, through the editor's one spelling of its default
+ * (*Each field:* on a Record set); an entries list's own label, made singular
+ * (*Each stat:* on a Roster's Stats, *Each option:* on a Card's Options); and a
+ * row for the two lists of rows.
+ */
+function entryWord(field: ConfigFieldSpec): string {
+	if (field.kind === 'columns') return entryUnit(field.columnOptions);
+	if (field.kind === 'entries' || field.kind === 'zones') return singular(field.label.toLowerCase());
+	return 'row';
+}
+
+/** A list field's plural label as one of its entries: *entries* to *entry*, *stats* to *stat*. */
+export function singular(plural: string): string {
+	if (plural.endsWith('ies')) return `${plural.slice(0, -3)}y`;
+	return plural.endsWith('s') ? plural.slice(0, -1) : plural;
+}
+
+/**
+ * Every per-row property a list field's rows carry, whatever a column holds,
+ * as the table names them: the field's own columns, what the editor adds for
+ * the kind, the field's own checkbox, then the detail line's **Short** label and
+ * modifier groups where the field declares them, in the editor's order.
+ */
 export function rowProperties(field: ConfigFieldSpec): readonly EntryColumnSpec[] {
 	// A per-row or per-entry checkbox, named by the field itself, so it cannot
 	// drift from the editor, which reads the same spec.
 	const flag = field.entryFlag ?? field.rowFlag;
+	const inherit = field.memberGroups?.inherit;
 	return [
 		...(field.entryColumns ?? []),
 		...(EXTRA_ROW_PROPERTIES[field.kind] ?? []),
 		...(field.kind === 'rows' ? rowsProperties(field) : []),
 		...(field.kind === 'columns' ? columnsProperties(field) : []),
+		...(field.kind === 'zones' ? ZONE_PROPERTIES : []),
 		...(flag === undefined ? [] : [{ key: flag.key, heading: flag.label }]),
+		...(field.shortLabel === undefined ? [] : [{ key: 'short', heading: SHORT_HEADING }]),
+		...(field.memberGroups === undefined ? [] : [{ key: 'groups', heading: TEXT.modifierGroups }]),
+		...(inherit === undefined ? [] : [{ key: 'inheritGroups', heading: inherit.label }]),
 	];
 }
+
+/**
+ * What the zones editor draws on every zone, in its order: the key, the type
+ * and the heading. Literals at `labelled` calls in `src/editor/zones-field.ts`,
+ * held equal by the test.
+ */
+export const ZONE_PROPERTIES: readonly EntryColumnSpec[] = [
+	{ key: 'key', heading: 'Key' },
+	{ key: 'type', heading: 'Type' },
+	{ key: 'heading', heading: 'Heading' },
+];
+
+/**
+ * The words the zones editor's **Type** menu shows, restated from the literal
+ * `TYPE_LABELS` in `zones-field.ts` and held equal to it by the test. A
+ * `Record` over the shared union, so a new zone type needs a word here.
+ */
+export const ZONE_TYPE_WORDS: Record<ZoneType, string> = {
+	table: 'Table',
+	features: 'Features',
+	text: 'Text',
+};
+
+/** What a table zone's every column carries, in the editor's order, held by the test. */
+export const ZONE_COLUMN_PROPERTIES: readonly EntryColumnSpec[] = [
+	{ key: 'key', heading: 'Key' },
+	{ key: 'type', heading: 'Holds' },
+	{ key: 'name', heading: 'Display name' },
+];
+
+/** A text zone's one flag, a literal at a `checkField` in `zones-field.ts`, held by the test. */
+export const ZONE_COLLAPSED: EntryColumnSpec = { key: 'collapsed', heading: 'Collapsed' };
+
+/**
+ * What a zone adds for its type, and what a built-in zone keeps: a text zone's
+ * **Collapsed**, a table zone's columns and what each carries, and the built-in
+ * zones, whose key and type are fixed and whose heading is optional. In the
+ * order `ZONE_TYPES` offers them.
+ */
+function zoneTypes(): string {
+	const clauses = ZONE_TYPES.flatMap((type) => {
+		if (type === 'text') return [`a **${ZONE_TYPE_WORDS[type]}** zone adds ${property(ZONE_COLLAPSED)}`];
+		if (type === 'table') {
+			return [
+				`a **${ZONE_TYPE_WORDS[type]}** zone adds **Columns** (${code('columns')}), each with ${listed(ZONE_COLUMN_PROPERTIES.map(property))}`,
+			];
+		}
+		return [];
+	});
+	const sentence = clauses.join('; ');
+	const builtIn = listed(BUILT_IN_ZONES.map((key) => code(key)));
+	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}. The built-in zones, ${builtIn}, keep their key and type, and their heading is optional.`;
+}
+
+/** The detail line's label for an item's short name, a literal in `list-fields.ts` held by the test. */
+export const SHORT_HEADING = 'Short';
+
+/** The rows editor's button that gives every row a named expression, a literal held by the test. */
+export const ROW_VALUE_BUTTON = 'Add row value';
 
 /** A cell's text, safe inside a markdown table row. */
 function cell(text: string): string {
@@ -158,14 +288,51 @@ export function specCarriesDefault(field: ConfigFieldSpec): boolean {
 	return field.kind === 'boolean' || (field.kind === 'select' && (field.options?.length ?? 0) > 0);
 }
 
+/** One property as a properties line names it: its heading in bold, its key in code. */
+function property(column: EntryColumnSpec): string {
+	return `**${column.heading}** (${code(column.key)})`;
+}
+
+/** A list of phrases joined as a sentence lists them: *a, b and c*. Shared with `blocks.ts`. */
+export function listed(phrases: readonly string[]): string {
+	if (phrases.length < 2) return phrases.join('');
+	return `${phrases.slice(0, -1).join(', ')} and ${phrases[phrases.length - 1] ?? ''}`;
+}
+
+/**
+ * What each type adds, as one sentence: *A **Number** column adds …; a
+ * **Level** column adds …*. A level's **Levels** is said to be drawn only while
+ * it has no names, which is when the editor draws it.
+ */
+function byType(field: ConfigFieldSpec): string | null {
+	const unit = entryUnit(field.columnOptions);
+	const clauses = [...typeProperties(field)].map(([type, columns]) => {
+		const phrases = columns.map((column) =>
+			type === 'level' && column.key === 'max' ? `${property(column)} while it has none` : property(column),
+		);
+		return `a **${COLUMN_TYPE_WORDS[type]}** ${unit} adds ${listed(phrases)}`;
+	});
+	if (clauses.length === 0) return null;
+	const sentence = clauses.join('; ');
+	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
+}
+
 function descriptionOf(field: ConfigFieldSpec, fields: readonly ConfigFieldSpec[]): string {
 	const parts = [field.description];
 	const rows = rowProperties(field);
 	if (rows.length > 0) {
 		parts.push(
-			`Each ${entryWord(field)}: ${rows.map((column) => `**${column.heading}** (${code(column.key)})`).join(', ')}.`,
+			`Each ${entryWord(field)}: ${rows.map(property).join(', ')}.`,
 		);
 	}
+	if (field.kind === 'rows') {
+		parts.push(`**${ROW_VALUE_BUTTON}** gives every row a named expression, stored under ${code('values')}.`);
+	}
+	if (field.kind === 'columns') {
+		const added = byType(field);
+		if (added !== null) parts.push(added);
+	}
+	if (field.kind === 'zones') parts.push(zoneTypes());
 	const when = field.visibleWhen;
 	if (when !== undefined) {
 		const controller = fields.find((other) => other.key === when.key);

@@ -67,7 +67,7 @@ export const TAB_SET_PAGE: ComponentPage = {
 						armor_class: sheetFence('value: 15'),
 						hit_points: sheetFence('current: 18'),
 						speed: sheetFence('value: 30'),
-						notes: 'Owes the ferryman two silver.\n\nMeet [[Old Tomas]] at the mill before the new moon.',
+						notes: '\nOwes the ferryman two silver.\n\nMeet [[Old Tomas]] at the mill before the new moon.',
 					},
 				},
 			],

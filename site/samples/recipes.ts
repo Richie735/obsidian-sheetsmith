@@ -8,7 +8,7 @@
 
 import type { ComponentConfig } from '../../src/types';
 import type { Example } from './example';
-import { computed, sheetFence } from './files';
+import { computed, fenceBlock, sheetFence } from './files';
 
 export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 	/*
@@ -75,6 +75,7 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 					position: { col: 5, row: 1, width: 4, height: 2 },
 				} as ComponentConfig,
 				body: [
+					'',
 					'| Effect | Active | Modifiers |',
 					'| --- | --- | --- |',
 					'| Mage Armor | no | Mage Armor |',
@@ -166,10 +167,10 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 				body: [
 					'',
 					'### Second Wind',
-					sheetFence('Uses: 0 / 1', 'Recharge: 1'),
+					fenceBlock('Uses: 0 / 1', 'Recharge: 1'),
 					'',
 					'### Action Surge',
-					sheetFence('Uses: 0 / 1', 'Recharge: 2'),
+					fenceBlock('Uses: 0 / 1', 'Recharge: 2'),
 					'',
 				].join('\n'),
 			},
@@ -221,6 +222,7 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 					position: { col: 3, row: 1, width: 6, height: 3 },
 				} as ComponentConfig,
 				body: [
+					'',
 					'| Level | Class | HP |',
 					'| --- | --- | --- |',
 					'| 1 | Fighter | 10 |',

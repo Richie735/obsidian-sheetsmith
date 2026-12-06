@@ -59,7 +59,7 @@ ability + Training * prof + Bonus
 
 Sheetsmith is in the [Obsidian community plugin list](https://community.obsidian.md/plugins/sheetsmith). It needs Obsidian 1.9.0 or newer.
 
-1. In **Settings → Community plugins**, select **Browse**, search for **Sheetsmith**, and install it.
+1. In **Settings → Community plugins**, select **Turn on community plugins** if the vault is still in Restricted mode. Then select **Browse**, search for **Sheetsmith**, and install it.
 2. Select **Enable**.
 3. Run **Sheetsmith: Add a starter layout** from the command palette.
 4. Run **Sheetsmith: Create a character** and pick the layout.

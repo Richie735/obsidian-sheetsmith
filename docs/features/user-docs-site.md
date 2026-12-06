@@ -2353,3 +2353,141 @@ it, so a commit per page would not build alone; they land as one. No
   sentence.
 - **Explaining bonus types and modifier groups.** The Mage Armor recipe uses
   untyped modifiers only.
+
+# Addendum: a correctness pass over the site
+
+Status: shipped (landed after the structural review, with the owner's land-stop corrections: finding 26 taken, so every sample opens on the blank line the plugin writes; acceptance criteria below; PATTERNS §2 naming what `site/` may import; a Stat block zone's properties generated; a BACKLOG row for a guard over `site/`)
+Board card: a full claim check of the site against `src/` found errors in what
+the site itself writes. Fix those, and record every one that lives in `src/` as
+a `docs/BACKLOG.md` row.
+
+Short route (`docs/WORKFLOW.md` § Routes): a chore with no new surface. Branch
+`chore/user-docs-correctness-pass`, off `release/0.13.0`. One stop, the land
+stop. Nothing in the plugin changes, so `npm run vault:check` is not run.
+
+## Model question
+
+None. `git diff release/0.13.0 -- src/` is empty and the production `main.js`
+hashes to `ce51d203db835543405c0be3fc9ba95ebf29034bf6ffc1d9770c23f58c4c15bb`.
+Every change is in `site/`, `README.md` and `docs/`.
+
+## What changed
+
+Each finding was confirmed against the code it cites before it was fixed.
+
+- **Getting started.** A new character's Level is blank, so the max shows `?`
+  until Level holds a number (`formula/sheet.ts` `clean`), and the page now says
+  so and has the reader type it. The Pool step sets **ID** to `hit_points`,
+  since an insert names it `pool` (`uniqueId`). The picker stays open after an
+  insert and its button reads **Done**, so the second component is chosen in
+  the same list. An insert lands at the left edge, on the next free row, two
+  columns wide (`nextFreeRow`), so a new step arranges the two, and the layout
+  block is introduced as the layout once arranged. The install step names
+  **Turn on community plugins**, here and in `README.md` § Install.
+- **Formulas.** A promoted field copies a result into frontmatter, beside the
+  reset. A Card with **Options** shows a label and a formula reads the value.
+  *Unknown name* also means a value still blank. `%` keeps the left side's sign
+  and fails on zero; decimals are not rounded; `round()` takes a half up; `==`
+  is strict; precedence and `!`'s reach; `true` and `false` as literals; `mod`
+  and `self` are reserved IDs; and *Only a table does* means any of the four.
+  Eleven new examples, each run by `formulas.test.ts` like every other.
+- **Recipes and Stat block.** Uses do not limit switching: at 0 a form still
+  goes into play and nothing is spent. Past six uses the rings become a count.
+- **Component prose.** Pool's reset names **Also clear temporary points**.
+  Track's drag is suspended off the row and resumed on return, and a row stops
+  at its last segment in either sense. Card set's key is the abbreviation only
+  with a **Full name**. Image and Passport say a pick writes an embed only with
+  **Use [[Wikilinks]]** on. Passport's trash shows while its part has focus.
+  Rich text and Image give the true reason for publishing no names. Record set's
+  rest buttons sit above the grid. The home page's formula card says the link
+  runs one way.
+- **Computed columns in the samples.** Table, Roster and the formula sheet's
+  notes no longer carry the computed column: the plugin never writes it, not
+  even its heading (`storedColumns`). `samples.test.ts` holds every sample
+  note's table header rows to the component's own `write` of the same data.
+- **Generated text.** The sentence under a layout block is read off the
+  documented component through the assembly the layout editor's published-name
+  inventory reads (`vocabularySource`, `publishedEntries`, `publishesAnything`):
+  its `id` is the whole name, the first half of its names, the first argument
+  of the aggregates (from `AGGREGATE_NAMES`), or nothing a formula reads; its
+  `label` heads a note section only where it is not a container
+  (`isContainer`), and the sheet unless the entry hides it. A settings table's
+  properties line calls an entries list's entries by its own label (*Each
+  stat:*), adds **Short**, the modifier groups and a Table or Roster row's row
+  values, says what each column type adds (`typeProperties`), and lists a Stat
+  block zone's properties and what its type adds, from `zones-field.ts`. Every
+  literal restated from `list-fields.ts` and `zones-field.ts` is held to it by
+  `settings-table.test.ts`.
+- **Blank line after a heading (finding 26, taken at the land stop).** The
+  plugin opens every section it creates on a blank line: a fence (`freshBody`
+  in `parse/fenced.ts`), a table (`freshTable` in `parse/table.ts`) and prose
+  (`writeBodyText` in `parse/markdown-body.ts`). The finding's premise, "as
+  the other samples do", held only for the prose samples, so the owner chose to
+  bring every sample to what the plugin writes: `sheetFence` now opens on the
+  blank line (`fenceBlock` is the bare fence a record or a Stat block's own
+  uses inside its body), every table sample and Tab set's Notes open on one,
+  and `samples.test.ts` holds each sample's leading lines to the component's
+  own write into a section that does not exist yet. A new table's separator is
+  `|---|` where the samples write `| --- |`; that is not part of the finding
+  and is left as it is, since both read and round-trip alike.
+
+## BACKLOG rows
+
+New or extended rows under § UI: Pool's Max, Temporary points and description;
+Roster's Hide each stat's stored value, into its Stat reading row; Fit's raw
+menu values, into the Fit row; Passport's Name key, Fields and Fit; Card's and
+Card set's Hide value and Effective value; Card set's fixed sizing; Track's
+Sense, Segments, Level names and Rows; Table's Columns, declared rows and
+groups; Record set's Group by and restoring; Stat block's 0 uses and its Edit
+button. The aggregate sentence's row already existed and is unchanged. Under §
+Patterns: the fixed-text row names the site's new copies, and a new row asks
+for a guard test that keeps `site/` from working out what a component
+publishes on its own.
+
+## Acceptance criteria
+
+**Nothing in the plugin**
+- [x] `git diff release/0.13.0 -- src/` is empty, and the production `main.js`
+      hashes to `ce51d203…c58c4c15bb`.
+
+**The site's own text**
+- [x] Every finding the brief lists was confirmed against the code it cites
+      before it was fixed, and the claim check's table (page:line, was, now,
+      source) was shown at the land stop.
+- [x] Getting started has the reader set the Pool's **ID**, choose the Pool in
+      the open picker, arrange the two components and type a Level, and the
+      install step names **Turn on community plugins**, as `README.md` does.
+- [x] Every new formula reference example is run through the evaluator by
+      `formulas.test.ts` and gives what the page prints.
+- [x] No sample note carries a computed column, and `samples.test.ts` holds
+      every sample note's table header rows to the component's own `write`.
+- [x] Every sample section opens on the blank line the component writes after
+      a new heading, held by `samples.test.ts`.
+
+**Generated text**
+- [x] The sentence under each layout block says what that component's `id`
+      and `label` are, from the editor's own published-name assembly, and
+      `blocks.test.ts` holds Rich text, Image, Group and Tab set to publishing
+      nothing, Group and Tab set to having no section, and Passport's `id` to
+      the first half of its names.
+- [x] Roster's Stats read *Each stat:*; every list field's properties line
+      names **Short**, modifier groups, row values and what each column type
+      adds; a Stat block's Zones line names a zone's properties and what its
+      type adds. `settings-table.test.ts` holds every restated literal to
+      `list-fields.ts` or `zones-field.ts`, in the editor's order.
+
+**Rows and docs**
+- [x] The BACKLOG rows above, each under the ceiling with a waiting-on cell;
+      `backlog.test.ts` passes.
+- [x] `docs/PATTERNS.md` §2's `site/` entry names the `src/` modules the site
+      may import and why: the stub alias in `generate.mjs` and the VitePress
+      config.
+
+**Gates and shots**
+- [x] `npm test`, `npm run lint`, `npm run build`, `npm run docs:build` and
+      `npm run docs:shot` pass on the final tree.
+
+## Deliberately not doing
+
+- **Anything under `src/`.** Every fix there is a row.
+- **A new table's separator spelling** in the samples (above).

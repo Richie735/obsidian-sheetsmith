@@ -17,7 +17,7 @@ The note holds one entry per card, under its key. The modifiers are never stored
 - **Type** a value into a card to set it. Up and Down step it.
 - **One formula serves every card.** **Derived** reads each card's own stored value as `value`, so `floor((value - 10) / 2)` turns six scores into six modifiers.
 - **Each card is a name** other cards can read. Armor class reads `abilities.DEX`, so typing 18 into DEX moves it from 12 to 14.
-- **The keys are the note's.** Each key is the entry's name in the note and the abbreviation on its card, and renaming one moves that entry in every note on the layout.
+- **The keys are the note's.** Each key is the entry's name in the note, and renaming one moves that entry in every note on the layout. On its card the key is the small abbreviation where the entry has a **Full name** other than its key, and the card's title where it has none.
 
 ## Names other cards can read
 

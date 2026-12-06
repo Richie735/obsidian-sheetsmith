@@ -19,7 +19,7 @@ The note opens with a fenced block holding the uses left, stored once for the wh
 - **Select** a form in the picker to put it in play. Only that form's modifiers apply: here the Wolf sets Armor class to 13 and Speed to 40, and the cards it changes are tinted with a tag naming it. Selecting Hawk sets them to 12 and 10.
 - **A card a form changes has to read `mod.self`.** Armor class and Speed are `value + mod.self`, which is what lets a form change them. A card without it takes no modifiers: the form's change says so, and changes nothing on it.
 - **The note keeps the cards' own values.** Armor class still stores 11 and Speed 30 while a form is in play, and selecting **None**, or **Revert**, puts them back.
-- **Uses** is the row of rings beside the picker, one per use, filled for each left. With **Choosing spends a use** on, putting a form in play spends one, and taking it out spends nothing. Select a ring to set the count there; selecting the last filled ring spends that use.
+- **Uses** is the row of rings beside the picker, one per use, filled for each left. Past six uses the rings give way to a count. With **Choosing spends a use** on, putting a form in play spends one, and taking it out spends nothing. At 0 uses a form still goes into play, and nothing is spent. Select a ring to set the count there; selecting the last filled ring spends that use.
 - **Every form** lists every record under its own line, to edit, add or delete them, and **Back to play** returns to the form in play.
 - **Leave One at a time by blank** for a familiar or a companion: every record is listed, and every record's modifiers apply.
 

@@ -185,7 +185,7 @@ describe('a page sample drawn standalone', () => {
 		expect(read('hit_points.max')).toBe(22);
 		applyEdit(entry('level'), { value: '5' }, bodies);
 		expect(read('hit_points.max')).toBe(34);
-		expect(bodies.get('level')).toBe('```sheet\nvalue: 5\n```');
+		expect(bodies.get('level')).toBe('\n```sheet\nvalue: 5\n```');
 		expect(noteText(example, bodies)).not.toBe(before);
 		expect(noteText(example, bodiesOf(example))).toBe(before);
 	});
@@ -284,7 +284,7 @@ describe('a page sample drawn standalone', () => {
 		);
 		expect([read('armor_class'), read('speed'), read('wild_shape.uses')]).toEqual([12, 10, 0]);
 		// The note keeps the cards' own values: a form changes what is drawn, never what is stored.
-		expect([bodies.get('armor_class'), bodies.get('speed')]).toEqual(['```sheet\nvalue: 11\n```', '```sheet\nvalue: 30\n```']);
+		expect([bodies.get('armor_class'), bodies.get('speed')]).toEqual(['\n```sheet\nvalue: 11\n```', '\n```sheet\nvalue: 30\n```']);
 		// And None: no form in play.
 		applyEdit(entry('wild_shape'), { records: { 1: { fields: { Active: 'no' } } } }, bodies);
 		expect([read('armor_class'), read('speed'), read('wild_shape.active')]).toEqual([11, 30, false]);

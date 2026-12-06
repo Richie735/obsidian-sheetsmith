@@ -33,7 +33,7 @@ export const CARD_SET_PAGE: ComponentPage = {
 						derived: 'floor((value - 10) / 2)',
 						position: { col: 1, row: 1, width: 5, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\nSTR: 10\nDEX: 14\nCON: 13\nINT: 12\nWIS: 15\nCHA: 8\n```',
+					body: '\n```sheet\nSTR: 10\nDEX: 14\nCON: 13\nINT: 12\nWIS: 15\nCHA: 8\n```',
 				},
 				{
 					config: {

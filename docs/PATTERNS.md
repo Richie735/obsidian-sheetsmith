@@ -368,7 +368,17 @@ site/              the user documentation, built by VitePress and published to
                    samples live under samples/, its settings tables and code
                    blocks are generated from the registry by generate/ before
                    the build, and its live example draws through
-                   src/standalone/ in a client-only chunk
+                   src/standalone/ in a client-only chunk. It may import a
+                   src/ module that runs against src/test/obsidian-stub.ts,
+                   the stub vitest uses: generate.mjs's esbuild bundle and
+                   .vitepress/config.ts's resolve.alias both alias obsidian
+                   to it. Today that is types, en, the components registry
+                   and column-types, parse/ (layout, character, zones),
+                   formula/ (expression, functions, resolve, vocabulary,
+                   modifier-targets), standalone/, view/ (grid-cells,
+                   reset-plan, headline-fit, sheet-posture) and editor/
+                   (new-layout, component-name, published-names). Never
+                   main.ts, nor a module that needs the app or the vault
 ```
 
 Their `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`

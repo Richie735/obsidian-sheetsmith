@@ -20,7 +20,7 @@ Each record is a `###` heading holding its name, a fenced block holding its fiel
 - **Group by** draws the records under one heading per value of a field, here Origin. Select a heading to collapse its group. Typing a new Origin into a record moves it to that group.
 - **Add a record** with **Add feature** under the list, and delete one with its trash button: the first press arms it and the second deletes.
 - **Other cards read the records** with `count()` and `sum()`. Ready to use is `count(features, Uses > 0)`, so giving Steady Breath its use back moves it from 1 to 2.
-- **The resets** refill Uses. Short rest reaches the records whose Recharge is Short rest, here Steady Breath alone, and Long rest reaches every record that recharges at all, so it also brings Rallying Call back to 3. In Obsidian the rest buttons sit at the top of the note; this page does not draw them.
+- **The resets** refill Uses. Short rest reaches the records whose Recharge is Short rest, here Steady Breath alone, and Long rest reaches every record that recharges at all, so it also brings Rallying Call back to 3. In Obsidian the rest buttons sit above the sheet's grid; this page does not draw them.
 
 ## Names other cards can read
 

@@ -4,7 +4,24 @@ import { getComponent } from '../../src/components';
 import type { ConfigFieldSpec } from '../../src/types';
 import { PAGES } from '../samples';
 import { walkLayout } from '../../src/view/grid-cells';
-import { EXTRA_ROW_PROPERTIES, KIND_NAMES, SETTINGS_HEADINGS, rowProperties, settingsTable, specCarriesDefault } from './settings-table';
+import { COLUMN_TYPES, DEFAULT_COLUMN_TYPE } from '../../src/components/column-types';
+import {
+	COLUMN_TYPE_WORDS,
+	EXTRA_ROW_PROPERTIES,
+	KIND_NAMES,
+	ROW_VALUE_BUTTON,
+	SETTINGS_HEADINGS,
+	ZONE_COLLAPSED,
+	ZONE_COLUMN_PROPERTIES,
+	ZONE_PROPERTIES,
+	ZONE_TYPE_WORDS,
+	SHORT_HEADING,
+	rowProperties,
+	settingsTable,
+	singular,
+	specCarriesDefault,
+	typeProperties,
+} from './settings-table';
 
 /*
  * The settings tables a component page ends with, generated from the field list
@@ -84,9 +101,9 @@ describe('a page settings table', () => {
 		expect(table.indexOf('`hideFill`')).toBeGreaterThan(heading);
 	});
 
-	it("lists a Track row's properties: Key, Name, Length, Segments and Sense", () => {
+	it("lists a Track row's properties: Key, Name, Length, Segments, Sense and Short", () => {
 		expect(rowFor(tableOf('track'), 'rows')).toContain(
-			'Each row: **Key** (`key`), **Name** (`name`), **Length** (`maxSource`), **Segments** (`count`), **Sense** (`sense`).',
+			'Each row: **Key** (`key`), **Name** (`name`), **Length** (`maxSource`), **Segments** (`count`), **Sense** (`sense`), **Short** (`short`).',
 		);
 	});
 
@@ -107,33 +124,51 @@ describe('a page settings table', () => {
 		expect(drawn).toEqual(headings);
 	});
 
-	it("lists a Table column's properties, Key to Publish per row", () => {
+	it("lists a Table column's properties, then what each type adds", () => {
 		expect(rowFor(tableOf('table'), 'columns')).toContain(
-			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Formula** (`formula`), **Show a total** (`total`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`).',
+			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Show a total** (`total`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`). ' +
+				'A **Text** column adds **Secondary text** (`secondary`); ' +
+				'a **Number** column adds **Minimum** (`min`) and **Maximum** (`max`); ' +
+				'a **Level** column adds **Level names** (`levels`), **Levels** (`max`) while it has none and **Control** (`input`); ' +
+				'a **Computed** column adds **Formula** (`formula`) and **Signed** (`signed`).',
 		);
-		expect(rowFor(tableOf('table'), 'rows')).toContain('Each row: **Row name** (`label`), **Publishes as** (`key`).');
+		expect(rowFor(tableOf('table'), 'rows')).toContain(
+			'Each row: **Row name** (`label`), **Publishes as** (`key`), **Short** (`short`), **Modifier groups** (`groups`), **Same groups as the table** (`inheritGroups`). ' +
+				'**Add row value** gives every row a named expression, stored under `values`.',
+		);
 		expect(rowFor(tableOf('table'), 'columns')).not.toContain('Maximum from');
+	});
+
+	it("calls an entries list's entries by its own label, made singular", () => {
+		expect(rowFor(tableOf('roster'), 'stats')).toContain('Each stat: **Key** (`key`), **Name** (`name`), **Short** (`short`).');
+		expect(rowFor(tableOf('card'), 'options')).toContain('Each option:');
+		expect(rowFor(tableOf('card-set'), 'entries')).toContain('Each entry:');
+		expect(rowFor(tableOf('passport'), 'fields')).toContain('Each field:');
+		expect(singular('entries')).toBe('entry');
+		expect(singular('stats')).toBe('stat');
 	});
 
 	it("lists a Roster's rows with their stat and divider, and its columns with no total", () => {
 		const table = tableOf('roster');
 		expect(rowFor(table, 'rows')).toContain(
-			'Each row: **Row name** (`label`), **Stat** (`stat`), **Publishes as** (`key`), **Divider after** (`dividerAfter`).',
+			'Each row: **Row name** (`label`), **Stat** (`stat`), **Publishes as** (`key`), **Divider after** (`dividerAfter`), **Short** (`short`), **Modifier groups** (`groups`), **Same groups as the roster** (`inheritGroups`).',
 		);
 		expect(rowFor(table, 'columns')).toContain('Each column:');
 		expect(rowFor(table, 'columns')).not.toContain('Show a total');
 		expect(rowFor(table, 'columns')).toContain(
-			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Formula** (`formula`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`).',
+			'Each column: **Key** (`key`), **Heading** (`name`), **Holds** (`type`), **Publish per row** (`publish`), **Hide heading** (`hideHeading`). A **Number** column adds',
 		);
+		expect(rowFor(table, 'columns')).not.toContain('**Text** column');
 	});
 
-	it("ends a Passport field's properties with its several-values flag", () => {
-		expect(rowFor(tableOf('passport'), 'fields')).toMatch(/\*\*Several values\*\* \(`list`\)\.( |\|)/);
+	it("ends a Passport field's properties with its several-values flag, then its Short", () => {
+		expect(rowFor(tableOf('passport'), 'fields')).toMatch(/\*\*Several values\*\* \(`list`\), \*\*Short\*\* \(`short`\)\.( |\|)/);
 	});
 
 	it("lists a Record set's fields as fields, with a record's own maximum, placement and condition", () => {
 		expect(rowFor(tableOf('record-set'), 'fields')).toContain(
-			'Each field: **Key** (`key`), **Name** (`name`), **Holds** (`type`), **Formula** (`formula`), **Maximum from** (`maxSource`), **Inside the opened record** (`placement`), **Shown when** (`visibleWhen`).',
+			'Each field: **Key** (`key`), **Name** (`name`), **Holds** (`type`), **Inside the opened record** (`placement`), **Shown when** (`visibleWhen`). ' +
+				'A **Text** field adds **Secondary text** (`secondary`); a **Number** field adds **Minimum** (`min`), **Maximum** (`max`) and **Maximum from** (`maxSource`);',
 		);
 	});
 
@@ -145,7 +180,9 @@ describe('a page settings table', () => {
 
 	it("lists a Stat block's fields with a record's own maximum and no formula", () => {
 		const row = rowFor(tableOf('stat-block'), 'fields');
-		expect(row).toContain('Each field: **Key** (`key`), **Name** (`name`), **Holds** (`type`), **Maximum from** (`maxSource`).');
+		expect(row).toContain(
+			'Each field: **Key** (`key`), **Name** (`name`), **Holds** (`type`). A **Text** field adds **Secondary text** (`secondary`); a **Number** field adds **Minimum** (`min`), **Maximum** (`max`) and **Maximum from** (`maxSource`).',
+		);
 		expect(row).not.toContain('**Formula**');
 	});
 
@@ -168,13 +205,20 @@ describe('a page settings table', () => {
 		const at = calls.map((call) => source.indexOf(call));
 		for (const [i, call] of calls.entries()) expect(at[i], call).toBeGreaterThan(-1);
 		expect(at, calls.join(' < ')).toEqual([...at].sort((a, b) => a - b));
-		const all = rowProperties({
+		const spec: ConfigFieldSpec = {
 			key: 'fields',
 			kind: 'columns',
 			label: 'Fields',
 			description: '',
 			columnOptions: { types: ['number', 'computed'], holderMax: true, placement: true, visibleWhen: true, holder: 'record' },
-		}).map((column) => column.heading);
+		};
+		const added = typeProperties(spec);
+		const all = [
+			...rowProperties(spec).slice(0, 3),
+			...(added.get('computed') ?? []).slice(0, 1),
+			...(added.get('number') ?? []).slice(2),
+			...rowProperties(spec).slice(3),
+		].map((column) => column.heading);
 		expect(all).toEqual([
 			'Key',
 			'Heading',
@@ -235,12 +279,55 @@ describe('a page settings table', () => {
 			'Key',
 			'Heading',
 			'Holds',
-			'Formula',
 			'Show a total',
 			'Publish per row',
 			'Hide heading',
 		]);
 		for (const heading of hardCoded) expect(literal(heading), heading).toBe(true);
+	});
+
+	it("heads what each column type adds in the editor's own words and order", () => {
+		/*
+		 * The detail line's controls for one type, each a literal at a `labelled`,
+		 * a `checkField` or a bound's `text:` in `list-fields.ts`. Held to appear in
+		 * the type's own branch, in the generator's order, so a control renamed or
+		 * moved there fails here rather than leaving the page naming one the editor
+		 * no longer draws.
+		 */
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		const branch = (type: string): string => {
+			const from = source.indexOf(type === 'computed' ? "if (effective === 'computed')" : `} else if (effective === '${type}')`);
+			expect(from, type).toBeGreaterThan(-1);
+			const next = source.indexOf('} else if (effective ===', from + 1);
+			return source.slice(from, next < 0 ? source.indexOf('Offered beside the type', from) : next);
+		};
+		const drawn: Record<string, readonly string[]> = {
+			number: ["'Minimum'", "'Maximum'", "labelled(detail, 'Maximum from')"],
+			level: ["labelled(detail, 'Level names')", "text: 'Levels'", "labelled(detail, 'Control')"],
+			computed: ["labelled(detail, 'Formula')", "checkField(detail, 'Signed'"],
+			text: ["checkField(detail, 'Secondary text'"],
+		};
+		const every = typeProperties({ key: 'columns', kind: 'columns', label: 'Columns', description: '', columnOptions: { types: [...COLUMN_TYPES], holderMax: true } });
+		for (const [type, columns] of every) {
+			const block = branch(type);
+			const calls = drawn[type] ?? [];
+			expect(calls.length, type).toBe(columns.length);
+			const at = calls.map((call) => block.indexOf(call));
+			for (const [i, call] of calls.entries()) {
+				expect(at[i], `${type}: ${call}`).toBeGreaterThan(-1);
+				expect(call, `${type}: ${columns[i]?.heading ?? ''}`).toContain(`'${columns[i]?.heading ?? ''}'`);
+			}
+			expect(at, `${type}: ${calls.join(' < ')}`).toEqual([...at].sort((a, b) => a - b));
+		}
+	});
+
+	it("names each column type by the editor's Holds menu and the rest of the line by its literals", () => {
+		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
+		const from = source.indexOf('const COLUMN_TYPE_LABELS');
+		const block = source.slice(from, source.indexOf('};', from));
+		for (const [type, word] of Object.entries(COLUMN_TYPE_WORDS)) expect(block, type).toContain(`${type}: '${word}',`);
+		expect(source).toContain(`labelled(line, '${SHORT_HEADING}')`);
+		expect(source).toContain(`text: '${ROW_VALUE_BUTTON}'`);
 	});
 
 	it('orders those headings as the editor draws them', () => {
@@ -274,7 +361,36 @@ describe('a page settings table', () => {
 		const generated = rowProperties({ key: 'columns', kind: 'columns', label: 'Columns', description: '' }).map(
 			(column) => column.heading,
 		);
-		expect(generated).toEqual(['Key', 'Heading', 'Holds', 'Formula', 'Show a total', 'Publish per row', 'Hide heading']);
+		expect(generated).toEqual(['Key', 'Heading', 'Holds', 'Show a total', 'Publish per row', 'Hide heading']);
+	});
+
+	it("lists a Stat block zone's properties, and what its type adds, in the zones editor's words and order", () => {
+		const row = rowFor(tableOf('stat-block'), 'zones');
+		expect(row).toContain(
+			'Each zone: **Key** (`key`), **Type** (`type`), **Heading** (`heading`). ' +
+				'A **Table** zone adds **Columns** (`columns`), each with **Key** (`key`), **Holds** (`type`) and **Display name** (`name`); ' +
+				'a **Text** zone adds **Collapsed** (`collapsed`). ' +
+				'The built-in zones, `vitals` and `changes`, keep their key and type, and their heading is optional.',
+		);
+		/*
+		 * Each heading is a literal in `src/editor/zones-field.ts`, which `main.ts`
+		 * reaches, so the page restates them and this holds the two equal, in the
+		 * order the editor draws them.
+		 */
+		const source = readFileSync(new URL('../../src/editor/zones-field.ts', import.meta.url), 'utf8');
+		const inOrder = (calls: readonly string[]) => {
+			const at = calls.map((call) => source.indexOf(call));
+			for (const [i, call] of calls.entries()) expect(at[i], call).toBeGreaterThan(-1);
+			expect(at, calls.join(' < ')).toEqual([...at].sort((a, b) => a - b));
+		};
+		const [key, type, heading] = ZONE_PROPERTIES.map((column) => column.heading);
+		inOrder([`labelled(fields, '${key ?? ''}')`, `labelled(fields, '${type ?? ''}')`, `labelled(detail, builtIn ? 'Heading (optional)' : '${heading ?? ''}')`]);
+		inOrder([`checkField(entry.createDiv('sheetsmith-entry-detail sheetsmith-zone-detail'), '${ZONE_COLLAPSED.heading}', zone, '${ZONE_COLLAPSED.key}'`, "listLabel: 'Columns'"]);
+		const [columnKey, holds, display] = ZONE_COLUMN_PROPERTIES.map((column) => column.heading);
+		inOrder([`: '${columnKey ?? ''}').createEl('input'`, `labelled(row, '${holds ?? ''}')`, `labelled(row, '${display ?? ''}')`]);
+		const from = source.indexOf('const TYPE_LABELS');
+		const labels = source.slice(from, source.indexOf('};', from));
+		for (const [zone, word] of Object.entries(ZONE_TYPE_WORDS)) expect(labels, zone).toContain(`${zone}: '${word}',`);
 	});
 
 	it("labels a stacked row's Type and Default cells with the table's own headings", () => {
@@ -287,16 +403,22 @@ describe('a page settings table', () => {
 	});
 
 	/**
-	 * Settings a column's type adds on its detail line, which the properties line
-	 * leaves unlisted on purpose: the field's description says a type adds its
-	 * own (`docs/features/user-docs-site.md`, both addenda). By the type that
-	 * adds them, so a key is exempt only on an entry of that type and the same
-	 * key on any other entry still has to be named. A level's are its names and
-	 * its control, the two a Record set's Recharge field writes.
+	 * Whether a key is what an entry's own type adds on its detail line, named in
+	 * the type's own sentence (`typeProperties`). By the type the entry holds, so
+	 * a key is accepted only on an entry of that type and the same key on any
+	 * other entry still has to be named. A row value is a name the rows define,
+	 * stored under `values`, which the properties line names apart.
 	 */
-	const TYPE_SETTINGS: Readonly<Record<string, readonly string[]>> = { level: ['levels', 'input'] };
-	const isTypeSetting = (row: Record<string, unknown>, key: string): boolean =>
-		typeof row.type === 'string' && (TYPE_SETTINGS[row.type] ?? []).includes(key);
+	const isTypeSetting = (field: ConfigFieldSpec, row: Record<string, unknown>, key: string): boolean => {
+		if (field.kind === 'rows' && key === 'values') return true;
+		// A zone's type adds a text zone's flag and a table zone's columns, named in the zone sentence.
+		if (field.kind === 'zones') return (row.type === 'text' && key === ZONE_COLLAPSED.key) || (row.type === 'table' && key === 'columns');
+		if (field.kind !== 'columns') return false;
+		const offered = field.columnOptions?.types ?? COLUMN_TYPES;
+		// The editor's own fallback (`list-fields.ts`, `fallback`): the shared default where offered.
+		const type = typeof row.type === 'string' ? row.type : offered.includes(DEFAULT_COLUMN_TYPE) ? DEFAULT_COLUMN_TYPE : offered[0];
+		return (typeProperties(field).get(type as never) ?? []).some((column) => column.key === key);
+	};
 
 	it('names every property the samples write on a row', () => {
 		let seen = 0;
@@ -311,7 +433,7 @@ describe('a page settings table', () => {
 						const named = new Set(rowProperties(field).map((column) => column.key));
 						for (const row of rows as Record<string, unknown>[]) {
 							for (const key of Object.keys(row)) {
-								if (isTypeSetting(row, key)) continue;
+								if (isTypeSetting(field, row, key)) continue;
 								seen += 1;
 								expect(named.has(key), `${page.type} ${field.key}: ${key}`).toBe(true);
 							}

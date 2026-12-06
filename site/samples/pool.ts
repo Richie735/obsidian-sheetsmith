@@ -25,7 +25,7 @@ export const POOL_PAGE: ComponentPage = {
 						label: 'Level',
 						position: { col: 1, row: 1, width: 1, height: 1 },
 					},
-					body: '```sheet\nvalue: 3\n```',
+					body: '\n```sheet\nvalue: 3\n```',
 				},
 				{
 					config: {
@@ -36,7 +36,7 @@ export const POOL_PAGE: ComponentPage = {
 						hasTemp: true,
 						position: { col: 2, row: 1, width: 3, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\ncurrent: 18\ntemp: 4\n```',
+					body: '\n```sheet\ncurrent: 18\ntemp: 4\n```',
 				},
 			],
 		},
