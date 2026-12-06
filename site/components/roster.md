@@ -10,7 +10,7 @@
 
 <!--@include: ../.generated/roster/roster.note.md-->
 
-The note holds the stats in a fenced block and the rows in a markdown table under it. The Bonus column stays empty in the note: a computed column is worked out on the sheet and never stored.
+The note holds the stats in a fenced block and the rows in a markdown table under it. The note has no Bonus column: a computed column is worked out on the sheet and never written to the note, not even its heading.
 
 ## How it works
 

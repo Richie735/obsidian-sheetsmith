@@ -10,7 +10,7 @@
 
 <!--@include: ../.generated/table/table.note.md-->
 
-The note holds a markdown table, one line per row, so a cell can hold a wikilink that Obsidian indexes. The Load column stays empty in the note: a computed column is worked out on the sheet and never stored.
+The note holds a markdown table, one line per row, so a cell can hold a wikilink that Obsidian indexes. The note has no Load column: a computed column is worked out on the sheet and never written to the note, not even its heading.
 
 ## How it works
 

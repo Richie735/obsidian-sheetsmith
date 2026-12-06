@@ -20,7 +20,7 @@ The note holds the current points and the temporary points. It never holds the m
 - **Spend or restore an amount** with the adjust button under the value: type the amount, and the pool shows what it will become before you apply it.
 - **Temporary points** take damage first. Spending from the pool uses them up before the current points move, and restoring never adds to them.
 - **The max** in this example reads the Level card, so selecting Level's number and changing it moves it. A pool with no max has no ceiling and no fill bar, and it still steps down as well as up.
-- **A reset**, such as a long rest, is a button the layout adds to the sheet. It can fill the pool, empty it, or set it to a formula, and it leaves the temporary points alone unless the binding says to clear them.
+- **A reset**, such as a long rest, is a button the layout adds to the sheet. It can fill the pool, empty it, or set it to a formula, and it leaves the temporary points alone unless **Also clear temporary points** is on in that reset's settings.
 
 ## Names other cards can read
 

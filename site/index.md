@@ -26,7 +26,7 @@ features:
     link: /components/pool#in-the-layout
     linkText: See a layout entry
   - title: Connect cards with formulas
-    details: A pool's max can read a level card, so changing one moves the other.
+    details: A pool's max can read a level card, so raising the level raises the max.
     link: /guide/formulas
     linkText: Read the formula reference
   - title: Keep characters as plain notes

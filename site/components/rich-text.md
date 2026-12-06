@@ -23,7 +23,7 @@ The note stores the markdown as written, with no fence around it, so Obsidian in
 
 ## Names other cards can read
 
-None. A Rich text block publishes nothing, because the [formula language](/guide/formulas) has no text to work with: a backstory cannot be added to or compared with anything.
+None. A Rich text block publishes nothing, so no [formula](/guide/formulas) can read it.
 
 ## Settings
 
