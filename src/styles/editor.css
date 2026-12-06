@@ -3250,3 +3250,40 @@
 		min-height: 28px;
 	}
 }
+
+/* Syntax colors (`docs/features/layout-json-view.md` §8): the `tok-*` classes
+   `classHighlighter` gives the JSON grammar's tokens, colored with the app's own
+   code-block variables so they follow the theme, as a fenced code block in a
+   note does. Scoped to the view's text, since the classes are CodeMirror's. */
+/* A key is what the author reads most, so it is plain text in both themes,
+   by the owner's ruling at the land stop: `--text-normal`, 15.91:1 on the light
+   editor's `#ffffff` and 12.19:1 on the dark one's `#1c1c1c`, where the
+   code-block cyan missed 4.5:1 in light (2.29:1). The same in both themes, so
+   the token reads alike in either. */
+.sheetsmith-json-text .tok-propertyName {
+	color: var(--text-normal);
+}
+
+.sheetsmith-json-text .tok-string {
+	color: var(--code-string);
+}
+
+.sheetsmith-json-text .tok-number,
+.sheetsmith-json-text .tok-bool,
+.sheetsmith-json-text .tok-null {
+	color: var(--code-value);
+}
+
+.sheetsmith-json-text .tok-punctuation {
+	color: var(--code-punctuation);
+}
+
+/* **The light theme's string misses 4.5:1 on the editor's background**, by
+   the owner's ruling at the land stop: `--code-string` (green, `#08b94e`)
+   measured 2.61:1 on `#ffffff`, against `docs/UI.md` §6's floor for read text.
+   It takes `--color-blue` (`#086ddd`, 4.95:1), the app's own darker hue and
+   distinct from the numbers' purple. The dark theme keeps the code-block green,
+   which passes (8.44:1 on `#1c1c1c`). Re-measure rather than adjusting by eye. */
+.theme-light .sheetsmith-json-text .tok-string {
+	color: var(--color-blue);
+}

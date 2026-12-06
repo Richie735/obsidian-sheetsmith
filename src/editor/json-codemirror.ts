@@ -6,7 +6,10 @@
  * module here is external at runtime (`esbuild.config.mjs`), so the view runs
  * on the instance the app ships, desktop and mobile alike, and costs the bundle
  * nothing. They are pinned devDependencies only for their types and for the
- * harness, which bundles them to render the view outside the app.
+ * harness, which bundles them to render the view outside the app. **The one
+ * exception is `@codemirror/lang-json`**, which the app does not ship and so
+ * is bundled, with its `@lezer/json` grammar; its own dependencies are the
+ * app's.
  *
  * One job: build the editor. What the text means — the draft, Apply, the
  * status — is `json-editor.ts`'s, which hands in the two things this calls
@@ -20,7 +23,9 @@ import {
 	historyKeymap,
 	indentWithTab,
 } from '@codemirror/commands';
-import { bracketMatching, indentUnit } from '@codemirror/language';
+import { json } from '@codemirror/lang-json';
+import { bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { classHighlighter } from '@lezer/highlight';
 import { Diagnostic, forEachDiagnostic, linter } from '@codemirror/lint';
 import { search, searchKeymap } from '@codemirror/search';
 import {
@@ -269,6 +274,13 @@ export function createJsonEditor(
 			doc: options.doc,
 			extensions: [
 				lineNumbers(),
+				// Syntax colors, under the bundle rule (§8): `lang-json` is the one
+				// module here Obsidian does not ship, measured at 2,227 bytes of
+				// `main.js` on 2026-12-06 against a 30,720-byte budget. Classes
+				// rather than a theme of its own, so `editor.css` colors the tokens
+				// with the app's code-block variables and they follow the theme.
+				json(),
+				syntaxHighlighting(classHighlighter),
 				history(),
 				bracketMatching(),
 				closeBrackets(),
