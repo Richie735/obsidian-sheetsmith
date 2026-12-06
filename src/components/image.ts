@@ -87,7 +87,7 @@ import {
 	ReadResult,
 	showsOwnLabel,
 } from '../types';
-import { renderPictureFrame } from './picture-frame';
+import { PICTURE_FIT_LABELS, PICTURE_FITS, renderPictureFrame } from './picture-frame';
 
 /**
  * Why a section holding more than one line draws no frame. Names both routes
@@ -134,7 +134,7 @@ export const image: ComponentDefinition<ImageConfig, ImageData> = {
 			kind: 'boolean',
 			label: 'Hide the label',
 			description:
-				'Draws the picture with no caption over it, which is usually right for a portrait. The picture still announces itself by the label to assistive tech, and the note keeps its heading either way.',
+				'Draws the picture with no caption over it, which usually suits a portrait. A screen reader still reads the label, and the note keeps its heading either way.',
 			default: false,
 		},
 		{
@@ -143,8 +143,9 @@ export const image: ComponentDefinition<ImageConfig, ImageData> = {
 			kind: 'select',
 			label: 'Fit',
 			description:
-				'How the picture fills its frame. Fitted draws the whole picture with nothing cropped, which may leave empty space on two sides. Cropped fills the frame and cuts off whatever does not fit, centered. Stretched fills the frame exactly, distorting the picture where its shape does not match.',
-			options: ['contain', 'cover', 'stretch'],
+				'How the picture fills its frame. "Fitted" shows all of it and may leave space on two sides, and "Cropped" fills the frame, centered, and cuts off the rest. "Stretched" fills it exactly and distorts the picture.',
+			options: PICTURE_FITS,
+			optionLabels: PICTURE_FIT_LABELS,
 		},
 	],
 

@@ -1879,6 +1879,21 @@ describe.each(types)('component "%s"', (type) => {
 		}
 	});
 
+	it('labels every option of a select field or none, and only options it offers', () => {
+		// A label keyed by a word the menu does not hold is a label nothing
+		// draws, and a typo in a key would leave the menu showing the stored word
+		// with nothing to say so (`types.ts`, `optionLabels`).
+		for (const field of component?.configFields ?? []) {
+			const labelled = Object.keys(field.optionLabels ?? {});
+			if (labelled.length === 0) continue;
+			expect(field.kind, field.key).toBe('select');
+			for (const option of labelled) expect(field.options ?? [], `${field.key}: ${option}`).toContain(option);
+			// All or none: an option added later without a label would show its
+			// stored word beside the labelled ones, lowercase among capitals.
+			for (const option of field.options ?? []) expect(labelled, `${field.key}: ${option} has no label`).toContain(option);
+		}
+	});
+
 	it('declares its members in the order §3 fixes', () => {
 		const declared = Object.keys(component ?? {});
 		// Only the ones this component has, in the order it has them. A

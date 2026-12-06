@@ -1515,6 +1515,157 @@ export const DEFAULTS = [
 		query: 'surface=editor&theme=dark&open=traits',
 		size: EDITOR_FRAME,
 	},
+	/*
+	 * Each settings form whose help text `docs/features/config-field-descriptions.md`
+	 * rewrote most, in both themes, framed on the form: Pool's Max and Temporary
+	 * points, Passport's Name key and its Fit menu reading Fitted, Record set's
+	 * Group by, Stat block's Uses, One at a time by and Tint menu, Image's Fit,
+	 * and the menus that now show words rather than stored values: Card set's
+	 * four and Track's Sense. Card, Table and Roster follow for the shorter,
+	 * descriptive help their toggles and lists now carry. The phone view is
+	 * Passport, the longest descriptions beside the narrowest column.
+	 */
+	{
+		name: 'editor-help-pool',
+		query: 'surface=editor&theme=light&open=hit_points',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-pool-dark',
+		query: 'surface=editor&theme=dark&open=hit_points',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-passport',
+		query: 'surface=editor&theme=light&open=header',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-passport-dark',
+		query: 'surface=editor&theme=dark&open=header',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-record-set',
+		query: 'surface=editor&theme=light&open=spells',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-record-set-dark',
+		query: 'surface=editor&theme=dark&open=spells',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-stat-block',
+		query: 'surface=editor&theme=light&state=forms&open=wild_shape',
+		size: '1400,4200',
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-stat-block-dark',
+		query: 'surface=editor&theme=dark&state=forms&open=wild_shape',
+		size: '1400,4200',
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-image',
+		query: 'surface=editor&theme=light&open=portrait',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-image-dark',
+		query: 'surface=editor&theme=dark&open=portrait',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card-set',
+		query: 'surface=editor&theme=light&open=abilities',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card-set-dark',
+		query: 'surface=editor&theme=dark&open=abilities',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-track',
+		query: 'surface=editor&theme=light&open=death_saves',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-track-dark',
+		query: 'surface=editor&theme=dark&open=death_saves',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card',
+		query: 'surface=editor&theme=light&open=armour_class',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card-dark',
+		query: 'surface=editor&theme=dark&open=armour_class',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-table',
+		query: 'surface=editor&theme=light&open=skills',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-table-dark',
+		query: 'surface=editor&theme=dark&open=skills',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-roster',
+		query: 'surface=editor&theme=light&open=stat_roster',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-roster-dark',
+		query: 'surface=editor&theme=dark&open=stat_roster',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		// Card sizing Fixed, the one state that draws Alignment and its menu.
+		name: 'editor-help-card-set-fixed',
+		query: 'surface=editor&theme=light&state=modifier-options&open=speed',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		// Card sizing Fixed, the one state that draws Alignment and its menu.
+		name: 'editor-help-card-set-fixed-dark',
+		query: 'surface=editor&theme=dark&state=modifier-options&open=speed',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-passport-phone',
+		query: 'surface=editor&theme=light&open=header',
+		size: '380,36400',
+		platform: 'phone',
+		frame: '.sheetsmith-component-form',
+	},
 	{
 		// Framed on the form, since the stacked pane puts it 28,000px down.
 		name: 'editor-id-narrow',

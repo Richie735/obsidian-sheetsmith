@@ -689,7 +689,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			kind: 'text',
 			label: 'Record name',
 			description:
-				'What one record is called, e.g. "Spell". Names the add control at the foot of the card and the accessible name of a record\'s name field, and is the filler the layout editor previews with. Defaults to "Record".',
+				'What one record is called, such as "Spell". It names the add button, such as "Add spell", and each new record until the player renames it. Defaults to "Record".',
 		},
 		{
 			key: 'fields',
@@ -746,14 +746,14 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// `docs/features/component-rename-migration.md`).
 			addressesEntry: { fence: 'record' },
 			description:
-				"The typed values every record holds, each an entry in that record's block in the note. Renaming a key moves that entry in every record, in every note on this layout. A text field holds a short phrase the player types on each record, such as a duration or a specialty, shown beside the record's name while it is closed. It publishes nothing and no formula, condition or reset can read it. Tick \"Inside the opened record\" for a long value, and write prose with links in the record's body. A number field with a maximum is a uses counter: the field draws that maximum beside its value, and a reset trigger restores it to that maximum. A number field's maximum may belong to the field, so every record shares it, or to each record, so a reader types it on the sheet beside the value, as a number or a formula such as prof, worked out from that record's own fields and the sheet. A formula follows the sheet, so a feature with proficiency-bonus uses refills to whatever the bonus is. A reset restores each record to whichever maximum applies, and leaves alone a record that has set none or whose formula cannot be worked out. Tick \"Inside the opened record\" for a value read once and changed rarely: it draws above the record's prose and is not shown while the record is closed. A field used every turn belongs on the summary line. Write a condition in \"Shown when\", such as Recharges == 1 || Recharges == 2, to draw a field only on the records where it holds. A hidden field keeps its value and still counts in every formula, modifier and reset, so a when clause reading a hidden toggle still applies. A level is read by its position, from 0 for the first name, so reordering a level's names changes what a condition reading it means.",
+				'The typed values every record holds, each beside a closed record\'s name unless ticked "Inside the opened record". A "Number" with a "Maximum" counts uses, and only a reset set to "Restore to full" refills it. A "Text" field is a short phrase that no formula, condition or reset can read.',
 		},
 		{
 			key: 'groupBy',
 			kind: 'text',
 			label: 'Group by',
 			description:
-				'The key of one level, number or text field. Records are drawn under a collapsible header per value: a level in the order its names are written, a number from lowest to highest, and text alphabetically, matched without regard to case or surrounding spaces and headed by the first spelling in the note. A record with no value goes under Other. It changes how the list is drawn and nothing in the note, and a reset bound to this field will move records between groups. A level suits a closed set such as a class: its names are the layout\'s, so a name a player invents needs appending to its "Level names" here; set the field to a dropdown and tick "Inside the opened record", and name its first level for a record with no choice, such as Unassigned. A number suits a spell level and heads each group "Level 3". A text field lets a player invent a group on a character without editing this layout. Show the key field, since a record hidden from it by a condition still sits in its group. Blank draws the list ungrouped.',
+				'The key of a level, number or text field to group the records by, each group under a heading that collapses. A blank number or level joins the 0 group, and a blank text value goes under "Other". Leave this blank for one ungrouped list.',
 		},
 		{
 			key: 'hideLabel',
@@ -770,7 +770,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			kind: 'boolean',
 			label: 'Field names over the list',
 			description:
-				'Names every field on screen, so a ring or toggle is not named only by its tooltip. Left out where the list is too narrow, so a narrow placement looks the same either way. A long field name widens its column; shorten it in the list above.',
+				'Names every field above the list, so a ring or toggle is not named only by its tooltip. Left out where the list is too narrow, and a long field name widens its column, so keep names short.',
 			default: false,
 		},
 	],

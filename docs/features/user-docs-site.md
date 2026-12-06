@@ -760,9 +760,10 @@ All hand-written copy is American English and sentence case, per `AGENTS.md`:
 the page prose, the home page, the captions and the generator's own sentences.
 A generated settings description is not hand-written. It is the field's
 `description` from `configFields`, the editor's words verbatim, so it says
-whatever the layout editor says and is changed there, not here. Track's are the
-case in point: four of them read as notes to a developer, which a
-`docs/BACKLOG.md` row holds as due before 0.13.0 ships. Words come from
+whatever the layout editor says and is changed there, not here. Track's were the
+case in point: four of them read as notes to a developer, and every component's
+were rewritten for a layout author before 0.13.0 shipped
+(`docs/features/config-field-descriptions.md`). Words come from
 the layout editor where the editor has one: *Pool*, *Track*, *Checkbox*, *Max
 formula*, *Segments*, *Temporary points*. SPEC's internal terms do not appear in it:
 the pages say *a row of segments*, not *run*, and *rows*, not *row set*.

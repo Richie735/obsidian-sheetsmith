@@ -474,6 +474,16 @@ export interface ConfigFieldSpec<
 	/** Choices for 'select' fields. The first is the default and is omitted. */
 	options?: readonly string[];
 	/**
+	 * What the editor's menu shows for each of `options`, where the stored word
+	 * is not the one an author chooses by: a picture's Fit stores `contain` and
+	 * the menu says Fitted, the word its description uses
+	 * (`docs/features/config-field-descriptions.md`). Display only: the stored
+	 * value is the option itself, so a layout file reads the same either way.
+	 * An option with no entry shows as itself, and every key must be one of
+	 * `options` (`contract.test.ts`).
+	 */
+	optionLabels?: Readonly<Record<string, string>>;
+	/**
 	 * What one of a 'select' field's `options` is called, where the field says
 	 * so in the sheet's own words: a stored value outside them is then reported
 	 * as `"brown" is not a tint colour` rather than the generic `is not one of

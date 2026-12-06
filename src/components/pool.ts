@@ -683,7 +683,7 @@ function amountControl(options: AmountControlOptions): HTMLElement {
 
 export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 	type: 'pool',
-	description: 'A current value against a maximum, stepped up and down, with an optional buffer.',
+	description: 'A current value against a maximum, stepped up and down, with optional temporary points.',
 	storage: 'fenced',
 	// `reset.*.to` rather than `reset.to`: the bindings are a list, so each
 	// one's expression lives at its own index. The sheet hands `applyReset` the
@@ -696,15 +696,16 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			kind: 'select',
 			label: 'Max',
 			description:
-				'Calculated is a formula the layout owns, the same for every character. Character is a number each character holds and types on the card, for a max that is rolled or assigned rather than derived.',
+				'"Calculated" is a formula the layout owns, the same for every character. "Character" is a number each character holds and types on the card, for a max that is rolled or assigned rather than derived.',
 			options: ['calculated', 'character'],
+			optionLabels: { calculated: 'Calculated', character: 'Character' },
 		},
 		{
 			key: 'max',
 			kind: 'formula',
 			label: 'Max formula',
 			description:
-				'The pool\'s ceiling, as a number or a formula, e.g. 8 + mod(abilities.CON) * level. Leave it empty for a pool that only counts up.',
+				"The pool's maximum, as a number or a formula, such as 10 + level * 6. Left empty, the pool has no maximum and no bar, and its value still steps both ways, below zero included.",
 			visibleWhen: { key: 'maxSource', equals: 'calculated' },
 		},
 		{
@@ -712,7 +713,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			kind: 'boolean',
 			label: 'Temporary points',
 			description:
-				'Show a second field for points above the max, such as temporary hit points.',
+				'Adds a "Temp" field for points such as temporary hit points. A spend takes them first, and restoring never refills them. A reset clears them only with "Also clear temporary points".',
 			default: false,
 		},
 		{
@@ -721,7 +722,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			kind: 'boolean',
 			label: 'Hide fill bar',
 			description:
-				'Leave off the bar showing how full the pool is. The numbers stay, and so does the color at zero and above the max.',
+				'Leaves off the bar showing how full the pool is. The numbers stay, and so do the colors at zero or below and above the max.',
 			default: false,
 		},
 	],

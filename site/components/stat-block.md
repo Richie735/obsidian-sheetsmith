@@ -21,7 +21,10 @@ The note opens with a fenced block holding the uses left, stored once for the wh
 - **The note keeps the cards' own values.** Armor class still stores 11 and Speed 30 while a form is in play, and selecting **None**, or **Revert**, puts them back.
 - **Uses** is the row of rings beside the picker, one per use, filled for each left. Past six uses the rings give way to a count. With **Choosing spends a use** on, putting a form in play spends one, and taking it out spends nothing. At 0 uses a form still goes into play, and nothing is spent. Select a ring to set the count there; selecting the last filled ring spends that use.
 - **Every form** lists every record under its own line, to edit, add or delete them, and **Back to play** returns to the form in play.
-- **Leave One at a time by blank** for a familiar or a companion: every record is listed, and every record's modifiers apply.
+- **Leave One at a time by blank** for a familiar or a companion: every record is listed, and every record's modifiers apply. The records are then read-only until the edit button for them, such as **Edit forms**, is selected.
+- **Tint** is the color a form in play gives the values it changes, and its tag. **Accent** is the theme's accent, and the rest are the theme's named colors, which it sets for light and dark. Only a record in play tints, so a block without **One at a time by** shows no tint. With **Tint per record** on, each record keeps its own choice as a Tint line in its block. Turned off, a Tint line already in a note is kept and ignored.
+- **Zones** make up each record's body, each under a heading the note stores. Removing a zone from the layout keeps its text in every note, shown as not in this layout. A collapsed text zone starts closed while the sheet is read and open while a record is edited.
+- **Brief zone** puts one table on each card the block offers while no form is in play, so the forms can be compared by it. Only a table zone can be named. Every row of it is drawn, and a record whose table is empty keeps its changes line instead.
 
 ## Names other cards can read
 

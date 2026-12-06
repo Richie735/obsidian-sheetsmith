@@ -938,7 +938,7 @@ export class ConfigPanel {
 			 * cutting.
 			 */
 			.setDesc(
-				'Also the section heading in character notes. Renaming it renames that heading in every character note using this layout.',
+				'Also the section heading in character notes. Renaming it renames that heading in every character note on this layout.',
 			)
 			.addText((text) => {
 				text.setValue(config.label);
@@ -1325,7 +1325,9 @@ export class ConfigPanel {
 				const options = field.options ?? [];
 				const fallback = options[0] ?? '';
 				setting.addDropdown((dropdown) => {
-					for (const option of options) dropdown.addOption(option, option);
+					for (const option of options) {
+						dropdown.addOption(option, field.optionLabels?.[option] ?? option);
+					}
 					const current = record[field.key];
 					const select = dropdown.selectEl;
 					select.dataset.sheetsmithFocus = configToken(config.id, field.key);

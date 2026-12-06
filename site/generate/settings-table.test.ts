@@ -71,6 +71,22 @@ describe('a page settings table', () => {
 		expect(rowFor(table, 'max')).toContain('| None |');
 	});
 
+	it("names each Fit option by its stored word and the word the editor's menu shows", () => {
+		for (const slug of ['image', 'passport']) {
+			expect(rowFor(tableOf(slug), 'fit'), slug).toContain(
+				'One of `contain` (Fitted), `cover` (Cropped), `stretch` (Stretched)',
+			);
+		}
+		// Every labelled select reads the same way.
+		expect(rowFor(tableOf('pool'), 'maxSource')).toContain('One of `calculated` (Calculated), `character` (Character) |');
+		// And one with no labels lists its stored words alone.
+		const plain = settingsTable(
+			[{ key: 'mode', kind: 'select', label: 'Mode', description: 'A mode.', options: ['one', 'two'] }],
+			{},
+		);
+		expect(rowFor(plain, 'mode')).toContain('One of `one`, `two` |');
+	});
+
 	it('reads a boolean controller as on or off', () => {
 		const fields: ConfigFieldSpec[] = [
 			{ key: 'flag', kind: 'boolean', label: 'Flag', description: 'A flag.' },

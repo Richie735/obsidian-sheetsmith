@@ -1138,22 +1138,23 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			kind: 'formula',
 			label: 'Segments',
 			description:
-				'How many segments a run holds, as a number or a formula, e.g. 10, or 2 + if(abilities.PHY >= 3, 2, 1). Ignored where the levels below are named. Where there are rows it is the fallback for a row that sets no length of its own. A plain 1 makes this a checkbox: two states, drawn as one ring, stored in the note as yes or no rather than as a count. A formula that happens to work out to 1 does not, since the note would then change spelling whenever the number behind it did. Write mod.self here to let an item or a spell lengthen the run: the segments it grants are drawn apart from these, filled last, and go away with it rather than being written into the note.',
+				'How many segments the track has, as a number or a formula. A plain 1 makes a checkbox while "Marks per segment" is 1, but a formula working out to 1 never does. Add mod.self, such as 10 + mod.self, to let a modifier add segments.',
 		},
 		{
 			key: 'marks',
 			kind: 'number',
 			label: 'Marks per segment',
 			description:
-				'How many presses fill one segment. Defaults to 1, and applies to every row. An Ironsworn progress track is ten segments of four marks. The note stores marks either way, so a segment count and a remainder can never disagree.',
+				'How many presses fill one segment, on every row. An Ironsworn progress track is ten segments of four marks, and the note stores the number of marks. Defaults to 1.',
 		},
 		{
 			key: 'sense',
 			kind: 'select',
 			label: 'Sense',
 			description:
-				'Which end of a run is the bad end. XP and a countdown clock are the same widget pointed in opposite directions, and nothing in the data says which this is. Harm grades the run toward the boundary color; it never stops a press, since whether a track may be pushed past its last segment is a rule of the game. Where there are rows this is what a row falls back to, as the segment count above is.',
+				'Which end of the track is the bad end. "Progress" fills every segment in one color, and "Harm" deepens the color toward the last one. A row with its own setting overrides this.',
 			options: ['progress', 'harm'],
+			optionLabels: { progress: 'Progress', harm: 'Harm' },
 		},
 		{
 			key: 'rows',
@@ -1171,14 +1172,14 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			],
 			addressesEntry: { fence: 'section' },
 			description:
-				'One run per entry, sharing a heading, a reset binding and a write. Spell slots are five first-level, three second and one third. Each key names the entry in the character note, and renaming one moves it in every note on this layout; a row with no length of its own falls back to the segment count above. A row\'s length may be the layout\'s formula or the character\'s own number, typed on the sheet — the character\'s for a die type, a slot level, or anything else whose count differs per character rather than being computed. Characters may add rows of their own beside these, where the setting below allows it. Rows and named levels do not combine. With one segment each, rows make a checklist of flags under one heading.',
+				'"Rows" puts several rows of segments under one heading, such as spell slots by level, and a reset acts on all of them. A row\'s length is a formula or a number each character types, falling back to "Segments". Rows cannot be combined with "Level names".',
 		},
 		{
 			key: 'openRows',
 			kind: 'boolean',
 			label: 'Characters may add rows',
 			description:
-				'Adds a control under the runs for naming a row of this character\'s own and choosing how many segments it holds — a counter this actor keeps and no other does. Rows a character adds are theirs to rename and remove, and no formula can name one, so a value another card has to read belongs in a row declared above. The rows declared above are unaffected. Turning this off hides the rows characters added without deleting them, and turning it back on brings them back. Refused where the runs are named levels, or where every run is one segment.',
+				'Lets a player add rows of their own, each with its own length. No formula can read an added row, so a value another component reads belongs in a declared row. The track shows an error if "Level names" is set or every row is one segment.',
 			default: false,
 		},
 		{
@@ -1186,7 +1187,7 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			kind: 'text-list',
 			label: 'Level names',
 			description:
-				'Names the steps from none upwards, comma separated, e.g. Rested, Exhaustion 1, Exhaustion 2. A name may carry one glyph after a colon, as in "Exhaustion 6:☠". Naming the levels settles how many segments there are, so this wins over the count above. On a checkbox, naming the levels letters its ring.',
+				'Step names from none upward, comma separated, such as Rested, Exhaustion 1, Exhaustion 2. They set the number of segments, and two make a checkbox while "Marks per segment" is 1. A name may end in a colon and a symbol, such as "Exhaustion 6:☠".',
 		},
 		{
 			key: 'hideLabel',
@@ -1194,7 +1195,7 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			kind: 'boolean',
 			label: 'Hide label',
 			description:
-				'Leave the heading off the sheet. Worth it only under a heading that already names the run.',
+				'Leaves the heading off the sheet. Worth it only under a heading that already names the track.',
 			default: false,
 		},
 	],

@@ -80,10 +80,18 @@ describe('a page sample', () => {
 	});
 });
 
-/** A markdown table's header rows: each pipe line followed by a `| --- |` line. */
+/**
+ * A markdown table's header rows, each with the separator line under it: a pipe
+ * line followed by a line of dashes. The separator is held too, because the
+ * plugin writes it `|---|` and a sample once printed `| --- |`, which reads and
+ * round-trips alike but is not what a new table in the note looks like.
+ */
 function headerRows(text: string): string[] {
 	const lines = text.split('\n');
-	return lines.filter((line, at) => line.startsWith('|') && /^\|\s*-/.test(lines[at + 1] ?? ''));
+	return lines.flatMap((line, at) => {
+		const next = lines[at + 1] ?? '';
+		return line.startsWith('|') && /^\|\s*-/.test(next) ? [line, next] : [];
+	});
 }
 
 describe("a sample note's table", () => {
@@ -122,7 +130,7 @@ describe("a sample note's table", () => {
 		);
 	});
 
-	it('heads its columns exactly as the component writes them', () => {
+	it('heads its columns, separator included, exactly as the component writes them', () => {
 		const checked: string[] = [];
 		for (const [name, example] of examples) {
 			const bodies = bodiesOf(example);

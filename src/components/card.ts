@@ -230,7 +230,7 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 			// rename off the default has to move in every note.
 			addressesEntry: { fence: 'section', whenBlank: DEFAULT_KEY },
 			description:
-				'Entry name for the value in the character note, e.g. "AC". Not shown on the card, and not what formulas reference — they use the component id above. Defaults to "value". Renaming it moves that entry in every note on this layout.',
+				'The key the value is stored under in the character note, such as "AC", or "value" when left blank. The card does not show it, and formulas read the component\'s ID instead. Renaming it moves the value in every note on this layout.',
 		},
 		{
 			key: 'options',
@@ -243,28 +243,28 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 				{ key: 'label', heading: 'Label' },
 			],
 			description:
-				'Turns the value into a dropdown over these choices. The value is what the character note stores and what a formula reads; the label is what the card shows, and an option with no label shows its value. A formula cannot read a label, so a choice worth arithmetic stores the number and shows the word — 2 labeled "Expertise". Nothing is chosen until the reader chooses it, and a stored value you later remove from this list is kept and still shown.',
+				'Turns the value into a dropdown over these choices. The note stores the value and formulas read it, while the card shows the label where there is one. For arithmetic, store a number and label it, such as 2 labeled "Expertise".',
 		},
 		{
 			key: 'derived',
 			kind: 'formula',
 			label: 'Derived',
 			description:
-				'Formula computed from the stored value, which it reads as "value", e.g. 10 + value.',
+				'A formula worked out from the stored value, which it reads as "value", such as 10 + value. Its result is the card\'s large number, and the stored value moves to a small field under it.',
 		},
 		{
 			key: 'effective',
 			kind: 'formula',
 			label: 'Effective value',
 			description:
-				'What the small value pill reads once modifiers are applied, e.g. value + mod.self. Leave blank and it reads the stored number. Editing the pill always edits the stored number, whatever this shows. Ignored on a card with options, whose pill shows a label rather than a number.',
+				'What the stored value shows once modifiers apply, such as value + mod.self. Focusing the field shows the stored number again, so typing always changes the stored number. Ignored on a card with "Options".',
 		},
 		{
 			key: 'notePlaceholder',
 			kind: 'text',
 			label: 'Note hint',
 			description:
-				'Shown while the note line is empty, e.g. "ft." on a speed card.',
+				'Shown while the note line is empty, such as "ft." on a speed card.',
 		},
 		{
 			key: 'groups',
@@ -279,7 +279,7 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 			kind: 'boolean',
 			label: 'Hide label',
 			description:
-				'Hide the label above the value. The key is never shown either, so the card is left with no visible name — worth it only under a heading that already names it.',
+				'Leaves the label off the card. The key is not shown either, so the card has no visible name, which suits only a card under a heading that already names it.',
 			default: false,
 		},
 		{
@@ -287,7 +287,7 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Hide value',
-			description: 'Show only the derived result.',
+			description: 'Shows only the "Derived" result. Does nothing without it, since the value is then the only number on the card.',
 			default: false,
 		},
 		{
@@ -296,7 +296,7 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 			kind: 'boolean',
 			label: 'Hide note',
 			description:
-				'Leave the note line off the card. Stored text is kept. On a dropdown, the note line holds the detail a choice cannot carry.',
+				'Leaves the note line off the card, and keeps its stored text. On a dropdown, the note line holds the detail a choice cannot carry.',
 			default: false,
 		},
 		{
@@ -304,7 +304,7 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Signed',
-			description: 'Prefix non-negative derived numbers with "+".',
+			description: 'Shows a "+" before a derived number of 0 or more.',
 			default: true,
 		},
 	],

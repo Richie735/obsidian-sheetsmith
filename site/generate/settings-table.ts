@@ -265,7 +265,12 @@ function typeOf(field: ConfigFieldSpec): string {
 	if (field.kind === 'columns') return `List of ${entryUnit(field.columnOptions)}s`;
 	const name = KIND_NAMES[field.kind];
 	if (field.kind === 'select' && field.options !== undefined) {
-		return `${name} ${field.options.map(code).join(', ')}`;
+		// The stored word, which is what a layout file holds, and beside it the
+		// word the editor's menu shows where the field gives one.
+		const labels = field.optionLabels ?? {};
+		const choice = (option: string): string =>
+			labels[option] === undefined ? code(option) : `${code(option)} (${labels[option]})`;
+		return `${name} ${field.options.map(choice).join(', ')}`;
 	}
 	return name;
 }

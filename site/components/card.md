@@ -32,7 +32,8 @@ Choosing *Expertise* moves Stealth from +5 to +7. A formula reads the option's v
 - **The note line** under the value holds a few words the number cannot carry, such as the armor that gives a score. Hide it with **Hide note**.
 - **Derived** is a [formula](/guide/formulas) over the stored value, which it reads as `value`. The card shows its result in large type, with the typed value in a small pill beneath it, as Dexterity does here.
 - **A Computed card** is a Card with **Hide value** and **Hide note** on: only the derived number shows, and nothing is typed. The **Computed** entry in the component picker sets those two, turns **Signed** off and starts the formula at `0`. Initiative here is set up by hand, reading Dexterity with **Signed** left on, so typing 18 into Dexterity moves both to +4.
-- **Options** turn the value into a dropdown. Select a choice to store it.
+- **Options** turn the value into a dropdown. Select a choice to store it. Nothing is chosen until the reader selects one, and a stored value the layout later removes from the options stays in the note and is still shown.
+- **Effective value** is what the stored value shows once modifiers apply, such as `value + mod.self`. It is the small pill under the derived number, or the large number on a card with no **Derived**. Focusing the field shows the stored number again, so typing always changes what is stored. A card with **Options** ignores it.
 
 ## Names other cards can read
 
