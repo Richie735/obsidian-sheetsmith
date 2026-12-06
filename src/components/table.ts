@@ -1067,7 +1067,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			shortLabel: true,
 			label: 'Rows',
 			description:
-				'The rows every character using this layout has. Each row may define named expressions its computed columns can read, e.g. "ability" as abilities.DEX, so one column formula serves the whole list. A row may also carry a key, which is the name a formula elsewhere reads that row\'s published value by.',
+				'The rows every character on this layout has. "Add row value" gives rows named values their computed columns read, such as ability as abilities.DEX, so one column formula serves every row. With "Publishes as" filled in and a column ticked "Publish per row", a formula elsewhere reads that row\'s cell in that column as the table\'s ID, a dot and the key.',
 			memberGroups: {
 				description: "A row's own groups add to the table's row groups.",
 				inherit: {
@@ -1083,7 +1083,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			kind: 'groups',
 			label: 'Row groups',
 			description:
-				"The groups every row is in, rows a character adds included. A modifier aimed at one changes each row's published value.",
+				'The groups every row is in, rows a character adds included. A modifier aimed at one changes each row\'s cell in the column ticked "Publish per row", and reaches nothing without one.',
 		},
 		/*
 		 * **The description says nothing about a target column, deliberately.**
@@ -1101,14 +1101,14 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			kind: 'columns',
 			label: 'Columns',
 			description:
-				"Text, number, and toggle columns hold character data. A computed column is read-only and reads the row's other cells by column key, its row values by name, and anything else on the sheet by component id. One column may be published per row, which is what lets a formula read a single row's value rather than a column's total. A column's total sums what the note stores; a formula elsewhere can sum any expression over the rows instead.",
+				'"Text", "Number", "Level" and "Yes or no" columns hold what the character types, and a "Modifier" column names the modifiers each row applies. A "Computed" column reads the row\'s cells by key and anything on the sheet by ID, and cannot be typed in. Tick "Publish per row" on one column so a formula can read a single row\'s cell.',
 		},
 		{
 			key: 'openRows',
 			kind: 'boolean',
 			label: 'Characters may add rows',
 			description:
-				'Adds a row control under the table. Rows a character adds are theirs to rename and delete, and no formula can name a row a character added — total a column, or aggregate over the rows instead. Rows declared above stay read-only and cannot be deleted from a character.',
+				'Adds an "Add row" button under the table. No formula can name a row a character adds, so read those rows with a column total or with sum() and count(). Declared rows cannot be deleted, but their cells can be typed in.',
 			default: false,
 		},
 		{
@@ -1116,7 +1116,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			kind: 'text',
 			label: 'Name column heading',
 			description:
-				'Heading of the column holding the row names, e.g. "Skill". Defaults to "Name".',
+				'Heading of the column holding the row names, such as "Skill". Defaults to "Name".',
 		},
 		{
 			key: 'namePosition',
@@ -1130,7 +1130,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Hide label',
-			description: 'Hide the component name above the table.',
+			description: "Leaves the table's name off the sheet.",
 			default: false,
 		},
 	],

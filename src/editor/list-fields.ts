@@ -830,9 +830,7 @@ export function renderRowsEditor(
 	// once. Adding a row is the common path and reads for itself; this needs
 	// its one line of why, or it is a button nobody has a reason to press.
 	listEl.createDiv('sheetsmith-entry-footnote', (el) =>
-		el.setText(
-			'A row value is an expression each row defines for itself, so one column formula can serve every row — "ability" as abilities.DEX on one row and abilities.WIS on the next.',
-		),
+		el.setText(ROW_VALUE_NOTE),
 	);
 	// Beside the row-value note, under the buttons: a note about every row
 	// drawn under the last one read as that row's.
@@ -866,6 +864,22 @@ interface ColumnEntry extends Record<string, unknown> {
 	secondary?: boolean;
 	total?: boolean;
 	publish?: boolean;
+}
+
+/**
+ * The note under a rows list's **Add row value**. Exported for the same check
+ * as `modifierFootnote` below, which it sits beside.
+ */
+export const ROW_VALUE_NOTE =
+	'A row value is an expression each row defines for itself, so one column formula can serve every row, such as "ability" read as abilities.DEX on one row and abilities.WIS on the next.';
+
+/**
+ * The note under a columns list holding a modifier column, in the list's own
+ * words for an entry and its holder. A function so the help-text vocabulary
+ * check (`components/config-help.test.ts`) reads the sentence an author reads.
+ */
+export function modifierFootnote(cell: string, holder: string, count: number): string {
+	return `A modifier ${cell} holds every modifier its ${holder} applies, separated by a semicolon: each is either one this layout names or one typed on the ${holder}. This layout names ${count} of them, in its own settings, which the top row of the tree opens.`;
 }
 
 /**
@@ -1552,7 +1566,7 @@ export function renderColumnsEditor(
 			const names = labelled(detail, 'Level names').createEl('input', {
 				type: 'text',
 				attr: {
-					placeholder: 'From none upwards, comma separated',
+					placeholder: 'From none upward, comma separated',
 					'aria-label': `${column.key} level names`,
 				},
 			});
@@ -2121,9 +2135,7 @@ export function renderColumnsEditor(
 		 * without claiming anything is wrong.
 		 */
 		listEl.createDiv('sheetsmith-entry-footnote', (el) =>
-			el.setText(
-				`A modifier ${cell} holds every modifier its ${holder} applies — each either one this layout names or one typed on the ${holder} — separated by a semicolon. This layout names ${modifierCount} of them, in its own settings, which the top row of the tree opens.`,
-			),
+			el.setText(modifierFootnote(cell, holder, modifierCount)),
 		);
 		/*
 		 * **A second modifier column, reported and never refused.**

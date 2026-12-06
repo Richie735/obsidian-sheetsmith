@@ -837,7 +837,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			kind: 'text',
 			label: 'Record name',
 			description:
-				'What one record is called. Names the add control, the empty states and a new record\'s heading in the note; changing it renames no record already written. Defaults to "Record".',
+				'What one record is called, such as "Form". It names the add button, the empty messages and a new record\'s heading in the note, and changing it renames no record already in a note. Defaults to "Record".',
 		},
 		{
 			key: 'fields',
@@ -856,28 +856,28 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			},
 			addressesEntry: { fence: 'record' },
 			description:
-				"The typed values every record holds, each an entry in that record's fence: number, toggle, text or modifier. Removing one leaves its entry in every note untouched; a text field refuses a wikilink, since a fence hides links from Obsidian.",
+				'The typed values every record holds, each stored in that record\'s block in the note: "Number", "Yes or no", "Text" or "Modifier". Removing one leaves its value in every note, and a "Text" field refuses a wikilink, since Obsidian does not see links stored there.',
 		},
 		{
 			key: 'exclusive',
 			kind: 'text',
 			label: 'One at a time by',
 			description:
-				'The key of a toggle field. Choosing a record turns it on and every other off in one write, and only that record\'s modifiers apply and tint the sheet. Blank lists every record at once and applies all of them, as a companion block, read until Edit is pressed.',
+				'The key of a "Yes or no" field. Choosing a record turns it on and every other off, and only its modifiers apply. Left blank, every record applies at once and is read-only until its edit button, such as "Edit forms", is pressed.',
 		},
 		{
 			key: 'uses',
 			kind: 'formula',
 			label: 'Uses',
 			description:
-				'The ceiling of a counter kept above the records, drawn as dots and stored once for the whole list. Blank stores and draws no counter; an existing count stays in the note.',
+				'The maximum of a uses counter above the records, one for the whole list, drawn as rings up to six and as a count above that. Uses never stop a record turning on, even at 0. Blank shows no counter, and a count already in the note stays there.',
 		},
 		{
 			key: 'spendOnPick',
 			kind: 'boolean',
 			label: 'Choosing spends a use',
 			description:
-				'With Uses set, turning a record on spends one use in the same write; turning it off spends nothing. Off by default.',
+				'With "Uses" set, turning a record on spends one use and turning it off spends nothing. At 0 uses the record still turns on, and nothing is spent.',
 			default: false,
 		},
 		{
@@ -886,7 +886,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			label: 'Zones',
 			addressesHeading: 'record',
 			description:
-				"What each record's body is made of, in the order it is drawn: tables, named features or text, each under a heading the note stores, plus the record's vitals and changes, which can be moved but not removed. Renaming a heading renames it in every note on this layout. Removing a zone keeps its text in every note, shown as not in this layout. A collapsed text zone starts closed where the record is read, and is drawn open where it is edited, which is where it is filled. Blank draws the vitals, the changes, then the body as text under a closed Details heading.",
+				'What each record\'s body is made of, in drawing order: tables, named features or text, plus the vitals and changes, which can move but not be removed. Renaming a heading renames it in every note on this layout. With no zones, a record draws its vitals, its changes, then its text under a closed "Details" heading.',
 			// A key commit carries into Brief zone, and removing the zone it names
 			// clears it, so the zone editor never leaves Brief zone naming nothing.
 			keyReferences: ['briefZone'],
@@ -896,14 +896,14 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			kind: 'text',
 			label: 'Brief zone',
 			description:
-				'The key of a table zone each form\'s brief draws in place of its changes line while no form is in play, so forms are compared by that table. Every row is drawn, so a long table makes a tall brief. A form whose table has no rows keeps its changes line. Only a table zone can be named, and it needs One at a time by. Blank draws the changes line.',
+				'While no record is active, the block offers a card per record to choose from. Naming a table zone here shows that table on each card in place of the record\'s changes. It needs "One at a time by".',
 		},
 		{
 			key: 'image',
 			kind: 'boolean',
 			label: 'Picture',
 			description:
-				'Each record may open its body with one picture, drawn beside its name in play. The picture is an embed line in the note, so renaming the file updates it. Off, that line is read as ordinary text. Off by default.',
+				'Each record may open its body with one picture, drawn beside its name while the record is active. The picture is an embed line in the note, so renaming the file updates it. Turned off, that line reads as ordinary text.',
 			default: false,
 		},
 		{
@@ -911,8 +911,9 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			kind: 'select',
 			label: 'Tint',
 			description:
-				"The color a record in play tints the values it changes, and the tag that names it: the theme's accent, or one of its named colors, which the theme sets for light and dark. Only a record in play tints, so this needs One at a time by. Changes nothing in the note.",
+				'The color an active record tints the values it changes, and the tag that names it: "Accent" or one of the theme\'s named colors. It needs "One at a time by", and changes nothing in the note.',
 			options: TINT_COLOURS,
+			optionLabels: Object.fromEntries(TINT_COLOURS.map((colour) => [colour, tintWord(colour)])),
 			optionNoun: TINT_NOUN,
 		},
 		{
@@ -920,7 +921,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			kind: 'boolean',
 			label: 'Tint per record',
 			description:
-				'Each record may choose its own tint under Every form, kept as a Tint entry in its fence; a record that chooses none takes Tint above. Off, a Tint entry already in a note is kept and ignored. While on, no field can be keyed Tint. Off by default.',
+				'Lets each record choose its own color under the button listing every record, such as "Every form". The choice is a Tint line in the record\'s block, and a record without one uses the "Tint" setting. No field can then be keyed Tint.',
 			default: false,
 		},
 		{

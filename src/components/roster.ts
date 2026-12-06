@@ -563,28 +563,28 @@ export const roster: ComponentDefinition<RosterConfig, RosterData> = {
 			// every publishing key field, because this is the only description
 			// that would otherwise read as though both were handled.
 			description:
-				'The values the rows hang off, in the order their bands are drawn. A key names the entry in the note and the name a formula reads; renaming one moves it in every note on this layout, and leaves any formula that read the old name to be updated by hand.',
+				"The values the rows are grouped under, in the order their bands are drawn. A key is the entry's name in the note and the name a formula reads. Renaming one moves it in every note on this layout, but a formula reading the old key needs updating by hand.",
 		},
 		{
 			key: 'derived',
 			kind: 'formula',
 			label: 'Stat reading',
 			description:
-				'One formula computed per stat, reading that stat\'s stored value as "value" and its own rows as "self". mod(value) makes a score read as a modifier; count(self, Rating > 0) makes a stat the count of the rows under it.',
+				'One formula worked out for each stat, reading the stat\'s stored value as "value" and its own rows as "self". floor((value - 10) / 2) reads a score as a modifier, and count(self, Rating > 0) counts the stat\'s rows with a Rating above 0.',
 		},
 		{
 			key: 'effective',
 			kind: 'formula',
 			label: 'Stat value after modifiers',
 			description:
-				'What a stat\'s value field reads once modifiers are applied, as value + mod.self. Blank leaves the field the stored number. The field goes back to the stored number the moment it is focused, so an arrow key never commits a modified total.',
+				"What a stat's value field shows once modifiers apply, such as value + mod.self. Focusing the field shows the stored number again, so typing or an arrow key always changes the stored number.",
 		},
 		{
 			key: 'hideValue',
 			kind: 'boolean',
 			label: 'Hide each stat\'s stored value',
 			description:
-				'Draws the reading alone, for a stat the character does not type — one computed from the rows under it. Its entry in the note is kept and never written.',
+				'Draws no value field, for a stat the character does not type, such as one counted from its rows. Without "Stat reading" the stat then shows no number at all, and its entry in the note is kept unchanged.',
 			default: false,
 		},
 		{
@@ -605,7 +605,7 @@ export const roster: ComponentDefinition<RosterConfig, RosterData> = {
 			// checkbox the shared list editor draws without knowing what it means.
 			rowFlag: { key: 'dividerAfter', label: 'Divider after' },
 			description:
-				'The rows the layout declares, each naming the stat it hangs off. A row the note does not hold is drawn with blank cells; a note row the layout no longer declares stays in the file, unrendered and untouched.',
+				'The rows the layout declares, each under the stat it belongs to. A row the note does not hold is drawn with blank cells, and a row in the note the layout no longer declares stays in the file, undrawn and unchanged.',
 			memberGroups: {
 				description: "A row's own groups add to the roster's row groups.",
 				inherit: {
@@ -621,7 +621,7 @@ export const roster: ComponentDefinition<RosterConfig, RosterData> = {
 			kind: 'groups',
 			label: 'Row groups',
 			description:
-				"The groups every row is in. A modifier aimed at one changes each row's published value.",
+				'The groups every row is in. A modifier aimed at one changes each row\'s cell in the column ticked "Publish per row", and reaches nothing without one.',
 		},
 		{
 			key: 'columns',
@@ -632,7 +632,7 @@ export const roster: ComponentDefinition<RosterConfig, RosterData> = {
 				total: false,
 			},
 			description:
-				'The typed columns every row carries, shared by every band — so adding one is one edit rather than one per stat. A computed column\'s formula reads the row\'s cells by key and its own stat as "stat". Text, modifier and target columns are not offered.',
+				'The typed columns every row has, shared by every band, so a column is added once rather than once per stat. A "Computed" column\'s formula reads the row\'s cells by key and its own stat as "stat". "Text" and "Modifier" columns are not offered.',
 		},
 		{
 			key: 'rowHeader',
@@ -645,7 +645,7 @@ export const roster: ComponentDefinition<RosterConfig, RosterData> = {
 			kind: 'number',
 			label: 'Name column position',
 			description:
-				'Where the name column is drawn among the others. The note always holds it first whatever this says, so changing it moves nothing in any file.',
+				'Where the name column is drawn among the others, 0 being first. The note always keeps names in its first column, so changing this moves nothing in any file.',
 		},
 		{
 			key: 'hideLabel',
@@ -671,7 +671,7 @@ export const roster: ComponentDefinition<RosterConfig, RosterData> = {
 			kind: 'boolean',
 			label: 'Hide column headings',
 			description:
-				'Draws no heading row above the rows — each stat\'s own table in card layout, the one shared heading otherwise — for a roster placed where the columns are already obvious.',
+				'Draws no heading row above the rows, for a roster where the columns are already obvious: in "Card layout" each stat\'s own table loses it, otherwise the one shared heading does.',
 			default: false,
 		},
 	],
