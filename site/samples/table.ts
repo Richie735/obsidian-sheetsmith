@@ -37,7 +37,7 @@ export const TABLE_PAGE: ComponentPage = {
 					body: [
 						'',
 						'| Item | Qty | Weight | Carried |',
-						'| --- | --- | --- | --- |',
+						'|---|---|---|---|',
 						'| Rope | 1 | 10 | yes |',
 						'| Torch | 5 | 1 | yes |',
 						'| Tent | 1 | 20 | no |',

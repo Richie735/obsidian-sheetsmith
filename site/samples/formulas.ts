@@ -104,7 +104,7 @@ export const FORMULA_SHEET: Example = {
 			body: [
 				'',
 				'| Item | Qty | Weight | Carried |',
-				'| --- | --- | --- | --- |',
+				'|---|---|---|---|',
 				'| Rope | 1 | 10 | yes |',
 				'| Torch | 5 | 1 | yes |',
 				'| Tent | 1 | 20 | no |',
@@ -126,7 +126,7 @@ export const FORMULA_SHEET: Example = {
 			body: [
 				'',
 				'| Effect | Active | Modifiers |',
-				'| --- | --- | --- |',
+				'|---|---|---|',
 				'| Shield of Faith | yes | armor_class += 2 when Active |',
 			].join('\n'),
 		},

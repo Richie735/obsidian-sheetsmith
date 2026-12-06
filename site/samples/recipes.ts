@@ -77,7 +77,7 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 				body: [
 					'',
 					'| Effect | Active | Modifiers |',
-					'| --- | --- | --- |',
+					'|---|---|---|',
 					'| Mage Armor | no | Mage Armor |',
 					'| Barkskin | no | Barkskin |',
 					'| Shield of Faith | yes | Shield of Faith |',
@@ -224,7 +224,7 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 				body: [
 					'',
 					'| Level | Class | HP |',
-					'| --- | --- | --- |',
+					'|---|---|---|',
 					'| 1 | Fighter | 10 |',
 					'| 2 | Fighter | 6 |',
 					'| 3 | Wizard | 4 |',

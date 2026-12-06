@@ -53,7 +53,7 @@ export const ROSTER_PAGE: ComponentPage = {
 						'```',
 						'',
 						'| Name | Prof |',
-						'| --- | --- |',
+						'|---|---|',
 						'| Athletics | 1 |',
 						'| Acrobatics | 0 |',
 						'| Stealth | 1 |',

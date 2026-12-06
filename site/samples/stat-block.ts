@@ -19,7 +19,7 @@ function zones(attack: string, bonus: number, traits: string): string[] {
 		'#### Attacks',
 		'',
 		'| Attack | Bonus |',
-		'| --- | --- |',
+		'|---|---|',
 		`| ${attack} | ${bonus} |`,
 		'',
 		'#### Traits',
