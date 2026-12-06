@@ -288,6 +288,53 @@ export function requireApiVersion(_version: string): boolean {
 	return true;
 }
 
+/** One chord a `Scope` answers: its modifiers, its key, and what it runs. */
+export interface KeymapEventHandler {
+	scope: Scope;
+	modifiers: string[] | null;
+	key: string | null;
+	func: (event: KeyboardEvent, context: unknown) => unknown;
+}
+
+/**
+ * The app's `Scope`: a set of chords a view or modal answers ahead of its
+ * parent's. **The registry only**, because what a test can be held to is which
+ * chord was claimed and what pressing it runs, and the app's own dispatch — the
+ * active view's scope, then its parent's, `false` stopping the walk — is not
+ * modelled. `press` runs a registered handler the way a keydown would reach it.
+ */
+export class Scope {
+	keys: KeymapEventHandler[] = [];
+
+	constructor(public parent?: Scope) {}
+
+	register(
+		modifiers: string[] | null,
+		key: string | null,
+		func: KeymapEventHandler['func'],
+	): KeymapEventHandler {
+		const handler = { scope: this, modifiers, key, func };
+		this.keys.push(handler);
+		return handler;
+	}
+
+	unregister(handler: KeymapEventHandler): void {
+		this.keys = this.keys.filter((held) => held !== handler);
+	}
+
+	/** Run the handler for this chord, as a keydown would; false where none. */
+	press(modifiers: string[], key: string): boolean {
+		const handler = this.keys.find(
+			(held) =>
+				held.key === key &&
+				(held.modifiers ?? []).join(',') === modifiers.join(','),
+		);
+		if (handler === undefined) return false;
+		handler.func(new KeyboardEvent('keydown', { key }), {});
+		return true;
+	}
+}
+
 /** Which modifiers mean "somewhere else" is the app's rule; this is its shape. */
 export class Keymap {
 	static isModEvent(event?: { metaKey?: boolean; ctrlKey?: boolean } | null): boolean {
@@ -331,6 +378,25 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M10 9H8' }],
 		['path', { d: 'M16 13H8' }],
 		['path', { d: 'M16 17H8' }],
+	],
+	// The JSON view's (`docs/features/layout-json-view.md`): its tab icon and
+	// the layout editor's **Edit as JSON**, the way back, and the bar's
+	// **Search**. Lucide's shapes, as the app ships them.
+	braces: [
+		['path', { d: 'M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1' }],
+		['path', { d: 'M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1' }],
+	],
+	'pencil-ruler': [
+		['path', { d: 'M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13' }],
+		['path', { d: 'm8 6 2-2' }],
+		['path', { d: 'm18 16 2-2' }],
+		['path', { d: 'm17 11 4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17' }],
+		['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }],
+		['path', { d: 'm15 5 4 4' }],
+	],
+	search: [
+		['circle', { cx: '11', cy: '11', r: '8' }],
+		['path', { d: 'm21 21-4.34-4.34' }],
 	],
 	'layout-grid': [
 		['rect', { width: '7', height: '7', x: '3', y: '3', rx: '1' }],
@@ -895,6 +961,11 @@ export class ButtonComponent extends ValueComponent<void, HTMLButtonElement> {
 	}
 	setCta(): this {
 		this.el.classList.add('mod-cta');
+		return this;
+	}
+	/** As 1.15.1's `app.js` has it: the class taken off, nothing else. */
+	removeCta(): this {
+		this.el.classList.remove('mod-cta');
 		return this;
 	}
 	setWarning(): this {
@@ -1615,10 +1686,11 @@ export class FileManager {
  * view makes into other views is drivable rather than stubbed to nothing.
  *
  * **A view bound to a file is here too**: `FileView`, transcribed from the app
- * below, with the vault's file events it listens to. A leaf still constructs
- * no view of its own — `setViewState` of a *different* type is recorded, not
- * acted on — because that needs the plugin's registered creators, and a test
- * opens a view through `src/test/workspace.ts` instead.
+ * below, with the vault's file events it listens to. A leaf constructs a view
+ * of its own only where a test opted in (`Workspace.swapsViews`) and
+ * `setViewState` names a *different* type a plugin registered; otherwise the
+ * request is recorded, not acted on, and a test opens a view through
+ * `src/test/workspace.ts` instead.
  * ------------------------------------------------------------------------ */
 
 /** What `Workspace.on` hands back, and what `registerEvent` detaches. */
@@ -1762,6 +1834,8 @@ export class MarkdownRenderer {
  */
 export class View extends Component {
 	app: App;
+	/** The chords this view answers ahead of the app's, where it claims any. */
+	scope: Scope | null = null;
 	containerEl: HTMLElement;
 	contentEl: HTMLElement;
 	/** Obsidian's own flag: false for a view that is not navigated to a file. */
@@ -2122,15 +2196,18 @@ export class WorkspaceLeaf {
 	}
 
 	/**
-	 * What the app was asked to show here, recorded — and acted on only where
-	 * the view already here is of the type asked for.
+	 * What the app was asked to show here, recorded — and acted on where the
+	 * view already here is of the type asked for, or where a plugin registered
+	 * a creator for the type asked for.
 	 *
-	 * The real call swaps the view in this leaf where the type differs, which
-	 * means constructing a view of an arbitrary registered type — the plugin's
-	 * own sheet view among them — and nothing here constructs one. What a caller
-	 * can be held to there is the request: the view type, and the file it named.
-	 * So every call pushes, and `viewStates` is what a test reads, which is the
-	 * same bargain `FileManager.getNewFileParent` above makes.
+	 * The real call swaps the view in this leaf where the type differs. Here the
+	 * swap happens only where a test opted in (`Workspace.swapsViews`) and only
+	 * through `app.viewRegistry`'s creators; otherwise the request is recorded
+	 * and nothing more. Opt-in, because the cases written before it assert on
+	 * a leaf that keeps its view while a different type is merely asked for. What a caller can
+	 * be held to then is the view type and the file it named, so every call
+	 * pushes, and `viewStates` is what a test reads, which is the same bargain
+	 * `FileManager.getNewFileParent` above makes.
 	 *
 	 * **The same type keeps its view and hands it the state**, and that half is
 	 * modelled because a plugin relies on it: 1.13.7's `setViewState` reads
@@ -2147,8 +2224,16 @@ export class WorkspaceLeaf {
 		_eState?: unknown,
 	): Promise<void> {
 		this.viewStates.push(viewState);
-		const view = this.view;
-		if (view === null || view.getViewType() !== viewState.type) return;
+		let view = this.view;
+		if (view === null || view.getViewType() !== viewState.type) {
+			// A different type, swapped in only where a plugin registered a
+			// creator for it, in the app's order: the old view closes and lets go
+			// of its file first, then the new one opens and is handed the state.
+			const create = this.app.viewRegistry.viewByType[viewState.type];
+			if (!this.app.workspace.swapsViews || create === undefined) return;
+			await this.detach();
+			view = await this.open(create(this));
+		}
 		await view.setState(viewState.state ?? {}, {
 			history: false,
 			layout: false,
@@ -2172,6 +2257,12 @@ export class Workspace extends Events {
 	leaves: WorkspaceLeaf[] = [];
 	/** The leaf `revealLeaf` last brought forward, which is "active" here. */
 	activeLeaf: WorkspaceLeaf | null = null;
+	/**
+	 * Whether `setViewState` of a different type swaps the view in, through the
+	 * registry's creators, as the app does. Off unless a test turns it on
+	 * (`WorkspaceLeaf.setViewState` says why).
+	 */
+	swapsViews = false;
 
 	constructor(public app: App) {
 		super();
@@ -2406,6 +2497,8 @@ export class ViewRegistry {
 }
 
 export class App {
+	/** The app's own chords, the parent a view's `Scope` is built on. */
+	scope = new Scope();
 	viewRegistry = new ViewRegistry();
 	vault = new Vault();
 	workspace = new Workspace(this);
@@ -2413,6 +2506,17 @@ export class App {
 	// initialisers run in declaration order, so the order here is load bearing.
 	fileManager = new FileManager(this.vault);
 	metadataCache = new MetadataCache(this.vault);
+
+	/**
+	 * What the app does when the user changes its base color scheme: `body`
+	 * trades `theme-light` and `theme-dark`, then the workspace fires
+	 * `css-change`. Not an API member, only the double's way to stage it.
+	 */
+	switchTheme(dark: boolean): void {
+		document.body.classList.toggle('theme-dark', dark);
+		document.body.classList.toggle('theme-light', !dark);
+		this.workspace.trigger('css-change');
+	}
 }
 
 /** A plugin's manifest, the members a plugin here reads. */

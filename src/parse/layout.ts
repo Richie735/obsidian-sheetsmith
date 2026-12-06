@@ -20,10 +20,42 @@ import {
 	ResetBinding,
 } from '../types';
 
+/** A JSON path into a layout file: object keys and array indices, from the root. */
+export type JsonPath = readonly (string | number)[];
+
 export class LayoutParseError extends Error {
-	constructor(message: string) {
+	/**
+	 * Where in the file the value at fault sits, where the parser knows
+	 * (`docs/features/layout-json-view.md` §6): at least down to the component,
+	 * `['components', 1]` or through `children`. Absent where the fault is not
+	 * one value's, such as text that is not JSON at all, whose position a
+	 * scanner finds instead (`parse/json-position.ts`).
+	 *
+	 * **Beside the message, never inside it**, so every existing sentence reads
+	 * exactly as it did: import, paste and the pane quote them verbatim.
+	 */
+	path?: JsonPath;
+
+	constructor(message: string, path?: JsonPath) {
 		super(message);
 		this.name = 'LayoutParseError';
+		if (path !== undefined) this.path = path;
+	}
+}
+
+/**
+ * Run `parse`, and give a refusal raised inside it `path` where it carries
+ * none yet. The innermost caller to know a path sets it, so a fault inside a
+ * child names the child rather than the container holding it.
+ */
+function atPath<T>(path: JsonPath, parse: () => T): T {
+	try {
+		return parse();
+	} catch (error) {
+		if (error instanceof LayoutParseError && error.path === undefined) {
+			error.path = path;
+		}
+		throw error;
 	}
 }
 
@@ -387,6 +419,7 @@ function parseChildren(
 	value: unknown,
 	where: string,
 	depth: number,
+	path: JsonPath,
 ): ComponentConfig[] | undefined {
 	if (value === undefined) return undefined;
 	if (!Array.isArray(value)) {
@@ -404,20 +437,32 @@ function parseChildren(
 		);
 	}
 	return value.map((child, index) =>
-		parseComponent(child, index, depth + 1, where),
+		parseComponent(child, index, depth + 1, where, [...path, 'children', index]),
 	);
 }
 
 /**
  * `depth` is how many containers enclose this component, and `inside` names the
  * one holding it, so a message about a child reads as a path rather than as
- * "component 1" of a list the author cannot see.
+ * "component 1" of a list the author cannot see. `path` is the same place as a
+ * JSON path, which a refusal raised anywhere inside carries out.
  */
 function parseComponent(
 	value: unknown,
 	index: number,
 	depth = 0,
 	inside?: string,
+	path: JsonPath = ['components', index],
+): ComponentConfig {
+	return atPath(path, () => parseComponentAt(value, index, depth, inside, path));
+}
+
+function parseComponentAt(
+	value: unknown,
+	index: number,
+	depth: number,
+	inside: string | undefined,
+	path: JsonPath,
 ): ComponentConfig {
 	const where =
 		inside === undefined
@@ -443,7 +488,7 @@ function parseComponent(
 	}
 	const position = parsePosition(value.position, named);
 	const reset = parseReset(value.reset, named);
-	const children = parseChildren(value.children, named, depth);
+	const children = parseChildren(value.children, named, depth, path);
 	// Carry component-specific config fields (derived, max, columns, …)
 	// through untouched; each component validates its own.
 	return {
@@ -467,6 +512,26 @@ function parseComponent(
  */
 function everyComponent(components: ComponentConfig[]): ComponentConfig[] {
 	return walkComponents(components, everyLevelPlaced).map((entry) => entry.config);
+}
+
+/**
+ * Where each parsed component sits in the file, by identity: the path a
+ * duplicate id or label refusal carries, since that check runs over the
+ * flattened walk after every component has parsed.
+ */
+function componentPaths(
+	components: ComponentConfig[],
+	at: JsonPath = ['components'],
+	paths = new Map<ComponentConfig, JsonPath>(),
+): Map<ComponentConfig, JsonPath> {
+	components.forEach((component, index) => {
+		const path = [...at, index];
+		paths.set(component, path);
+		if (Array.isArray(component.children)) {
+			componentPaths(component.children, [...path, 'children'], paths);
+		}
+	});
+	return paths;
 }
 
 /**
@@ -551,16 +616,16 @@ export function parseLayout(source: string): Layout {
 	if (!isRecord(raw)) {
 		throw new LayoutParseError('Layout file must contain a JSON object.');
 	}
-	const name = requireString(raw, 'name', 'The layout');
+	const name = atPath(['name'], () => requireString(raw, 'name', 'The layout'));
 	if (!Array.isArray(raw.components)) {
-		throw new LayoutParseError('The layout needs a "components" array.');
+		throw new LayoutParseError('The layout needs a "components" array.', ['components']);
 	}
 	const columns = raw.columns;
 	if (
 		columns !== undefined &&
 		(typeof columns !== 'number' || !Number.isInteger(columns) || columns < 1)
 	) {
-		throw new LayoutParseError('"columns" must be a positive integer.');
+		throw new LayoutParseError('"columns" must be a positive integer.', ['columns']);
 	}
 
 	// Only the shape is checked here. What each line says is the function
@@ -574,6 +639,7 @@ export function parseLayout(source: string): Layout {
 	) {
 		throw new LayoutParseError(
 			'"functions" must be an array of strings, one definition per line.',
+			['functions'],
 		);
 	}
 
@@ -588,6 +654,7 @@ export function parseLayout(source: string): Layout {
 	) {
 		throw new LayoutParseError(
 			'"triggers" must be an array of strings, one trigger name per entry.',
+			['triggers'],
 		);
 	}
 
@@ -603,6 +670,7 @@ export function parseLayout(source: string): Layout {
 	) {
 		throw new LayoutParseError(
 			'"modifierTypes" must be an array of strings, one bonus type per entry.',
+			['modifierTypes'],
 		);
 	}
 
@@ -624,6 +692,7 @@ export function parseLayout(source: string): Layout {
 	) {
 		throw new LayoutParseError(
 			'"modifiers" must be an array of objects, one modifier definition per entry.',
+			['modifiers'],
 		);
 	}
 
@@ -647,6 +716,7 @@ export function parseLayout(source: string): Layout {
 	) {
 		throw new LayoutParseError(
 			'"promotedFields" must be an array of objects, one promoted field per entry.',
+			['promotedFields'],
 		);
 	}
 
@@ -663,6 +733,7 @@ export function parseLayout(source: string): Layout {
 	) {
 		throw new LayoutParseError(
 			'"modifierGroups" must be an array of objects, one modifier group per entry.',
+			['modifierGroups'],
 		);
 	}
 
@@ -719,13 +790,18 @@ export function parseLayout(source: string): Layout {
 	// cannot come to disagree. In walk order and against every *other*
 	// component, so the first of a pair is the one reported, as the set this
 	// replaced reported the second: the message names the id, not which one.
+	const paths = componentPaths(components);
 	for (const component of flattened) {
 		if (idTaken(components, component.id, component)) {
-			throw new LayoutParseError(`Duplicate component id "${component.id}".`);
+			throw new LayoutParseError(
+				`Duplicate component id "${component.id}".`,
+				paths.get(component),
+			);
 		}
 		if (labelTaken(components, component.label, component)) {
 			throw new LayoutParseError(
 				`Duplicate component label "${component.label}". Labels key note sections, so they must be unique.`,
+				paths.get(component),
 			);
 		}
 	}
@@ -761,4 +837,20 @@ export function parseLayout(source: string): Layout {
  */
 export function serialiseLayout(layout: Layout): string {
 	return JSON.stringify(layout, null, '\t') + '\n';
+}
+
+/**
+ * Serialise a layout and prove it opens again: the text a save would write, or
+ * the `LayoutParseError` that text would raise on its next read.
+ *
+ * **The one spelling of "this layout saves as it stands"**, which the visual
+ * pane checks before every write, the JSON view's Apply checks so an applied
+ * text never puts the pane into its unsaveable state on its first write, and
+ * the pane's canonical reading of a file uses so its no-op rule compares like
+ * with like (`docs/PATTERNS.md` §1, a predicate is the same case again).
+ */
+export function serialiseChecked(layout: Layout): string {
+	const text = serialiseLayout(layout);
+	parseLayout(text);
+	return text;
 }

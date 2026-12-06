@@ -106,6 +106,25 @@ export type ColumnType = (typeof COLUMN_TYPES)[number];
 export const DEFAULT_COLUMN_TYPE: ColumnType = COLUMN_TYPES[0];
 
 /**
+ * What an unset or unrecognised stored type is, on a list offering `types`:
+ * the shared default where the list offers it, so an untyped column is what
+ * `read` takes it for, and the first offered type otherwise. A list naming no
+ * type it knows offers every type.
+ *
+ * One spelling because two readers ask it of the same column: the list field
+ * deciding which controls to draw, and the level-reorder report deciding which
+ * entries are level lists (`editor/level-reorder.ts`), which must not disagree
+ * about whether a column is one.
+ */
+export function fallbackColumnType(types: readonly string[] | undefined): string {
+	const named = (types ?? []).filter((id) => COLUMN_TYPES.some((known) => known === id));
+	const offered = named.length === 0 ? COLUMN_TYPES : named;
+	return offered.some((id) => id === DEFAULT_COLUMN_TYPE)
+		? DEFAULT_COLUMN_TYPE
+		: (offered[0] ?? DEFAULT_COLUMN_TYPE);
+}
+
+/**
  * Where a `number` entry's maximum comes from: the entry itself, one number
  * every holder is read against, or **each holder**, a number the reader types
  * on the sheet beside the value.

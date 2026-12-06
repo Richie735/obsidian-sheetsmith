@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
+import { TEXT } from '../../src/en';
 import { BLANK_SOURCE_LABEL, PASTE_SOURCE_LABEL, START_FROM_LABEL } from '../generate/blocks';
 
 /*
@@ -20,6 +21,15 @@ describe("a guide page's steps", () => {
 			`Select **${NEW_LAYOUT_LABEL}**, leave **${START_FROM_LABEL}** on **${BLANK_SOURCE_LABEL}**,`,
 		);
 		expect(page('recipes')).toContain(`paste the layout through **${NEW_LAYOUT_LABEL}**`);
+	});
+
+	it("name the JSON view's controls in its own words", () => {
+		expect(page('getting-started')).toContain(
+			`select **${TEXT.editAsJson}** in the layout editor's header, change the text, and select **${TEXT.applyJson}**.`,
+		);
+		expect(page('recipes')).toContain(
+			`paste it over an existing layout's text with **${TEXT.editAsJson}** and select **${TEXT.applyJson}**.`,
+		);
 	});
 
 	it('leave the pasting sentence to the generated block', () => {

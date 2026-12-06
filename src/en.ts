@@ -30,6 +30,34 @@ export const TEXT = {
 	 */
 	openAsMarkdown: 'Open as Markdown',
 	/**
+	 * The way from the layout editor to the same file as text: the pane's header
+	 * action, its "cannot be edited" and kept-draft blocks, and the guide pages
+	 * that name it (`docs/features/layout-json-view.md` §2, `site/guide/guide.test.ts`).
+	 */
+	editAsJson: 'Edit as JSON',
+	/**
+	 * The way back from the JSON view to the layout editor: the view's header
+	 * action (`view/layout-json-view.ts`), kept beside `editAsJson` so the pair
+	 * of doors is worded in one place (`docs/features/layout-json-view.md` §2).
+	 */
+	editInLayoutEditor: 'Edit in layout editor',
+	/** The JSON view's **Apply**: its button and the guide pages that name it. */
+	applyJson: 'Apply',
+	/**
+	 * The JSON view's search panel, CodeMirror's own, worded here rather than
+	 * in its lower-case defaults (`editor/json-codemirror.ts`).
+	 */
+	jsonSearchFind: 'Find',
+	jsonSearchReplace: 'Replace',
+	jsonSearchNext: 'Next',
+	jsonSearchPrevious: 'Previous',
+	jsonSearchAll: 'All',
+	jsonSearchMatchCase: 'Match case',
+	jsonSearchRegexp: 'Regular expression',
+	jsonSearchWholeWord: 'Whole word',
+	jsonSearchReplaceAll: 'Replace all',
+	jsonSearchClose: 'Close',
+	/**
 	 * A Table draft's own delete control, its accessible name and its tooltip:
 	 * one control named twice, so renaming one renames the other
 	 * (`docs/features/table-add-row-draft.md`).

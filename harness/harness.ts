@@ -79,6 +79,7 @@ import {
 	LONG_VALUE_DEFINITIONS,
 	longValueSamples,
 } from './samples';
+import { renderJsonPane } from './json-pane';
 import { renderSettings } from './settings-panel';
 import { installStandInRenderer } from './stand-in-markdown';
 import { harnessLayout } from './stub-app';
@@ -139,7 +140,7 @@ type StateName =
 	| 'modifier-options'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
-type Surface = 'sheet' | 'editor' | 'settings' | 'both';
+type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json';
 
 /** The grant sheets (`poolGrantSamples`), one state per variant, from its one list. */
 const POOL_GRANT_STATES: readonly string[] = POOL_GRANT_VARIANTS.map((variant) => `pool-grant-${variant}`);
@@ -727,6 +728,11 @@ let editorPane: HTMLElement | null = null;
 let editorState: StateName | null = null;
 /** The settings tab, which reads no layout and so needs no state of its own. */
 let settingsPane: HTMLElement | null = null;
+/**
+ * The JSON view (`harness/json-pane.ts`), which opens on a starter layout of
+ * its own rather than the sheet's, so it too needs no state.
+ */
+let jsonPane: HTMLElement | null = null;
 
 async function ensureEditor(): Promise<HTMLElement> {
 	if (editorPane && editorState === state) return editorPane;
@@ -772,6 +778,7 @@ async function ensureEditor(): Promise<HTMLElement> {
 			treeDrop: params.get('treeDrop') ?? undefined,
 			collapse: params.get('collapse') ?? undefined,
 			unsaved: unsavedParam(params.get('unsaved')),
+			keptJson: params.get('kept') === 'json',
 		},
 	);
 	return pane;
@@ -791,10 +798,30 @@ async function ensureSettings(): Promise<HTMLElement> {
 	return pane;
 }
 
+/**
+ * `&json=clean|error|dangling` and `&search=open`, the states
+ * `JsonPaneView` stages, read once when the pane is built.
+ */
+async function ensureJson(): Promise<HTMLElement> {
+	if (jsonPane) return jsonPane;
+	// Parentless, as the editor pane above is, and placed by `draw` below. The
+	// editor's class too, so the theme's control rules reach its buttons.
+	const pane = createDiv('harness-editor harness-json');
+	jsonPane = pane;
+	const params = new URLSearchParams(window.location.search);
+	const wanted = params.get('json');
+	await renderJsonPane(pane, {
+		state: wanted === 'error' || wanted === 'dangling' ? wanted : 'clean',
+		search: params.get('search') === 'open',
+	});
+	return pane;
+}
+
 /** Build whatever the chosen surface needs before anything is drawn. */
 async function ensureSurface(): Promise<void> {
 	if (surface === 'editor' || surface === 'both') await ensureEditor();
 	if (surface === 'settings') await ensureSettings();
+	if (surface === 'json') await ensureJson();
 }
 
 /** One column per surface the choice asks for, in the order they are named. */
@@ -830,6 +857,9 @@ function draw(): void {
 	}
 	if (surface === 'settings' && settingsPane) {
 		column((into) => into.appendChild(settingsPane as HTMLElement));
+	}
+	if (surface === 'json' && jsonPane) {
+		column((into) => into.appendChild(jsonPane as HTMLElement));
 	}
 	if (posture !== null && sheetRoot !== null && sheetRoot !== before) {
 		restorePosture(sheetRoot, posture);
@@ -1105,7 +1135,9 @@ function applyQuery(): void {
 
 	const pane = params.get('surface');
 	surface =
-		pane === 'editor' || pane === 'settings' || pane === 'both' ? pane : 'sheet';
+		pane === 'editor' || pane === 'settings' || pane === 'both' || pane === 'json'
+			? pane
+			: 'sheet';
 	press('surface', surface);
 	stage.classList.toggle('harness-split', surface === 'both');
 

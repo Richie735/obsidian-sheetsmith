@@ -31,13 +31,13 @@ import {
 	ColumnType,
 	DEFAULT_COLUMN_TYPE,
 	DEFAULT_MAX_SOURCE,
+	fallbackColumnType,
 	HOLDER_MAX_SOURCE,
 	MAX_SOURCES,
 	MaxSource,
 	PUBLISHABLE_TYPES,
 	TOTALLED_TYPES,
 } from '../components/column-types';
-import { getComponent } from '../components';
 import { renderGroupChips } from '../components/group-chips';
 import { ownGroups } from '../components/member-groups';
 import { copyableName } from './copyable-name';
@@ -47,14 +47,13 @@ import { reasonMessage } from './field-reason';
 import { formulaProblem } from './field-formula';
 import { isName } from '../formula/expression';
 import { conditionReads, heldCondition } from '../formula/field-condition';
-import { levelReorderNotice, LevelList, ResetReaders } from './level-reorder';
+import { levelListOf, levelListReaders, levelReorderNotice, LevelList } from './level-reorder';
 import { fencedKeyProblem } from '../parse/fenced';
 import {
 	ColumnOptionsSpec,
 	EntryAddress,
 	EntryColumnSpec,
 	entryUnit,
-	resolvesResetPerPart,
 	MemberGroupsSpec,
 	ModifierGroup,
 } from '../types';
@@ -1219,9 +1218,7 @@ export function renderColumnsEditor(
 	 * keeps `DEFAULT_COLUMN_TYPE` meaning one thing rather than one thing per
 	 * component (`types.ts`, `columnOptions`).
 	 */
-	const fallback = offered.some((id) => id === DEFAULT_COLUMN_TYPE)
-		? DEFAULT_COLUMN_TYPE
-		: (offered[0] as string);
+	const fallback = fallbackColumnType(offers?.types);
 	/**
 	 * What this list's own entries are called, and what holds one.
 	 *
@@ -1287,79 +1284,8 @@ export function renderColumnsEditor(
 	 */
 	const conditioned = offers?.visibleWhen === true;
 
-	/** The keys of the other entries whose conditions read `key` by name. */
-	const readersOf = (key: string): string[] =>
-		conditioned
-			? columns
-					.filter(
-						(other) =>
-							other.key !== key &&
-							typeof other.visibleWhen === 'string' &&
-							conditionReads(other.visibleWhen, key),
-					)
-					.map((other) => other.key)
-			: [];
-
-	/**
-	 * The triggers whose reset bindings read `key` by name, once each, in binding
-	 * order, and which of a binding's rows does the reading
-	 * (`docs/features/record-set-reset-scope.md`,
-	 * `docs/features/record-set-reset-field-targeting.md` Part 6).
-	 *
-	 * **Read off `record.reset`, which teaches this module nothing about any
-	 * component**: `reset` is shared config every component's record may carry,
-	 * and `where` is its key, so this is the same question `readersOf` asks of a
-	 * sibling's condition, one key over.
-	 *
-	 * **And `to`, wherever it is worked out on each entry**, which is
-	 * `resolvesResetPerPart` asked of the component this list belongs to — a
-	 * binding naming a part, on a component that checks conditions — so a Table's
-	 * column `to`, resolved once in sheet scope, adds no clause. A binding
-	 * resolving `to` once reads no record's field, so a reorder cannot change
-	 * what it reads. The predicate is the one the **Resets to** row reads, so the
-	 * row describing a per-entry `to` and this notice cannot disagree about which
-	 * bindings have one.
-	 */
-	/** The component this list belongs to, which is what says whether a `to` is per entry. */
-	const definition =
-		typeof record.type === 'string' ? getComponent(record.type) : undefined;
-	const resetsReading = (key: string): ResetReaders => {
-		const bindings = Array.isArray(record.reset)
-			? (record.reset as {
-					trigger?: unknown;
-					where?: unknown;
-					column?: unknown;
-					action?: unknown;
-					to?: unknown;
-				}[])
-			: [];
-		const readers: ResetReaders = { triggers: [], where: false, to: false };
-		for (const binding of bindings) {
-			if (typeof binding.trigger !== 'string') continue;
-			const where = heldCondition(binding.where);
-			const byWhere = typeof where === 'string' && conditionReads(where, key);
-			const byTo =
-				binding.action === 'formula' &&
-				typeof binding.to === 'string' &&
-				resolvesResetPerPart(definition, {
-					column: typeof binding.column === 'string' ? binding.column : undefined,
-				}) &&
-				conditionReads(binding.to, key);
-			if (!byWhere && !byTo) continue;
-			readers.where ||= byWhere;
-			readers.to ||= byTo;
-			if (!readers.triggers.includes(binding.trigger)) {
-				readers.triggers.push(binding.trigger);
-			}
-		}
-		return readers;
-	};
-
 	/** A level list as it stands, copied so a later edit cannot reach it. */
-	const levelList = (column: ColumnEntry): LevelList => ({
-		levels: column.levels === undefined ? undefined : [...column.levels],
-		max: column.max,
-	});
+	const levelList = (column: ColumnEntry): LevelList => levelListOf(column);
 
 	/** The label heading this component's section in a note, which the pane counts by. */
 	const sectionLabel = typeof record.label === 'string' ? record.label : '';
@@ -1377,8 +1303,9 @@ export function renderColumnsEditor(
 	const commitLevels = (column: ColumnEntry, before: LevelList): void => {
 		const key = column.key;
 		const after = levelList(column);
-		const readers = readersOf(key);
-		const resets = resetsReading(key);
+		// What reads the list is `level-reorder.ts`'s answer, the one the JSON
+		// view's Apply asks too, never this field's own.
+		const { readers, resets } = levelListReaders(record, columns, key, conditioned);
 		const sentence = (notes: number): string | null =>
 			levelReorderNotice(
 				key,

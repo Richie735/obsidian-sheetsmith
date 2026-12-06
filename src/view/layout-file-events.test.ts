@@ -247,6 +247,7 @@ describe('a layout the editor kept unsaved', () => {
 		plugin.unsavedLayouts.keep(ALPHA, {
 			reason: 'write',
 			message: 'disk full',
+			source: 'pane',
 			base: LAYOUT,
 			text: HELD,
 		});

@@ -18,6 +18,8 @@ import {
 	VIEW_TYPE_LAYOUT_EDITOR,
 } from './view/layout-editor-view';
 import { UnsavedLayouts } from './editor/unsaved-layouts';
+import { LayoutJsonView } from './view/layout-json-view';
+import { VIEW_TYPE_LAYOUT_JSON } from './view/layout-view-types';
 import { registerLayoutExtension } from './view/layout-extension';
 import { registerLayoutFileEvents } from './view/layout-file-events';
 import { SheetView, VIEW_TYPE_SHEET } from './view/sheet-view';
@@ -39,6 +41,12 @@ export default class SheetsmithPlugin extends Plugin {
 	 * written to `data.json`.
 	 */
 	unsavedLayouts = new UnsavedLayouts();
+	/**
+	 * Layout files last switched to the JSON view this session, by path
+	 * (`view/layout-mode.ts`). Memory only, like the two above: never written
+	 * to `data.json`, and gone when the plugin stops.
+	 */
+	jsonLayouts = new Set<string>();
 
 	async onload() {
 		await this.loadSettings();
@@ -47,6 +55,12 @@ export default class SheetsmithPlugin extends Plugin {
 		this.registerView(
 			VIEW_TYPE_LAYOUT_EDITOR,
 			(leaf) => new LayoutEditorView(leaf, this),
+		);
+		// Registered for no extension: reached only through the toggle's
+		// `setViewState`, so `.sheetsmith` stays the layout editor's.
+		this.registerView(
+			VIEW_TYPE_LAYOUT_JSON,
+			(leaf) => new LayoutJsonView(leaf, this),
 		);
 		// Registered after the view, so it runs before the view's own teardown
 		// (cleanups run last registered first) and before `onunload`: every

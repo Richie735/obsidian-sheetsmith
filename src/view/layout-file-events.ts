@@ -32,8 +32,8 @@ import { countNotesNaming } from '../layout-notes';
 import { offerLayoutCopy } from '../editor/layout-copy';
 import { deletedSentence } from '../editor/unsaved-layouts';
 import type SheetsmithPlugin from '../main';
-import { openSheetViews } from './sheet-view';
-
+import { forgetJsonLayout, renameJsonLayout } from './layout-mode';
+import { refreshSheets } from './open-sheets';
 
 /**
  * What the reader is told about the notes a rename left behind.
@@ -97,11 +97,6 @@ async function reportStranded(
 	);
 }
 
-/** Redraw every open sheet, which re-resolves its layout by name. */
-function refreshSheets(plugin: SheetsmithPlugin): void {
-	for (const sheet of openSheetViews(plugin.app)) sheet.refresh();
-}
-
 /**
  * Listen for layout files arriving, moving and going, for the plugin's life.
  *
@@ -119,7 +114,7 @@ export function registerLayoutFileEvents(plugin: SheetsmithPlugin): void {
 
 		plugin.registerEvent(
 			app.vault.on('create', (file) => {
-				if (inFolder(file)) refreshSheets(plugin);
+				if (inFolder(file)) refreshSheets(plugin.app);
 			}),
 		);
 		plugin.registerEvent(
@@ -128,12 +123,13 @@ export function registerLayoutFileEvents(plugin: SheetsmithPlugin): void {
 				// folder can be kept too. Writing it back would recreate the
 				// file, so it goes, and says so with the only copy left
 				// (`docs/features/unsaveable-layout.md` §4).
+				forgetJsonLayout(plugin, file.path);
 				const kept = plugin.unsavedLayouts.take(file.path);
 				if (kept !== undefined) {
 					const basename = basenameOfPath(file.path);
 					offerLayoutCopy(deletedSentence(basename), basename, kept.text, 0);
 				}
-				if (inFolder(file)) refreshSheets(plugin);
+				if (inFolder(file)) refreshSheets(plugin.app);
 			}),
 		);
 		plugin.registerEvent(
@@ -141,9 +137,10 @@ export function registerLayoutFileEvents(plugin: SheetsmithPlugin): void {
 				// Before the folder filter, for the delete's reason: a kept layout
 				// follows its file wherever it moves.
 				plugin.unsavedLayouts.rename(oldPath, file.path);
+				renameJsonLayout(plugin, oldPath, file.path);
 				const folder = plugin.settings.layoutFolder;
 				if (!inFolder(file) && !isLayoutPath(oldPath, folder)) return;
-				refreshSheets(plugin);
+				refreshSheets(plugin.app);
 				void reportStranded(plugin, oldPath);
 			}),
 		);

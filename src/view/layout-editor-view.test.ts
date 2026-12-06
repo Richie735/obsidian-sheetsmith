@@ -13,6 +13,10 @@ import { fakePlugin, LAYOUT_FOLDER } from '../test/plugin';
 import { expectDescribedRow } from '../test/described-row';
 import { openView, showFile } from '../test/workspace';
 import { lastNotice } from '../test/notice';
+import type SheetsmithPlugin from '../main';
+import { loadPlugin, unloadPlugin } from '../test/plugin-shell';
+import { LayoutJsonView } from './layout-json-view';
+import { toggleLayoutMode } from './layout-mode';
 
 /*
  * The pane, as distinct from the editor inside it.
@@ -1266,5 +1270,79 @@ describe('an id rename while a sheet is open', () => {
 		expect(lastNotice()).toBe(
 			'Renamed "pool" to "hp". 1 character note still reads "pool" in modifier cells: Typed. Change those by hand. Undo',
 		);
+	});
+});
+
+describe('a JSON view applying beside the layout editor', () => {
+	/** The plugin loaded, a layout editor on Alpha, and a JSON view on it in another leaf. */
+	async function beside(): Promise<{
+		app: App;
+		plugin: SheetsmithPlugin;
+		pane: LayoutEditorView;
+		json: LayoutJsonView;
+	}> {
+		const app = await vault();
+		app.workspace.swapsViews = true;
+		const plugin = await loadPlugin(app);
+		// The layout editor first: once the second leaf switches, the file is
+		// remembered as open in JSON, and a fresh open would go there too.
+		const pane = await openView(app, document.body, LayoutEditorView, plugin);
+		await showFile(pane, pathOf('Alpha'));
+		const second = await openView(app, document.body, LayoutEditorView, plugin);
+		await showFile(second, pathOf('Alpha'));
+		await toggleLayoutMode(plugin, second);
+		await tick();
+		const json = (second.leaf as unknown as { view: unknown }).view;
+		if (!(json instanceof LayoutJsonView)) throw new Error('no JSON view');
+		Notice.messages = [];
+		Notice.instances = [];
+		return { app, plugin, pane, json };
+	}
+
+	it('lands over a pending nudge and an uncommitted field, which the layout editor drops and never writes', async () => {
+		const { app, pane, json } = await beside();
+		const writes: string[] = [];
+		const modify = app.vault.modify.bind(app.vault);
+		app.vault.modify = async (file, content) => {
+			writes.push(content);
+			return modify(file, content);
+		};
+		// A nudge waiting on its 500 ms debounce, and a textarea typed into and
+		// not yet left: the two edits the Excalidraw 1.8.13 failure wrote back.
+		control(pane, 'preview-hit_points').dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }),
+		);
+		control<HTMLTextAreaElement>(pane, 'function-library').value = 'double(n) = n * 2';
+		const applied = serialiseLayout({ ...layout('Alpha'), columns: 8 });
+		const editor = json.editor!.editorView;
+		editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: applied } });
+
+		await json.editor!.apply();
+		await tick();
+		await tick();
+		// Past the nudge's debounce, and a flush, either of which would have
+		// written the dropped edit.
+		await new Promise((resolve) => window.setTimeout(resolve, 600));
+		pane.flush();
+		await tick();
+
+		expect(await app.vault.read(app.vault.getFileByPath(pathOf('Alpha'))!)).toBe(applied);
+		expect(writes).toEqual([applied]);
+		expect(lastNotice()).toBe(
+			'"Alpha" changed on disk, so the layout editor reloaded it. An edit not yet saved here was dropped. Copy layout',
+		);
+	});
+
+	it('gives a dirty JSON view exactly one notice when the plugin stops', async () => {
+		const { plugin, json } = await beside();
+		const editor = json.editor!.editorView;
+		editor.dispatch({ changes: { from: 0, insert: ' ' } });
+
+		unloadPlugin(plugin);
+		await (json.leaf as unknown as { detach(): Promise<void> }).detach();
+
+		expect(Notice.instances.map((notice) => notice.messageEl.textContent)).toEqual([
+			'Sheetsmith stopped with changes to "Alpha" not saved. They are gone unless you copy them now. Copy layout',
+		]);
 	});
 });

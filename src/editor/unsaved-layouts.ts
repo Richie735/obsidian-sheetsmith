@@ -29,17 +29,28 @@
 
 /** Why a pane could not save the layout it holds. */
 export interface Unsaved {
-	/** `invalid`: it will not serialise and re-parse. `write`: the vault refused it. */
-	reason: 'invalid' | 'write';
-	/** The parser's sentence, or the vault's. */
+	/**
+	 * `invalid`: it will not serialise and re-parse. `write`: the vault refused
+	 * it. `draft`: a JSON view's text not applied, which nothing tried to write
+	 * (`docs/features/layout-json-view.md` §5).
+	 */
+	reason: 'invalid' | 'write' | 'draft';
+	/** The parser's sentence, or the vault's; empty for a draft that parses. */
 	message: string;
 }
 
 /** One kept layout. */
 export interface KeptLayout extends Unsaved {
-	/** What the file held when it was kept: the pane's last known bytes. */
+	/**
+	 * Which view let go of it. `pane`: the layout editor, whose `text` is its own
+	 * serialisation and always JSON. `json`: the JSON view, whose `text` is the
+	 * raw buffer and may not be JSON at all, so the layout editor never restores
+	 * one; it only says one is there.
+	 */
+	source: 'pane' | 'json';
+	/** What the file held when it was kept: the view's last known bytes. */
 	base: string;
-	/** The pane's own serialisation of the layout it could not write. */
+	/** The text the view held and had not written. */
 	text: string;
 }
 

@@ -6,6 +6,7 @@ import {
 	LayoutParseError,
 	mayHoldChildren,
 	parseLayout,
+	serialiseChecked,
 	serialiseLayout,
 	usableId,
 } from './layout';
@@ -24,6 +25,19 @@ const VALID = JSON.stringify({
 			derived: 'mod(dex)',
 		},
 	],
+});
+
+describe('serialiseChecked', () => {
+	it('is the serialisation where it opens again', () => {
+		const layout = parseLayout(JSON.stringify({ name: 'L', components: [] }));
+		expect(serialiseChecked(layout)).toBe(serialiseLayout(layout));
+	});
+
+	it('throws the error the text would raise on its next read', () => {
+		const layout = parseLayout(JSON.stringify({ name: 'L', components: [] }));
+		const broken = { ...layout, columns: 0 };
+		expect(() => serialiseChecked(broken)).toThrow(LayoutParseError);
+	});
 });
 
 describe('parseLayout: triggers', () => {
@@ -1527,5 +1541,82 @@ describe('idProblem: the id rule the parser and the Id field share', () => {
 		expect(() =>
 			parseLayout(JSON.stringify({ name: 'L', components })),
 		).toThrow(/Duplicate component id "inner"/);
+	});
+});
+
+describe('parseLayout: where a refusal is', () => {
+	const pos = { col: 1, row: 1, width: 1, height: 1 };
+	const refusal = (source: unknown): LayoutParseError => {
+		try {
+			parseLayout(JSON.stringify(source));
+		} catch (error) {
+			if (error instanceof LayoutParseError) return error;
+			throw error;
+		}
+		throw new Error('parsed');
+	};
+
+	it('names the component a refusal inside it came from', () => {
+		const error = refusal({
+			name: 'X',
+			components: [
+				{ id: 'a', type: 'card', label: 'A', position: pos },
+				{ id: 'b', type: 'card', label: 'B', position: { col: 1 } },
+			],
+		});
+		expect(error.message).toBe('Component 2 ("B") position needs a positive integer "row".');
+		expect(error.path).toEqual(['components', 1]);
+	});
+
+	it('names a nested component through its container', () => {
+		const error = refusal({
+			name: 'X',
+			components: [
+				{
+					id: 'g',
+					type: 'group',
+					label: 'G',
+					position: pos,
+					children: [
+						{ id: 'a', type: 'card', label: 'A', position: pos },
+						{ id: 'b', type: 'card', position: pos },
+					],
+				},
+			],
+		});
+		expect(error.message).toBe('Component 1 ("G") component 2 needs a non-empty "label" string.');
+		expect(error.path).toEqual(['components', 0, 'children', 1]);
+	});
+
+	it('names the second of two components sharing a label, wherever it sits', () => {
+		const error = refusal({
+			name: 'X',
+			components: [
+				{ id: 'a', type: 'card', label: 'HP', position: pos },
+				{
+					id: 'g',
+					type: 'group',
+					label: 'G',
+					position: pos,
+					children: [{ id: 'b', type: 'card', label: 'HP', position: pos }],
+				},
+			],
+		});
+		expect(error.message).toBe(
+			'Duplicate component label "HP". Labels key note sections, so they must be unique.',
+		);
+		expect(error.path).toEqual(['components', 0]);
+	});
+
+	it('names a top-level key, and carries no path for text that is not JSON', () => {
+		expect(refusal({ name: 'X', columns: 0, components: [] }).path).toEqual(['columns']);
+		let error: unknown;
+		try {
+			parseLayout('{"name": ');
+		} catch (caught) {
+			error = caught;
+		}
+		expect(error).toBeInstanceOf(LayoutParseError);
+		expect((error as LayoutParseError).path).toBeUndefined();
 	});
 });
