@@ -102,7 +102,7 @@ import { fencedKeyProblem } from '../parse/fenced';
 import { parseModifierDefinitions } from '../parse/modifier-definitions';
 import { WalkEntry } from '../parse/layout-walk';
 import { onCommit } from './field-commit';
-import { levelReorderNotice } from './level-reorder';
+import { levelListsOf, levelReorderNotice } from './level-reorder';
 import { publishesAnything, renderPublishedNames } from './published-names';
 import { showFieldError } from './field-error';
 import { formulaProblem } from './field-formula';
@@ -1300,14 +1300,20 @@ export class ConfigPanel {
 						 * sibling conditions and no reset condition to read it.
 						 */
 						const label = config.label;
-						if (before.length > 0 && parsed.length > 0) {
+						// What names the list and what reads it is
+						// `level-reorder.ts`'s answer, which the JSON view's
+						// Apply asks too.
+						const reading = levelListsOf(record).find(
+							(candidate) => candidate.field === field.key,
+						);
+						if (before.length > 0 && parsed.length > 0 && reading !== undefined) {
 							this.host.persistReorder(label, (notes) =>
 								levelReorderNotice(
-									label,
+									reading.key,
 									{ levels: before },
-									{ levels: parsed },
-									[],
-									undefined,
+									reading.list,
+									reading.readers,
+									reading.resets,
 									{ label, notes },
 								),
 							);
