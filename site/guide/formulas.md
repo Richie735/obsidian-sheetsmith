@@ -30,7 +30,9 @@ Arithmetic is worked out first, then comparisons, then `&&`, then `||`. `!` appl
 
 <!--@include: ../.generated/guide/formulas/comparisons.md-->
 
-A checkbox, a toggle cell and a flag are true or false to a formula, so `if()` takes them as they are, with no comparison. Test one as it is, not with `== 1`, which is always false, and do not add it to a number, which fails.
+A checkbox, a toggle cell and a flag are true or false to a formula, so `if()` takes them as they are, with no comparison. Test one as it is, not with `== 1`, which is always false. True and false are not numbers, so adding one to a number fails; `if()` turns one into 1 or 0. There is no `? :` either: `if()` is the one way to choose.
+
+<!--@include: ../.generated/guide/formulas/checkboxes.md-->
 
 ## Standard helpers
 
