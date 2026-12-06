@@ -28,6 +28,7 @@ import {
 import { NO_ENV } from '../formula/resolve';
 import { planTrigger } from '../view/reset-plan';
 import { buildSheet, ReadComponent } from '../formula/sheet';
+import { buildRowTable } from '../formula/rows';
 import {
 	modifierTargetSource,
 	namedGroups,
@@ -368,10 +369,24 @@ describe('component registry', () => {
 		// its way past here — somebody edits this line, which is the decision
 		// being asked for. It costs a catalog name in a registry-wide file, and
 		// that is the smaller price.
+		//
+		// Each type beside the name a reader knows it by, because the
+		// aggregate's refusal names them in a sentence: a fifth type added
+		// here without its name in that sentence fails below rather than
+		// leaving the sentence false.
+		const named: Record<string, string> = {
+			'record-set': 'Record set',
+			roster: 'Roster',
+			'stat-block': 'Stat block',
+			table: 'Table',
+		};
 		const holding = types.filter(
 			(type) => getComponent(type)?.scopeRows !== undefined,
 		);
-		expect(holding).toEqual(['record-set', 'roster', 'stat-block', 'table']);
+		expect(holding).toEqual(Object.keys(named));
+		const refusal = buildRowTable([{ id: 'level' }])('level', 'count');
+		const sentence = 'error' in refusal ? refusal.error : '';
+		for (const name of Object.values(named)) expect(sentence).toContain(name);
 	});
 
 	it('leaves the modifier source off unless a component declares any', () => {

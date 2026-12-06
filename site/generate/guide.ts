@@ -30,11 +30,16 @@ export const RESTS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Text for a markdown table cell: a pipe would end the cell, and an angle
- * bracket would open an HTML tag VitePress compiles as one.
+ * Text for a markdown table cell: a pipe would end the cell, an angle bracket
+ * would open an HTML tag VitePress compiles as one, and an asterisk would end
+ * the italics a sentence is set in, as `"*" needs a number` does.
  */
 function cellText(text: string): string {
-	return text.replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+	return text
+		.replace(/\|/g, '\\|')
+		.replace(/\*/g, '\\*')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;');
 }
 
 /** A formula in code, with any pipe in it escaped so the cell holds. */

@@ -30,7 +30,9 @@ Arithmetic is worked out first, then comparisons, then `&&`, then `||`. `!` appl
 
 <!--@include: ../.generated/guide/formulas/comparisons.md-->
 
-A checkbox, a toggle cell and a flag are true or false to a formula, so `if()` takes them as they are, with no comparison. Test one as it is, not with `== 1`, which is always false, and do not add it to a number, which fails.
+A checkbox, a toggle cell and a flag are true or false to a formula, so `if()` takes them as they are, with no comparison. Test one as it is, not with `== 1`, which is always false. True and false are not numbers, so adding one to a number fails; `if()` turns one into 1 or 0. There is no `? :` either: `if()` is the one way to choose.
+
+<!--@include: ../.generated/guide/formulas/checkboxes.md-->
 
 ## Standard helpers
 
@@ -55,8 +57,6 @@ To find a name, start typing in a formula field in the layout editor, which sugg
 ## Adding up rows: sum() and count()
 
 `sum(table, per row, condition)` adds up a value worked out once per row, and `count(table, condition)` counts rows. The first argument names a Table, a Record set, a Roster or a Stat block, and the condition is optional. The rest is worked out once for each row, reading that row's columns by key first, then the sheet.
-
-The sentence for a component with no rows says *Only a table does*. It means any of the four.
 
 <!--@include: ../.generated/guide/formulas/rows.md-->
 

@@ -45,6 +45,11 @@ describe('a formula example table', () => {
 		expect(table).toContain('with count(t, &lt;condition&gt;).');
 		expect(table).not.toContain('<condition>');
 	});
+
+	it('escapes an asterisk in a sentence, which would end the italics around it', () => {
+		const table = formulaTable([{ formula: 'x * 1', gives: { error: '"*" needs a number.' } }]);
+		expect(table).toContain('`?` *"\\*" needs a number.*');
+	});
 });
 
 describe('a formula table fragment', () => {

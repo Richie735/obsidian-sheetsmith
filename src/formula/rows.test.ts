@@ -31,7 +31,7 @@ describe('buildRowTable', () => {
 		});
 		expect(table('armour_class', 'sum')).toEqual({
 			error:
-				'"armour_class" holds no rows for sum() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+				'"armour_class" holds no rows for sum() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 		});
 	});
 
@@ -39,7 +39,7 @@ describe('buildRowTable', () => {
 		const table = buildRowTable([{ id: 'armour_class' }]);
 		expect(table('armour_class', 'count')).toEqual({
 			error:
-				'"armour_class" holds no rows for count() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+				'"armour_class" holds no rows for count() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 		});
 	});
 

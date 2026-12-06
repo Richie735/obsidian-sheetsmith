@@ -111,6 +111,68 @@ describe('evaluate', () => {
 		);
 	});
 
+	it('keeps the plain sentence for text in arithmetic', () => {
+		expect(() => evaluate('value * 1', scope({ value: 'fast' }))).toThrow(
+			'"*" needs a number, got "fast".',
+		);
+	});
+
+	it('says yes or no is not a number in arithmetic, and spells the if() that makes one', () => {
+		const flags = scope({ inspired: true, attuned: false });
+		expect(() => evaluate('inspired * 1', flags)).toThrow(
+			'"*" needs a number, and a yes or no is not one. Write if(inspired, 1, 0) to make it 1 or 0.',
+		);
+		expect(() => evaluate('1 + attuned', flags)).toThrow(
+			'"+" needs a number, and a yes or no is not one. Write if(attuned, 1, 0) to make it 1 or 0.',
+		);
+		expect(() => evaluate('-inspired', flags)).toThrow(
+			'Negation needs a number, and a yes or no is not one. Write if(inspired, 1, 0) to make it 1 or 0.',
+		);
+		// Not a bare name, so there is nothing to copy into the if().
+		expect(() => evaluate('(2 > 1) % 2', empty)).toThrow(
+			'"%" needs a number, and a yes or no is not one. Write if(<condition>, 1, 0) to make it 1 or 0.',
+		);
+		for (const op of ['-', '/']) {
+			expect(() => evaluate(`inspired ${op} 1`, flags)).toThrow(/yes or no is not one/);
+		}
+	});
+
+	it('keeps the plain sentence for yes or no in a comparison or a helper', () => {
+		// A chained `1 < 2 < 3` is the likely cause of the first, where if() is
+		// the wrong fix, so only arithmetic names it.
+		expect(() => evaluate('1 < 2 < 3', empty)).toThrow(
+			'"<" needs a number, got "true".',
+		);
+		expect(() => evaluate('max(inspired, 1)', scope({ inspired: true }))).toThrow(
+			'max() needs a number, got "true".',
+		);
+	});
+
+	it('says there is no ? : and names if() instead', () => {
+		const sentence =
+			'A formula has no "? :". Write if(<condition>, <then>, <otherwise>) instead.';
+		expect(() => evaluate('inspired ? 1 : 0', scope({ inspired: true }))).toThrow(sentence);
+		// The colon comes after the `?`, but the `?` is read first and throws,
+		// so a `:` with a `?` before it is always given this sentence.
+		expect(() => evaluate('1 + ? : 0', empty)).toThrow(sentence);
+		expect(() => evaluate('inspired ?', scope({ inspired: true }))).toThrow(sentence);
+	});
+
+	it('keeps the plain sentence for a colon with no ? before it', () => {
+		expect(() => evaluate('inspired : 1', scope({ inspired: true }))).toThrow(
+			'Unexpected character ":" in formula.',
+		);
+		expect(() => evaluate('level: 3', scope({ level: 3 }))).toThrow(
+			'Unexpected character ":" in formula.',
+		);
+	});
+
+	it('keeps the plain sentence for every other unexpected character', () => {
+		expect(() => evaluate('2 ^ 3', empty)).toThrow(
+			'Unexpected character "^" in formula.',
+		);
+	});
+
 	it('errors on division and modulo by zero', () => {
 		expect(() => evaluate('1 / 0', empty)).toThrow(/zero/i);
 		expect(() => evaluate('10 % 0', empty)).toThrow(/zero/i);
@@ -353,7 +415,7 @@ describe('what an aggregate says when it cannot be read', () => {
 
 	it('says a component holds no rows rather than that it does not exist', () => {
 		expect(() => evaluate('sum(armour_class, Weight)', empty, over)).toThrow(
-			'"armour_class" holds no rows for sum() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+			'"armour_class" holds no rows for sum() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 		);
 		expect(() => evaluate('sum(inventroy, Weight)', empty, over)).toThrow(
 			'There is no table called "inventroy" on this sheet. An aggregate names a component by its layout id, which is not the heading shown on its card.',

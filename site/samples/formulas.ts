@@ -197,13 +197,29 @@ export const FORMULA_SECTIONS: readonly FormulaSection[] = [
 			{ formula: 'level - 1 > 3', gives: true, note: 'arithmetic first, then the comparison' },
 			{ formula: 'level > 3 || level > 9 && false', gives: true, note: '&& before ||' },
 			{ formula: 'true == 1', gives: false, note: 'true never equals a number' },
-			{ formula: 'true + 1', gives: { error: '"+" needs a number, got "true".' } },
 			{ formula: 'if(level >= 5, 3, 2)', gives: 3 },
 			{ formula: 'if(abilities.DEX >= 3, prof * 2, prof)', gives: 6 },
 			{ formula: 'if(level > 0, 10 / level, 1 / 0)', gives: 2, note: 'only the branch taken is worked out' },
 			{ formula: 'if(level >= 5, 3)', gives: { error: 'if() takes a condition and two results.' } },
 			{ formula: 'if(level, 1, 0)', gives: { error: 'if() condition needs true or false, got "5".' } },
 			{ formula: '1 < 2 < 3', gives: { error: '"<" needs a number, got "true".' }, note: 'join two comparisons with &&' },
+		],
+	},
+	{
+		name: 'checkboxes',
+		examples: [
+			{ formula: 'if(inspired, 1, 0)', gives: 1, scope: { inspired: true }, note: 'where inspired is a ticked checkbox' },
+			{
+				formula: 'inspired * 1',
+				gives: { error: '"*" needs a number, and a yes or no is not one. Write if(inspired, 1, 0) to make it 1 or 0.' },
+				scope: { inspired: true },
+			},
+			{ formula: 'true + 1', gives: { error: '"+" needs a number, and a yes or no is not one. Write if(<condition>, 1, 0) to make it 1 or 0.' } },
+			{
+				formula: 'inspired ? 1 : 0',
+				gives: { error: 'A formula has no "? :". Write if(<condition>, <then>, <otherwise>) instead.' },
+				scope: { inspired: true },
+			},
 		],
 	},
 	{
@@ -254,7 +270,7 @@ export const FORMULA_SECTIONS: readonly FormulaSection[] = [
 			{
 				formula: 'count(spell_slots)',
 				gives: {
-					error: '"spell_slots" holds no rows for count() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+					error: '"spell_slots" holds no rows for count() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 				},
 				note: 'a Track has no rows to walk',
 			},
