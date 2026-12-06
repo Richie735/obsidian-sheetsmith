@@ -35,11 +35,12 @@ export const TABLE_PAGE: ComponentPage = {
 						position: { col: 1, row: 1, width: 6, height: 2 },
 					} as ComponentConfig,
 					body: [
-						'| Item | Qty | Weight | Load | Carried |',
-						'| --- | --- | --- | --- | --- |',
-						'| Rope | 1 | 10 | | yes |',
-						'| Torch | 5 | 1 | | yes |',
-						'| Tent | 1 | 20 | | no |',
+						'',
+						'| Item | Qty | Weight | Carried |',
+						'| --- | --- | --- | --- |',
+						'| Rope | 1 | 10 | yes |',
+						'| Torch | 5 | 1 | yes |',
+						'| Tent | 1 | 20 | no |',
 					].join('\n'),
 				},
 				{

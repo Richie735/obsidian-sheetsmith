@@ -28,7 +28,7 @@ export const CARD_PAGE: ComponentPage = {
 						derived: 'floor((value - 10) / 2)',
 						position: { col: 1, row: 1, width: 2, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\nvalue: 14\nnote: Light armor\n```',
+					body: '\n```sheet\nvalue: 14\nnote: Light armor\n```',
 				},
 				{
 					config: {
@@ -61,7 +61,7 @@ export const CARD_PAGE: ComponentPage = {
 						],
 						position: { col: 1, row: 1, width: 2, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\nvalue: 1\n```',
+					body: '\n```sheet\nvalue: 1\n```',
 				},
 				{
 					config: {

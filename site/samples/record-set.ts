@@ -12,7 +12,7 @@
 
 import type { ComponentConfig } from '../../src/types';
 import type { ComponentPage } from './example';
-import { sheetFence } from './files';
+import { fenceBlock, sheetFence } from './files';
 
 export const RECORD_SET_PAGE: ComponentPage = {
 	type: 'record-set',
@@ -51,15 +51,15 @@ export const RECORD_SET_PAGE: ComponentPage = {
 					body: [
 						'',
 						'### Steady Breath',
-						sheetFence('Timing: Bonus action', 'Uses: 0 / 1', 'Recharge: 1', 'Origin: Training'),
+						fenceBlock('Timing: Bonus action', 'Uses: 0 / 1', 'Recharge: 1', 'Origin: Training'),
 						'Catch your breath and recover a little of your strength.',
 						'',
 						'### Rallying Call',
-						sheetFence('Timing: Action', 'Uses: 2 / prof', 'Recharge: 2', 'Origin: Training'),
+						fenceBlock('Timing: Action', 'Uses: 2 / prof', 'Recharge: 2', 'Origin: Training'),
 						'Call out to your allies. Each one who hears you steadies their nerve.',
 						'',
 						'### Night Eyes',
-						sheetFence('Timing: Always', 'Recharge: 0', 'Origin: Heritage'),
+						fenceBlock('Timing: Always', 'Recharge: 0', 'Origin: Heritage'),
 						'You see in dim light as well as in daylight.',
 						'',
 					].join('\n'),

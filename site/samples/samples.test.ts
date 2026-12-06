@@ -79,3 +79,66 @@ describe('a page sample', () => {
 		}
 	});
 });
+
+/** A markdown table's header rows: each pipe line followed by a `| --- |` line. */
+function headerRows(text: string): string[] {
+	const lines = text.split('\n');
+	return lines.filter((line, at) => line.startsWith('|') && /^\|\s*-/.test(lines[at + 1] ?? ''));
+}
+
+describe("a sample note's table", () => {
+	/*
+	 * A computed column is never written to the note, not even its heading
+	 * (`table.ts` and `roster.ts`, `storedColumns`), so a sample showing one
+	 * would print a note the plugin never writes. Held against the component's
+	 * own write of the same data into a section that does not exist yet.
+	 */
+	/*
+	 * The blank line after the heading. The plugin opens every section it
+	 * creates on one (`freshBody` in `parse/fenced.ts`, `freshTable` in
+	 * `parse/table.ts`, `writeBodyText` in `parse/markdown-body.ts`), so a sample
+	 * opens the same way, held to the component's own write of the same data
+	 * into a section that does not exist yet.
+	 */
+	it('opens on the blank line the component writes after a new heading', () => {
+		const checked: string[] = [];
+		for (const [name, example] of examples) {
+			const bodies = bodiesOf(example);
+			for (const { config } of walkLayout(layoutOf(example).components)) {
+				const component = getComponent(config.type);
+				const body = bodies.get(config.id) ?? null;
+				if (component === undefined || isContainer(component) || body === null) continue;
+				const result = component.read(body, config);
+				if (!result.ok || result.data === null) continue;
+				const written = component.write(result.data, null, config);
+				if (written.trim() === '') continue;
+				const lead = (text: string): string => /^\n*/.exec(text)?.[0] ?? '';
+				expect(lead(body), `${name}: ${config.id}`).toBe(lead(written));
+				checked.push(`${name}: ${config.id}`);
+			}
+		}
+		expect(checked).toEqual(
+			expect.arrayContaining(['pool: hit_points', 'table: inventory', 'roster: abilities', 'tab-set: notes', 'group: armor_class']),
+		);
+	});
+
+	it('heads its columns exactly as the component writes them', () => {
+		const checked: string[] = [];
+		for (const [name, example] of examples) {
+			const bodies = bodiesOf(example);
+			for (const { config } of walkLayout(layoutOf(example).components)) {
+				const component = getComponent(config.type);
+				const body = bodies.get(config.id) ?? null;
+				if (component === undefined || isContainer(component) || body === null) continue;
+				const result = component.read(body, config);
+				if (!result.ok || result.data === null) continue;
+				const written = headerRows(component.write(result.data, null, config));
+				// A component whose fresh write holds no table has nothing to hold the sample to.
+				if (written.length === 0) continue;
+				expect(headerRows(body), `${name}: ${config.id}`).toEqual(written);
+				checked.push(`${name}: ${config.id}`);
+			}
+		}
+		expect(checked).toEqual(expect.arrayContaining(['table: inventory', 'roster: abilities', 'formulas: inventory']));
+	});
+});

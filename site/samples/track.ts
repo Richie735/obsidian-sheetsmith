@@ -28,7 +28,7 @@ export const TRACK_PAGE: ComponentPage = {
 						sense: 'harm',
 						position: { col: 1, row: 1, width: 3, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\nvalue: 2\n```',
+					body: '\n```sheet\nvalue: 2\n```',
 				},
 			],
 		},
@@ -45,7 +45,7 @@ export const TRACK_PAGE: ComponentPage = {
 						count: 1,
 						position: { col: 1, row: 1, width: 2, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\nvalue: yes\n```',
+					body: '\n```sheet\nvalue: yes\n```',
 				},
 			],
 		},
@@ -66,7 +66,7 @@ export const TRACK_PAGE: ComponentPage = {
 						],
 						position: { col: 1, row: 1, width: 3, height: 1 },
 					} as ComponentConfig,
-					body: '```sheet\nL1: 1\nL2: 1\nL3: 0\n```',
+					body: '\n```sheet\nL1: 1\nL2: 1\nL3: 0\n```',
 				},
 				{
 					config: {

@@ -10,7 +10,7 @@
 
 import type { ComponentConfig } from '../../src/types';
 import type { ComponentPage } from './example';
-import { sheetFence } from './files';
+import { fenceBlock, sheetFence } from './files';
 
 /** One form's attacks and traits, as its zones store them. */
 function zones(attack: string, bonus: number, traits: string): string[] {
@@ -67,13 +67,13 @@ export const STAT_BLOCK_PAGE: ComponentPage = {
 					} as ComponentConfig,
 					body: [
 						'',
-						sheetFence('uses: 1'),
+						fenceBlock('uses: 1'),
 						'',
 						'### Wolf',
-						sheetFence('Active: yes', 'HP: 11 / 11', 'Modifiers: armor_class = 13; speed = 40'),
+						fenceBlock('Active: yes', 'HP: 11 / 11', 'Modifiers: armor_class = 13; speed = 40'),
 						...zones('Bite', 4, 'Keen nose. Runs with the pack.'),
 						'### Hawk',
-						sheetFence('Active: no', 'HP: 4 / 4', 'Modifiers: armor_class = 12; speed = 10'),
+						fenceBlock('Active: no', 'HP: 4 / 4', 'Modifiers: armor_class = 12; speed = 10'),
 						...zones('Talons', 5, 'Sharp eyes. Flies high above the trees.'),
 					].join('\n'),
 				},

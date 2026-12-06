@@ -53,9 +53,9 @@ describe('the rest recipe', () => {
 	it('fills Hit points and clears the temporary points, brings Hit dice to 3, empties the slots and refills both features on a long rest', () => {
 		const { plan, bodies } = rest('Long rest');
 		expect(plan.failed).toEqual([]);
-		expect(bodies.get('hit_points')).toBe('```sheet\ncurrent: 32\ntemp: 0\n```');
-		expect(bodies.get('hit_dice')).toBe('```sheet\ncurrent: 3\n```');
-		expect(bodies.get('spell_slots')).toBe('```sheet\nL1: 0\nL2: 0\n```');
+		expect(bodies.get('hit_points')).toBe('\n```sheet\ncurrent: 32\ntemp: 0\n```');
+		expect(bodies.get('hit_dice')).toBe('\n```sheet\ncurrent: 3\n```');
+		expect(bodies.get('spell_slots')).toBe('\n```sheet\nL1: 0\nL2: 0\n```');
 		expect(bodies.get('features')?.match(/Uses: 1 \/ 1/g)).toHaveLength(2);
 		expect(bodies.get('level')).toBe(bodiesOf(rests).get('level'));
 	});
