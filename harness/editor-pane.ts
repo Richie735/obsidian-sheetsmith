@@ -144,6 +144,13 @@ export interface PaneView {
 	 * that tests whether the block wraps inside its border.
 	 */
 	unsaved?: 'write' | 'write-path' | 'invalid';
+	/**
+	 * A JSON view's draft of the planted layout kept in the plugin's store
+	 * against its bytes, as toggling away from a dirty JSON view keeps one
+	 * (`docs/features/layout-json-view.md` §5), so the pane draws the block
+	 * saying it is there.
+	 */
+	keptJson?: boolean;
 }
 
 export interface PaneHost {
@@ -174,6 +181,7 @@ export async function renderEditorPane(
 
 	const plugin = fakePlugin(app);
 	if (view.unsaved === 'invalid' && path !== null) await keepInvalid(app, plugin, path);
+	if (view.keptJson === true && path !== null) await keepJsonDraft(app, plugin, path);
 	const pane = await openView(app, container, LayoutEditorView, plugin);
 	// Opened on the file it planted, the way a click in the file explorer
 	// opens one: the pane is bound to a file and never picks one for itself.
@@ -262,6 +270,24 @@ async function keepInvalid(
 		source: 'pane',
 		base,
 		text: serialiseLayout(layout),
+	});
+}
+
+/** `kept=json`'s seed: a draft not applied, kept against the planted bytes. */
+async function keepJsonDraft(
+	app: App,
+	plugin: ReturnType<typeof fakePlugin>,
+	path: string,
+): Promise<void> {
+	const file = app.vault.getFileByPath(path);
+	if (file === null) return;
+	const base = await app.vault.read(file);
+	plugin.unsavedLayouts.keep(path, {
+		source: 'json',
+		reason: 'draft',
+		message: '',
+		base,
+		text: base.replace('"columns": 12', '"columns": 10'),
 	});
 }
 

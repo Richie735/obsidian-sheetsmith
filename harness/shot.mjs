@@ -2517,6 +2517,100 @@ export const DEFAULTS = [
 		query: 'surface=editor&theme=dark&layout=broken',
 		size: '1400,420',
 	},
+	{
+		// The same state light, with **Edit as JSON** under the sentence: the
+		// in-app way to fix the file, and on a phone the only one
+		// (`docs/features/layout-json-view.md` §2). An ordinary button, not the
+		// pane's call to action.
+		name: 'editor-broken-light',
+		query: 'surface=editor&theme=light&layout=broken',
+		size: '1400,420',
+	},
+	{
+		// A JSON view's draft kept across a toggle (§5): the block in the
+		// standing slot under **Layout file**, with **Edit as JSON**, and the
+		// pane live under it.
+		name: 'editor-json-draft-light',
+		query: 'surface=editor&theme=light&kept=json&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'editor-json-draft-dark',
+		query: 'surface=editor&theme=dark&kept=json&bar=off',
+		size: '1400,500',
+	},
+	/*
+	 * The JSON view (`docs/features/layout-json-view.md` § In the harness), each
+	 * in both themes. On the Forged in the Dark starter: one screen of layout,
+	 * real formulas, so the dangling report has a formula to name.
+	 */
+	{
+		// Clean: the bar at the top, **No changes** muted, **Apply** disabled
+		// and **Discard** absent, line numbers, wrapped lines, token colors.
+		name: 'json-clean-light',
+		query: 'surface=json&theme=light&bar=off',
+		size: '1000,600',
+	},
+	{
+		name: 'json-clean-dark',
+		query: 'surface=json&theme=dark&bar=off',
+		size: '1000,600',
+	},
+	{
+		// Not parsing: a comma missing after `name`. **Does not parse**, the
+		// message line reading `Line 3: …`, and the diagnostic's gutter marker
+		// and underline on line 3.
+		name: 'json-error-light',
+		query: 'surface=json&theme=light&json=error&bar=off',
+		size: '1000,600',
+	},
+	{
+		name: 'json-error-dark',
+		query: 'surface=json&theme=dark&json=error&bar=off',
+		size: '1000,600',
+	},
+	{
+		// After an Apply that left a formula reading a removed id: the report
+		// block under the bar, which stays until the next Apply or reload.
+		name: 'json-dangling-light',
+		query: 'surface=json&theme=light&json=dangling&bar=off',
+		size: '1000,600',
+	},
+	{
+		name: 'json-dangling-dark',
+		query: 'surface=json&theme=dark&json=dangling&bar=off',
+		size: '1000,600',
+	},
+	{
+		// A phone, not parsing: the bar wraps, **Search**, **Discard** and
+		// **Apply** take the 44px floor under the coarse pointer, nothing
+		// scrolls sideways, and the message wraps in full.
+		name: 'json-phone-light',
+		query: 'surface=json&theme=light&json=error&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	{
+		name: 'json-phone-dark',
+		query: 'surface=json&theme=dark&json=error&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	{
+		// A phone with CodeMirror's search panel open through **Search**, the
+		// only route to it with no chord: the panel and its replace field fit
+		// the width.
+		name: 'json-phone-search-light',
+		query: 'surface=json&theme=light&json=error&search=open&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	{
+		name: 'json-phone-search-dark',
+		query: 'surface=json&theme=dark&json=error&search=open&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
 	/*
 	 * The component picker (`docs/features/component-picker.md`), every state
 	 * its Look criteria name. On `layout=canvas-demo` unless a view says
