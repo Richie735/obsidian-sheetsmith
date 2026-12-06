@@ -42,7 +42,7 @@ import {
 	listLayouts,
 } from '../layouts';
 import type SheetsmithPlugin from '../main';
-import { openSheetViews } from './sheet-view';
+import { flushSheets, refreshSheets, reloadSheets } from './open-sheets';
 
 export const VIEW_TYPE_LAYOUT_EDITOR = 'sheetsmith-layout-editor';
 
@@ -353,26 +353,21 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	 * importing `SheetView` — the editor layer reaching into the view layer
 	 * (`docs/PATTERNS.md` §2). With a view in the picture it belongs here, and
 	 * the shape is the one `ListContext` already uses: the editor asks, the host
-	 * does it.
+	 * does it. The loops themselves are `open-sheets.ts`'s, which the JSON view
+	 * and the vault's file events share.
 	 */
 	refreshSheets(): void {
-		for (const sheet of openSheetViews(this.app)) sheet.refresh();
+		refreshSheets(this.app);
 	}
 
-	/**
-	 * Every open sheet writes what it holds, before the editor rewrites notes.
-	 *
-	 * Sequential rather than `Promise.all`: these are vault writes, and the
-	 * migration that follows reads every one of the same files. The count is the
-	 * number of sheets a reader has on screen.
-	 */
+	/** Every open sheet writes what it holds, before the editor rewrites notes. */
 	async flushSheets(): Promise<void> {
-		for (const sheet of openSheetViews(this.app)) await sheet.flushSave();
+		await flushSheets(this.app);
 	}
 
 	/** Every open sheet re-reads its file, after the editor rewrote notes. */
 	async reloadSheets(): Promise<void> {
-		for (const sheet of openSheetViews(this.app)) await sheet.reload();
+		await reloadSheets(this.app);
 	}
 
 	/**
