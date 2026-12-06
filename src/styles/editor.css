@@ -268,6 +268,19 @@
 	margin-bottom: var(--size-4-2);
 }
 
+/* The same slot holding a kept JSON draft (`docs/features/layout-json-view.md`
+   §5), which is not a failure, so it takes none of the error box: no border,
+   no red. Bare, it read as stray body text, 16px against the rows' 13px labels
+   and flush at the leaf's edge, so it takes the rows' own measure instead: the
+   settings' small size, muted, and inset to the rows' inner edge, so its first
+   letter lines up with **Layout file** above it. Muted, never faint, which
+   would miss 4.5:1 at this size (`docs/UI.md` §6). */
+.sheetsmith-editor-kept-draft {
+	padding-inline: var(--size-4-4);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
 /* A tree row's own name: a button, so it has a tab stop and a focus ring —
    and stripped of the app's button chrome, because it is a name that answers
    a press rather than a thing that looks pressable. The row itself also
@@ -3079,4 +3092,161 @@
 .sheetsmith-groups-setting .setting-item-control {
 	flex-wrap: wrap;
 	justify-content: flex-end;
+}
+
+/* ------------------------------------------------------------------------ *
+ * The JSON view: a layout file as text, in the leaf the layout editor was in
+ * (`docs/features/layout-json-view.md` §4).
+ * ------------------------------------------------------------------------ */
+
+/* The view fills the leaf, and only the text scrolls: the bar and the message
+   line stay where an author can reach them, above a phone's keyboard. */
+.sheetsmith-layout-json-pane {
+	padding: 0;
+	overflow: hidden;
+}
+
+.sheetsmith-json-editor {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+/* One row that wraps, status first, the actions after it. At the top rather
+   than the foot, because a phone's keyboard covers the foot. */
+.sheetsmith-json-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-json-status {
+	flex: 1 1 auto;
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+}
+
+/* Clean: nothing for the author to do, so it steps back. Muted, never faint,
+   which would miss 4.5:1 at this size (`docs/UI.md` §6). */
+.sheetsmith-json-status-clean {
+	color: var(--text-muted);
+}
+
+.sheetsmith-json-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+/* **Discard** is drawn only while the draft is dirty. The app's button rule
+   sets a `display` of its own, which beats the user agent's `[hidden]`, so the
+   attribute is honoured here explicitly. */
+.sheetsmith-json-actions button[hidden] {
+	display: none;
+}
+
+/* The two lines between the bar and the text: an error, a report, a note. Each
+   wraps in full and is never clipped. */
+.sheetsmith-json-message,
+.sheetsmith-json-report,
+.sheetsmith-json-repair {
+	margin: var(--size-4-2) var(--size-4-3) 0;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-json-repair,
+.sheetsmith-json-report {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-json-report ul {
+	margin: var(--size-4-1) 0 0;
+	padding-inline-start: var(--size-4-5);
+}
+
+.sheetsmith-json-message[hidden],
+.sheetsmith-json-report[hidden],
+.sheetsmith-json-repair[hidden] {
+	display: none;
+}
+
+/* The text takes the rest of the leaf, and scrolls inside CodeMirror. A basis
+   of `auto` rather than 0, so a container with no definite height — none in
+   the app, whose leaf always has one — grows to the text rather than
+   collapsing it to nothing.
+
+   **No rule of its own above it**: the bar's `border-bottom` is the one line
+   between the bar and the text. This one drew a second, 8px under the first,
+   on the clean view where nothing sits between them, and read as a doubled
+   rule in the app. */
+.sheetsmith-json-text {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* The gap above the text only where a block sits between it and the bar —
+   the message line, the repair line or the report — so the block does not
+   touch the first line of JSON. Nothing shown, nothing added: the text starts
+   at the bar's line. */
+:is(.sheetsmith-json-message, .sheetsmith-json-repair, .sheetsmith-json-report):not([hidden])
+	~ .sheetsmith-json-text {
+	margin-top: var(--size-4-2);
+}
+
+.sheetsmith-json-text .cm-editor {
+	height: 100%;
+}
+
+/* The search panel's fields, wrapping at a phone's width rather than pushing
+   the leaf sideways. */
+.sheetsmith-json-text .cm-search {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.sheetsmith-json-text .cm-search input.cm-textfield {
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* A finger's floor on the three buttons, the one the head's picker takes
+   (`docs/UI.md` §7). */
+@media (pointer: coarse) {
+	.sheetsmith-json-actions button {
+		min-height: 44px;
+	}
+
+	.sheetsmith-json-search {
+		min-width: 44px;
+	}
+
+	/* The search panel under a finger: the fields and its buttons on the same
+	   44px floor, the checkboxes and the close glyph at 28px, the inline
+	   control's floor, where CodeMirror draws them 18px and the close 8 by 5. */
+	.sheetsmith-json-text .cm-search input.cm-textfield,
+	.sheetsmith-json-text .cm-search .cm-button {
+		min-height: 44px;
+	}
+
+	.sheetsmith-json-text .cm-search input[type='checkbox'] {
+		width: 28px;
+		height: 28px;
+	}
+
+	/* Each word centered on its larger box, rather than sat on its baseline. */
+	.sheetsmith-json-text .cm-search label {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.sheetsmith-json-text .cm-search [name='close'] {
+		min-width: 28px;
+		min-height: 28px;
+	}
 }

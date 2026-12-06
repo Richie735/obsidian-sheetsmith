@@ -6,6 +6,8 @@ import { convertJsonLayouts } from './layout-conversion';
 import { carriesLayoutKey } from './layout-notes';
 import { chooseStarterLayout } from './starters/picker';
 import { LayoutEditorView, openLayoutEditor } from './view/layout-editor-view';
+import { LayoutJsonView } from './view/layout-json-view';
+import { toggleLayoutMode } from './view/layout-mode';
 import { openAsSheet } from './view/open-as-sheet';
 import { SheetView } from './view/sheet-view';
 
@@ -126,6 +128,37 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 			// Same guard as undo above: silent on an empty stack rather than
 			// claiming a redo that did not occur.
 			if (!checking) announce(view.redo(), 'Redone.');
+			return true;
+		},
+	});
+
+	// The layout editor's way to the same file as text and back
+	// (`docs/features/layout-json-view.md` §2): available while either view
+	// is active and bound to a file, with no default hotkey for the reason
+	// the undo commands above give.
+	plugin.addCommand({
+		id: 'toggle-layout-json',
+		name: 'Toggle JSON editing',
+		checkCallback: (checking) => {
+			const { workspace } = plugin.app;
+			const view =
+				workspace.getActiveViewOfType(LayoutEditorView) ??
+				workspace.getActiveViewOfType(LayoutJsonView);
+			if (!view?.file) return false;
+			if (!checking) void toggleLayoutMode(plugin, view);
+			return true;
+		},
+	});
+
+	// A command as well as the view's own Mod+S, so the chord can be rebound
+	// like any other. Offered only while there is something to apply.
+	plugin.addCommand({
+		id: 'apply-layout-json',
+		name: 'Apply layout JSON',
+		checkCallback: (checking) => {
+			const editor = plugin.app.workspace.getActiveViewOfType(LayoutJsonView)?.editor;
+			if (!editor?.dirty) return false;
+			if (!checking) void editor.apply();
 			return true;
 		},
 	});

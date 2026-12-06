@@ -105,7 +105,7 @@ describe('countAdoptions', () => {
 		const app = new App();
 		await app.vault.create('A.md', note('L', ['AC', FENCE], ['Armour class', FENCE]));
 		await app.vault.create('B.md', note('L', ['Armour class', FENCE]));
-		expect((await countAdoptions(asApp(app), 'L', ['Armour class'], 'AC')).notes).toBe(1);
+		expect((await countAdoptions(asApp(app), 'L', ['Armour class'], new Map([['Armour class', 'AC']]))).notes).toBe(1);
 	});
 
 	it('neither counts nor reports a note it cannot read', async () => {

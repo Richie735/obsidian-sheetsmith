@@ -31,6 +31,7 @@
 
 import { App, Notice } from 'obsidian';
 import { layoutCandidates } from './layout-notes';
+import { AdoptionSubject, adoptionReport } from './section-adoption';
 import { EntryAddress } from './types';
 import {
 	getSection,
@@ -483,29 +484,83 @@ export function unreadableClause(count: number): string {
 	} left alone`;
 }
 
+/** The open sheets, as the bracket around a migration needs them. */
+export interface OpenSheetsBracket {
+	/** Every open sheet writes what it holds, before notes are rewritten. */
+	flushSheets(): Promise<void>;
+	/** Every open sheet re-reads its file, after notes were rewritten. */
+	reloadSheets(): Promise<void>;
+	/** Redraw every open sheet from what it holds, where nothing was rewritten. */
+	refreshSheets(): void;
+}
+
+/** What one layout write carries into character notes. */
+export interface RenameCarry {
+	/** Every rename, in an order that migrates. */
+	intents: readonly RenameIntent[];
+	/** Labels a component now holds that none did before, for the adoption report. */
+	arrivals: readonly string[];
+	/** Who shows a kept section, in the adoption's words. */
+	subject: AdoptionSubject;
+	/**
+	 * Sentences the caller says about the same write, after the migration so
+	 * they count notes under the labels those now hold: a level list's reorder.
+	 */
+	after?: () => Promise<readonly string[]>;
+}
+
 /**
- * Migrate every character note this layout reaches, and report the outcome
- * through one `Notice` — fired once, and only where something happened.
+ * Carry one layout write's renames into every character note this layout
+ * reaches, and say it in one `Notice`, fired only where something happened.
  *
- * `trailing` is a sentence the caller has to say about the same gesture, and it
- * goes into the same `Notice` after the migration's own: a label commit that
- * also lands on a section notes already hold (`section-adoption.ts`). One
- * gesture, one notice, and the migration's wording is untouched by it.
+ * **The one bracket both editors run**, the visual pane's `persist` for its one
+ * rename and the JSON view's Apply for all of its (`docs/PATTERNS.md` §1's
+ * second consumer): flush the open sheets, count the adoptions, migrate, word
+ * it, reload. Written twice, the copies disagreed on which note a collision
+ * already covered.
  *
- * The one entry point `editor/layout-editor.ts`'s `persist()` calls, after
- * the layout file's own write has resolved: this module never runs ahead of
- * that write, so a layout write that fails leaves every character note
- * untouched.
+ * - **The flush comes first** because a sheet's edits reach disk through
+ *   Obsidian's two-second `requestSave` debounce: without it a value typed a
+ *   moment ago was not on disk for the scan, which migrated nothing, and the
+ *   pending write then landed the old heading under a layout that no longer
+ *   named it.
+ * - **The adoption is counted between the flush and the migration**, and it has
+ *   to be: after the migration a renamed note holds the new label too and cannot
+ *   be told from one that already held it. A note holding a renamed label's old
+ *   label as well is the migration's collision, counted there, so it is passed
+ *   over here (`section-adoption.ts`).
+ * - **`reloadSheets` is the return half** wherever a note may have been
+ *   rewritten, and it renders from what the migration wrote. Refreshing instead
+ *   drew a renamed component off the stale text, blank, and the next edit on
+ *   that sheet wrote the migration back out.
+ *
+ * Runs only after the layout file's own write has resolved, so a layout write
+ * that fails leaves every character note untouched.
  */
-export async function reportComponentRename(
+export async function carryRenames(
 	app: App,
 	layoutName: string,
-	intent: RenameIntent,
-	trailing: string | null = null,
+	sheets: OpenSheetsBracket,
+	carry: RenameCarry,
 ): Promise<void> {
-	const summary = await migrateComponentRename(app, layoutName, intent);
-	const message = [migrationMessage(intent, summary), trailing]
-		.filter((part): part is string => part !== null)
-		.join(' ');
-	if (message !== '') new Notice(message);
+	await sheets.flushSheets();
+	const without = new Map<string, string>();
+	for (const intent of carry.intents) {
+		if (intent.kind === 'label') without.set(intent.to, intent.from);
+	}
+	const adoption =
+		carry.arrivals.length === 0
+			? null
+			: await adoptionReport(app, layoutName, carry.arrivals, carry.subject, without);
+	const sentences: string[] = [];
+	for (const intent of carry.intents) {
+		const summary = await migrateComponentRename(app, layoutName, intent);
+		const said = migrationMessage(intent, summary);
+		if (said !== null) sentences.push(said);
+	}
+	if (adoption !== null) sentences.push(adoption);
+	if (carry.after !== undefined) sentences.push(...(await carry.after()));
+	if (sentences.length > 0) new Notice(sentences.join(' '));
+	if (carry.intents.length > 0) await sheets.reloadSheets();
+	else sheets.refreshSheets();
 }

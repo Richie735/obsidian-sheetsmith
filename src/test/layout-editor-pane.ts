@@ -701,6 +701,7 @@ export async function holdUnsaved(
 	await showFile(harness.pane, away);
 	harness.plugin.unsavedLayouts.keep(harness.path, {
 		...unsaved,
+		source: 'pane',
 		base,
 		text: serialiseLayout(layout),
 	});

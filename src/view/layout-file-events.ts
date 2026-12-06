@@ -32,6 +32,7 @@ import { countNotesNaming } from '../layout-notes';
 import { offerLayoutCopy } from '../editor/layout-copy';
 import { deletedSentence } from '../editor/unsaved-layouts';
 import type SheetsmithPlugin from '../main';
+import { forgetJsonLayout, renameJsonLayout } from './layout-mode';
 import { refreshSheets } from './open-sheets';
 
 /**
@@ -122,6 +123,7 @@ export function registerLayoutFileEvents(plugin: SheetsmithPlugin): void {
 				// folder can be kept too. Writing it back would recreate the
 				// file, so it goes, and says so with the only copy left
 				// (`docs/features/unsaveable-layout.md` §4).
+				forgetJsonLayout(plugin, file.path);
 				const kept = plugin.unsavedLayouts.take(file.path);
 				if (kept !== undefined) {
 					const basename = basenameOfPath(file.path);
@@ -135,6 +137,7 @@ export function registerLayoutFileEvents(plugin: SheetsmithPlugin): void {
 				// Before the folder filter, for the delete's reason: a kept layout
 				// follows its file wherever it moves.
 				plugin.unsavedLayouts.rename(oldPath, file.path);
+				renameJsonLayout(plugin, oldPath, file.path);
 				const folder = plugin.settings.layoutFolder;
 				if (!inFolder(file) && !isLayoutPath(oldPath, folder)) return;
 				refreshSheets(plugin.app);

@@ -76,9 +76,11 @@ export function sectionLabels(root: ComponentConfig): string[] {
  * lookup the sheet itself makes, so the scan and the reader cannot disagree
  * about what a label matches.
  *
- * `without` is for a rename: a note that also holds a section under the *old*
- * label is the migration's collision, which the migration counts and words
- * itself, so it is not counted twice.
+ * `without` is for a rename, each label mapped to the label it was renamed
+ * from: a note that also holds a section under the *old* label is the
+ * migration's collision for that label, which the migration counts and words
+ * itself, so it is not counted twice. Per label, since one Apply in the JSON
+ * view can rename several components and land others on kept sections.
  *
  * **Every candidate is settled by its own parsed `layoutName`**, the sheet's
  * own reader, so a layout named `12` — undecidable in the frontmatter cache —
@@ -96,7 +98,7 @@ export async function countAdoptions(
 	app: App,
 	layoutName: string,
 	labels: readonly string[],
-	without?: string,
+	without: ReadonlyMap<string, string> = new Map(),
 ): Promise<Adoption> {
 	const held = new Set<string>();
 	let notes = 0;
@@ -106,10 +108,11 @@ export async function countAdoptions(
 		try {
 			const note = parseCharacter(await app.vault.cachedRead(file));
 			if (note.layoutName !== layoutName) continue;
-			if (without !== undefined && getSection(note, without) !== undefined) continue;
-			found = labels.filter(
-				(label) => (getSection(note, label)?.body.trim() ?? '') !== '',
-			);
+			found = labels.filter((label) => {
+				const from = without.get(label);
+				if (from !== undefined && getSection(note, from) !== undefined) return false;
+				return (getSection(note, label)?.body.trim() ?? '') !== '';
+			});
 		} catch {
 			// Unreadable or unparseable: not counted, and not reported (header).
 			continue;
@@ -164,7 +167,7 @@ export async function adoptionReport(
 	layoutName: string,
 	labels: readonly string[],
 	subject: AdoptionSubject,
-	without?: string,
+	without?: ReadonlyMap<string, string>,
 ): Promise<string | null> {
 	return adoptionSentence(
 		await countAdoptions(app, layoutName, labels, without),

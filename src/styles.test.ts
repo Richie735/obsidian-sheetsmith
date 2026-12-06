@@ -6632,3 +6632,41 @@ describe("a pool's value sits against its ceiling's slash", () => {
 		for (const rule of values) expect(valueIn(rule.body, 'text-align') ?? 'center').toBe('center');
 	});
 });
+
+/*
+ * The JSON view draws one line between its bar and its text: the bar's
+ * `border-bottom` (`docs/features/layout-json-view.md` §4). A second, the text's
+ * own `border-top`, once drew a doubled rule 8px under the first in the app.
+ * Read over every rule naming a `sheetsmith-json-` class, at any depth, so a
+ * rule moved into a media block is still seen. CodeMirror's own theme in
+ * `editor/json-codemirror.ts` is injected at runtime and never reaches this
+ * file (`docs/BACKLOG.md` § Patterns); it draws no line above the text either.
+ */
+describe('the JSON view draws one line under its bar', () => {
+	const json = rules(CSS_WITHOUT_COMMENTS).filter((rule) => /\.sheetsmith-json-/.test(rule.selector));
+	const borders = json.flatMap((rule) =>
+		declarations(rule.body)
+			.filter((one) => /^border(?:-top|-bottom|-block(?:-start|-end)?)?\s*:/.test(one))
+			.map((one) => `${rule.selector} { ${one} }`),
+	);
+
+	it('finds the view\'s rules', () => {
+		expect(json.length).toBeGreaterThan(10);
+	});
+
+	it('is the bar\'s border-bottom and nothing else', () => {
+		expect(borders).toEqual([
+			'.sheetsmith-json-bar { border-bottom: 1px solid var(--background-modifier-border) }',
+		]);
+	});
+
+	it('spaces the text from the bar only behind a block shown between them', () => {
+		const text = json.filter((rule) => selectorList(rule.selector).includes('.sheetsmith-json-text'));
+		for (const rule of text) {
+			expect(declarations(rule.body).some((one) => one.startsWith('margin'))).toBe(false);
+		}
+		const spaced = json.filter((rule) => /~\s*\.sheetsmith-json-text$/.test(rule.selector));
+		expect(spaced).toHaveLength(1);
+		expect(spaced[0]?.selector).toContain(':not([hidden])');
+	});
+});

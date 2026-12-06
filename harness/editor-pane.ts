@@ -259,6 +259,7 @@ async function keepInvalid(
 	plugin.unsavedLayouts.keep(path, {
 		reason: 'invalid',
 		message,
+		source: 'pane',
 		base,
 		text: serialiseLayout(layout),
 	});

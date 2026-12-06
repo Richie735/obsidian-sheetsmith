@@ -9,7 +9,7 @@ import { modalButton, modalIsOpen, openModal, pressModalButton } from '../test/m
 import { encodeComponentCopy, layoutFingerprint } from '../parse/component-clipboard';
 import { CardConfig } from '../components/card';
 import { cardSet, CardSetConfig } from '../components/card-set';
-import { App, MarkdownRenderer, Notice, Platform } from '../test/obsidian-stub';
+import { App, MarkdownRenderer, Notice, Platform, WorkspaceLeaf } from '../test/obsidian-stub';
 import { fakePlugin, LAYOUT_FOLDER } from '../test/plugin';
 import { pressDown, release } from '../test/pointer';
 import { openView, showFile } from '../test/workspace';
@@ -455,6 +455,50 @@ describe('a layout file the editor cannot read', () => {
 		expect(
 			pane.contentEl.querySelector('.sheetsmith-editor-panel'),
 		).toBeNull();
+	});
+
+	it('offers Edit as JSON under the cannot-be-edited sentence, which switches the leaf', async () => {
+		const app = new App();
+		await app.vault.createFolder(LAYOUT_FOLDER);
+		const path = `${LAYOUT_FOLDER}/Broken.sheetsmith`;
+		await app.vault.create(path, '{ not json');
+
+		const pane = await openView(app, document.body, LayoutEditorView, fakePlugin(app));
+		await showFile(pane, path);
+
+		const error = pane.contentEl.querySelector('.sheetsmith-error');
+		const button = error?.querySelector<HTMLButtonElement>(
+			'button[data-sheetsmith-focus="edit-as-json"]',
+		);
+		expect(button?.textContent).toBe('Edit as JSON');
+		// An ordinary button: a recovery, not the pane's call to action.
+		expect(button?.classList.contains('mod-cta')).toBe(false);
+		button!.click();
+		await tick();
+		const leaf = pane.leaf as unknown as WorkspaceLeaf;
+		expect(leaf.viewStates.at(-1)).toEqual({
+			type: 'sheetsmith-layout-json',
+			state: { file: path },
+		});
+	});
+
+	it('offers no Edit as JSON where the file cannot be read at all', async () => {
+		const app = new App();
+		await app.vault.createFolder(LAYOUT_FOLDER);
+		const path = `${LAYOUT_FOLDER}/Locked.sheetsmith`;
+		await app.vault.create(path, serialiseLayout(fixture()));
+		const read = app.vault.read.bind(app.vault);
+		app.vault.read = async (file) => {
+			if (file.path === path) throw new Error('permission denied');
+			return read(file);
+		};
+
+		const pane = await openView(app, document.body, LayoutEditorView, fakePlugin(app));
+		await showFile(pane, path);
+
+		const error = pane.contentEl.querySelector('.sheetsmith-error');
+		expect(error?.textContent).toBe('"Locked" cannot be read: permission denied');
+		expect(error?.querySelector('button')).toBeNull();
 	});
 });
 
@@ -6184,6 +6228,56 @@ function ownClipboard(): void {
 		},
 	});
 }
+
+describe('a JSON draft kept for the layout', () => {
+	/** Keep a JSON view's draft of the open file against `base`, and reopen it. */
+	async function keepDraft(base: string): Promise<void> {
+		await harness.app.vault.create(OTHER, serialiseLayout(otherSheet()));
+		await showFile(harness.pane, OTHER);
+		harness.plugin.unsavedLayouts.keep(harness.path, {
+			source: 'json',
+			reason: 'draft',
+			message: '',
+			base,
+			text: '{ "name": "Test sheet", ',
+		});
+		await showFile(harness.pane, harness.path);
+	}
+
+	it('says the draft is there on matching bytes, and does not restore it', async () => {
+		harness = await open();
+		const before = await harness.raw();
+		await keepDraft(before);
+
+		expect(unsavedBlock(harness)).toBe(
+			'"Test sheet" has JSON edits not applied. Open it as JSON to apply or discard them.Edit as JSON',
+		);
+		// A working pane's notice, not a failure: the slot's class, never red.
+		const block = harness.container.querySelector('.sheetsmith-editor-unsaved');
+		expect(block?.classList.contains('sheetsmith-error')).toBe(false);
+		// The pane drew the file, and the store still holds the draft for the
+		// JSON view: its text does not parse, so it is never the pane's to take.
+		expect(harness.container.querySelector('.sheetsmith-editor-panel')).not.toBeNull();
+		expect(harness.plugin.unsavedLayouts.peek(harness.path)?.source).toBe('json');
+		expect(await harness.raw()).toBe(before);
+	});
+
+	it('draws nothing for a draft kept against other bytes, and drops the block once an edit moves the file', async () => {
+		harness = await open();
+		await keepDraft('{"name":"Elsewhere"}');
+		expect(unsavedBlock(harness)).toBeNull();
+
+		await harness.app.vault.delete(harness.app.vault.getFileByPath(OTHER)!);
+		harness.plugin.unsavedLayouts.take(harness.path);
+		await keepDraft(await harness.raw());
+		expect(unsavedBlock(harness)).not.toBeNull();
+		control(harness, 'edit-hit_points').click();
+		await settle(harness.pane);
+		await relabel(harness, 'Health');
+		await settle(harness.pane);
+		expect(unsavedBlock(harness)).toBeNull();
+	});
+});
 
 describe('leaving a layout the pane could not save', () => {
 	beforeEach(async () => {
