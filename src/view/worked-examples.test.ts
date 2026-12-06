@@ -438,7 +438,7 @@ sheet-layout: Blades in the Dark
 		expect(sheet.resolvedFor('encumbrance').derived).toBeNull();
 		expect(sheet.resolvedFor('items').derived).toBeNull();
 		expect(sheet.explainFor('items', 'derived')).toBe(
-			'"inventory" holds no rows for count() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+			'"inventory" holds no rows for count() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 		);
 	});
 

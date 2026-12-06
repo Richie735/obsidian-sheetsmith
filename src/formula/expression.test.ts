@@ -353,7 +353,7 @@ describe('what an aggregate says when it cannot be read', () => {
 
 	it('says a component holds no rows rather than that it does not exist', () => {
 		expect(() => evaluate('sum(armour_class, Weight)', empty, over)).toThrow(
-			'"armour_class" holds no rows for sum() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+			'"armour_class" holds no rows for sum() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 		);
 		expect(() => evaluate('sum(inventroy, Weight)', empty, over)).toThrow(
 			'There is no table called "inventroy" on this sheet. An aggregate names a component by its layout id, which is not the heading shown on its card.',

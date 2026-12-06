@@ -254,7 +254,7 @@ export const FORMULA_SECTIONS: readonly FormulaSection[] = [
 			{
 				formula: 'count(spell_slots)',
 				gives: {
-					error: '"spell_slots" holds no rows for count() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.',
+					error: '"spell_slots" holds no rows for count() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
 				},
 				note: 'a Track has no rows to walk',
 			},

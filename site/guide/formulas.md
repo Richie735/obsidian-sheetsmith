@@ -56,8 +56,6 @@ To find a name, start typing in a formula field in the layout editor, which sugg
 
 `sum(table, per row, condition)` adds up a value worked out once per row, and `count(table, condition)` counts rows. The first argument names a Table, a Record set, a Roster or a Stat block, and the condition is optional. The rest is worked out once for each row, reading that row's columns by key first, then the sheet.
 
-The sentence for a component with no rows says *Only a table does*. It means any of the four.
-
 <!--@include: ../.generated/guide/formulas/rows.md-->
 
 **Rows a character adds are counted like any other.** That is how a formula reaches them at all, since those rows have no name of their own, and the [Level history](/guide/recipes#level-history) recipe is built on it. An empty table counts as 0, not as an error. One bad row fails the whole sum, and the sentence names the row.
