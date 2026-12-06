@@ -46,7 +46,7 @@ Forms a character turns into, each changing Armor class and Speed, one in play a
 It is a Stat block, the same example as the [Stat block page](/components/stat-block):
 
 - **One at a time by** names the toggle that says which form is in play, here Active. Choosing a form in the picker turns it on and the others off.
-- **Uses** is how many switches the character has, drawn as rings beside the picker, and **Choosing spends a use** spends one each time a form is put in play.
+- **Uses** counts the character's switches, drawn as rings beside the picker, and **Choosing spends a use** spends one each time a form is put in play. Uses do not limit switching: at 0 a form can still be chosen, and nothing is spent.
 - **Modifiers** is the field where each form writes what it changes, such as `armor_class = 13; speed = 40` for the Wolf.
 - **The cards a form changes read `mod.self`.** Armor class and Speed are `value + mod.self`. Without it, a card takes no modifiers.
 
