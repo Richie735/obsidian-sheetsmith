@@ -170,6 +170,50 @@ describe('opening a layout', () => {
 		expect(wrote()).toBe(0);
 	});
 
+	it("keeps a hand-formatted layout's bytes until an edit changes the layout", async () => {
+		// A JSON view's Apply writes the author's own text, so the next visual
+		// write must not reformat it for nothing (`docs/features/layout-json-view.md`,
+		// § Data and file model). Two-space indent, keys out of the canonical
+		// order, and a position spelled height first.
+		const app = new App();
+		await app.vault.createFolder(LAYOUT_FOLDER);
+		const path = `${LAYOUT_FOLDER}/Hand.sheetsmith`;
+		const hand = [
+			'{',
+			'  "components": [',
+			'    { "position": { "height": 1, "width": 2, "row": 1, "col": 1 }, "label": "Armour class", "type": "card", "id": "armour" },',
+			'    { "type": "pool", "id": "hit_points", "label": "Hit points", "position": { "col": 3, "row": 1, "width": 4, "height": 1 } }',
+			'  ],',
+			'  "name": "Hand"',
+			'}',
+		].join('\n');
+		await app.vault.create(path, hand);
+		const pane = await openView(app, document.body, LayoutEditorView, fakePlugin(app));
+		await showFile(pane, path);
+		const local: Harness = { ...harness, container: pane.contentEl, pane, app, path };
+		const wrote = writes(local);
+		for (const id of ['armour', 'hit_points']) {
+			control(local, `edit-${id}`).click();
+			await settle(pane);
+		}
+		// A commit that leaves the layout as it was: the blank key cleared again.
+		control(local, 'edit-armour').click();
+		await settle(pane);
+		type(control<HTMLInputElement>(local, 'cfg-armour-key'), '');
+		await settle(pane);
+		expect(wrote()).toBe(0);
+		const file = app.vault.getFileByPath(path);
+		if (file === null) throw new Error('gone');
+		expect(await app.vault.read(file)).toBe(hand);
+
+		type(control<HTMLInputElement>(local, 'cfg-armour-key'), 'AC');
+		await settle(pane);
+		expect(wrote()).toBe(1);
+		const written = await app.vault.read(file);
+		expect(written).toBe(serialiseLayout(parseLayout(written)));
+		expect(parseLayout(written).components[0]).toMatchObject({ id: 'armour', key: 'AC' });
+	});
+
 	it('restores the file exactly when an edit is undone', async () => {
 		// Constraint 3 is about character notes, but a layout that comes back
 		// spelled differently after a change and its reversal is the same

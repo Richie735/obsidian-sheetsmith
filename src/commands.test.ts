@@ -130,15 +130,50 @@ describe('the undo and redo commands', () => {
 		expect(Notice.messages).not.toContain('Undone.');
 	});
 
-	it('undoes the step before a write in flight that changed no bytes, and says so', async () => {
+	it('undoes the step before a commit that changed nothing, and says so', async () => {
 		const original = await app.vault.read(app.vault.getFileByPath(HOME)!);
 		max('20');
 		await settle(pane);
-		holdNext = true;
-		// The same value again: a write goes out and changes nothing.
+		const writes = app.vault.modify.bind(app.vault);
+		let wrote = 0;
+		app.vault.modify = async (file, content) => {
+			wrote += 1;
+			return writes(file, content);
+		};
+		// The same value again: the layout is unchanged, so no write goes out
+		// at all (the canonical no-op rule, `docs/features/layout-json-view.md`
+		// § Data and file model), and the step undone is the one before it.
 		max('20');
 		await tick();
+		await settle(pane);
+		expect(wrote).toBe(0);
+
+		run('layout-editor-undo');
+		await tick();
+		await settle(pane);
+
+		expect(await app.vault.read(app.vault.getFileByPath(HOME)!)).toBe(original);
+		expect(Notice.messages).toEqual(['Undone.']);
+	});
+
+	it('undoes the step before a write in flight that changed no bytes, and says so', async () => {
+		max('20');
+		await settle(pane);
+		const writes = app.vault.modify.bind(app.vault);
+		let wrote = 0;
+		app.vault.modify = async (file, content) => {
+			if (file.path === HOME) wrote += 1;
+			return writes(file, content);
+		};
+		holdNext = true;
+		max('30');
+		await tick();
 		expect(held).not.toBeNull();
+		// The same value again while the first is still out: the no-op rule
+		// stands aside while a write is in flight (`inFlight.length`), so a
+		// second write goes out and changes no bytes against the first.
+		max('30');
+		await tick();
 
 		run('layout-editor-undo');
 		held!.resolve();
@@ -146,7 +181,8 @@ describe('the undo and redo commands', () => {
 		await tick();
 		await settle(pane);
 
-		expect(await app.vault.read(app.vault.getFileByPath(HOME)!)).toBe(original);
+		expect(wrote).toBe(3);
+		expect(await maxOnDisk()).toBe('20');
 		expect(Notice.messages).toEqual(['Undone.']);
 	});
 });

@@ -32,7 +32,7 @@ import { isResolvedLayout, listLayouts } from '../layouts';
 import { ListContext } from './list-fields';
 import { PickerChoice } from './picker-catalog';
 import type SheetsmithPlugin from '../main';
-import { Layout, parseLayout, serialiseLayout } from '../parse/layout';
+import { Layout, parseLayout, serialiseChecked, serialiseLayout } from '../parse/layout';
 import { WalkEntry } from '../parse/layout-walk';
 import { parseFunctions } from '../formula/functions';
 import { layoutVocabulary, Vocabulary } from '../formula/vocabulary';
@@ -118,6 +118,15 @@ const ID_RENAME_GONE = 'Not renamed, because this layout is no longer open here.
 /** The message an unknown thrown value carries. */
 function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/** The canonical serialisation of `source`, or null where it does not parse. */
+function canonicalOf(source: string): string | null {
+	try {
+		return serialiseChecked(parseLayout(source));
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -315,6 +324,19 @@ export class LayoutEditorSection {
 	 * write resolves.
 	 */
 	private expected: string | null = null;
+	/**
+	 * The canonical serialisation of what `onDisk` holds, or null where it does
+	 * not parse or nothing is loaded (`docs/features/layout-json-view.md`, § Data
+	 * and file model).
+	 *
+	 * **What a `persist` that changed nothing is recognised by.** `onDisk` is
+	 * the file's own bytes, which after a JSON view's Apply are the author's —
+	 * hand-indented, keys in their order — so comparing a fresh serialisation
+	 * with them would call every commit a change, rewrite the file in canonical
+	 * form and push an undo step for nothing. Comparing with this instead keeps
+	 * an author's formatting until an edit actually changes the layout.
+	 */
+	private canonical: string | null = null;
 	/**
 	 * The texts of the writes still in flight, so the pane's own write coming
 	 * back through the vault's `modify` is recognised by `holds()` before it has
@@ -716,6 +738,7 @@ export class LayoutEditorSection {
 		this.layout = null;
 		this.onDisk = null;
 		this.expected = null;
+		this.canonical = null;
 		this.unsaved = null;
 		this.drafts.clear();
 		this.undoStack.clear();
@@ -851,6 +874,7 @@ export class LayoutEditorSection {
 				this.layout = this.restoreHeld(kept.text);
 				this.onDisk = source;
 				this.expected = source;
+				this.canonical = canonicalOf(source);
 				this.unsaved = { reason: kept.reason, message: kept.message };
 			} else {
 				if (kept !== undefined) {
@@ -882,6 +906,7 @@ export class LayoutEditorSection {
 				// parse then serialise with nothing changed is byte-identical.
 				this.onDisk = source;
 				this.expected = source;
+				this.canonical = serialiseLayout(this.layout);
 			}
 		}
 		const layout = this.layout;
@@ -1852,8 +1877,7 @@ export class LayoutEditorSection {
 		if (!file || !this.layout) return false;
 		let serialised: string;
 		try {
-			serialised = serialiseLayout(this.layout);
-			parseLayout(serialised);
+			serialised = serialiseChecked(this.layout);
 		} catch (error) {
 			// A fresh edit forgets what a redo could have replayed even where it
 			// is itself refused, the standard rule the recorded branch keeps.
@@ -1863,6 +1887,16 @@ export class LayoutEditorSection {
 			}
 			this.hold({ reason: 'invalid', message: messageOf(error) });
 			return false;
+		}
+		/*
+		 * **Nothing changed, so nothing is written**: the layout serialises to
+		 * what the file already holds, read canonically, with no write out and
+		 * nothing held unsaved. On a file this pane wrote that is the same bytes
+		 * again; on one an author formatted by hand (`layout-json-view.md`) it is
+		 * their formatting, which a write here would reformat for no edit.
+		 */
+		if (this.unsaved === null && this.inFlight.length === 0 && serialised === this.canonical) {
+			return true;
 		}
 		// A fresh edit forgets what a redo could have replayed, as every editor's
 		// undo does; only where it changes a byte.
@@ -1917,6 +1951,7 @@ export class LayoutEditorSection {
 		if (this.file === file) {
 			const before = this.onDisk;
 			this.onDisk = serialised;
+			this.canonical = serialised;
 			if (push && before !== null && before !== serialised) {
 				this.undoStack.push({ text: before, ...(renamed !== undefined ? { renamed } : {}) });
 			}
