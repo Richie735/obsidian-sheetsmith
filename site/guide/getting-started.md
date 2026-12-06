@@ -27,6 +27,8 @@ The same layout, written out whole, once arranged:
 
 <!--@include: ../.generated/guide/getting-started/getting-started.layout.md-->
 
+To edit a layout as this JSON instead, select **Edit as JSON** in the layout editor's header, change the text, and select **Apply**.
+
 ## Make a character
 
 Run **Sheetsmith: Create a character** and choose the layout. The character is an ordinary note, and it opens as a sheet. Until you set a value it holds only the frontmatter line naming its layout.

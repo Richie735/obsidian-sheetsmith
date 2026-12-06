@@ -1815,7 +1815,9 @@ is no global error state, and a broken component never blanks the page.
 
 A pane's own failure appears in its outline, under the **Layout file** row: the
 file cannot be read, cannot be edited, or holds changes not saved. That is the
-pane's place, not a global one, and it never displaces the row.
+pane's place, not a global one, and it never displaces the row. The JSON view's
+own failure appears in its message line under its bar, which is that view's place
+as the outline is the pane's (`docs/features/layout-json-view.md` §4).
 
 Error text names the fix: `"max: 'con' is not defined on this sheet"`, not
 `"could not resolve"`.

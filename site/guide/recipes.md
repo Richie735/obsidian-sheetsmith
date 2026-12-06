@@ -1,6 +1,6 @@
 # Recipes
 
-Whole small layouts, each solving one thing. Every recipe prints its layout file and the character note beside it, so you can paste the layout through **New layout** and try it.
+Whole small layouts, each solving one thing. Every recipe prints its layout file and the character note beside it, so you can paste the layout through **New layout** and try it, or paste it over an existing layout's text with **Edit as JSON** and select **Apply**.
 
 ## Circles that fill
 
