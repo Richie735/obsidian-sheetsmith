@@ -6739,3 +6739,100 @@ export function groupTargetSamples(variant: GroupTargetVariant): Sample[] {
 		},
 	];
 }
+
+/**
+ * Round Tracks, one card per state a segment can be drawn in
+ * (`docs/features/track-segment-shape.md`, Held by eye). Every Track but the two
+ * square ones takes `shape: 'round'`, so the round and the square of the same
+ * run sit side by side and can be measured against each other:
+ *
+ * - **Round** and **Square**: five at 2, full circles beside empty ones, and the
+ *   square run of the same count, which must be the same length (state 6).
+ * - **Round (two marks)** and **Square (two marks)**: the pill against the
+ *   square segment it replaces, one and a half lit, same width (states 1, 6).
+ * - **Round (four marks)**: four pills of four marks at 6, the second half lit;
+ *   the `hold` view presses it to draw the pending ghost past the fill (state 1).
+ * - **Round (granted)**: `3 + mod.self` with the Talisman's two, at 4, so the
+ *   granted tail of two dashed circles follows a wider join, one lit (state 2).
+ * - **Round (shackled)**: `5 + mod.self` with the Shackles' −2, holding 4, so one
+ *   slashed filled circle and one slashed empty one (state 3).
+ * - **Round (over)** and **Round (far)**: a `count: 3` run holding 5, two over;
+ *   and one holding 150, whose over part is the `+147` pill (state 3).
+ * - **Round (named)**: levels carrying `E` and `☠`, at 2, so the `E` is on a lit
+ *   circle and the `☠` on an empty one, for the ink measurement (state 4).
+ * - **Round (harm)**: six at 4, deepening toward the last circle (state 5).
+ * - **Death saves**: the row set the recipe draws, successes progress and
+ *   failures harm, the class on both runs.
+ * - **Inspiration**: a checkbox, one segment of one mark, beside Death saves, so
+ *   the level ring and a round run are seen together. It carries
+ *   `shape: 'round'` too, which a flag does not read: the ring is a ring either
+ *   way.
+ */
+export function roundTrackSamples(): Sample[] {
+	const fence = (...lines: string[]) => ['```sheet', ...lines, '```'].join('\n');
+	const run = (
+		id: string,
+		label: string,
+		col: number,
+		row: number,
+		config: Record<string, unknown>,
+		value: string,
+		round = true,
+	): Sample => ({
+		config: {
+			id,
+			type: 'track',
+			label,
+			position: { col, row, width: 4, height: 1 },
+			...(round ? { shape: 'round' } : {}),
+			...config,
+		},
+		body: fence(`value: ${value}`),
+	});
+	return [
+		run('round_plain', 'Round', 1, 1, { count: 5 }, '2'),
+		run('square_plain', 'Square', 5, 1, { count: 5 }, '2', false),
+		run('round_two_marks', 'Round (two marks)', 9, 1, { count: 3, marks: 2 }, '3'),
+		run('square_two_marks', 'Square (two marks)', 1, 2, { count: 3, marks: 2 }, '3', false),
+		run('round_quartered', 'Round (four marks)', 5, 2, { count: 4, marks: 4 }, '6'),
+		run('round_granted', 'Round (granted)', 9, 2, { count: '3 + mod.self' }, '4'),
+		run('round_shackled', 'Round (shackled)', 1, 3, { count: '5 + mod.self' }, '4'),
+		run('round_over', 'Round (over)', 5, 3, { count: 3 }, '5'),
+		run('round_far', 'Round (far)', 9, 3, { count: 3 }, '150'),
+		run('round_named', 'Round (named)', 1, 4, { levels: ['Rested', 'Tired:E', 'Spent', 'Dead:☠'] }, '2'),
+		run('round_harm', 'Round (harm)', 5, 4, { count: 6, sense: 'harm' }, '4'),
+		{
+			config: {
+				id: 'round_death_saves',
+				type: 'track',
+				label: 'Death saves',
+				position: { col: 9, row: 4, width: 4, height: 2 },
+				shape: 'round',
+				count: 3,
+				rows: [
+					{ key: 'successes', name: 'Successes', sense: 'progress' },
+					{ key: 'failures', name: 'Failures', sense: 'harm' },
+				],
+			} as unknown as ComponentConfig,
+			body: fence('successes: 1', 'failures: 2'),
+		},
+		run('round_inspiration', 'Inspiration', 5, 5, { count: 1 }, 'yes'),
+		{
+			config: {
+				id: 'round_gear',
+				type: 'table',
+				label: 'Worn items',
+				position: { col: 1, row: 5, width: 4, height: 2 },
+				rowHeader: 'Worn',
+				openRows: true,
+				columns: [{ key: 'Modifiers', type: 'modifier', hideHeading: true }],
+			} as ComponentConfig,
+			body: [
+				'| Worn | Modifiers |',
+				'| --- | --- |',
+				'| Talisman of Endurance | round_granted.count += 2 |',
+				'| Shackles | round_shackled.count += -2 |',
+			].join('\n'),
+		},
+	];
+}

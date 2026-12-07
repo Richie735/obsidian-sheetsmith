@@ -208,9 +208,11 @@ const KEYS = {
 	Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
 	Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
 	Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+	ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
+	ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
 };
 
-/** Press and release one key: Enter, Escape or Tab. */
+/** Press and release one key: Enter, Escape, Tab, ArrowLeft or ArrowRight. */
 export async function press(ctx, name) {
 	const key = KEYS[name];
 	if (key === undefined) throw new Error(`No key "${name}"; want one of ${Object.keys(KEYS).join(', ')}.`);
