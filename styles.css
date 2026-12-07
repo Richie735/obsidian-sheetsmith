@@ -6085,7 +6085,9 @@ a.sheetsmith-notice-action {
 	width: var(--sheetsmith-track-segment-width, 1.15em);
 	height: 1.15em;
 	border: 1.5px solid var(--text-faint);
-	border-radius: var(--radius-s);
+	/* A round run sets this (`.sheetsmith-track-round`, below); a square run sets
+	   nothing and every corner resolves the fallback it always drew. */
+	border-radius: var(--sheetsmith-track-segment-radius, var(--radius-s));
 	overflow: hidden;
 	color: var(--text-normal);
 	font-size: var(--font-ui-small);
@@ -6196,7 +6198,7 @@ a.sheetsmith-notice-action {
 	position: absolute;
 	inset: 0;
 	border: 1.5px dashed var(--text-muted);
-	border-radius: var(--radius-s);
+	border-radius: var(--sheetsmith-track-segment-radius, var(--radius-s));
 	/* The run owns every press on this card; nothing inside a segment is a
 	   target, and an overlay that took one would be the first. */
 	pointer-events: none;
@@ -6293,7 +6295,7 @@ a.sheetsmith-notice-action {
 	box-sizing: border-box;
 	height: var(--sheetsmith-track-over-height);
 	padding: 1.5px calc(var(--size-2-2) + 1.5px);
-	border-radius: var(--radius-s);
+	border-radius: var(--sheetsmith-track-segment-radius, var(--radius-s));
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 	font-weight: var(--font-semibold);
@@ -6306,7 +6308,7 @@ a.sheetsmith-notice-action {
 	position: absolute;
 	inset: 0;
 	border: 1.5px solid var(--text-faint);
-	border-radius: var(--radius-s);
+	border-radius: var(--sheetsmith-track-segment-radius, var(--radius-s));
 	/* The run owns every press; the edge must not become a target. */
 	pointer-events: none;
 }
@@ -6318,6 +6320,46 @@ a.sheetsmith-notice-action {
 
 .sheetsmith-track-over-count.sheetsmith-track-segment-on::after {
 	border-color: var(--interactive-accent);
+}
+
+/* A round run: every segment's corner at half its height.
+
+   **One property, read wherever a segment's corner is drawn**, so the shape is
+   one decision and not four: the segment, the granted ring over it, the `+N` box
+   and that box's edge all read `--sheetsmith-track-segment-radius`, with the
+   square's `--radius-s` as the fallback. Only this class sets it, so a square
+   run resolves the fallback and draws the pixels it drew before the setting
+   existed (`docs/features/track-segment-shape.md`).
+
+   **`999px`, not `50%`.** A percentage radius is taken per axis, so on a box
+   wider than it is tall — a segment holding several marks, the `+N` box — it
+   draws an ellipse; a length larger than the box is clamped to half the shorter
+   side, which is the pill: a circle where the box is square, round ends where it
+   is not. Nothing about the box moves, so a round run is exactly as long as the
+   square one it replaces and wraps at the same width.
+
+   Everything else follows from the clip and needs no rule of its own: the fill
+   and the ghost are clipped to the circle by the segment's `overflow: hidden`,
+   and so is the blocked slash, which becomes a diameter. The run's focus
+   outline keeps `--radius-s`: it rings the run, not a segment. */
+.sheetsmith-track-round {
+	--sheetsmith-track-segment-radius: 999px;
+}
+
+/* A Level names symbol drawn smaller in a round run, down to the 10px type
+   floor (`legibility.md` §4) and no further. The circle's inner diameter at a
+   fine pointer is about 12px, so at the square segment's `--font-ui-small` a
+   capital's corners sit on the ring. At `--font-ui-smaller` an `E` cleared it by
+   0.9 device px at 2x and the colour `☠` overreached it by 0.6; at this size,
+   the step line's own (`.sheetsmith-track-step`), the `E` clears it by 3.2 and
+   the `☠`'s solid ink stays inside it while its antialiased tips still touch
+   the edge, which nothing above the floor clears (`docs/features/track-segment-shape.md`,
+   state 4). The floor is `max()` rather than trust in the token, since a theme
+   setting `--font-ui-smaller` smaller would take the product under it. Under a
+   coarse pointer the larger circle has room, but the size holds for both, so a
+   run does not change type size when the pointer does. */
+.sheetsmith-track-round .sheetsmith-track-segment-glyph {
+	font-size: max(10px, calc(var(--font-ui-smaller) * 0.85));
 }
 
 /* The glyph sits above both fills, so a segment the layout lettered stays

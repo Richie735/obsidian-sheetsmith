@@ -4,11 +4,11 @@ Whole small layouts, each solving one thing. Every recipe prints its layout file
 
 ## Circles that fill
 
-Death saves on a Track with two rows, and the honest answer about their shape.
+Death saves on a Track with two rows, drawn as circles.
 
-A Track draws its segments as rounded squares, and no setting draws them as circles today. A Track with one segment is a ring: the **Checkbox** in the component picker. A Track whose rows are each one segment long is a checklist of rings, each its own yes or no, rather than a row that fills in order.
+A Track draws its segments as rounded squares unless its **Segment shape** is **Round**, which draws each segment as a circle, or as a pill where a segment holds more than one mark. A Track with one segment is a ring whatever its shape: the **Checkbox** in the component picker. A Track whose rows are each one segment long is a checklist of rings, each its own yes or no, rather than a row that fills in order.
 
-So death saves are a Track with a row of successes and a row of failures, drawn as the plugin draws them:
+So death saves are a Track with a row of successes and a row of failures, with **Segment shape** set to **Round**:
 
 <LiveExample sample="death-saves" />
 

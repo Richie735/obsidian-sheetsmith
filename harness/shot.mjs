@@ -4771,6 +4771,7 @@ export const DEFAULTS = [
 		size: '1400,700',
 	},
 	...selectLongValueViews(),
+	...roundTrackViews(),
 ];
 
 /**
@@ -5664,4 +5665,45 @@ for (const view of MAIN ? views : []) {
 		{ stdio: ['ignore', 'ignore', 'ignore'] },
 	);
 	console.log(`${view.name.padEnd(16)} ${out}`);
+}
+
+/**
+ * Round Tracks, one card per state (`docs/features/track-segment-shape.md`,
+ * Held by eye; `roundTrackSamples` in `samples.ts` says what each card holds).
+ * At phone width under phone staging in both themes and in forced colors, where
+ * the coarse pointer draws every segment at 1.5em; at a fine pointer at 520,
+ * where the circle is smallest and the `E` and `☠` ink has to clear the ring,
+ * once at 1x and once at 2x through `--force-device-scale-factor`, which the
+ * `--screenshot` path honours (the driven path sets its own scale of 1), so the
+ * clearance can be read in device pixels; and the four-mark pills held
+ * mid-drag, so the pending ghost is on screen past the fill. Measured off `document.body` through the phone query, harness built
+ * first: **1369**.
+ */
+function roundTrackViews() {
+	const query = 'surface=sheet&state=round-tracks&bar=off';
+	return [
+		{ name: 'sheet-round-tracks-phone', query: `${query}&theme=light`, size: '380,1700', platform: 'phone' },
+		{ name: 'sheet-round-tracks-phone-dark', query: `${query}&theme=dark`, size: '380,1700', platform: 'phone' },
+		{
+			name: 'sheet-round-tracks-phone-forced-colors',
+			query: `${query}&theme=light`,
+			size: '380,1700',
+			platform: 'phone',
+			flags: ['--force-high-contrast'],
+		},
+		{ name: 'sheet-round-tracks-fine', query: `${query}&theme=light&width=520`, size: '520,1500' },
+		{
+			name: 'sheet-round-tracks-fine-2x',
+			query: `${query}&theme=light&width=520`,
+			size: '520,1500',
+			flags: ['--force-device-scale-factor=2'],
+		},
+		{
+			name: 'sheet-round-tracks-phone-held',
+			query: `${query}&theme=light`,
+			size: '380,1700',
+			platform: 'phone',
+			hold: { at: "[aria-label^='Round (four marks)']", by: [12, 0] },
+		},
+	];
 }

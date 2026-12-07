@@ -190,6 +190,13 @@ export interface TrackConfig extends ComponentConfig {
 	 * no property of the data distinguishes them.
 	 */
 	sense?: 'progress' | 'harm';
+	/**
+	 * Appearance only, and the card's alone: no row has its own, since a row's
+	 * `sense` says what the row means and a shape means nothing. Nothing in the
+	 * note records it. Any value but `'round'` draws the square, as `sense`
+	 * treats a value it does not know.
+	 */
+	shape?: 'square' | 'round';
 	hideLabel?: boolean;
 }
 
@@ -1188,6 +1195,16 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			label: 'Level names',
 			description:
 				'Step names from none upward, comma separated, such as Rested, Exhaustion 1, Exhaustion 2. They set the number of segments, and two make a checkbox while "Marks per segment" is 1. A name may end in a colon and a symbol, such as "Exhaustion 6:☠".',
+		},
+		{
+			key: 'shape',
+			group: 'Appearance',
+			kind: 'select',
+			label: 'Segment shape',
+			description:
+				'Draws each segment square or round, such as round pips for death saves or spell slots. A round segment is a circle when "Marks per segment" is 1 and a pill when it is more. A checkbox is a ring either way.',
+			options: ['square', 'round'],
+			optionLabels: { square: 'Square', round: 'Round' },
 		},
 		{
 			key: 'hideLabel',
@@ -2633,6 +2650,14 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			const total = reach;
 			const el = line.createDiv('sheetsmith-track-run');
 			if (harm) el.classList.add('sheetsmith-track-harm');
+			/*
+			 * **The run, not each segment, and only where asked**, so a square
+			 * run's DOM is exactly the one it drew before the setting existed. The
+			 * class sets one corner radius that every box drawn in a segment's
+			 * shape reads (`sheet.css`): the segment, the granted ring, the `+N`
+			 * box. A flag never reaches here, so its ring is untouched.
+			 */
+			if (config.shape === 'round') el.classList.add('sheetsmith-track-round');
 			if (marks > 1) {
 				// A segment holding several marks is several targets, so it is
 				// drawn wider and its divisions are drawn in. Both are the same

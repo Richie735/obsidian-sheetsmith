@@ -12,8 +12,9 @@ import { computed, fenceBlock, sheetFence } from './files';
 
 export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 	/*
-	 * Death saves as a Track with two rows, drawn as the plugin draws them:
-	 * rounded squares. No setting draws circles, and the recipe says so.
+	 * Death saves as a Track with two rows, drawn round: `shape: 'round'`, so the
+	 * recipe's example draws circles and its printed layout shows the key
+	 * (`docs/features/track-segment-shape.md`).
 	 */
 	'death-saves': {
 		layoutName: 'Death saves recipe',
@@ -24,6 +25,7 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 					id: 'death_saves',
 					type: 'track',
 					label: 'Death saves',
+					shape: 'round',
 					rows: [
 						{ key: 'successes', name: 'Successes', count: 3 },
 						{ key: 'failures', name: 'Failures', count: 3, sense: 'harm' },
