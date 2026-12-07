@@ -21,7 +21,7 @@ import {
 	resolveFormulaFields,
 } from '../formula/resolve';
 import { table, TableConfig } from './table';
-import { Layout } from '../parse/layout';
+import { Layout, parseLayout, serialiseLayout } from '../parse/layout';
 import { RenderContext } from '../types';
 import { sampleOf } from '../test/sample';
 import { expectSpokenChildrenLast } from '../test/spoken-order';
@@ -4835,5 +4835,99 @@ describe('a stored value past the run', () => {
 			expect(blessed?.hasAttribute('aria-describedby')).toBe(false);
 			expect(el.textContent).not.toContain(said);
 		});
+	});
+});
+
+/*
+ * Segment shape (`docs/features/track-segment-shape.md`). Layout config alone:
+ * one class on the run, which the stylesheet turns into a corner radius every
+ * box in a segment's shape reads. What a test can hold is where the class goes
+ * and that a square run's DOM is the one it drew before the setting existed.
+ */
+describe('a track drawn round', () => {
+	/** Every run's class list, in order, so "exactly today's" is one comparison. */
+	const classLists = (el: HTMLElement) =>
+		parts(el).runs.map((run) => Array.from(run.classList));
+
+	it('survives a layout parse and serialise unchanged', () => {
+		const layout: Layout = {
+			name: 'Round',
+			components: [{ ...config, shape: 'round' } as TrackConfig],
+		};
+		const text = serialiseLayout(layout);
+		expect(text).toContain('"shape": "round"');
+		const parsed = parseLayout(text);
+		expect((parsed.components[0] as TrackConfig).shape).toBe('round');
+		expect(serialiseLayout(parsed)).toBe(text);
+	});
+
+	it('puts the round class on the run', () => {
+		const el = render({ shape: 'round' });
+		expect(parts(el).run?.classList.contains('sheetsmith-track-round')).toBe(true);
+		// On the run and nowhere inside it: the segments read the radius the run
+		// sets, so none of them carries a class of its own for it.
+		expect(el.querySelectorAll('.sheetsmith-track-round')).toHaveLength(1);
+	});
+
+	it('draws a square run with no key, and with square, exactly as it always did', () => {
+		const today = classLists(render());
+		expect(today).toEqual([['sheetsmith-track-run']]);
+		expect(classLists(render({ shape: 'square' }))).toEqual(today);
+		// And the whole card, not just the run, so a new class anywhere is seen.
+		expect(render({ shape: 'square' }).innerHTML).toBe(render().innerHTML);
+	});
+
+	it('keeps the run classes it already had beside the round one', () => {
+		const el = render(
+			{ shape: 'round', sense: 'harm', count: 4, marks: 4 },
+			{ values: { value: '6' } },
+			{ resolved: { count: 4 } },
+		);
+		expect(classLists(el)).toEqual([
+			['sheetsmith-track-run', 'sheetsmith-track-harm', 'sheetsmith-track-round', 'sheetsmith-track-marked'],
+		]);
+	});
+
+	it('draws a value it does not know as a square', () => {
+		const unknown = render({ shape: 'hexagon' } as unknown as Partial<TrackConfig>);
+		expect(classLists(unknown)).toEqual(classLists(render()));
+	});
+
+	it('puts the class on every run of a row set', () => {
+		const el = document.createElement('div');
+		document.body.appendChild(el);
+		track.render(
+			el,
+			{ ...slots, shape: 'round', rows: [
+				{ key: 'successes', name: 'Successes', count: 3 },
+				{ key: 'failures', name: 'Failures', count: 3, sense: 'harm' },
+			] },
+			{ values: { successes: '1', failures: '2' } },
+			{
+				...context,
+				resolved: { count: 1 },
+				resolveField: (field) => (field === 'rows.0.count' || field === 'rows.1.count' ? 3 : null),
+			},
+		);
+		const runs = parts(el).runs;
+		expect(runs).toHaveLength(2);
+		for (const run of runs) expect(run.classList.contains('sheetsmith-track-round')).toBe(true);
+	});
+
+	it('leaves a flag card its ring whatever the shape says', () => {
+		const flag: TrackConfig = { ...config, count: 1 };
+		const draw = (overrides: Partial<TrackConfig>) => {
+			const el = document.createElement('div');
+			document.body.appendChild(el);
+			track.render(el, { ...flag, ...overrides }, { values: { value: 'yes' } }, {
+				...context,
+				resolved: {},
+			});
+			return el;
+		};
+		const round = draw({ shape: 'round' });
+		expect(round.querySelectorAll('.sheetsmith-track-flag')).toHaveLength(1);
+		expect(round.querySelector('.sheetsmith-track-round')).toBeNull();
+		expect(round.innerHTML).toBe(draw({}).innerHTML);
 	});
 });

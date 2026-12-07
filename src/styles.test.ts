@@ -6670,3 +6670,51 @@ describe('the JSON view draws one line under its bar', () => {
 		expect(spaced[0]?.selector).toContain(':not([hidden])');
 	});
 });
+
+/*
+ * A round Track is one property (`docs/features/track-segment-shape.md`):
+ * every box drawn in a segment's shape reads `--sheetsmith-track-segment-radius`
+ * with the square's `--radius-s` behind it, and only the round run sets it. A
+ * fifth box reading `--radius-s` directly would stay square in a round run, and
+ * a second rule setting the property would round a run that asked for nothing:
+ * both are a picture a review has to catch by eye in one state of one run.
+ */
+describe('a round track is one radius, read by every box in a segment\'s shape', () => {
+	const READERS = [
+		'.sheetsmith-track-segment',
+		'.sheetsmith-track-segment-granted::after',
+		'.sheetsmith-track-over-count',
+		'.sheetsmith-track-over-count::after',
+	];
+	const radiusOf = (selector: string): string[] =>
+		rulesNaming(selector).flatMap((rule) =>
+			declarations(rule.body)
+				.filter((one) => one.startsWith('border-radius:'))
+				.map((one) => one.slice('border-radius:'.length).trim()),
+		);
+
+	it('reads the property, with the square corner as the fallback, in each of the four', () => {
+		for (const selector of READERS) {
+			expect(radiusOf(selector), selector).toEqual([
+				'var(--sheetsmith-track-segment-radius, var(--radius-s))',
+			]);
+		}
+	});
+
+	it('is set by the round run alone', () => {
+		const setters = rules(CSS_WITHOUT_COMMENTS)
+			.filter((rule) =>
+				declarations(rule.body).some((one) => one.startsWith('--sheetsmith-track-segment-radius:')),
+			)
+			.map((rule) => rule.selector);
+		expect(setters).toEqual(['.sheetsmith-track-round']);
+	});
+
+	it('draws a Level names symbol smaller in a round run, never under the 10px floor', () => {
+		const glyph = rulesNaming('.sheetsmith-track-round .sheetsmith-track-segment-glyph');
+		expect(glyph).toHaveLength(1);
+		expect(declarations(glyph[0]?.body ?? '')).toContain(
+			'font-size: max(10px, calc(var(--font-ui-smaller) * 0.85))',
+		);
+	});
+});
