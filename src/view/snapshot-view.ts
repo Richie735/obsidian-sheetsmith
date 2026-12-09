@@ -33,6 +33,7 @@ import type SheetsmithPlugin from '../main';
 import { splitFrontmatter } from '../parse/character';
 import { parseLayout } from '../parse/layout';
 import { readSnapshot, readSnapshotFields, snapshotNote } from '../parse/snapshot';
+import { openSnapshots } from '../snapshot-modal';
 import { snapshotCharacter } from '../snapshot-scan';
 import { readableTime } from '../snapshot-time';
 import { closeAnchoredPanel } from '../ui/anchored-panel';
@@ -100,8 +101,12 @@ export class SnapshotView extends FileView {
 	}
 
 	/**
-	 * Words for the action, because its title is a tooltip a finger cannot
-	 * raise.
+	 * Words for the action, and the two things only a snapshot is asked: its
+	 * character's snapshots, and its own deletion. **Delete** is here as well as
+	 * on the modal's rows, so a reader looking at a snapshot they do not want
+	 * need not go back to the list. **No header action**: the history icon means
+	 * "this character's snapshots", and on a snapshot it would read as this
+	 * snapshot's own history.
 	 */
 	onPaneMenu(menu: Menu, source: string): void {
 		super.onPaneMenu(menu, source);
@@ -112,6 +117,38 @@ export class SnapshotView extends FileView {
 				.setSection('pane')
 				.onClick(() => this.openAsMarkdown()),
 		);
+		const character = this.character();
+		if (character) {
+			menu.addItem((item) =>
+				item
+					.setTitle(TEXT.snapshots)
+					.setIcon('history')
+					.setSection('pane')
+					.onClick(() => this.openSnapshots()),
+			);
+		}
+		const file = this.file;
+		if (file) {
+			menu.addItem((item) =>
+				item
+					.setTitle(TEXT.deleteSnapshot)
+					.setIcon('trash')
+					.setSection('danger')
+					.setWarning(true)
+					.onClick(() => void this.app.fileManager.promptForDeletion(file)),
+			);
+		}
+	}
+
+	/**
+	 * Its character's snapshots modal, with no take row and this snapshot's row
+	 * marked as this one. Nothing where the link back does not resolve, since
+	 * there is no character to list.
+	 */
+	openSnapshots(): void {
+		const character = this.character();
+		if (!character || !this.file) return;
+		openSnapshots(this.plugin, character, { from: 'snapshot', current: this.file });
 	}
 
 	/** The character this snapshot links back to, or null where the link does not resolve. */

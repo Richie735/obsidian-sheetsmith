@@ -8,9 +8,10 @@ import { readableTime } from '../snapshot-time';
 import { appRenderedLink } from '../test/rendered-link';
 import { App, MarkdownView, TFile } from '../test/obsidian-stub';
 import { LAYOUT_FOLDER } from '../test/plugin';
-import { loadPlugin } from '../test/plugin-shell';
+import { loadPlugin, pressCommand } from '../test/plugin-shell';
 import { openView, showFile } from '../test/workspace';
 import { openAsSheet } from './open-as-sheet';
+import { SheetView } from './sheet-view';
 import { SnapshotView } from './snapshot-view';
 import { VIEW_TYPE_SNAPSHOT } from './snapshot-view-type';
 
@@ -344,5 +345,37 @@ describe('the doors to a snapshot', () => {
 		openAsSheet(plugin, view as never);
 
 		expect(leaf.viewStates).toEqual([{ type: 'sheetsmith-sheet', state: { file: both.path } }]);
+	});
+});
+
+describe('the snapshot commands', () => {
+	async function activate(view: object): Promise<void> {
+		await app.workspace.revealLeaf((view as { leaf: never }).leaf);
+	}
+
+	it('offers both on a sheet', async () => {
+		const view = await openView(app, document.body, SheetView, plugin);
+		await showFile(view, CHARACTER);
+		await activate(view);
+
+		expect(pressCommand(plugin, 'take-snapshot', true)).toBe(true);
+		expect(pressCommand(plugin, 'show-snapshots', true)).toBe(true);
+	});
+
+	it('offers only Show snapshots on a snapshot', async () => {
+		const view = await snapshotOn();
+		await activate(view);
+
+		expect(pressCommand(plugin, 'take-snapshot', true)).toBe(false);
+		expect(pressCommand(plugin, 'show-snapshots', true)).toBe(true);
+	});
+
+	it('offers neither elsewhere', async () => {
+		const view = await openView(app, document.body, MarkdownView);
+		await showFile(view, CHARACTER);
+		await activate(view);
+
+		expect(pressCommand(plugin, 'take-snapshot', true)).toBe(false);
+		expect(pressCommand(plugin, 'show-snapshots', true)).toBe(false);
 	});
 });

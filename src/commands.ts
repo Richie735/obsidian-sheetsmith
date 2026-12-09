@@ -175,4 +175,38 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 			return true;
 		},
 	});
+
+	// Both land in the snapshots modal (`snapshot-modal.ts`). A `checkCallback`,
+	// offered on a sheet only: the take freezes the layout that sheet loaded and
+	// reads the note it shows, and a markdown view has neither
+	// (`docs/features/character-snapshots.md`). Never on a snapshot.
+	plugin.addCommand({
+		id: 'take-snapshot',
+		name: TEXT.takeSnapshotCommand,
+		checkCallback: (checking) => {
+			const view = plugin.app.workspace.getActiveViewOfType(SheetView);
+			if (!view?.file) return false;
+			if (!checking) view.openSnapshots('label');
+			return true;
+		},
+	});
+
+	// On a sheet, its character's snapshots with the take row; on a snapshot,
+	// its character's without one, where the link back still resolves.
+	plugin.addCommand({
+		id: 'show-snapshots',
+		name: TEXT.showSnapshots,
+		checkCallback: (checking) => {
+			const { workspace } = plugin.app;
+			const sheet = workspace.getActiveViewOfType(SheetView);
+			if (sheet?.file) {
+				if (!checking) sheet.openSnapshots('list');
+				return true;
+			}
+			const snapshot = workspace.getActiveViewOfType(SnapshotView);
+			if (!snapshot?.character()) return false;
+			if (!checking) snapshot.openSnapshots();
+			return true;
+		},
+	});
 }

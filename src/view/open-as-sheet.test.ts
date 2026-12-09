@@ -353,8 +353,13 @@ describe('the pane menu', () => {
 
 			view.onPaneMenu(menu as never, source);
 
-			const [item, ...rest] = menu.items;
-			expect(rest).toEqual([]);
+			// The sheet's pane menu, in order: the way to the markdown, then
+			// the one snapshot door (`docs/features/character-snapshots.md`).
+			expect(menu.items.map((entry) => entry.dom.textContent)).toEqual([
+				TEXT.openAsMarkdown,
+				TEXT.snapshots,
+			]);
+			const item = menu.items[0];
 			expect(item?.dom.textContent).toBe(TEXT.openAsMarkdown);
 			expect(item?.dom.querySelector('svg')).not.toBeNull();
 			expect(item?.section).toBe('pane');

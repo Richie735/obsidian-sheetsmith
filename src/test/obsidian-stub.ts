@@ -418,6 +418,15 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M16 13H8' }],
 		['path', { d: 'M16 17H8' }],
 	],
+	// Character snapshots' (`docs/features/character-snapshots.md`): `history`
+	// is the one snapshot icon, the sheet's **Snapshots** action, either view's
+	// **Snapshots** pane menu entry and the snapshot view's tab alike (the
+	// snapshots modal's row chevron is `chevron-right`, below). Lucide's shapes.
+	history: [
+		['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }],
+		['path', { d: 'M3 3v5h5' }],
+		['path', { d: 'M12 7v5l4 2' }],
+	],
 	// The JSON view's (`docs/features/layout-json-view.md`): its tab icon and
 	// the layout editor's **Edit as JSON**, the way back, and the bar's
 	// **Search**. Lucide's shapes, as the app ships them.
@@ -1619,6 +1628,22 @@ export class FileManager {
 
 	async trashFile(file: TAbstractFile): Promise<void> {
 		await file.vault.delete(file);
+	}
+
+	/**
+	 * The app's own confirmation before a delete, answered by `confirmsDeletion`
+	 * rather than by a person: true deletes through the user's trash preference,
+	 * as the app's does, and false leaves the file. Every file asked about is
+	 * recorded.
+	 */
+	confirmsDeletion = true;
+	deletionPrompts: TAbstractFile[] = [];
+
+	async promptForDeletion(file: TAbstractFile): Promise<boolean> {
+		this.deletionPrompts.push(file);
+		if (!this.confirmsDeletion) return false;
+		await this.trashFile(file);
+		return true;
 	}
 
 	/**
@@ -2867,11 +2892,17 @@ export class Modal {
 		this.containerEl.classList.add('modal-container');
 		this.modalEl = document.createElement('div');
 		this.modalEl.classList.add('modal');
+		// The title inside a header, as the app draws it: 1.15.1's `.modal-header`
+		// is a block on a desktop, so its title reads at the start, where a title
+		// left loose in the modal's flex column was centred by its auto margins.
+		const header = document.createElement('div');
+		header.classList.add('modal-header');
 		this.titleEl = document.createElement('div');
 		this.titleEl.classList.add('modal-title');
+		header.appendChild(this.titleEl);
 		this.contentEl = document.createElement('div');
 		this.contentEl.classList.add('modal-content');
-		this.modalEl.append(this.titleEl, this.contentEl);
+		this.modalEl.append(header, this.contentEl);
 		this.containerEl.appendChild(this.modalEl);
 	}
 

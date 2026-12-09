@@ -51,6 +51,7 @@ import { attachFileSuggest, FileSuggest } from './file-suggest';
 import { MarkdownPasses } from './markdown-pass';
 import { noteLinkContext, noteResourceUrl } from './note-links';
 import { showAsMarkdown } from './open-as-markdown';
+import { openSnapshots } from '../snapshot-modal';
 import { renderMissingLayout } from './missing-layout';
 import { openResetConfirmation } from './reset-confirmation';
 import { boundTo, planTrigger, TriggerPlan } from './reset-plan';
@@ -270,6 +271,9 @@ export class SheetView extends TextFileView {
 		// Every sheet offers this, so it is added once and goes with the view. The
 		// way back depends on the note, which is why it lives in `open-as-sheet.ts`.
 		this.addAction('file-text', TEXT.openAsMarkdown, () => this.openAsMarkdown());
+		// Added after, so it sits beside **Open as Markdown**: the app puts each
+		// new action first (`docs/features/character-snapshots.md`).
+		this.addAction('history', TEXT.snapshots, () => this.openSnapshots('list'));
 		// A form tag's text is picked against the fill the theme drew, so a theme
 		// or snippet change measures it again rather than waiting for a render
 		// (`placement-decorations.ts`, `pickTagText`).
@@ -299,6 +303,25 @@ export class SheetView extends TextFileView {
 				.setSection('pane')
 				.onClick(() => this.openAsMarkdown()),
 		);
+		// The door a phone can read to the header action.
+		menu.addItem((item) =>
+			item
+				.setTitle(TEXT.snapshots)
+				.setIcon('history')
+				.setSection('pane')
+				.onClick(() => this.openSnapshots('list')),
+		);
+	}
+
+	/**
+	 * This character's snapshots modal, with the take row, focused on the
+	 * newest snapshot or on the label field (`snapshot-modal.ts`). What the
+	 * header action, the pane menu and both commands share.
+	 */
+	openSnapshots(focus: 'list' | 'label'): void {
+		const file = this.file;
+		if (!file) return;
+		openSnapshots(this.plugin, file, { from: 'sheet', source: this, focus });
 	}
 
 	getViewType(): string {

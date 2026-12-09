@@ -30,6 +30,21 @@ export const TEXT = {
 	 */
 	openAsMarkdown: 'Open as Markdown',
 	/**
+	 * A character's snapshots (`docs/features/character-snapshots.md`): the
+	 * sheet's header action and its pane menu entry, and the snapshot view's
+	 * entry, which all open the snapshots modal (`snapshot-modal.ts`).
+	 */
+	snapshots: 'Snapshots',
+	/** The modal's button that opens its entry, and the guide page that names it. */
+	newSnapshot: 'New snapshot',
+	/** The entry's button, and the guide page that names it. */
+	takeSnapshot: 'Take snapshot',
+	/** The two commands' names, which the guide page names. */
+	takeSnapshotCommand: 'Take a snapshot',
+	showSnapshots: 'Show snapshots',
+	/** The snapshot view's pane menu entry, and the guide page that names it. */
+	deleteSnapshot: 'Delete snapshot',
+	/**
 	 * The way from the layout editor to the same file as text: the pane's header
 	 * action, its "cannot be edited" and kept-draft blocks, and the guide pages
 	 * that name it (`docs/features/layout-json-view.md` §2, `site/guide/guide.test.ts`).
