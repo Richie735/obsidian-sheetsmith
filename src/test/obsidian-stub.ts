@@ -2219,10 +2219,33 @@ export class WorkspaceLeaf {
 	 */
 	viewStates: { type: string; state?: Record<string, unknown> }[] = [];
 
+	/**
+	 * Whether a `setViewState` is still running here, and **a second call made
+	 * meanwhile is dropped**, unrecorded: the app's own lock, transcribed from
+	 * 1.15.1's `app.js`, `async setViewState(e,i){if(!this.working){this.working
+	 * =!0;try{…}finally{this.working=!1}}}`. It resolves at once and does nothing.
+	 *
+	 * Modelled because a plugin meets it: the app's `layout-change` is debounced
+	 * by 10 ms, so a file that takes longer than that to load fires one while the
+	 * leaf is still opening it, and a switch made from that event is lost
+	 * (`view/auto-open.ts` says what it does about it).
+	 */
+	working = false;
+
 	async setViewState(
 		viewState: { type: string; state?: Record<string, unknown> },
 		_eState?: unknown,
 	): Promise<void> {
+		if (this.working) return;
+		this.working = true;
+		try {
+			await this.runViewState(viewState);
+		} finally {
+			this.working = false;
+		}
+	}
+
+	private async runViewState(viewState: { type: string; state?: Record<string, unknown> }): Promise<void> {
 		this.viewStates.push(viewState);
 		let view = this.view;
 		if (view === null || view.getViewType() !== viewState.type) {

@@ -36,11 +36,21 @@ export function registerAutoOpen(plugin: SheetsmithPlugin): void {
 	// so a closed leaf takes its entry with it.
 	const lastShown = new WeakMap<WorkspaceLeaf, TFile>();
 
-	const maybeSwitch = (leaf: WorkspaceLeaf, file: TFile): void => {
+	const maybeSwitch = (leaf: WorkspaceLeaf, view: MarkdownView, file: TFile): void => {
 		if (!plugin.settings.openInSheetView) return;
 		if (plugin.markdownOverrides.has(file.path)) return;
 		if (!carriesLayoutKey(plugin.app, file)) return;
-		void leaf.setViewState(sheetViewState(file.path));
+		void (async () => {
+			await leaf.setViewState(sheetViewState(file.path));
+			// **A switch the leaf dropped is still an arrival.** A leaf ignores a
+			// `setViewState` made while one is still running, and `layout-change`
+			// is debounced by 10 ms, so a note slower than that to load fires it
+			// mid-open: measured in 1.15.1 opening a snapshot in a new tab, which
+			// then stayed markdown for good. Forgetting it here lets the event the
+			// open fires as it finishes switch it, and a switch that took has
+			// replaced this view, so nothing is forgotten for it.
+			if (leaf.view === view && lastShown.get(leaf) === file) lastShown.delete(leaf);
+		})();
 	};
 
 	const walk = (arrivalsSwitch: boolean): void => {
@@ -62,7 +72,7 @@ export function registerAutoOpen(plugin: SheetsmithPlugin): void {
 			lastShown.set(leaf, file);
 			// A `SheetView` is recorded and not switched. Without it, a sheet followed
 			// by a link and two Backs would read as an arrival, and trap Back.
-			if (arrivalsSwitch && view instanceof MarkdownView) maybeSwitch(leaf, file);
+			if (arrivalsSwitch && view instanceof MarkdownView) maybeSwitch(leaf, view, file);
 		});
 	};
 

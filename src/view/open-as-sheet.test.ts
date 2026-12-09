@@ -255,6 +255,9 @@ describe('the way-back action', () => {
 		const view = await markdownOn(KEYED);
 		await showFile(view, SECOND);
 		app.workspace.trigger('layout-change');
+		// Auto-open's own request settles first, as it does long before a press:
+		// the leaf drops a call made while one is running (`WorkspaceLeaf.working`).
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
 		requested(view).length = 0;
 
 		wayBack(view)?.click();
