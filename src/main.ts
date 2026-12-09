@@ -23,6 +23,8 @@ import { VIEW_TYPE_LAYOUT_JSON } from './view/layout-view-types';
 import { registerLayoutExtension } from './view/layout-extension';
 import { registerLayoutFileEvents } from './view/layout-file-events';
 import { SheetView, VIEW_TYPE_SHEET } from './view/sheet-view';
+import { SnapshotView } from './view/snapshot-view';
+import { VIEW_TYPE_SNAPSHOT } from './view/snapshot-view-type';
 
 export default class SheetsmithPlugin extends Plugin {
 	/*
@@ -52,6 +54,9 @@ export default class SheetsmithPlugin extends Plugin {
 		await this.loadSettings();
 		this.addSettingTab(new SheetsmithSettingTab(this.app, this));
 		this.registerView(VIEW_TYPE_SHEET, (leaf) => new SheetView(leaf, this));
+		// Registered for no extension: a snapshot is a markdown note, reached
+		// through auto-open and **Open as sheet** (`view/snapshot-view.ts`).
+		this.registerView(VIEW_TYPE_SNAPSHOT, (leaf) => new SnapshotView(leaf, this));
 		this.registerView(
 			VIEW_TYPE_LAYOUT_EDITOR,
 			(leaf) => new LayoutEditorView(leaf, this),

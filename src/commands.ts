@@ -3,13 +3,13 @@ import type SheetsmithPlugin from './main';
 import { chooseLayoutForNewCharacter } from './characters';
 import { TEXT } from './en';
 import { convertJsonLayouts } from './layout-conversion';
-import { carriesLayoutKey } from './layout-notes';
 import { chooseStarterLayout } from './starters/picker';
 import { LayoutEditorView, openLayoutEditor } from './view/layout-editor-view';
 import { LayoutJsonView } from './view/layout-json-view';
 import { toggleLayoutMode } from './view/layout-mode';
-import { openAsSheet } from './view/open-as-sheet';
+import { drawnViewState, openAsSheet } from './view/open-as-sheet';
 import { SheetView } from './view/sheet-view';
+import { SnapshotView } from './view/snapshot-view';
 
 /**
  * How long the undo/redo confirmation stays on screen.
@@ -86,7 +86,7 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		name: TEXT.openAsSheet,
 		checkCallback: (checking) => {
 			const view = plugin.app.workspace.getActiveViewOfType(MarkdownView);
-			if (!view?.file || !carriesLayoutKey(plugin.app, view.file)) return false;
+			if (!view?.file || drawnViewState(plugin.app, view.file) === null) return false;
 			if (!checking) openAsSheet(plugin, view);
 			return true;
 		},
@@ -167,7 +167,9 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		id: 'open-as-markdown',
 		name: TEXT.openAsMarkdown,
 		checkCallback: (checking) => {
-			const view = plugin.app.workspace.getActiveViewOfType(SheetView);
+			const { workspace } = plugin.app;
+			const view =
+				workspace.getActiveViewOfType(SheetView) ?? workspace.getActiveViewOfType(SnapshotView);
 			if (!view?.file) return false;
 			if (!checking) view.openAsMarkdown();
 			return true;

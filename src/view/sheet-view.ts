@@ -1,7 +1,6 @@
 import {
 	App,
 	HoverPopover,
-	Keymap,
 	type Menu,
 	Notice,
 	TextFileView,
@@ -50,7 +49,8 @@ import {
 import { capturePosture, restorePosture } from './sheet-posture';
 import { attachFileSuggest, FileSuggest } from './file-suggest';
 import { MarkdownPasses } from './markdown-pass';
-import { linkDestination, resolvesLink } from './link-resolution';
+import { noteLinkContext, noteResourceUrl } from './note-links';
+import { showAsMarkdown } from './open-as-markdown';
 import { renderMissingLayout } from './missing-layout';
 import { openResetConfirmation } from './reset-confirmation';
 import { boundTo, planTrigger, TriggerPlan } from './reset-plan';
@@ -278,19 +278,11 @@ export class SheetView extends TextFileView {
 
 	/**
 	 * Show this note as plain markdown, and remember the choice for the session
-	 * so auto-open does not flip it back at its next arrival (`auto-open.ts`). What
-	 * the command, this view's action and its menu entry share. A method rather
-	 * than a function beside `openAsSheet` because that module imports this one,
-	 * for `sheetViewState`.
+	 * so auto-open does not flip it back at its next arrival (`open-as-markdown.ts`).
+	 * What the command, this view's action and its menu entry share.
 	 */
 	openAsMarkdown(): void {
-		const file = this.file;
-		if (!file) return;
-		this.plugin.markdownOverrides.add(file.path);
-		void this.leaf.setViewState({
-			type: 'markdown',
-			state: { file: file.path },
-		});
+		showAsMarkdown(this.plugin, this.leaf, this.file);
 	}
 
 	/**
@@ -759,55 +751,16 @@ export class SheetView extends TextFileView {
 	}
 
 	/**
-	 * What a component needs to make a note reference in a cell work.
-	 *
-	 * The vault half of a rendered wikilink: a component draws the anchor from
-	 * the text alone and asks this whether the note exists, where to go, and what
-	 * to preview. Resolved against this note's own path, so a relative link in a
-	 * cell means what it would mean written in the note body.
+	 * What a component needs to make a note reference in a cell work, resolved
+	 * against this note's own path (`note-links.ts`).
 	 */
 	private linkContext(): LinkContext {
-		const source = this.file?.path ?? '';
-		return {
-			resolves: (target) => resolvesLink(this.app, target, source),
-			open: (target, event) => {
-				// The modifier that means "new tab" is the app's to define, not a
-				// component's — which is half the reason this is passed in.
-				void this.app.workspace.openLinkText(
-					target,
-					source,
-					Keymap.isModEvent(event),
-				);
-			},
-			preview: (target, anchor, event) => {
-				// The Page preview plugin listens for this and owns the popover,
-				// including whether the user asked for it on hover at all.
-				this.app.workspace.trigger('hover-link', {
-					event,
-					source: VIEW_TYPE_SHEET,
-					hoverParent: this,
-					targetEl: anchor,
-					linktext: target,
-					sourcePath: source,
-				});
-			},
-		};
+		return noteLinkContext(this.app, this.file?.path ?? '', this, VIEW_TYPE_SHEET);
 	}
 
-	/**
-	 * A URL for a file a component names, or null where the vault holds no such
-	 * file.
-	 *
-	 * Through `linkDestination`, the lookup `linkContext`'s `resolves` asks too,
-	 * and against the same source path, so an embed in a section means what it
-	 * would mean written in the note body. **No extension list, deliberately** — the app
-	 * answers whether the file exists and the browser answers whether it can draw
-	 * it, and a plugin holding its own idea of which formats count is how webp
-	 * stopped rendering inside one while working one line outside it.
-	 */
+	/** A URL for a file a component names, or null (`note-links.ts`). */
 	private resourceUrl(target: string): string | null {
-		const file = linkDestination(this.app, target, this.file?.path ?? '');
-		return file ? this.app.vault.getResourcePath(file) : null;
+		return noteResourceUrl(this.app, target, this.file?.path ?? '');
 	}
 
 	/**

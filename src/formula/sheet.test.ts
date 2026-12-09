@@ -995,12 +995,12 @@ describe('the sheet has one modifier assembly', () => {
 	});
 
 	/*
-	 * The views that draw a character's grid, held to the shared draw as the
+	 * The two views that draw a character's grid, held to the shared draw as the
 	 * harness is held to standalone: calling `buildSheet` themselves, or spelling
 	 * a step of it, is a second assembly — and a snapshot drawn by one would show
 	 * a sheet the live view never drew.
 	 */
-	const VIEW_HOSTS = ['../view/sheet-view.ts'] as const;
+	const VIEW_HOSTS = ['../view/sheet-view.ts', '../view/snapshot-view.ts'] as const;
 
 	it.each(VIEW_HOSTS)('%s goes through drawSheetGrid and spells no step of it', (host) => {
 		const source = readFileSync(new URL(host, import.meta.url), 'utf8');

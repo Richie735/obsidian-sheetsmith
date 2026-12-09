@@ -49,6 +49,7 @@
  * distinction one level down.
  */
 
+import { markViewOnly } from '../interaction/view-only';
 import {
 	ComponentConfig,
 	ComponentDefinition,
@@ -175,6 +176,9 @@ export const tabSet: ComponentDefinition<TabSetConfig, TabSetData> = {
 			tab.type = 'button';
 			tab.classList.add('sheetsmith-tabset-tab');
 			tab.setAttribute('role', 'tab');
+			// A tab changes what is shown and writes nothing, so a snapshot lets
+			// it through (`interaction/view-only.ts`).
+			markViewOnly(tab);
 			// Every tab in the focus order, not a roving one. The id pair is what
 			// lets a screen reader move between a tab and its panel, and it is
 			// keyed on the component id because two tab sets on one sheet would

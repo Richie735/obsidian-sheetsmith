@@ -22,6 +22,7 @@ import {
 	EditableHandle,
 } from '../interaction/editable';
 import { commitWindow } from '../interaction/commit-window';
+import { markWriteOnly } from '../interaction/write-only';
 import { stepButton } from '../interaction/hold-repeat';
 import { bindScrub } from '../interaction/scrub';
 import { readFenced, writeFenced } from '../parse/fenced';
@@ -1990,6 +1991,9 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		// much later, after the preview line. `card.createDiv` would put it
 		// *before* the preview instead of after, which is a visible change.
 		const controls = createDiv('sheetsmith-pool-controls');
+		// Steppers and the amount control only write; the number between them
+		// is the state. Their space is kept, so the card does not reflow.
+		markWriteOnly(controls, 'keep');
 		controls.appendChild(
 			stepButton(
 				doc,

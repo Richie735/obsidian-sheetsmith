@@ -4097,6 +4097,56 @@ body {
 	margin-bottom: var(--size-4-3);
 }
 
+/* A snapshot's banner (`docs/features/character-snapshots.md` § The snapshot
+   view), where a sheet's trigger bar sits. **A heading, not a warning**: no
+   fill, no border and no colour of its own (`docs/UI.md` §1), the label at a
+   component label's rank and the line under it muted. Held to the width the
+   grid under it holds, so a snippet that caps the sheet caps its banner with
+   it, and wrapping on a phone rather than clipping: a label is the reader's
+   own words and a character's name can be long. */
+.sheetsmith-snapshot-banner {
+	max-width: var(--sheetsmith-sheet-max-width, none);
+	margin: 0 auto var(--size-4-3);
+}
+
+.sheetsmith-snapshot-banner .sheetsmith-snapshot-label {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.sheetsmith-snapshot-meta {
+	margin-top: var(--size-2-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}
+
+/* **A separator stays with the word after it**, so a phone's wrap never leaves
+   *Read-only* alone on a line under a dangling dot. */
+.sheetsmith-snapshot-meta-part {
+	white-space: nowrap;
+}
+
+/* **A snapshot is read at full strength.** The app dims a disabled field to
+   `opacity: .5` and a blocked button to `.7` (its own `:disabled` and
+   `[aria-disabled=true]` rules), which on a sheet that is all fields put a
+   character's values at 2.17:1 light; a snapshot is for reading, so the dim
+   is lifted. The banner's *Read-only* says the rest. Text fields are
+   `readonly` by the freeze, which the app does not dim, so this reaches the
+   selects and the checkbox, radio, range and colour inputs still `disabled`. */
+.sheetsmith-view.sheetsmith-snapshot :is(input, select, textarea):disabled {
+	opacity: 1;
+}
+
+/* The cursor is said again because a component's own `cursor: pointer`
+   outweighs the app's `not-allowed`: the pointer still says a press does
+   nothing. */
+.sheetsmith-view.sheetsmith-snapshot :is(button, [role='button'])[aria-disabled='true'] {
+	opacity: 1;
+	cursor: not-allowed;
+}
+
+
 .sheetsmith-trigger {
 	/* Padding: the tablet block at this file's foot. */
 	border: 1px solid var(--background-modifier-border);
@@ -12149,4 +12199,18 @@ a.sheetsmith-notice-action {
 		background-color: Canvas;
 		color: CanvasText;
 	}
+}
+
+/* **A control that only writes is not drawn on a snapshot**
+   (`interaction/write-only.ts`): the freeze makes it `inert`, and this hides
+   it, keeping its space where its component marked `keep`, so the component
+   does not reflow around the gap. At this file's foot and through the grid,
+   so it outweighs a component's own reveal, such as a Passport part's remove
+   shown under `:focus-within`, which a read-only field can now take. */
+.sheetsmith-view.sheetsmith-snapshot .sheetsmith-grid [data-sheetsmith-write-only='remove'] {
+	display: none;
+}
+
+.sheetsmith-view.sheetsmith-snapshot .sheetsmith-grid [data-sheetsmith-write-only='keep'] {
+	visibility: hidden;
 }

@@ -68,6 +68,8 @@ import {
 	bindEditable,
 } from '../interaction/editable';
 import { armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
+import { markWriteOnly } from '../interaction/write-only';
+import { markViewOnly } from '../interaction/view-only';
 import { withCeiling } from '../parse/bounded-entry';
 import { fencedKeyProblem } from '../parse/fenced';
 import { cellParts } from '../parse/modifier-cell';
@@ -1407,6 +1409,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		// record's controls in document order, which is what the landing below and
 		// the view's index-based focus restore both rest on.
 		const add = element('button', 'sheetsmith-record-add', box);
+		markWriteOnly(add, 'remove');
 		add.type = 'button';
 		element(
 			'span',
@@ -1560,6 +1563,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// looked unmoved. Enter and Space reach the row as the button's own
 			// `click`, the count and the empty row as a press on the row.
 			heading.addEventListener('click', () => setCollapsed(!collapsed));
+			// On the row, which owns the press: a collapse writes nothing, so a
+			// snapshot lets it through (`interaction/view-only.ts`).
+			markViewOnly(heading);
 			body.addEventListener('beforematch', () => setCollapsed(false));
 			for (const member of group.members) {
 				drawRecord(member.record, member.at, body);
@@ -2203,6 +2209,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			named: string,
 		): void {
 			const button = element('button', 'sheetsmith-record-remove', into);
+			markWriteOnly(button, 'keep');
 			button.type = 'button';
 			// The app's own trash icon rather than a copy of it, which is what keeps
 			// this following their icon set: the plugin's three other delete controls

@@ -262,6 +262,45 @@ if (typeof HTMLElement !== 'undefined') installDomHelpers();
 export const Platform = { isMobile: false, isMacOS: false };
 
 /**
+ * Enough of the app's bundled moment.js for a date read and spelled in the
+ * locale's long formats: `moment(date)` or `moment(text, 'YYYY-MM-DDTHH:mm')`,
+ * then `isValid()` and `format('LL, LT')`, `format('ll, LT')` or a month's
+ * `format('MMMM YYYY')`.
+ *
+ * **Spelled in en-US, always**, which is moment's own default locale and the
+ * app's unless the reader changed **Settings → General → Language**: `LL` is
+ * `December 7, 2026`, `ll` is `Dec 7, 2026`, `LT` is `2:32 PM`, `MMMM` is
+ * `December` and `YYYY` is `2026`. A format string other than those tokens
+ * joined by literal text is not modelled.
+ */
+export function moment(input?: Date | string, _format?: string): {
+	isValid(): boolean;
+	format(format: string): string;
+	toDate(): Date;
+} {
+	let date: Date;
+	if (input === undefined) date = new Date();
+	else if (input instanceof Date) date = input;
+	else {
+		const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(input);
+		date = match
+			? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4] ?? 0), Number(match[5] ?? 0))
+			: new Date(Number.NaN);
+	}
+	return {
+		isValid: () => !Number.isNaN(date.getTime()),
+		toDate: () => date,
+		format: (format: string) =>
+			format
+				.replace(/MMMM/g, () => date.toLocaleDateString('en-US', { month: 'long' }))
+				.replace(/YYYY/g, () => String(date.getFullYear()))
+				.replace(/LL/g, () => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))
+				.replace(/ll/g, () => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
+				.replace(/LT/g, () => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })),
+	};
+}
+
+/**
  * The path half of a link, with any `#subpath` dropped — which is what
  * `getFirstLinkpathDest` is given.
  */
