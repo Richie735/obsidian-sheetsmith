@@ -2,15 +2,15 @@
  * A free name for a note the plugin is about to write: `name`, then `name 1`,
  * `name 2` …, the first one the vault does not already hold.
  *
- * One numbering for every file kind the plugin writes a fresh copy of: today a
- * new character (`characters.ts`).
+ * One numbering for every file kind the plugin writes a fresh copy of: a new
+ * character (`characters.ts`) and a snapshot (`snapshots.ts`).
  *
  * **What counts as taken is anything at the path, file or folder**
  * (`getAbstractFileByPath`), since `vault.create` refuses either. It is written
- * once, in `availablePath`, because the check had drifted to `getFileByPath`,
- * which calls a name free where a folder already holds it, so the write then
- * failed. The vault is passed in by the one member read, so this module still
- * imports nothing from `obsidian`.
+ * once, in `availablePath`, because the two callers each spelled it and one
+ * drifted to `getFileByPath`, which calls a name free where a folder already
+ * holds it, so the write then failed. The vault is passed in by the one member
+ * read, so this module still imports nothing from `obsidian`.
  */
 
 /** The one vault lookup the taken check reads: anything at a path, or null. */

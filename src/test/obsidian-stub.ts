@@ -1168,6 +1168,13 @@ export class TAbstractFile {
 }
 
 export class TFile extends TAbstractFile {
+	/**
+	 * When the file was made and last changed, as the app's `FileStats` holds
+	 * them. Fixed at construction, since nothing here reads a later `mtime`; a
+	 * case ordering files by creation sets `ctime` itself.
+	 */
+	stat = { ctime: Date.now(), mtime: Date.now(), size: 0 };
+
 	get basename(): string {
 		const name = this.name;
 		const dot = name.lastIndexOf('.');
@@ -1204,6 +1211,10 @@ export class Events {
 		set.add(callback);
 		this.listeners.set(name, set);
 		return { off: () => set.delete(callback) };
+	}
+
+	offref(ref: EventRef): void {
+		ref.off();
 	}
 
 	trigger(name: string, ...args: unknown[]): void {
@@ -2426,12 +2437,30 @@ export class MetadataCache extends Events {
 		super();
 	}
 
-	getFileCache(file: TFile): { frontmatter?: Record<string, string> } | null {
-		const content = this.vault.rawContent(file.path);
+	/**
+	 * Which **New link format** the vault is set to (**Settings → Files and
+	 * links**), which `fileToLinktext` spells in and nothing else reads. The
+	 * app's default is `shortest`.
+	 */
+	linkFormat: 'shortest' | 'relative' | 'absolute' = 'shortest';
+
+	/**
+	 * A file's text as the index last read it, where a test wants the cache
+	 * *behind* the file: `getFileCache` derives from this rather than from the
+	 * vault for a path held here. The real index lags a write by an unknown
+	 * margin; this makes the lag something a case can stage, and `changed`, which
+	 * is still fired by hand, is how it says the index caught up.
+	 */
+	behind = new Map<string, string>();
+
+	getFileCache(file: TFile): StubCachedMetadata | null {
+		const content = this.behind.get(file.path) ?? this.vault.rawContent(file.path);
 		if (content === null) return null;
+		const references = referencesIn(content);
 		const match = FRONTMATTER_BLOCK.exec(content);
-		if (!match) return {};
+		if (!match) return references;
 		const frontmatter: Record<string, string> = {};
+		const frontmatterLinks: StubReference[] = [];
 		for (const rawLine of (match[1] ?? '').split(/\r?\n/)) {
 			const line = FRONTMATTER_LINE.exec(rawLine);
 			if (!line) continue;
@@ -2444,8 +2473,19 @@ export class MetadataCache extends Events {
 				value = value.slice(1, -1);
 			}
 			frontmatter[key] = value;
+			// A property whose whole value is one wikilink is indexed as a link,
+			// which is what gives it a backlink and a rename update in the app.
+			const link = /^\[\[([^\]|]*)(?:\|([^\]]*))?\]\]$/.exec(value);
+			if (link) {
+				frontmatterLinks.push({
+					key,
+					link: link[1] ?? '',
+					original: value,
+					displayText: link[2] ?? link[1] ?? '',
+				});
+			}
 		}
-		return { frontmatter };
+		return { frontmatter, ...references, ...(frontmatterLinks.length > 0 ? { frontmatterLinks } : {}) };
 	}
 
 	/**
@@ -2453,11 +2493,15 @@ export class MetadataCache extends Events {
 	 *
 	 * **A simplification of the app's lookup, and it is the cases the plugin
 	 * asks about rather than the app's whole ranking.** The app prefers an
-	 * exact path, then the path with `.md` on it, then the note of that name
-	 * closest to `sourcePath`; this answers the first two and then the first
+	 * exact path, then the path with `.md` on it, then the same two read from
+	 * the source note's own folder, then the note of that name closest to
+	 * `sourcePath`; this answers the first four in that order and then the first
 	 * note of that name anywhere, which agrees with the app wherever a vault
-	 * holds one note per name. The empty linkpath, a `[[#Heading]]` in the note
-	 * itself, is the source file, as in the app.
+	 * holds one note per name. **A linkpath holding a folder only ever matches
+	 * a path ending in it**, as in the app, so `../Items/Sunblade` read from the
+	 * wrong folder resolves to nothing rather than to any Sunblade. The empty
+	 * linkpath, a `[[#Heading]]` in the note itself, is the source file, as in
+	 * the app.
 	 *
 	 * The reader is `view/link-resolution.ts`, which both the sheet and the
 	 * layout editor's canvas ask whether a link resolves; a link the harness
@@ -2465,11 +2509,155 @@ export class MetadataCache extends Events {
 	 */
 	getFirstLinkpathDest(linkpath: string, sourcePath: string): TFile | null {
 		if (linkpath === '') return this.vault.getFileByPath(sourcePath);
-		const exact = this.vault.getFileByPath(linkpath) ?? this.vault.getFileByPath(`${linkpath}.md`);
+		const at = (path: string): TFile | null =>
+			this.vault.getFileByPath(path) ?? this.vault.getFileByPath(`${path}.md`);
+		const exact = linkpath.startsWith('.') ? null : at(linkpath);
 		if (exact) return exact;
-		const name = linkpath.split('/').pop() ?? linkpath;
-		return this.vault.getMarkdownFiles().find((file) => file.basename === name) ?? null;
+		const relative = joinRelative(parentPath(sourcePath), linkpath);
+		if (relative !== null) {
+			const found = at(relative);
+			if (found) return found;
+		}
+		if (linkpath.startsWith('.')) return null;
+		const files = this.vault.getFiles();
+		if (linkpath.includes('/')) {
+			return (
+				files.find(
+					(file) => file.path.endsWith(`/${linkpath}`) || file.path.endsWith(`/${linkpath}.md`),
+				) ?? null
+			);
+		}
+		return (
+			this.vault.getMarkdownFiles().find((file) => file.basename === linkpath) ??
+			files.find((file) => file.name === linkpath) ??
+			null
+		);
 	}
+
+	/**
+	 * How a link to `file` is spelled from `sourcePath`, in the vault's
+	 * **New link format**: the shortest unambiguous path, the path relative to
+	 * the source note's folder, or the path from the vault root. A note's `.md`
+	 * is dropped where `omitMdExtension` asks.
+	 */
+	fileToLinktext(file: TFile, sourcePath: string, omitMdExtension = true): string {
+		const path =
+			omitMdExtension && file.extension === 'md' ? file.path.slice(0, -'.md'.length) : file.path;
+		if (this.linkFormat === 'absolute') return path;
+		if (this.linkFormat === 'relative') return relativePath(parentPath(sourcePath), path);
+		const name = omitMdExtension && file.extension === 'md' ? file.basename : file.name;
+		const clash = this.vault
+			.getFiles()
+			.some((other) => other !== file && (other.extension === 'md' ? other.basename : other.name) === (file.extension === 'md' ? file.basename : file.name));
+		return clash ? path : name;
+	}
+}
+
+/** One link the index read, as `obsidian.d.ts`'s `ReferenceCache` holds it. */
+export interface StubReference {
+	key?: string;
+	link: string;
+	original: string;
+	displayText?: string;
+	position?: { start: { line: number; col: number; offset: number }; end: { line: number; col: number; offset: number } };
+}
+
+/** The part of `CachedMetadata` this double derives. */
+export interface StubCachedMetadata {
+	frontmatter?: Record<string, string>;
+	links?: StubReference[];
+	embeds?: StubReference[];
+	frontmatterLinks?: StubReference[];
+}
+
+/** `from`'s folder joined with a `./` or `../` path, or null where it climbs past the root. */
+function joinRelative(from: string, linkpath: string): string | null {
+	const parts = from === '' || from === '/' ? [] : from.split('/');
+	for (const part of linkpath.split('/')) {
+		if (part === '.' || part === '') continue;
+		if (part === '..') {
+			if (parts.length === 0) return null;
+			parts.pop();
+		} else parts.push(part);
+	}
+	return parts.join('/');
+}
+
+/** `to` spelled from the folder `from`, with `../` for every level climbed. */
+function relativePath(from: string, to: string): string {
+	const base = from === '' || from === '/' ? [] : from.split('/');
+	const target = to.split('/');
+	let shared = 0;
+	while (shared < base.length && shared < target.length - 1 && base[shared] === target[shared]) shared++;
+	return [...base.slice(shared).map(() => '..'), ...target.slice(shared)].join('/');
+}
+
+/**
+ * The links and embeds in a note's text, with their offsets — enough of the
+ * app's index for a caller that rewrites them by position.
+ *
+ * **What is modelled**: `[[wikilinks]]` with a subpath and an alias, markdown
+ * links whose destination is a vault path (angle-bracketed or `%20`-encoded),
+ * and either with a `!` as an embed. **Text inside a fenced block is skipped**,
+ * as the app's index skips it, and a destination with a scheme (`https:`) is
+ * not a link to a file and is left out, as the app reports it nowhere in
+ * `links`. **What is not**: inline code, HTML, footnotes, and a link in
+ * frontmatter, which `frontmatterLinks` holds instead.
+ */
+function referencesIn(content: string): { links?: StubReference[]; embeds?: StubReference[] } {
+	const links: StubReference[] = [];
+	const embeds: StubReference[] = [];
+	const frontmatter = FRONTMATTER_BLOCK.exec(content);
+	let offset = frontmatter ? frontmatter[0].length : 0;
+	let fence: string | null = null;
+	const pattern = /(!?)\[\[([^\]]+)\]\]|(!?)\[([^\]]*)\]\((<[^>]*>|[^)\s]+)\)/g;
+	for (const line of content.slice(offset).match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+		const text = line.replace(/\r?\n$/, '');
+		const marker = /^\s*(`{3,}|~{3,})/.exec(text)?.[1];
+		if (fence !== null) {
+			if (marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length && text.trim() === marker) fence = null;
+		} else if (marker !== undefined) {
+			fence = marker;
+		} else {
+			for (const match of text.matchAll(pattern)) {
+				const start = offset + (match.index ?? 0);
+				const original = match[0];
+				const position = {
+					start: { line: 0, col: match.index ?? 0, offset: start },
+					end: { line: 0, col: (match.index ?? 0) + original.length, offset: start + original.length },
+				};
+				if (match[2] !== undefined) {
+					const [target, alias] = match[2].split('|');
+					(match[1] === '!' ? embeds : links).push({
+						link: target ?? '',
+						original,
+						displayText: alias ?? target ?? '',
+						position,
+					});
+					continue;
+				}
+				const raw = (match[5] ?? '').replace(/^<|>$/g, '');
+				if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+				let link = raw;
+				try {
+					link = decodeURI(raw);
+				} catch {
+					// Not valid percent-encoding: the text as written, as the app keeps it.
+				}
+				(match[3] === '!' ? embeds : links).push({
+					link,
+					original,
+					displayText: match[4] ?? '',
+					position,
+				});
+			}
+		}
+		offset += line.length;
+	}
+	return {
+		...(links.length > 0 ? { links } : {}),
+		...(embeds.length > 0 ? { embeds } : {}),
+	};
 }
 
 /**
