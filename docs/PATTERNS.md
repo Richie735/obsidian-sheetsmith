@@ -290,7 +290,8 @@ src/
                    offering and running the .json → .sheetsmith conversion,
                    and the two sentences a reader is shown about it
   layout-notes.ts  which notes name a layout: the scan two callers share, and
-                   the one-note check for the layout key
+                   the one-note checks for the layout key and the snapshot key,
+                   which the routing asks together
   layout-picker.ts the modal that chooses one of the vault's layouts, shared
                    by two callers in two folders
   characters.ts    creating a character note: its path, its bytes, and the
@@ -304,6 +305,16 @@ src/
                    counting the notes that already hold a section under a label
                    a component has just taken, a scan the level reorder report
                    shares
+  snapshots.ts     taking a snapshot of a character: the folder, the name, the
+                   read from disk and the one write
+  snapshot-links.ts
+                   respelling a character's links so they resolve from its
+                   snapshot, by Obsidian's index
+  snapshot-scan.ts which notes are a character's snapshots, by their link back
+  snapshot-modal.ts
+                   the one modal a character's snapshots are taken, listed,
+                   opened and deleted from
+  snapshot-time.ts a snapshot's time as a reader sees it
   parse/           note and layout parsing, and the ordered walk over a parsed
                    layout. Imports nothing from obsidian [checked]
   formula/         expression parsing and evaluation. Same rule [checked]

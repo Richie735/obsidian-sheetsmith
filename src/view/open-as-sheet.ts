@@ -8,20 +8,41 @@
  * the note, and the views they sit on are the app's, so nothing here can own a
  * view's lifecycle: the action is reconciled from outside, against what each
  * view holds now, and the menu item is offered each time the app builds a menu.
+ *
+ * **One door for both kinds of drawn note.** A snapshot opens in the snapshot
+ * view by the same word (`docs/features/character-snapshots.md`): the reader's
+ * word for "show me the drawn version" is one word whichever kind of note it
+ * is. `drawnViewState` is the routing, and `sheet-layout` wins in it.
  */
 
-import { MarkdownView } from 'obsidian';
+import { App, MarkdownView, TFile, ViewState } from 'obsidian';
 import { TEXT } from '../en';
-import { carriesLayoutKey } from '../layout-notes';
+import { carriesLayoutKey, carriesSnapshotKey } from '../layout-notes';
 import type SheetsmithPlugin from '../main';
 import { sheetViewState } from './sheet-view';
+import { snapshotViewState } from './snapshot-view-type';
 
-/** Show the view's note as a sheet, and let auto-open take it from here again. */
+/**
+ * The drawn view a note opens in, or null where it is neither kind: a sheet
+ * where it carries `sheet-layout`, whatever else it carries, and a snapshot
+ * where it carries `sheet-snapshot` alone. Auto-open and every **Open as
+ * sheet** door ask this, so a key added by hand cannot make a live character
+ * read-only.
+ */
+export function drawnViewState(app: App, file: TFile): ViewState | null {
+	if (carriesLayoutKey(app, file)) return sheetViewState(file.path);
+	if (carriesSnapshotKey(app, file)) return snapshotViewState(file.path);
+	return null;
+}
+
+/** Show the view's note drawn, and let auto-open take it from here again. */
 export function openAsSheet(plugin: SheetsmithPlugin, view: MarkdownView): void {
 	const file = view.file;
 	if (!file) return;
+	const state = drawnViewState(plugin.app, file);
+	if (state === null) return;
 	plugin.markdownOverrides.delete(file.path);
-	void view.leaf.setViewState(sheetViewState(file.path));
+	void view.leaf.setViewState(state);
 }
 
 /**
@@ -59,7 +80,7 @@ export function registerOpenAsSheetAction(plugin: SheetsmithPlugin): void {
 			.flatMap((leaf) => (leaf.view instanceof MarkdownView ? [leaf.view] : []));
 
 	const reconcile = (view: MarkdownView): void => {
-		const wanted = view.file !== null && carriesLayoutKey(plugin.app, view.file);
+		const wanted = view.file !== null && drawnViewState(plugin.app, view.file) !== null;
 		const held = actions.get(view);
 		if (wanted && !held) {
 			actions.set(
@@ -133,7 +154,7 @@ export function registerOpenAsSheetMenu(plugin: SheetsmithPlugin): void {
 			if (!PANE_MENU_SOURCES.has(source)) return;
 			const view = leaf?.view;
 			if (!(view instanceof MarkdownView) || !view.file) return;
-			if (!carriesLayoutKey(plugin.app, view.file)) return;
+			if (drawnViewState(plugin.app, view.file) === null) return;
 			menu.addItem((item) =>
 				item
 					.setTitle(TEXT.openAsSheet)

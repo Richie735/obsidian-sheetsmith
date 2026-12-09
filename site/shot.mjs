@@ -76,6 +76,14 @@ const builtPages = (folder) =>
 const PAGES = builtPages('components');
 /** The guide's pages, read off the build the same way (the fourth addendum). */
 const GUIDE = builtPages('guide');
+/**
+ * Whether a page draws a live example, read off its source: every component
+ * page does, and a guide page does where it places a `<LiveExample>`. A guide
+ * page of prose alone, such as snapshots, whose subject is a view no example
+ * can draw, waits for its heading instead.
+ */
+const drawsExample = (path) =>
+	!path.startsWith('guide/') || readFileSync(join(here, `${path}.md`), 'utf8').includes('<LiveExample');
 
 const TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -139,16 +147,21 @@ async function load(path, { width, theme, screen = null }) {
 	const loaded = next('Page.loadEventFired');
 	await Promise.race([send('Page.navigate', { url: `${origin}${BASE}${path}` }), wait(15000)]);
 	await Promise.race([loaded, wait(15000)]);
-	// The home page draws no example; a component page always does.
+	// The home page draws no example; a component page always does, and a
+	// guide page where it places one (`drawsExample`).
 	const drawn = path === ''
 		? `document.querySelector('.VPHome .VPHero') !== null`
-		: `document.querySelector('.sheetsmith-docs-frame .sheetsmith-view') !== null`;
+		: drawsExample(path)
+			? `document.querySelector('.sheetsmith-docs-frame .sheetsmith-view') !== null`
+			: `document.querySelector('.vp-doc h1') !== null`;
 	for (let tries = 0; tries < 100; tries++) {
 		if (await evaluate(drawn)) break;
 		await wait(100);
 	}
 	if (!(await evaluate(drawn))) {
-		throw new Error(path === '' ? 'The home page drew no hero.' : `${path} drew no example.`);
+		throw new Error(
+			path === '' ? 'The home page drew no hero.' : `${path} drew no ${drawsExample(path) ? 'example' : 'heading'}.`,
+		);
 	}
 	await wait(500);
 }

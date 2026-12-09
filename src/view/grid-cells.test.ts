@@ -410,7 +410,10 @@ describe('the grid has one renderer', () => {
 	// drawing through `drawSheet` and taking nothing from the grid module but
 	// the walk.
 	const HOSTS = [
-		'./sheet-view.ts',
+		// The sheet's draw, shared by the sheet view and the snapshot view
+		// (`docs/features/character-snapshots.md`); `formula/sheet.test.ts` holds
+		// both views to calling it.
+		'./sheet-draw.ts',
 		'../standalone/draw.ts',
 		'../editor/component-preview.ts',
 	] as const;

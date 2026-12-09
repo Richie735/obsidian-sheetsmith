@@ -33,6 +33,7 @@ import { connectCli, parseOutput, runCli } from './obsidian-cli.mjs';
 import * as drive from './drive.mjs';
 import {
 	backupStore,
+	createdProblem,
 	describeDiff,
 	diffManifests,
 	digest,
@@ -40,6 +41,7 @@ import {
 	identityProblem,
 	isClean,
 	manifest,
+	removeCreated,
 	vaultName,
 } from './vault-guard.mjs';
 
@@ -144,7 +146,10 @@ async function loadChecks(feature) {
 	if (!Array.isArray(module.fixtures) || !Array.isArray(module.checks) || typeof module.note !== 'string') {
 		refuse(`vault-check/checks/${feature}.mjs must export note, fixtures and checks.`);
 	}
-	return module;
+	if (module.created !== undefined && !Array.isArray(module.created)) {
+		refuse(`vault-check/checks/${feature}.mjs exports created, which must be a list of vault paths.`);
+	}
+	return { ...module, created: module.created ?? [] };
 }
 
 /** Run `npm run build`, resolving to its exit code and its output. */
@@ -203,6 +208,56 @@ async function settledManifest(vault) {
 	return previous;
 }
 
+/**
+ * **Every create, delete and rename the app's vault reports, for the whole
+ * run**, each stamped with the time to the millisecond and the phase the runner
+ * was in: `setup`, a check's name, `between` (the runner's own restore after a
+ * check), or `restore`. Registered in the running app through
+ * `app.vault.on`, so it sees what the app sees, a disk write the runner makes
+ * included once the app's watcher picks it up; which is why a disk write's
+ * event can land a little after its phase ends, and the times are printed so
+ * the two can be lined up.
+ */
+const EVENTS = 'window.__sheetsmithVaultCheckEvents';
+
+const watchVault = (evaluate) =>
+	evaluate(`(() => {
+		${EVENTS}?.refs?.forEach((ref) => app.vault.offref(ref));
+		const store = { phase: 'setup', log: [], refs: [] };
+		${EVENTS} = store;
+		for (const name of ['create', 'delete', 'rename']) {
+			store.refs.push(app.vault.on(name, (file, old) => {
+				store.log.push({ at: new Date().toISOString(), event: name, path: file.path, old: old ?? null, phase: store.phase });
+			}));
+		}
+		return true;
+	})()`);
+
+const vaultPhase = (evaluate, phase) =>
+	evaluate(`(() => { if (${EVENTS}) ${EVENTS}.phase = ${JSON.stringify(phase)}; return true; })()`);
+
+/** Print the log, and take the listeners off the vault. */
+async function unwatchVault(evaluate) {
+	const log = await evaluate(`(() => {
+		const store = ${EVENTS};
+		if (!store) return null;
+		store.refs.forEach((ref) => app.vault.offref(ref));
+		delete ${EVENTS};
+		return store.log;
+	})()`);
+	print('');
+	print('Vault events:');
+	if (log === null) {
+		print('  (no log: the listeners were not registered)');
+		return;
+	}
+	if (log.length === 0) print('  none');
+	for (const entry of log) {
+		const from = entry.old === null ? '' : ` from ${entry.old}`;
+		print(`  ${entry.at} [${entry.phase}] ${entry.event} ${entry.path}${from}`);
+	}
+}
+
 /** A failed expectation, worded as what was read against what was expected. */
 function expect(actual, expected, what) {
 	const same = JSON.stringify(actual) === JSON.stringify(expected);
@@ -255,6 +310,16 @@ async function main() {
 	rmSync(SHOTS, { recursive: true, force: true });
 	mkdirSync(SHOTS, { recursive: true });
 	const before = manifest(vault);
+	// **The paths a check declares it creates** — a snapshot it takes, say — are
+	// deleted by exact path before every verify, so a note the check made on
+	// purpose is not an `added:`. Refused unless each is absent now: the runner
+	// deletes them outright, and an existing path is the owner's file.
+	const createdRefusal = createdProblem(vault, feature.created, before);
+	if (createdRefusal !== null) {
+		if (!debuggerWasAttached) await cli.command('dev:debug', { off: true });
+		print(`REFUSED ${createdRefusal}`);
+		return EXIT.refused;
+	}
 	const beforeDigest = digest(before);
 	writeFileSync(join(OUT, 'manifest.json'), `${JSON.stringify(before, null, '\t')}\n`);
 	const fixtureHashes = store.save(vault, feature.fixtures, { digest: beforeDigest });
@@ -275,11 +340,20 @@ async function main() {
 					problems.push(`${what}: ${error.message}`);
 				}
 			};
+			await attempt('marking the restore', () => vaultPhase(direct.evaluate, 'restore'));
 			if (pane !== null) await attempt('restoring the sidebar', () => drive.restorePane(direct, pane));
 			await attempt('closing the tab', async () => {
 				if (await drive.hasOpenSheet(direct)) await drive.closeSheet(direct);
 			});
 			await attempt('restoring the fixtures', async () => store.restore(vault, feature.fixtures));
+			await attempt('removing what the checks created', async () => {
+				for (const path of removeCreated(vault, feature.created)) print(`  removed created ${path}`);
+			});
+			// The app's watcher reports a disk write after a moment, so the log is
+			// read once that has passed, and before the debugger it is read through
+			// is detached.
+			await drive.wait(drive.SETTLE_MS);
+			await attempt('reading the vault events', () => unwatchVault(direct.evaluate));
 			if (!debuggerWasAttached) await attempt('detaching the debugger', () => direct.command('dev:debug', { off: true }));
 
 			print('');
@@ -318,6 +392,8 @@ async function main() {
 
 	let failed = false;
 	try {
+		await watchVault(ctx.evaluate);
+		print(`Events: watching the vault from ${new Date().toISOString()}`);
 		print('Build: npm run build');
 		const built = await build();
 		if (built.code !== 0) {
@@ -333,12 +409,17 @@ async function main() {
 		for (const check of feature.checks) {
 			if (stopping) break;
 			const checkStarted = Date.now();
+			await vaultPhase(ctx.evaluate, check.name);
+			print(`  ${new Date(checkStarted).toISOString()} start ${check.name}`);
 			const slug = check.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 			const checkCtx = {
 				...ctx,
 				original: store.bytes(feature.note),
 				shot: (label, suffix = '') =>
 					drive.screenshot(ctx, label, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`)),
+				// Any element, a modal say, named by an expression; `suffix` as above.
+				shotOf: (elementExpr, suffix = '') =>
+					drive.screenshotElement(ctx, elementExpr, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`)),
 				open: () => drive.openSheet(ctx, feature.note),
 				close: () => drive.closeSheet(ctx),
 				log: (line) => print(`       ${line}`),
@@ -351,9 +432,14 @@ async function main() {
 				error = thrown;
 			}
 			try {
+				await vaultPhase(ctx.evaluate, 'between');
+				print(`  ${new Date().toISOString()} runner restore after ${check.name}`);
 				await drive.closeSheet(ctx);
 				await drive.restorePane(ctx, pane);
 				store.restore(vault, feature.fixtures);
+				for (const path of removeCreated(vault, feature.created)) {
+					print(`  ${new Date().toISOString()} runner removed created ${path}`);
+				}
 			} catch (thrown) {
 				error ??= thrown;
 			}

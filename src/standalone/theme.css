@@ -668,6 +668,13 @@ body {
 	font-weight: var(--file-header-font-weight);
 }
 
+/* A view's header actions on one line at its end, as the app sets them. */
+.view-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-1);
+}
+
 .view-header-title {
 	max-width: 100%;
 	overflow: hidden;
@@ -705,8 +712,8 @@ body {
  * Unlayered *and* scoped, at (0,2,1), which beats the calibrated bare button at
  * (0,1,1). The app's own rule is (0,1,1), so this is one step stronger than the
  * real thing; the scope is what makes that safe, since it reaches only the
- * settings tab and the harness editor, and the plugin styles no `.mod-cta`
- * anywhere. A bare `button.mod-cta` would tie with the calibrated rule and lose
+ * settings tab, the harness editor and a modal (the snapshots modal's **Take
+ * snapshot**), and the plugin styles no `.mod-cta` anywhere. A bare `button.mod-cta` would tie with the calibrated rule and lose
  * on source order, because `index.html` loads the generated sheet *after* this one
  * so the real chrome wins.
  *
@@ -715,14 +722,14 @@ body {
  * Setting both means this composes with the calibrated sheet the way the app does
  * and still paints a legible label with no calibration at all.
  */
-:is(.vertical-tab-content, .harness-editor) button.mod-cta {
+:is(.vertical-tab-content, .harness-editor, .modal) button.mod-cta {
 	--text-color: var(--text-on-accent);
 	background-color: var(--interactive-accent);
 	border-color: var(--interactive-accent);
 	color: var(--text-on-accent);
 }
 
-:is(.vertical-tab-content, .harness-editor) button.mod-cta:hover {
+:is(.vertical-tab-content, .harness-editor, .modal) button.mod-cta:hover {
 	background-color: var(--interactive-accent-hover);
 }
 
@@ -833,6 +840,52 @@ a {
 
 .harness-split .harness-pane + .harness-pane {
 	border-left: 1px solid var(--background-modifier-border);
+}
+
+/* The snapshot pane's before-and-after (`harness/snapshot-pane.ts`): a
+   snapshot taken before a layout edit beside the live sheet, one column each. */
+.harness-snapshot-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+}
+
+.harness-snapshot-pair .harness-snapshot-column + .harness-snapshot-column {
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.harness-snapshot-column {
+	min-width: 0;
+}
+
+/* The snapshot pane's tab strip (`snapshot=header`): **a stand-in for the
+   app's tab headers**, which the calibrated CSS does not carry, drawn only so a
+   shot can show each tab's icon beside the sheet's header actions. */
+.harness-tab-strip {
+	display: flex;
+	gap: var(--size-2-2);
+	padding: var(--size-2-2) var(--size-4-2) 0;
+	background-color: var(--background-secondary);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.harness-tab {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-3);
+	padding: var(--size-2-3) var(--size-4-3);
+	border-radius: var(--radius-m) var(--radius-m) 0 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.harness-tab.is-active {
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+}
+
+.harness-tab svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
 }
 
 .harness-settings {

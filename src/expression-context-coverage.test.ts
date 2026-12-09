@@ -6,10 +6,15 @@ import { Canvas } from './editor/canvas';
 import { renderComponentPreview } from './editor/component-preview';
 import { pickerCatalog } from './editor/picker-catalog';
 import { NO_ENV } from './formula/resolve';
+import { takeSnapshot } from './snapshots';
+import { App as StubApp } from './test/obsidian-stub';
+import { fakePlugin, LAYOUT_FOLDER } from './test/plugin';
 import { note, sheetOn } from './test/sheet-on-note';
+import { openView, showFile } from './test/workspace';
 import { ComponentConfig, RenderContext, ResetContext } from './types';
 import { MarkdownPasses } from './view/markdown-pass';
 import { planTrigger } from './view/reset-plan';
+import { SnapshotView } from './view/snapshot-view';
 
 /*
  * Every production host hands a component the members that evaluate an
@@ -73,6 +78,34 @@ describe('every production host supplies the expression readers', () => {
 			{ id: 'features', ...LIST },
 			note(['Features', '\n### Rage\n```sheet\nUses: 1 / 2\n```\n']),
 		);
+		expectEvaluates(seen.at(-1));
+	});
+
+	it('the snapshot view', async () => {
+		const seen = probeRenders();
+		const app = new StubApp();
+		await app.vault.createFolder(LAYOUT_FOLDER);
+		await app.vault.create(
+			`${LAYOUT_FOLDER}/L.json`,
+			JSON.stringify({
+				name: 'L',
+				components: [{ id: 'features', position: { col: 1, row: 1, width: 6, height: 3 }, ...LIST }],
+			}),
+		);
+		const text = note(['Features', '\n### Rage\n```sheet\nUses: 1 / 2\n```\n']);
+		const file = await app.vault.create('Character.md', text);
+		const plugin = fakePlugin(app);
+		const taken = await takeSnapshot(
+			plugin,
+			{ file, flushSave: async () => undefined, getViewData: () => text } as never,
+			'Level 3',
+			new Date(),
+		);
+		if (!taken.ok) throw new Error(taken.error);
+		seen.length = 0;
+		const view = await openView(app, document.body, SnapshotView, plugin);
+		await showFile(view, taken.path);
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
 		expectEvaluates(seen.at(-1));
 	});
 

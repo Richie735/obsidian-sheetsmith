@@ -61,6 +61,7 @@ import {
 	STOOD_DOWN,
 } from '../interaction/arm-to-confirm';
 import { commitWindow } from '../interaction/commit-window';
+import { markWriteOnly } from '../interaction/write-only';
 import {
 	bindEditable,
 	keptRatherThanBlank,
@@ -3431,6 +3432,8 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 		 */
 		if (notAdded.length > 0 || addedRows.length > 0 || open) {
 			const actions = card.createDiv('sheetsmith-track-actions');
+			// Add and remove only write; the rows above them are the state.
+			markWriteOnly(actions, 'remove');
 
 			// Whenever the character may add a row, rather than only while a
 			// declared one is left to add: the form below is always something

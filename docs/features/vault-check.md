@@ -97,6 +97,13 @@ vault-check/
   `docs/features/record-set-text-fields.md`. Its exports are `note`, the
   vault-relative note each check opens, `fixtures`, the vault-relative files it
   may change, and `checks`, an ordered list of `{ name, run(ctx) }`. The runner holds no knowledge of any feature.
+  **A fourth export, `created`, is optional**: the vault-relative paths a check
+  may create on purpose, such as a snapshot it takes
+  (`docs/features/character-snapshots.md`). The runner refuses the run unless
+  each is a plain path absent from the vault before it starts, since an existing
+  path is the owner's file, and deletes exactly those that exist, by path and
+  outside any trash, after every check and before the final verify. Anything
+  else a check adds is still an `added:` and fails the verify.
 - **Lint and type coverage match the harness's.** Today `harness/*.mjs` sits in
   `eslint.config.mts`'s `globalIgnores`, and `tsconfig.json` includes only `.ts`,
   so eslint and tsc each cover none of those scripts. The reason given in the
@@ -245,7 +252,8 @@ can run while the owner works.
    - This happens in a `finally`, and on `SIGINT` and `SIGTERM`.
    - Restore the pane width and undo any emulation the run set.
    - Close any tab the run opened.
-   - Write every backed-up fixture back.
+   - Write every backed-up fixture back, and delete each declared `created`
+     path that exists.
    - Wait for the manifest to stay the same across a settle window, then
      recompute it.
    - Print the before and after hashes of each fixture, and the whole manifest's
@@ -377,7 +385,8 @@ the runner: it was its opt-in second transport until that route was removed
 
 The runner writes nothing in the repository except `vault-check/out/`, which is
 gitignored. Inside the vault it writes only the declared fixtures, and only to
-put their backed-up bytes back. Edits made by a check go through the plugin, as a
+put their backed-up bytes back, and deletes only the declared `created` paths,
+which it refused to run over had any existed before. Edits made by a check go through the plugin, as a
 player's would. No note format, layout format or `src/` module changes, so
 Constraints 3 and 4 are untouched. The manifest check is itself a Constraint 3
 witness: a sheet that rewrote a note it only read would fail check 5 and the

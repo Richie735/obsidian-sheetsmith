@@ -33,6 +33,7 @@ import { App, normalizePath, Notice } from 'obsidian';
 import { hasLayouts, noLayoutsMessage } from './layouts';
 import { LayoutModal, pickLayout } from './layout-picker';
 import type SheetsmithPlugin from './main';
+import { availablePath } from './parse/available-name';
 import { newCharacterNote } from './parse/character';
 import { sheetViewState } from './view/sheet-view';
 
@@ -61,10 +62,11 @@ const BASE_NAME = 'Untitled character';
 export type CreateResult = { ok: true; path: string } | { error: string };
 
 /**
- * The first `Untitled character` path in `folder` that no file holds.
+ * The first `Untitled character` path in `folder` that nothing holds, file or
+ * folder (`parse/available-name.ts`).
  *
- * Deduped Obsidian-style — `Untitled character 1`, `Untitled character 2` — with
- * a loop over `vault.getFileByPath` rather than
+ * Deduped Obsidian-style — `Untitled character 1`, `Untitled character 2` — by
+ * `availablePath`'s loop over `vault.getAbstractFileByPath` rather than
  * `getAvailablePathForAttachment`, which resolves into the *attachment* folder
  * and would answer a different question. The vault holds finitely many files,
  * so the loop ends.
@@ -90,13 +92,8 @@ export type CreateResult = { ok: true; path: string } | { error: string };
  * times over, so the two file kinds this plugin writes now agree about what a
  * path is instead of one of them re-deriving it.
  */
-function availablePath(app: App, folder: string): string {
-	const join = (name: string): string => normalizePath(`${folder}/${name}.md`);
-	let path = join(BASE_NAME);
-	for (let n = 1; app.vault.getFileByPath(path) !== null; n++) {
-		path = join(`${BASE_NAME} ${n}`);
-	}
-	return path;
+function characterPath(app: App, folder: string): string {
+	return availablePath(BASE_NAME, (name) => normalizePath(`${folder}/${name}.md`), app.vault);
 }
 
 /**
@@ -151,7 +148,7 @@ export async function createCharacter(
 		 * preference.
 		 *
 		 * One spelling then reaches all three halves — the existence check, the
-		 * dedupe loop and the write — which is `availablePath`'s own invariant
+		 * dedupe loop and the write — which is `characterPath`'s own invariant
 		 * with a third half added to it. `getFolderByPath` is a raw map lookup
 		 * like `getFileByPath`, so an unnormalised spelling would miss a folder
 		 * that is there and try to create it again.
@@ -172,7 +169,7 @@ export async function createCharacter(
 		// setting's whole promise is a folder that does not depend on the note
 		// the gesture was run from.
 		const dir = configured ?? app.fileManager.getNewFileParent(sourcePath).path;
-		const path = availablePath(app, dir);
+		const path = characterPath(app, dir);
 		await app.vault.create(path, newCharacterNote(layoutName));
 		return { ok: true, path };
 	} catch (error) {

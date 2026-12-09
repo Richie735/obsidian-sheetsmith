@@ -3,13 +3,13 @@ import type SheetsmithPlugin from './main';
 import { chooseLayoutForNewCharacter } from './characters';
 import { TEXT } from './en';
 import { convertJsonLayouts } from './layout-conversion';
-import { carriesLayoutKey } from './layout-notes';
 import { chooseStarterLayout } from './starters/picker';
 import { LayoutEditorView, openLayoutEditor } from './view/layout-editor-view';
 import { LayoutJsonView } from './view/layout-json-view';
 import { toggleLayoutMode } from './view/layout-mode';
-import { openAsSheet } from './view/open-as-sheet';
+import { drawnViewState, openAsSheet } from './view/open-as-sheet';
 import { SheetView } from './view/sheet-view';
+import { SnapshotView } from './view/snapshot-view';
 
 /**
  * How long the undo/redo confirmation stays on screen.
@@ -86,7 +86,7 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		name: TEXT.openAsSheet,
 		checkCallback: (checking) => {
 			const view = plugin.app.workspace.getActiveViewOfType(MarkdownView);
-			if (!view?.file || !carriesLayoutKey(plugin.app, view.file)) return false;
+			if (!view?.file || drawnViewState(plugin.app, view.file) === null) return false;
 			if (!checking) openAsSheet(plugin, view);
 			return true;
 		},
@@ -167,9 +167,45 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		id: 'open-as-markdown',
 		name: TEXT.openAsMarkdown,
 		checkCallback: (checking) => {
-			const view = plugin.app.workspace.getActiveViewOfType(SheetView);
+			const { workspace } = plugin.app;
+			const view =
+				workspace.getActiveViewOfType(SheetView) ?? workspace.getActiveViewOfType(SnapshotView);
 			if (!view?.file) return false;
 			if (!checking) view.openAsMarkdown();
+			return true;
+		},
+	});
+
+	// Both land in the snapshots modal (`snapshot-modal.ts`). A `checkCallback`,
+	// offered on a sheet only: the take freezes the layout that sheet loaded and
+	// reads the note it shows, and a markdown view has neither
+	// (`docs/features/character-snapshots.md`). Never on a snapshot.
+	plugin.addCommand({
+		id: 'take-snapshot',
+		name: TEXT.takeSnapshotCommand,
+		checkCallback: (checking) => {
+			const view = plugin.app.workspace.getActiveViewOfType(SheetView);
+			if (!view?.file) return false;
+			if (!checking) view.openSnapshots('label');
+			return true;
+		},
+	});
+
+	// On a sheet, its character's snapshots with the take row; on a snapshot,
+	// its character's without one, where the link back still resolves.
+	plugin.addCommand({
+		id: 'show-snapshots',
+		name: TEXT.showSnapshots,
+		checkCallback: (checking) => {
+			const { workspace } = plugin.app;
+			const sheet = workspace.getActiveViewOfType(SheetView);
+			if (sheet?.file) {
+				if (!checking) sheet.openSnapshots('list');
+				return true;
+			}
+			const snapshot = workspace.getActiveViewOfType(SnapshotView);
+			if (!snapshot?.character()) return false;
+			if (!checking) snapshot.openSnapshots();
 			return true;
 		},
 	});

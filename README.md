@@ -15,6 +15,7 @@ The [documentation](https://richie735.github.io/obsidian-sheetsmith/) draws comp
 - **Your own formulas.** Define functions per layout, such as `mod(score) = floor((score - 10) / 2)`, and let totals, rests and resets compute themselves.
 - **Modifiers with sources.** Items, conditions and forms apply typed modifiers, and every value can show a breakdown of where it came from.
 - **Plain markdown characters.** A character note holds one property and readable values. Wikilinks in a sheet are real links, so backlinks, graph view and renames work.
+- **Snapshots.** Keep a character as it stood at a level or a chapter, read-only, through the layout as it was then.
 - **Queryable with Bases and Dataview.** Promote chosen values, such as level or AC, into a character's frontmatter.
 - **Works on mobile.** Sheets and the layout editor run on phones and tablets.
 

@@ -269,6 +269,16 @@ const CHROME = [
 	 * app's other scoped platform rules stay out.
 	 */
 	/^\.is-(mobile|tablet|phone) (button|input|select|textarea)(?![.#\w-])/,
+	/*
+	 * **The app's phone modal**: its container's dialog width, near the whole
+	 * screen, and its box and content padding. Without them a phone shot drew a
+	 * modal at the desktop's `80vw`, 304px at a 380px viewport, where the app
+	 * draws 356px, and the snapshots modal's take row was reviewed wrapping onto
+	 * three lines the app never draws (`docs/features/character-snapshots.md`
+	 * § The snapshots modal, Phone). Inert until a shot stages `platform=phone`,
+	 * on the entry above's argument.
+	 */
+	/^\.is-phone \.modal/,
 ];
 
 /**

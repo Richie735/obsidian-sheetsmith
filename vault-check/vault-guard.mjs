@@ -231,3 +231,47 @@ export function backupStore(dir) {
 export function fileHash(path) {
 	return existsSync(path) ? sha256(readFileSync(path)) : null;
 }
+
+/**
+ * Why a check's declared `created` paths cannot be trusted, or null where they
+ * can: each must be a plain vault-relative path, inside the vault, not excluded
+ * from the manifest, and **absent before the run**. A path that already exists
+ * is the owner's file, and the runner deletes created paths outright, so
+ * declaring one would be a way to delete it.
+ */
+export function createdProblem(vault, created, files) {
+	for (const path of created) {
+		if (typeof path !== 'string' || path === '' || path.startsWith('/') || path.split('/').includes('..')) {
+			return `The created path ${JSON.stringify(path)} is not a plain vault-relative path.`;
+		}
+		if (isExcluded(path)) return `The created path ${JSON.stringify(path)} is one the manifest leaves out.`;
+		if (path in files || existsSync(join(vault, path))) {
+			return `The created path ${JSON.stringify(path)} already exists in the vault, so it is not the check's to delete.`;
+		}
+	}
+	return null;
+}
+
+/**
+ * Delete each declared `created` path that exists now, by exact path and
+ * outside any trash, returning the paths deleted. Files only: a folder at a
+ * created path is left, since a check declares the notes it makes, and an
+ * unexpected folder is for the manifest to report. Anything a check created
+ * that it did not declare is still an `added:` in the verify.
+ */
+export function removeCreated(vault, created) {
+	const removed = [];
+	for (const path of created) {
+		const target = join(vault, path);
+		let stat;
+		try {
+			stat = lstatSync(target);
+		} catch {
+			continue;
+		}
+		if (!stat.isFile()) continue;
+		rmSync(target);
+		removed.push(path);
+	}
+	return removed;
+}

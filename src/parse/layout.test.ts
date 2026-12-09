@@ -11,6 +11,7 @@ import {
 	usableId,
 } from './layout';
 import { componentsInside, everyLevelPlaced, walkComponents } from './layout-walk';
+import { readSnapshot, serialiseSnapshot } from './snapshot';
 import { ComponentConfig } from '../types';
 
 const VALID = JSON.stringify({
@@ -1618,5 +1619,24 @@ describe('parseLayout: where a refusal is', () => {
 		}
 		expect(error).toBeInstanceOf(LayoutParseError);
 		expect((error as LayoutParseError).path).toBeUndefined();
+	});
+});
+
+/*
+ * **Every layout format this plugin has accepted, it still reads** (SPEC §3,
+ * `docs/features/character-snapshots.md` § The parser reads every format it
+ * has accepted). A snapshot freezes its layout's bytes and is never migrated,
+ * so each snapshot fixture here is a layout written by a released version, held
+ * as it was. A later change to `parseLayout` that refuses one has to upgrade
+ * the old shape in memory instead. Add a fixture when the format changes;
+ * never edit one.
+ */
+describe('a frozen layout from an earlier version', () => {
+	it.each(['Records - Frozen at 0.13.0.md'])('still parses: %s', (name) => {
+		const text = readFileSync(`src/test/fixtures/snapshots/${name}`, 'utf8');
+		const read = readSnapshot(text);
+		if (!read.ok) throw new Error(read.error);
+		expect(() => parseLayout(read.parts.layoutText)).not.toThrow();
+		expect(serialiseSnapshot(read.parts)).toBe(text);
 	});
 });

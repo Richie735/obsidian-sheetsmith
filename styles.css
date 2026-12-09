@@ -1019,6 +1019,386 @@ body {
 	}
 }
 
+/* **The snapshots modal** (`docs/features/character-snapshots.md` § The
+   snapshots modal, direction C): the heading with the character's file name
+   under it, a top bar holding the count and **New snapshot**, the entry that
+   opens, then a timeline of the character's snapshots grouped by month. Every
+   rule is scoped to the modal's own class, since the modal is the app's and
+   every other plugin draws into one too (UI.md §2).
+
+   **The timeline is the content's only scroll region**: the heading, the top
+   bar and the entry sit above it, so on a phone whose keyboard has shrunk the
+   viewport the field being typed in stays in view and the rows scroll under
+   it. */
+.sheetsmith-snapshots-modal {
+	/* Where the line runs, and how far in a node's content starts from it. */
+	--sheetsmith-snapshots-rail: var(--size-4-2);
+	--sheetsmith-snapshots-indent: var(--size-4-6);
+	--sheetsmith-snapshots-dot: var(--size-2-3);
+	/* Room at the clipping edges for a focus ring drawn outside its control:
+	   the content hides its overflow and the timeline scrolls, so a ring on the
+	   last row or on New snapshot lost its outer edge without it. */
+	--sheetsmith-snapshots-ring-room: var(--size-4-1);
+	display: flex;
+	flex-direction: column;
+}
+
+.sheetsmith-snapshots-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-character {
+	flex: 0 0 auto;
+	margin-bottom: var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+/* **The title and the file name read as one block.** The line is the
+   content's first child, so the app's own space under its header (a margin on
+   a desktop; on a phone a padding under the header and another over the
+   content, measured at 20px together in the harness) is what stood between
+   them. Scoped to this modal, it closes to a hairline. */
+.sheetsmith-snapshots-modal .modal-header {
+	margin-bottom: var(--size-2-1);
+}
+
+.is-phone .sheetsmith-snapshots-modal .modal-header {
+	padding-bottom: var(--size-2-1);
+}
+
+.is-phone .sheetsmith-snapshots-modal .modal-content {
+	padding-top: 0;
+}
+
+/* Under the title wherever the app sets it: centred on a phone, as the app
+   centres a phone's modal title. */
+.is-phone .sheetsmith-snapshots-modal .sheetsmith-snapshots-character {
+	text-align: center;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-topbar {
+	display: flex;
+	flex: 0 0 auto;
+	padding-inline-end: var(--sheetsmith-snapshots-ring-room);
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-count {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Small and plain, neither a CTA nor an icon: the timeline is what the modal
+   is for. `margin-inline-start: auto` keeps it at the end with no count. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-new {
+	margin-inline-start: auto;
+	height: auto;
+	padding: var(--size-2-2) var(--size-4-3);
+	font-size: var(--font-ui-small);
+}
+
+/* **The line.** Every node on the timeline draws its own stretch of it, the
+   app's indent guide, so the line runs whole through the entry and each month.
+   Drawn per node rather than once on the scroll region, because a
+   pseudo-element on a scroller spans its visible box only and would stop short
+   of the rows scrolled into view. **No line where there is no row**: beside the
+   empty sentence, or under an entry with nothing after it, it would lead to
+   nothing; the modal is marked `sheetsmith-snapshots-has-rows` while a row is
+   listed. The empty sentence keeps the indent, so it lines up with the entry. */
+.sheetsmith-snapshots-modal :is(.sheetsmith-snapshots-entry, .sheetsmith-snapshots-group, .sheetsmith-snapshots-empty) {
+	position: relative;
+	padding-inline-start: var(--sheetsmith-snapshots-indent);
+}
+
+.sheetsmith-snapshots-modal.sheetsmith-snapshots-has-rows .sheetsmith-snapshots-entry::before,
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-group::before {
+	content: '';
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: var(--sheetsmith-snapshots-rail);
+	border-inline-start: var(--indentation-guide-width) solid var(--indentation-guide-color);
+}
+
+/* A node's dot on the line, ringed in the modal's fill so it sits cleanly on
+   it: `--text-faint` for a row, the accent for the entry. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-dot {
+	position: absolute;
+	top: calc(var(--size-4-4) - var(--sheetsmith-snapshots-dot) / 2);
+	inset-inline-start: calc(
+		var(--sheetsmith-snapshots-rail) + var(--indentation-guide-width) / 2 - var(--sheetsmith-snapshots-dot) / 2
+	);
+	z-index: 1;
+	width: var(--sheetsmith-snapshots-dot);
+	height: var(--sheetsmith-snapshots-dot);
+	border-radius: 50%;
+	background-color: var(--text-faint);
+	box-shadow: 0 0 0 2px var(--modal-background, var(--background-primary));
+}
+
+/* A row's dot is measured from the group's edge, not the row's. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-row > .sheetsmith-snapshots-dot {
+	inset-inline-start: calc(
+		var(--sheetsmith-snapshots-rail) + var(--indentation-guide-width) / 2 - var(--sheetsmith-snapshots-dot) / 2 -
+			var(--sheetsmith-snapshots-indent)
+	);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-entry {
+	flex: 0 0 auto;
+	padding-bottom: var(--size-4-3);
+	/* The top bar's and the timeline's end, so the three share one edge. */
+	padding-inline-end: var(--sheetsmith-snapshots-ring-room);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-entry > .sheetsmith-snapshots-dot {
+	background-color: var(--interactive-accent);
+}
+
+/* A size container, so the field can take the whole first line where the box
+   is narrow (below). */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-entry-box {
+	container-type: inline-size;
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-entry-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--size-4-2);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-field {
+	display: flex;
+	flex: 1 1 12em;
+	flex-direction: column;
+	gap: var(--size-2-1);
+	min-width: 0;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-field label {
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-field input {
+	width: 100%;
+}
+
+/* **Narrow, the field takes the first line** and **Take snapshot** wraps to the
+   second, at its end. 360px is the modal's content width at a 380px phone,
+   measured in the harness. */
+@container (max-width: 360px) {
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-field {
+		flex-basis: 100%;
+	}
+
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-entry-line > button {
+		margin-inline-start: auto;
+	}
+}
+
+/* The time a snapshot taken now would carry, in tabular figures. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-now {
+	margin-top: var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-note {
+	margin-top: var(--size-2-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-note.sheetsmith-snapshots-error {
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-timeline {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding-block-end: var(--sheetsmith-snapshots-ring-room);
+	padding-inline-end: var(--sheetsmith-snapshots-ring-room);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-month {
+	padding: var(--size-4-2) 0 var(--size-2-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	border-radius: var(--radius-s);
+}
+
+@media (hover: hover) {
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-row:hover {
+		background-color: var(--background-modifier-hover);
+	}
+}
+
+/* **The open button fills the row**: the label, the time at the end, and the
+   chevron after it on the same line, the label wrapping rather than
+   truncating, since it is the reader's own words. No fill of its own, so the
+   row's hover shows through.
+
+   **Every inherited button property is set here, not left to the app.**
+   Obsidian's bare `button` rule centres its content (`justify-content:
+   center`), clamps it to `--input-height`, pads it as a raised button and
+   keeps it on one line; in the real app the rows came out centred, with the
+   chevron wrapped under the text and the row twice its height (owner, 1.15.1).
+   So the direction, the alignment, the height, the padding, the wrapping and
+   the type are each declared, and a row takes the height of what it holds. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-open {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: row;
+	flex-wrap: nowrap;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--size-4-2);
+	min-width: 0;
+	height: auto;
+	min-height: 0;
+	padding: var(--size-2-3) var(--size-4-2);
+	background-color: transparent;
+	/* `--font-normal`, never the button's `--input-font-weight`, which a phone
+	   raises: a row is a list item's text, not a button's label. */
+	font-weight: var(--font-normal);
+	line-height: var(--line-height-tight);
+	text-align: start;
+	white-space: normal;
+}
+
+/* The app's raised-button shadow goes; the focus ring is the app's input ring. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-open:not(:focus-visible) {
+	box-shadow: none;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-open:focus-visible {
+	box-shadow: 0 0 0 var(--input-border-width-focus) var(--background-modifier-border-focus);
+}
+
+/* Label and time on one line, the time at the end; under a finger the time
+   goes under the label (below). */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-row-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: row;
+	flex-wrap: nowrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--size-2-1) var(--size-4-2);
+	min-width: 0;
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-row-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--text-normal);
+	font-size: var(--font-ui-medium);
+	overflow-wrap: anywhere;
+}
+
+/* **Muted by the plugin's own rule**, never inherited from a modal class: the
+   first list painted its times at `--text-normal` because it relied on the
+   app's `mod-complex`, and a design review caught it. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-row-time {
+	flex: 0 0 auto;
+	color: var(--text-muted);
+	white-space: nowrap;
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Drawn at rest, so a row reads as openable before any hover, and at
+   `--text-muted`: `--text-faint` measured 2.30:1 light and 2.97:1 dark, under
+   the 3:1 a mark that carries meaning needs. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-chevron {
+	display: flex;
+	flex: 0 0 auto;
+	color: var(--text-muted);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-chevron svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* `--text-muted` at rest so it can be seen, the error colour under a pointer
+   or a keyboard's focus. Set as `color`, which the app's own `clickable-icon`
+   rules paint through, and at a weight above theirs; the app's `--icon-color`
+   is not the plugin's to redeclare. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-delete.clickable-icon {
+	flex: 0 0 auto;
+	color: var(--text-muted);
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-delete.clickable-icon:focus-visible {
+	color: var(--text-error);
+}
+
+@media (hover: hover) {
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-delete.clickable-icon:hover {
+		color: var(--text-error);
+	}
+}
+
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-empty {
+	padding-block: var(--size-4-2);
+	color: var(--text-muted);
+}
+
+/* **Under a finger** (UI.md §7): the time stacked under the label, the gap
+   before delete widened to `--size-4-2` so a press meant to open cannot land
+   on it, and every target at least 44px. */
+@media (pointer: coarse) {
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-row {
+		gap: var(--size-4-2);
+	}
+
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-row-text {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: flex-start;
+	}
+
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-open,
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-new {
+		min-height: 44px;
+	}
+
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-delete.clickable-icon {
+		width: var(--touch-size-m, 44px);
+		height: var(--touch-size-m, 44px);
+	}
+}
+
 /*
  * The sheet: the grid, the cards on it, and the controls inside them.
  *
@@ -5117,6 +5497,56 @@ body {
 	gap: var(--size-2-2);
 	margin-bottom: var(--size-4-3);
 }
+
+/* A snapshot's banner (`docs/features/character-snapshots.md` § The snapshot
+   view), where a sheet's trigger bar sits. **A heading, not a warning**: no
+   fill, no border and no colour of its own (`docs/UI.md` §1), the label at a
+   component label's rank and the line under it muted. Held to the width the
+   grid under it holds, so a snippet that caps the sheet caps its banner with
+   it, and wrapping on a phone rather than clipping: a label is the reader's
+   own words and a character's name can be long. */
+.sheetsmith-snapshot-banner {
+	max-width: var(--sheetsmith-sheet-max-width, none);
+	margin: 0 auto var(--size-4-3);
+}
+
+.sheetsmith-snapshot-banner .sheetsmith-snapshot-label {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.sheetsmith-snapshot-meta {
+	margin-top: var(--size-2-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}
+
+/* **A separator stays with the word after it**, so a phone's wrap never leaves
+   *Read-only* alone on a line under a dangling dot. */
+.sheetsmith-snapshot-meta-part {
+	white-space: nowrap;
+}
+
+/* **A snapshot is read at full strength.** The app dims a disabled field to
+   `opacity: .5` and a blocked button to `.7` (its own `:disabled` and
+   `[aria-disabled=true]` rules), which on a sheet that is all fields put a
+   character's values at 2.17:1 light; a snapshot is for reading, so the dim
+   is lifted. The banner's *Read-only* says the rest. Text fields are
+   `readonly` by the freeze, which the app does not dim, so this reaches the
+   selects and the checkbox, radio, range and colour inputs still `disabled`. */
+.sheetsmith-view.sheetsmith-snapshot :is(input, select, textarea):disabled {
+	opacity: 1;
+}
+
+/* The cursor is said again because a component's own `cursor: pointer`
+   outweighs the app's `not-allowed`: the pointer still says a press does
+   nothing. */
+.sheetsmith-view.sheetsmith-snapshot :is(button, [role='button'])[aria-disabled='true'] {
+	opacity: 1;
+	cursor: not-allowed;
+}
+
 
 .sheetsmith-trigger {
 	/* Padding: the tablet block at this file's foot. */
@@ -13170,6 +13600,20 @@ a.sheetsmith-notice-action {
 		background-color: Canvas;
 		color: CanvasText;
 	}
+}
+
+/* **A control that only writes is not drawn on a snapshot**
+   (`interaction/write-only.ts`): the freeze makes it `inert`, and this hides
+   it, keeping its space where its component marked `keep`, so the component
+   does not reflow around the gap. At this file's foot and through the grid,
+   so it outweighs a component's own reveal, such as a Passport part's remove
+   shown under `:focus-within`, which a read-only field can now take. */
+.sheetsmith-view.sheetsmith-snapshot .sheetsmith-grid [data-sheetsmith-write-only='remove'] {
+	display: none;
+}
+
+.sheetsmith-view.sheetsmith-snapshot .sheetsmith-grid [data-sheetsmith-write-only='keep'] {
+	visibility: hidden;
 }
 
 /*

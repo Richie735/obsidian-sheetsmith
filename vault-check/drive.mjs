@@ -428,12 +428,26 @@ export async function setPaneSize(ctx, label, size) {
  * uses it (`docs/features/vault-check.md`, Pilot results).
  */
 export async function screenshot(ctx, label, file) {
+	const shot = await screenshotElement(ctx, componentExpr(label), file, { scroll: true });
+	if (shot === null) throw new Error(`No component labelled "${label}" to photograph.`);
+	return shot;
+}
+
+/**
+ * Photograph whatever element `elementExpr` yields, clipped to its rect, as a
+ * PNG at `file`; null where the expression yields nothing. For what is not a
+ * component on the runner's sheet: a modal, which the app draws over the
+ * workspace and which `screenshot`'s label lookup cannot find. `scroll` centres
+ * it first, which a component wants and a modal, fixed over the window, does
+ * not.
+ */
+export async function screenshotElement(ctx, elementExpr, file, { scroll = false } = {}) {
 	const clip = await ctx.evaluate(`(() => {
-		const el = ${componentExpr(label)};
+		const el = ${elementExpr};
 		if (!el) return null;
 		// Centred rather than nearest: at the pane's bottom edge the status bar
 		// sits over the component and would be photographed with it.
-		el.scrollIntoView({ block: 'center' });
+		if (${scroll}) el.scrollIntoView({ block: 'center' });
 		const r = el.getBoundingClientRect();
 		const x = Math.max(0, r.x);
 		const y = Math.max(0, r.y);
@@ -441,7 +455,7 @@ export async function screenshot(ctx, label, file) {
 		const bottom = Math.min(innerHeight, r.bottom);
 		return { x, y, width: right - x, height: bottom - y, scale: 1 };
 	})()`);
-	if (clip === null) throw new Error(`No component labelled "${label}" to photograph.`);
+	if (clip === null) return null;
 	await wait(150);
 	const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip });
 	writeFileSync(file, Buffer.from(data, 'base64'));

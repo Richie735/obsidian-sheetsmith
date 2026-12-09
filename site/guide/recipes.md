@@ -88,6 +88,8 @@ It is a Table with **Characters may add rows** on, and every row is the characte
 
 A formula holds no words, so it cannot name a class itself, but it can compare the Class column with a Card whose options store class names. With such a Card, `chosen_class`, set to Wizard, `count(level_history, Class == chosen_class)` is 1.
 
+A row per level keeps what each level added. To keep the whole sheet as it stood at each level instead, take a [snapshot](/guide/snapshots) when the character levels up.
+
 <!--@include: ../.generated/guide/recipes/level-history.layout.md-->
 
 <!--@include: ../.generated/guide/recipes/level-history.note.md-->

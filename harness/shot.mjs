@@ -287,6 +287,37 @@ if (MAIN) mkdirSync(outDir, { recursive: true });
 const SHEET_FRAME = '1400,8800';
 
 /**
+ * The snapshots modal's states (`harness/snapshot-pane.ts`'s
+ * `SNAPSHOT_MODAL_STATES`), each shot four ways: light and dark at a laptop's
+ * 1000 by 700, and light and dark at a true 380px phone viewport. The phone's
+ * height is 800 so the many-snapshot timeline still scrolls under the top bar.
+ */
+const SNAPSHOT_MODAL_SHOTS = [
+	'empty',
+	'one',
+	'many',
+	'long',
+	'focus',
+	'create',
+	'writing',
+	'error',
+	'deleted',
+	'deleted-last',
+	'from-snapshot',
+	'delete',
+].flatMap((state) => {
+	const name = state === 'delete' ? 'delete-standin' : state;
+	const query = (theme) => `surface=snapshot&theme=${theme}&modal=${state}&bar=off`;
+	const hover = state === 'focus' ? { hover: '.sheetsmith-snapshots-row:first-child' } : {};
+	return [
+		{ name: `snapshot-modal-${name}-light`, query: query('light'), size: '1000,700', ...hover },
+		{ name: `snapshot-modal-${name}-dark`, query: query('dark'), size: '1000,700', ...hover },
+		{ name: `snapshot-modal-${name}-phone-light`, query: query('light'), size: '380,800', platform: 'phone' },
+		{ name: `snapshot-modal-${name}-phone-dark`, query: query('dark'), size: '380,800', platform: 'phone' },
+	];
+});
+
+/**
  * The `pinned-add` state at a 520px container with its wide Table scrolled to one
  * end; the caller appends `left` or `right`. `:has()` picks the one table with a
  * text column, which is the wide one.
@@ -2610,6 +2641,156 @@ export const DEFAULTS = [
 		query: 'surface=json&theme=dark&json=error&search=open&bar=off',
 		size: '380,800',
 		platform: 'phone',
+	},
+	/*
+	 * Character snapshots (`docs/features/character-snapshots.md`, Harness),
+	 * through `harness/snapshot-pane.ts`: the real `SnapshotView` on a snapshot
+	 * the take wrote of the populated sheet, each in both themes. The disabled
+	 * fields' contrast is `harness/measure-snapshot-contrast.mjs`'s to measure,
+	 * not a still's.
+	 */
+	{
+		name: 'snapshot-light',
+		query: 'surface=snapshot&theme=light&bar=off',
+		size: '1400,2000',
+	},
+	{
+		name: 'snapshot-dark',
+		query: 'surface=snapshot&theme=dark&bar=off',
+		size: '1400,2000',
+	},
+	{
+		name: 'snapshot-phone-light',
+		query: 'surface=snapshot&theme=light&bar=off',
+		size: '380,1400',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-phone-dark',
+		query: 'surface=snapshot&theme=dark&bar=off',
+		size: '380,1400',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-tab-light',
+		query: 'surface=snapshot&theme=light&snapshot=tab&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-tabset',
+	},
+	{
+		name: 'snapshot-tab-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=tab&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-tabset',
+	},
+	{
+		name: 'snapshot-tab-phone-light',
+		query: 'surface=snapshot&theme=light&snapshot=tab&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-tabset',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-tab-phone-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=tab&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-tabset',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-record-light',
+		query: 'surface=snapshot&theme=light&snapshot=record&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+	},
+	{
+		name: 'snapshot-record-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=record&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+	},
+	{
+		name: 'snapshot-record-phone-light',
+		query: 'surface=snapshot&theme=light&snapshot=record&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-record-phone-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=record&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-old-light',
+		query: 'surface=snapshot&theme=light&snapshot=old&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-old-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=old&bar=off',
+		size: '1400,500',
+	},
+	/*
+	 * The snapshots modal, direction C (`docs/features/character-snapshots.md`
+	 * § The snapshots modal): every state, each in light and dark and at phone
+	 * width, 380px under a coarse pointer, in both. `focus` also rests a real
+	 * pointer on the first row at desktop width; a phone has no hover, so its
+	 * shots show the focus ring only. `delete` is the harness's stand-in for
+	 * the app's confirmation, as its name says.
+	 */
+	...SNAPSHOT_MODAL_SHOTS,
+	/*
+	 * The sheet's header with the `history` action beside **Open as Markdown**,
+	 * under a stand-in tab strip whose snapshot tab shows the same icon.
+	 */
+	{
+		name: 'snapshot-header-light',
+		query: 'surface=snapshot&theme=light&snapshot=header&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-header-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=header&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-no-tail-light',
+		query: 'surface=snapshot&theme=light&snapshot=no-tail&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-no-tail-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=no-tail&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-bad-layout-light',
+		query: 'surface=snapshot&theme=light&snapshot=bad-layout&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-bad-layout-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=bad-layout&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-unresolved-light',
+		query: 'surface=snapshot&theme=light&snapshot=unresolved&bar=off',
+		size: '1400,700',
+	},
+	{
+		name: 'snapshot-unresolved-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=unresolved&bar=off',
+		size: '1400,700',
+	},
+	{
+		name: 'snapshot-forced-colors',
+		query: 'surface=snapshot&theme=light&bar=off',
+		size: '1400,1200',
+		flags: ['--force-high-contrast'],
 	},
 	/*
 	 * The component picker (`docs/features/component-picker.md`), every state

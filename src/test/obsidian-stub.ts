@@ -262,6 +262,45 @@ if (typeof HTMLElement !== 'undefined') installDomHelpers();
 export const Platform = { isMobile: false, isMacOS: false };
 
 /**
+ * Enough of the app's bundled moment.js for a date read and spelled in the
+ * locale's long formats: `moment(date)` or `moment(text, 'YYYY-MM-DDTHH:mm')`,
+ * then `isValid()` and `format('LL, LT')`, `format('ll, LT')` or a month's
+ * `format('MMMM YYYY')`.
+ *
+ * **Spelled in en-US, always**, which is moment's own default locale and the
+ * app's unless the reader changed **Settings → General → Language**: `LL` is
+ * `December 7, 2026`, `ll` is `Dec 7, 2026`, `LT` is `2:32 PM`, `MMMM` is
+ * `December` and `YYYY` is `2026`. A format string other than those tokens
+ * joined by literal text is not modelled.
+ */
+export function moment(input?: Date | string, _format?: string): {
+	isValid(): boolean;
+	format(format: string): string;
+	toDate(): Date;
+} {
+	let date: Date;
+	if (input === undefined) date = new Date();
+	else if (input instanceof Date) date = input;
+	else {
+		const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(input);
+		date = match
+			? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4] ?? 0), Number(match[5] ?? 0))
+			: new Date(Number.NaN);
+	}
+	return {
+		isValid: () => !Number.isNaN(date.getTime()),
+		toDate: () => date,
+		format: (format: string) =>
+			format
+				.replace(/MMMM/g, () => date.toLocaleDateString('en-US', { month: 'long' }))
+				.replace(/YYYY/g, () => String(date.getFullYear()))
+				.replace(/LL/g, () => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))
+				.replace(/ll/g, () => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
+				.replace(/LT/g, () => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })),
+	};
+}
+
+/**
  * The path half of a link, with any `#subpath` dropped — which is what
  * `getFirstLinkpathDest` is given.
  */
@@ -378,6 +417,15 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M10 9H8' }],
 		['path', { d: 'M16 13H8' }],
 		['path', { d: 'M16 17H8' }],
+	],
+	// Character snapshots' (`docs/features/character-snapshots.md`): `history`
+	// is the one snapshot icon, the sheet's **Snapshots** action, either view's
+	// **Snapshots** pane menu entry and the snapshot view's tab alike (the
+	// snapshots modal's row chevron is `chevron-right`, below). Lucide's shapes.
+	history: [
+		['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }],
+		['path', { d: 'M3 3v5h5' }],
+		['path', { d: 'M12 7v5l4 2' }],
 	],
 	// The JSON view's (`docs/features/layout-json-view.md`): its tab icon and
 	// the layout editor's **Edit as JSON**, the way back, and the bar's
@@ -1168,6 +1216,13 @@ export class TAbstractFile {
 }
 
 export class TFile extends TAbstractFile {
+	/**
+	 * When the file was made and last changed, as the app's `FileStats` holds
+	 * them. Fixed at construction, since nothing here reads a later `mtime`; a
+	 * case ordering files by creation sets `ctime` itself.
+	 */
+	stat = { ctime: Date.now(), mtime: Date.now(), size: 0 };
+
 	get basename(): string {
 		const name = this.name;
 		const dot = name.lastIndexOf('.');
@@ -1204,6 +1259,10 @@ export class Events {
 		set.add(callback);
 		this.listeners.set(name, set);
 		return { off: () => set.delete(callback) };
+	}
+
+	offref(ref: EventRef): void {
+		ref.off();
 	}
 
 	trigger(name: string, ...args: unknown[]): void {
@@ -1569,6 +1628,22 @@ export class FileManager {
 
 	async trashFile(file: TAbstractFile): Promise<void> {
 		await file.vault.delete(file);
+	}
+
+	/**
+	 * The app's own confirmation before a delete, answered by `confirmsDeletion`
+	 * rather than by a person: true deletes through the user's trash preference,
+	 * as the app's does, and false leaves the file. Every file asked about is
+	 * recorded.
+	 */
+	confirmsDeletion = true;
+	deletionPrompts: TAbstractFile[] = [];
+
+	async promptForDeletion(file: TAbstractFile): Promise<boolean> {
+		this.deletionPrompts.push(file);
+		if (!this.confirmsDeletion) return false;
+		await this.trashFile(file);
+		return true;
 	}
 
 	/**
@@ -2219,10 +2294,33 @@ export class WorkspaceLeaf {
 	 */
 	viewStates: { type: string; state?: Record<string, unknown> }[] = [];
 
+	/**
+	 * Whether a `setViewState` is still running here, and **a second call made
+	 * meanwhile is dropped**, unrecorded: the app's own lock, transcribed from
+	 * 1.15.1's `app.js`, `async setViewState(e,i){if(!this.working){this.working
+	 * =!0;try{…}finally{this.working=!1}}}`. It resolves at once and does nothing.
+	 *
+	 * Modelled because a plugin meets it: the app's `layout-change` is debounced
+	 * by 10 ms, so a file that takes longer than that to load fires one while the
+	 * leaf is still opening it, and a switch made from that event is lost
+	 * (`view/auto-open.ts` says what it does about it).
+	 */
+	working = false;
+
 	async setViewState(
 		viewState: { type: string; state?: Record<string, unknown> },
 		_eState?: unknown,
 	): Promise<void> {
+		if (this.working) return;
+		this.working = true;
+		try {
+			await this.runViewState(viewState);
+		} finally {
+			this.working = false;
+		}
+	}
+
+	private async runViewState(viewState: { type: string; state?: Record<string, unknown> }): Promise<void> {
 		this.viewStates.push(viewState);
 		let view = this.view;
 		if (view === null || view.getViewType() !== viewState.type) {
@@ -2403,12 +2501,30 @@ export class MetadataCache extends Events {
 		super();
 	}
 
-	getFileCache(file: TFile): { frontmatter?: Record<string, string> } | null {
-		const content = this.vault.rawContent(file.path);
+	/**
+	 * Which **New link format** the vault is set to (**Settings → Files and
+	 * links**), which `fileToLinktext` spells in and nothing else reads. The
+	 * app's default is `shortest`.
+	 */
+	linkFormat: 'shortest' | 'relative' | 'absolute' = 'shortest';
+
+	/**
+	 * A file's text as the index last read it, where a test wants the cache
+	 * *behind* the file: `getFileCache` derives from this rather than from the
+	 * vault for a path held here. The real index lags a write by an unknown
+	 * margin; this makes the lag something a case can stage, and `changed`, which
+	 * is still fired by hand, is how it says the index caught up.
+	 */
+	behind = new Map<string, string>();
+
+	getFileCache(file: TFile): StubCachedMetadata | null {
+		const content = this.behind.get(file.path) ?? this.vault.rawContent(file.path);
 		if (content === null) return null;
+		const references = referencesIn(content);
 		const match = FRONTMATTER_BLOCK.exec(content);
-		if (!match) return {};
+		if (!match) return references;
 		const frontmatter: Record<string, string> = {};
+		const frontmatterLinks: StubReference[] = [];
 		for (const rawLine of (match[1] ?? '').split(/\r?\n/)) {
 			const line = FRONTMATTER_LINE.exec(rawLine);
 			if (!line) continue;
@@ -2421,8 +2537,19 @@ export class MetadataCache extends Events {
 				value = value.slice(1, -1);
 			}
 			frontmatter[key] = value;
+			// A property whose whole value is one wikilink is indexed as a link,
+			// which is what gives it a backlink and a rename update in the app.
+			const link = /^\[\[([^\]|]*)(?:\|([^\]]*))?\]\]$/.exec(value);
+			if (link) {
+				frontmatterLinks.push({
+					key,
+					link: link[1] ?? '',
+					original: value,
+					displayText: link[2] ?? link[1] ?? '',
+				});
+			}
 		}
-		return { frontmatter };
+		return { frontmatter, ...references, ...(frontmatterLinks.length > 0 ? { frontmatterLinks } : {}) };
 	}
 
 	/**
@@ -2430,11 +2557,15 @@ export class MetadataCache extends Events {
 	 *
 	 * **A simplification of the app's lookup, and it is the cases the plugin
 	 * asks about rather than the app's whole ranking.** The app prefers an
-	 * exact path, then the path with `.md` on it, then the note of that name
-	 * closest to `sourcePath`; this answers the first two and then the first
+	 * exact path, then the path with `.md` on it, then the same two read from
+	 * the source note's own folder, then the note of that name closest to
+	 * `sourcePath`; this answers the first four in that order and then the first
 	 * note of that name anywhere, which agrees with the app wherever a vault
-	 * holds one note per name. The empty linkpath, a `[[#Heading]]` in the note
-	 * itself, is the source file, as in the app.
+	 * holds one note per name. **A linkpath holding a folder only ever matches
+	 * a path ending in it**, as in the app, so `../Items/Sunblade` read from the
+	 * wrong folder resolves to nothing rather than to any Sunblade. The empty
+	 * linkpath, a `[[#Heading]]` in the note itself, is the source file, as in
+	 * the app.
 	 *
 	 * The reader is `view/link-resolution.ts`, which both the sheet and the
 	 * layout editor's canvas ask whether a link resolves; a link the harness
@@ -2442,11 +2573,155 @@ export class MetadataCache extends Events {
 	 */
 	getFirstLinkpathDest(linkpath: string, sourcePath: string): TFile | null {
 		if (linkpath === '') return this.vault.getFileByPath(sourcePath);
-		const exact = this.vault.getFileByPath(linkpath) ?? this.vault.getFileByPath(`${linkpath}.md`);
+		const at = (path: string): TFile | null =>
+			this.vault.getFileByPath(path) ?? this.vault.getFileByPath(`${path}.md`);
+		const exact = linkpath.startsWith('.') ? null : at(linkpath);
 		if (exact) return exact;
-		const name = linkpath.split('/').pop() ?? linkpath;
-		return this.vault.getMarkdownFiles().find((file) => file.basename === name) ?? null;
+		const relative = joinRelative(parentPath(sourcePath), linkpath);
+		if (relative !== null) {
+			const found = at(relative);
+			if (found) return found;
+		}
+		if (linkpath.startsWith('.')) return null;
+		const files = this.vault.getFiles();
+		if (linkpath.includes('/')) {
+			return (
+				files.find(
+					(file) => file.path.endsWith(`/${linkpath}`) || file.path.endsWith(`/${linkpath}.md`),
+				) ?? null
+			);
+		}
+		return (
+			this.vault.getMarkdownFiles().find((file) => file.basename === linkpath) ??
+			files.find((file) => file.name === linkpath) ??
+			null
+		);
 	}
+
+	/**
+	 * How a link to `file` is spelled from `sourcePath`, in the vault's
+	 * **New link format**: the shortest unambiguous path, the path relative to
+	 * the source note's folder, or the path from the vault root. A note's `.md`
+	 * is dropped where `omitMdExtension` asks.
+	 */
+	fileToLinktext(file: TFile, sourcePath: string, omitMdExtension = true): string {
+		const path =
+			omitMdExtension && file.extension === 'md' ? file.path.slice(0, -'.md'.length) : file.path;
+		if (this.linkFormat === 'absolute') return path;
+		if (this.linkFormat === 'relative') return relativePath(parentPath(sourcePath), path);
+		const name = omitMdExtension && file.extension === 'md' ? file.basename : file.name;
+		const clash = this.vault
+			.getFiles()
+			.some((other) => other !== file && (other.extension === 'md' ? other.basename : other.name) === (file.extension === 'md' ? file.basename : file.name));
+		return clash ? path : name;
+	}
+}
+
+/** One link the index read, as `obsidian.d.ts`'s `ReferenceCache` holds it. */
+export interface StubReference {
+	key?: string;
+	link: string;
+	original: string;
+	displayText?: string;
+	position?: { start: { line: number; col: number; offset: number }; end: { line: number; col: number; offset: number } };
+}
+
+/** The part of `CachedMetadata` this double derives. */
+export interface StubCachedMetadata {
+	frontmatter?: Record<string, string>;
+	links?: StubReference[];
+	embeds?: StubReference[];
+	frontmatterLinks?: StubReference[];
+}
+
+/** `from`'s folder joined with a `./` or `../` path, or null where it climbs past the root. */
+function joinRelative(from: string, linkpath: string): string | null {
+	const parts = from === '' || from === '/' ? [] : from.split('/');
+	for (const part of linkpath.split('/')) {
+		if (part === '.' || part === '') continue;
+		if (part === '..') {
+			if (parts.length === 0) return null;
+			parts.pop();
+		} else parts.push(part);
+	}
+	return parts.join('/');
+}
+
+/** `to` spelled from the folder `from`, with `../` for every level climbed. */
+function relativePath(from: string, to: string): string {
+	const base = from === '' || from === '/' ? [] : from.split('/');
+	const target = to.split('/');
+	let shared = 0;
+	while (shared < base.length && shared < target.length - 1 && base[shared] === target[shared]) shared++;
+	return [...base.slice(shared).map(() => '..'), ...target.slice(shared)].join('/');
+}
+
+/**
+ * The links and embeds in a note's text, with their offsets — enough of the
+ * app's index for a caller that rewrites them by position.
+ *
+ * **What is modelled**: `[[wikilinks]]` with a subpath and an alias, markdown
+ * links whose destination is a vault path (angle-bracketed or `%20`-encoded),
+ * and either with a `!` as an embed. **Text inside a fenced block is skipped**,
+ * as the app's index skips it, and a destination with a scheme (`https:`) is
+ * not a link to a file and is left out, as the app reports it nowhere in
+ * `links`. **What is not**: inline code, HTML, footnotes, and a link in
+ * frontmatter, which `frontmatterLinks` holds instead.
+ */
+function referencesIn(content: string): { links?: StubReference[]; embeds?: StubReference[] } {
+	const links: StubReference[] = [];
+	const embeds: StubReference[] = [];
+	const frontmatter = FRONTMATTER_BLOCK.exec(content);
+	let offset = frontmatter ? frontmatter[0].length : 0;
+	let fence: string | null = null;
+	const pattern = /(!?)\[\[([^\]]+)\]\]|(!?)\[([^\]]*)\]\((<[^>]*>|[^)\s]+)\)/g;
+	for (const line of content.slice(offset).match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+		const text = line.replace(/\r?\n$/, '');
+		const marker = /^\s*(`{3,}|~{3,})/.exec(text)?.[1];
+		if (fence !== null) {
+			if (marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length && text.trim() === marker) fence = null;
+		} else if (marker !== undefined) {
+			fence = marker;
+		} else {
+			for (const match of text.matchAll(pattern)) {
+				const start = offset + (match.index ?? 0);
+				const original = match[0];
+				const position = {
+					start: { line: 0, col: match.index ?? 0, offset: start },
+					end: { line: 0, col: (match.index ?? 0) + original.length, offset: start + original.length },
+				};
+				if (match[2] !== undefined) {
+					const [target, alias] = match[2].split('|');
+					(match[1] === '!' ? embeds : links).push({
+						link: target ?? '',
+						original,
+						displayText: alias ?? target ?? '',
+						position,
+					});
+					continue;
+				}
+				const raw = (match[5] ?? '').replace(/^<|>$/g, '');
+				if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+				let link = raw;
+				try {
+					link = decodeURI(raw);
+				} catch {
+					// Not valid percent-encoding: the text as written, as the app keeps it.
+				}
+				(match[3] === '!' ? embeds : links).push({
+					link,
+					original,
+					displayText: match[4] ?? '',
+					position,
+				});
+			}
+		}
+		offset += line.length;
+	}
+	return {
+		...(links.length > 0 ? { links } : {}),
+		...(embeds.length > 0 ? { embeds } : {}),
+	};
 }
 
 /**
@@ -2617,20 +2892,43 @@ export class Modal {
 		this.containerEl.classList.add('modal-container');
 		this.modalEl = document.createElement('div');
 		this.modalEl.classList.add('modal');
+		// The title inside a header, as the app draws it: 1.15.1's `.modal-header`
+		// is a block on a desktop, so its title reads at the start, where a title
+		// left loose in the modal's flex column was centred by its auto margins.
+		const header = document.createElement('div');
+		header.classList.add('modal-header');
 		this.titleEl = document.createElement('div');
 		this.titleEl.classList.add('modal-title');
+		header.appendChild(this.titleEl);
 		this.contentEl = document.createElement('div');
 		this.contentEl.classList.add('modal-content');
-		this.modalEl.append(this.titleEl, this.contentEl);
+		this.modalEl.append(header, this.contentEl);
 		this.containerEl.appendChild(this.modalEl);
 	}
 
 	onOpen(): void {}
 	onClose(): void {}
 
+	/**
+	 * **Then focuses the modal's first focusable element, after `onOpen`**,
+	 * which is what the app's does: transcribed from Obsidian 1.15.1's
+	 * `Modal.open`, `this.onOpen(); … S.hasPhysicalKeyboard &&
+	 * this.hasInitialInputFocus && fc(modalEl, { preventScroll: true })`, where
+	 * `fc` focuses the first match of `a[href], button, input, select, textarea,
+	 * [contenteditable], [tabindex]`, each `:not([disabled]):not([tabindex="-1"])`.
+	 * So any focus `onOpen` places is overridden: the snapshots modal focused its
+	 * newest row there and the app moved focus to the label field above it, which
+	 * only the real app showed until this was modelled. Desktop, so a physical
+	 * keyboard is assumed; `hasInitialInputFocus` is not public, so nothing here
+	 * can turn it off and the double does not offer to.
+	 */
 	open(): void {
 		document.body.appendChild(this.containerEl);
 		this.onOpen();
+		const focusable = ['a[href]', 'button', 'input', 'select', 'textarea', '[contenteditable]:not([contenteditable="false"])', '[tabindex]']
+			.map((one) => `${one}:not([disabled]):not([tabindex="-1"])`)
+			.join(',');
+		this.modalEl.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true });
 	}
 
 	close(): void {

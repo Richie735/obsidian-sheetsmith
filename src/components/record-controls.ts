@@ -65,6 +65,7 @@ import {
 } from '../ui/anchored-panel';
 import { element } from '../ui/element';
 import { flagWhileFocused } from '../interaction/field-focus-flag';
+import { markViewOnly } from '../interaction/view-only';
 import { nounInSentence } from '../ui/noun-in-sentence';
 import { spellcheckWhileFocused } from '../ui/spellcheck';
 import { revealWhenTruncated } from '../ui/truncation';
@@ -116,6 +117,9 @@ export function bindDisclosure(options: {
 	let open = options.open;
 	button.type = 'button';
 	button.setAttribute('aria-controls', region.id);
+	// Opening a region writes nothing, so a snapshot lets every caller's
+	// disclosure through (`interaction/view-only.ts`).
+	markViewOnly(button);
 	const paint = (): void => {
 		glyph.replaceChildren();
 		setIcon(glyph, open ? OPEN_ICON : CLOSED_ICON);

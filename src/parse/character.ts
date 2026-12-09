@@ -96,7 +96,15 @@ export function startsSection(body: string): string | null {
 	return null;
 }
 
-function splitFrontmatter(
+/**
+ * A note's frontmatter block, delimiters included, and everything after it.
+ * Null where the note opens with no block or never closes one.
+ *
+ * Exported for the snapshot take (`snapshots.ts`), which copies a character's
+ * body after its frontmatter and has to agree with this parser byte for byte
+ * about where that body starts.
+ */
+export function splitFrontmatter(
 	source: string,
 ): { frontmatter: string; rest: string } | null {
 	const lines = splitLines(source);
@@ -210,20 +218,25 @@ export function withLayoutName(
 	return { ...note, frontmatter, layoutName };
 }
 
-export function parseCharacter(source: string): CharacterNote {
-	const split = splitFrontmatter(source);
-	if (!split) {
-		throw new CharacterParseError(
-			'Note has no frontmatter, so it cannot name a sheet layout.',
-		);
-	}
-	const layoutName = extractLayoutName(split.frontmatter);
-
+/**
+ * A note body's preamble and its `##` sections, split on the one heading rule
+ * the whole plugin reads.
+ *
+ * Out of `parseCharacter` so the snapshot reader builds a `CharacterNote` from a
+ * body that has no `sheet-layout` without a second copy of the rule
+ * (`docs/PATTERNS.md` §1; `docs/features/character-snapshots.md`). Concatenating
+ * the preamble and every section's heading and body gives `rest` back byte for
+ * byte.
+ */
+export function splitSections(rest: string): {
+	preamble: string;
+	sections: CharacterSection[];
+} {
 	const sections: CharacterSection[] = [];
 	let preamble = '';
 	let current: CharacterSection | null = null;
 
-	for (const line of splitLines(split.rest)) {
+	for (const line of splitLines(rest)) {
 		const text = lineText(line);
 		if (HEADING.test(text)) {
 			if (current) sections.push(current);
@@ -239,6 +252,19 @@ export function parseCharacter(source: string): CharacterNote {
 		}
 	}
 	if (current) sections.push(current);
+	return { preamble, sections };
+}
+
+export function parseCharacter(source: string): CharacterNote {
+	const split = splitFrontmatter(source);
+	if (!split) {
+		throw new CharacterParseError(
+			'Note has no frontmatter, so it cannot name a sheet layout.',
+		);
+	}
+	const layoutName = extractLayoutName(split.frontmatter);
+
+	const { preamble, sections } = splitSections(split.rest);
 
 	return {
 		layoutName,

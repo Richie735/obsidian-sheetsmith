@@ -63,6 +63,7 @@ import {
 	UnnamedMember,
 } from '../types';
 import { bindEditable, UNRESOLVED_DELAY } from '../interaction/editable';
+import { markWriteOnly } from '../interaction/write-only';
 import { armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
 import { levelCount, levelName, levelOf, parseLevel } from './level-ring';
 import { paintLinkedText } from './linked-text';
@@ -2237,6 +2238,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					cell,
 				);
 				discard.type = 'button';
+				markWriteOnly(discard, 'keep');
 				setIcon(discard, REMOVE_ICON);
 				discard.setAttribute('aria-label', TEXT.discardNewRow);
 				discard.setAttribute('title', TEXT.discardNewRow);
@@ -2263,6 +2265,8 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				cell,
 			);
 			button.type = 'button';
+			// Its column's width is counted on, so a snapshot keeps the space.
+			markWriteOnly(button, 'keep');
 			// The one import from `obsidian` in this folder. The convention it
 			// brushes against is about vault access (PATTERNS §5) and about staying
 			// testable under happy-dom, and this is neither: it draws an SVG, and
@@ -3280,6 +3284,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			// recorded in `table-add-row-pinned-bottom.md`: the control marks the
 			// card's foot, and a row stops being one the moment the cell is taller.
 			const add = element('button', 'sheetsmith-table-add-button', box);
+			markWriteOnly(add, 'remove');
 			add.type = 'button';
 			// A span rather than the button's own text, so the hover and focus
 			// treatments reach the label without reaching the rule above it.

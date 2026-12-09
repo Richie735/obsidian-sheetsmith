@@ -90,6 +90,7 @@ import { setIcon } from 'obsidian';
 import { TEXT } from '../en';
 import { entryLabel, ownWord } from '../formula/name-label';
 import { ArmRegister, armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
+import { markWriteOnly } from '../interaction/write-only';
 import { bindEditable } from '../interaction/editable';
 import {
 	fenceLines,
@@ -923,6 +924,8 @@ function drawListField(
 			const remove = row.createEl('button');
 			remove.type = 'button';
 			remove.classList.add('sheetsmith-passport-part-remove');
+			// Hidden at rest on a live sheet too, so it gives up no space.
+			markWriteOnly(remove, 'remove');
 			// The app's own trash icon rather than a copy of it, the same mark
 			// Table's and Record set's own row delete already use, so a
 			// fourth control on the sheet asks the reader to recognise one
@@ -989,6 +992,7 @@ function drawListField(
 		addButton = region.createEl('button');
 		addButton.type = 'button';
 		addButton.classList.add('sheetsmith-passport-add');
+		markWriteOnly(addButton, 'remove');
 		setIcon(addButton, 'plus');
 		// The invitation an empty field's placeholder used to carry, since a
 		// list field with zero parts draws no chip for one to sit in.

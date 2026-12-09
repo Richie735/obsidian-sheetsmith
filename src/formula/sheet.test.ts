@@ -908,7 +908,10 @@ describe('the sheet has one modifier assembly', () => {
 	 * check was the third for that reason, and three more followed it.
 	 */
 	const HOSTS = [
-		'../view/sheet-view.ts',
+		// The sheet's own draw, which the sheet view and the snapshot view both
+		// call rather than assemble (`docs/features/character-snapshots.md`).
+		// `VIEW_HOSTS` below holds the two views to reaching it.
+		'../view/sheet-draw.ts',
 		// The harness's assembly, which the documentation site shares
 		// (`docs/features/user-docs-site.md`). The harness itself only hands it
 		// a promote callback, which `PROMOTING` below holds.
@@ -984,6 +987,27 @@ describe('the sheet has one modifier assembly', () => {
 		expect(source.length).toBeGreaterThan(2000);
 		expect(source).toMatch(/\b(drawSheet|sheetEnv)\(/);
 		expect(source).not.toMatch(/\bbuildSheet\(/);
+		for (const step of STEPS) {
+			expect(source, step).not.toContain(step);
+		}
+		expect(source).not.toContain('breakdown:');
+		expect(source).not.toContain('outcome:');
+	});
+
+	/*
+	 * The two views that draw a character's grid, held to the shared draw as the
+	 * harness is held to standalone: calling `buildSheet` themselves, or spelling
+	 * a step of it, is a second assembly — and a snapshot drawn by one would show
+	 * a sheet the live view never drew.
+	 */
+	const VIEW_HOSTS = ['../view/sheet-view.ts', '../view/snapshot-view.ts'] as const;
+
+	it.each(VIEW_HOSTS)('%s goes through drawSheetGrid and spells no step of it', (host) => {
+		const source = readFileSync(new URL(host, import.meta.url), 'utf8');
+		expect(source.length).toBeGreaterThan(2000);
+		expect(source).toMatch(/\bdrawSheetGrid\(/);
+		expect(source).not.toMatch(/\bbuildSheet\(/);
+		expect(source).not.toMatch(/\brenderGrid\(/);
 		for (const step of STEPS) {
 			expect(source, step).not.toContain(step);
 		}

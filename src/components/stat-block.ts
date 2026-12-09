@@ -51,6 +51,7 @@
 
 import { setIcon } from 'obsidian';
 import { bindEditable } from '../interaction/editable';
+import { markWriteOnly } from '../interaction/write-only';
 import { armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
 import { stepButton } from '../interaction/hold-repeat';
 import { commitWindow } from '../interaction/commit-window';
@@ -1764,6 +1765,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 					thumb?.toggleAttribute('hidden', !startsOpen);
 				} else {
 					const remove = element('button', 'sheetsmith-record-remove', summary);
+					markWriteOnly(remove, 'keep');
 					remove.type = 'button';
 					setIcon(remove, REMOVE_ICON);
 					bindArmToConfirm({
@@ -2480,6 +2482,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			const run = commitWindow(doc.defaultView, input, () => set(input.value));
 			const commitSoon = run.soon;
 			const steps = element('span', 'sheetsmith-stat-block-steps', cell);
+			markWriteOnly(steps, 'keep');
 			steps.appendChild(stepButton(doc, input, name, -1, 'sheetsmith-pool-step sheetsmith-stat-block-step', stepDraft, commitSoon));
 			steps.appendChild(stepButton(doc, input, name, 1, 'sheetsmith-pool-step sheetsmith-stat-block-step', stepDraft, commitSoon));
 		}

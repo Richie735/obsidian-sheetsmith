@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	EXCLUDED,
 	backupStore,
+	createdProblem,
 	describeDiff,
 	diffManifests,
 	digest,
@@ -20,6 +21,7 @@ import {
 	isClean,
 	isExcluded,
 	manifest,
+	removeCreated,
 	sameFolder,
 } from './vault-guard.mjs';
 
@@ -177,5 +179,38 @@ describe('sameFolder', () => {
 		expect(sameFolder(join(root, '.obsidian/plugins/sheetsmith'), elsewhere)).toBe(true);
 		expect(sameFolder(root, elsewhere)).toBe(false);
 		expect(sameFolder(join(root, 'missing'), join(root, 'missing'))).toBe(false);
+	});
+});
+
+describe('the paths a check declares it creates', () => {
+	const SNAPSHOT = 'Sheetsmith snapshots/Records/Records - Level 4.md';
+
+	it('accepts a plain path that does not exist yet', () => {
+		expect(createdProblem(root, [SNAPSHOT], manifest(root))).toBeNull();
+	});
+
+	it('refuses a path that already exists, which is the owner’s file', () => {
+		expect(createdProblem(root, ['Characters/Records.md'], manifest(root))).toMatch(/already exists/);
+	});
+
+	it('refuses a path outside the vault, an absolute one, and an excluded one', () => {
+		const files = manifest(root);
+		expect(createdProblem(root, ['../elsewhere.md'], files)).toMatch(/not a plain vault-relative path/);
+		expect(createdProblem(root, ['/etc/hosts'], files)).toMatch(/not a plain vault-relative path/);
+		expect(createdProblem(root, ['.obsidian/plugins/sheetsmith/x.md'], files)).toMatch(/leaves out/);
+	});
+
+	it('deletes exactly the declared files that exist, and leaves every other addition for the verify', () => {
+		const before = manifest(root);
+		put(SNAPSHOT, 'taken\n');
+		put('Sheetsmith snapshots/Records/Undeclared.md', 'taken\n');
+
+		expect(removeCreated(root, [SNAPSHOT, 'Sheetsmith snapshots/Records/Never made.md'])).toEqual([SNAPSHOT]);
+
+		expect(diffManifests(before, manifest(root))).toEqual({
+			changed: [],
+			added: ['Sheetsmith snapshots/Records/Undeclared.md'],
+			removed: [],
+		});
 	});
 });
