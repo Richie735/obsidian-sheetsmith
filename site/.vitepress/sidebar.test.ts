@@ -78,7 +78,7 @@ describe('the guide section', () => {
 	});
 
 	it('links only to pages that exist', () => {
-		expect(GUIDE_SECTION.items.map((item) => item.text)).toEqual(['Getting started', 'Formulas', 'Recipes']);
+		expect(GUIDE_SECTION.items.map((item) => item.text)).toEqual(['Getting started', 'Formulas', 'Recipes', 'Keep a character as it was']);
 		for (const item of GUIDE_SECTION.items) {
 			const file = fileURLToPath(new URL(`..${item.link ?? ''}.md`, import.meta.url));
 			expect(existsSync(file), file).toBe(true);

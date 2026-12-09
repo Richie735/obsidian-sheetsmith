@@ -1,0 +1,49 @@
+# Keep a character as it was
+
+A snapshot keeps a character as it stood at one moment: the sheet as it was, read through the layout as it was. Take one at each level, at the end of a chapter or after a session, and open it later to see exactly what the sheet showed then.
+
+## Take a snapshot
+
+Open the character as a sheet and select **Snapshots** in its header, or **More options → Snapshots**. In the snapshots window, select **New snapshot**, type a label and select **Take snapshot**, or press Enter. The window closes and a notice says the snapshot was taken. **Take a snapshot** in the command palette opens the window with the label field ready, and so does a character with no snapshots yet.
+
+The label is what the snapshot marks: a level, a chapter, a session. Sheetsmith never works it out for you, because many systems have no level and a story may be tracked by chapter instead. The date and time are kept beside it.
+
+Taking a snapshot only reads the character. It writes one new note and changes nothing else: not the character, not its layout, not its properties.
+
+## Where it goes
+
+A snapshot is an ordinary note in `Sheetsmith snapshots/<character>/`, named after the character and the label, such as `Aramil - Level 5`. A second snapshot of a character goes in the folder its newest snapshot is in, so the history of a character you have renamed stays together.
+
+The note holds the character's sections as they were, and at its end, under **Layout as it stood**, a copy of the layout. That copy is why an old snapshot still shows the numbers it showed: change a formula in the layout later, and the snapshot keeps working its numbers out the old way.
+
+## Open one
+
+Select the notice's **Open** once it is taken, or select the snapshot in the snapshots window, or open the note from the file explorer. From the notice or the snapshots window it opens in a new tab; from the file explorer it opens like any other note. It is drawn like a sheet, with a line across the top naming it, when it was taken, **Read-only**, and the character it was taken of.
+
+Nothing on a snapshot can be changed. You can select a field's text and copy it, which is also how to read the whole of a value too long for its field. Buttons that only change values are hidden or do nothing. Tabs and records still open, so you can read every part of it, and its links still go where they went. Select the character's name to go back to the live sheet. To see the note's text, select **Open as Markdown**.
+
+## Find and delete them
+
+The snapshots window lists the character's snapshots newest first, grouped by the month they were taken in, each with the time it was taken. Run **Show snapshots** to open it from the command palette. On a snapshot, **More options → Snapshots** lists its character's others, and the one you are reading says **This snapshot**.
+
+To delete one, select the trash button on its row, which names the snapshot it deletes, or open it and select **More options → Delete snapshot**. Either way Obsidian asks before it deletes, and the file goes wherever your trash setting sends deleted files.
+
+## Links and pictures
+
+A snapshot's links are its character's, written so that they still open the same notes from the snapshot's folder. Where a link was spelled relative to the character's folder, the snapshot spells it from its own.
+
+Pictures are not copied. An embedded portrait shows the picture as the vault has it now, so replace the file and every snapshot shows the new one.
+
+Because a snapshot's links are real links, the notes it links to list it among their backlinks, and the graph draws it as a note of its own. To keep snapshots out of the way:
+
+- In search, add `-path:"Sheetsmith snapshots"` to a query.
+- In the graph, type the same filter into the graph's **Filters → Search files**.
+- To hide them from search, the graph and unlinked mentions everywhere at once, add `Sheetsmith snapshots` under **Settings → Files and links → Excluded files**. The snapshots window still lists them.
+
+## Snapshots and a party Base
+
+A snapshot does not carry `sheet-layout`, so it is never mistaken for a character. A Base or a Dataview query that lists characters by `sheet-layout` leaves snapshots out. One that lists every note in a folder only leaves them out because they are not in that folder, so filter a party Base on `sheet-layout` to be sure.
+
+## A copy is not a snapshot
+
+Obsidian's **Make a copy** makes a second character, not a snapshot. The copy keeps `sheet-layout`, so it opens as a live sheet, its rest buttons work, its properties change with it, and a party Base lists it. That is right for a second character built from the first, and wrong for a record of the first: take a snapshot for that.

@@ -32,6 +32,17 @@ describe("a guide page's steps", () => {
 		);
 	});
 
+	it("name the snapshot controls in their own words", () => {
+		const snapshots = page('snapshots');
+		expect(snapshots).toContain(`select **${TEXT.snapshots}** in its header, or **More options → ${TEXT.snapshots}**`);
+		expect(snapshots).toContain(`select **${TEXT.newSnapshot}**, type a label`);
+		expect(snapshots).toContain(`**${TEXT.takeSnapshotCommand}** in the command palette`);
+		expect(snapshots).toContain(`select **${TEXT.takeSnapshot}**, or press Enter`);
+		expect(snapshots).toContain(`Run **${TEXT.showSnapshots}**`);
+		expect(snapshots).toContain(`**More options → ${TEXT.deleteSnapshot}**`);
+		expect(snapshots).toContain(`select **${TEXT.openAsMarkdown}**`);
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);

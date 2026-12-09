@@ -94,6 +94,7 @@ export const GUIDE_SECTION: SidebarSection = {
 		{ text: 'Getting started', link: '/guide/getting-started' },
 		{ text: 'Formulas', link: '/guide/formulas' },
 		{ text: 'Recipes', link: '/guide/recipes' },
+		{ text: 'Keep a character as it was', link: '/guide/snapshots' },
 	],
 };
 

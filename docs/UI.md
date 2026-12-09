@@ -742,6 +742,16 @@ sheet.
   only**, each with its reason at the rule: a placeholder is a hint standing in
   for a value and takes the app's own `--input-placeholder-color`, and a disabled
   control is exempt from contrast and carries its state in `disabled` besides.
+  **A snapshot takes no contrast exception.** Its text fields are `readonly`,
+  which the app does not dim, and its disabled controls (a `select`, a
+  checkbox, a range) and blocked buttons keep `opacity: 1` inside
+  `.sheetsmith-snapshot`. The values a reader came to read are drawn at the
+  live sheet's contrast. Measured over the populated harness sheet
+  snapshotted (`harness/measure-snapshot-contrast.mjs`): fields 6.19–15.91:1
+  light and 7.03–12.19:1 dark, blocked modifier glyphs 6.19:1 or more light
+  and 7.03:1 or more dark. An unlit ring's or Track segment's edge stays at
+  2.12 light and 2.57 dark, the live sheet's own `--text-faint` edge, not the
+  snapshot's cost (`docs/features/character-snapshots.md` § Read-only).
   `styles.test.ts` holds `sheet.css` to that, and any exemption sits in the test
   beside its reason (`docs/features/text-faint-audit.md`, which measured every
   instance; `docs/features/track-row-legibility-and-clipped-fields.md` was the
@@ -974,6 +984,7 @@ belongs to the component that is only that, not to whoever renders one.
 | A headline that is also a field | `.sheetsmith-passport-name-input` | a Passport's name. Chromeless at rest so it reads as the headline, revealed by the shared hover and focus lists above, with the empty state as a `::placeholder` at the same size and `--text-faint`. **It carries `-input` in its name deliberately**: that puts it inside `styles.test.ts`'s own `FIELD_CLASS` pattern, so the view scope and the accent focus are both checked without anyone remembering a list — and the scope is not decoration. While the rank sat on a bare class at (0,1,0) it lost its `font-size` to Obsidian's `input[type='text']` at (0,1,1) and a 28px headline drew at **13px**, on the one control whose entire job is to be the largest thing on the card. No gate reported it; a shot did |
 | A leaf that is its own reflow context | `container-type` and `container-name` on the component's own block | a Passport. **New vocabulary, and one condition where §4 gives an inner grid two.** §4's two exist because neither derives from the other — once the sheet is one column a two-column container is *wider* than it was — and a leaf's own width separates them, because what decides whether a picture fits beside a name is exactly how much room the face has, and the face has less of it in both cases. Keyed on the sheet alone, a one-column passport on a 1400px sheet never reflowed and drew its picture across the whole card with the name squeezed to nothing. The `container-type` goes on the **block** rather than the face, since a query cannot restyle the element that is itself the container, and it is **named** for `.sheetsmith-view`'s reason one level down: the card inside already establishes an unnamed container, so an unnamed query here would resolve against whichever container happened to be nearest each selector's subject |
 | An inline disclosure with a pinned action bar | `editor/component-picker.ts`; `.sheetsmith-picker`, `-search`, `-list`, `-group`, `-option`, `-entry`, `-name`, `-description`, `-preview`, `-example`, `-empty`, `-bar`, `-controls`, `-status` | the layout editor's component picker. **A block in the pane's own flow, not a floating surface**: clothed like the list fields (`.sheetsmith-entry-list`'s border, radius and secondary surface), directly under the row that opens it, so it is not a fifth kind of panel and uses none of `ui/anchored-panel.ts`. What is new is the bar: `position: sticky; bottom: 0` against whichever box scrolls the pane, so **Add** stays in reach while the list runs past the viewport and sits at the picker's foot once its end is on screen. The active line draws one inert preview of itself through the canvas's own render path, and an **Example** tag in the flair's quiet type where the drawing is not what **Add** writes (`docs/features/component-picker.md`) |
+| A drawn note that cannot change | `view/snapshot-view.ts`, `view/freeze-controls.ts`, `interaction/view-only.ts`; `.sheetsmith-snapshot`, `.sheetsmith-snapshot-banner`, `-label`, `-meta`, `-character`, `[data-sheetsmith-view-only]` | a snapshot (`docs/features/character-snapshots.md`). **The banner is a heading, not a warning**: where a sheet's trigger bar sits, the label at a component label's rank and a muted `--font-ui-small` line under it, in the order label, date, *Read-only*, then the character: *December 7, 2026, 2:32 PM · Read-only · Snapshot of [[Aramil]]*, with no fill, no border and no colour of its own, held to the grid's own width and wrapping on a phone, each ` · ` held to the word after it (`-meta-part`) so *Read-only* is never left alone on a line. The character's name is the sheet's own inline link (`paintLinkedText`), so it opens, previews and paints unresolved as a cell's does. **One freeze pass over the drawn grid, naming no component**: every text-like `input` and `textarea` `readonly`, so a clipped value is read by selecting it (double-click, drag or select-all) and copying it, since the browser moves no caret by arrow key in a readonly field, while every `select`, checkbox, radio, range and color input is `disabled`; every control under the write-only mark (`markWriteOnly`) made `inert` and hidden; every other button and `role="button"` `aria-disabled` but the view-only ones, and a capture listener on the root cancelling a press or a key before any component's handler; links and anything under the view-only mark pass. A press on plain text is stopped but not cancelled, so a reader still selects and copies. A control that changes only what is shown — a tab, a record's or a zone's disclosure, a group heading — carries the mark through `markViewOnly`, and `bindDisclosure` marks every caller's, so a component that forgets it fails safe. A blocked press says *This is a snapshot, so nothing on it changes.* once per render, in the banner's polite live region |
 
 **A field with no chrome of its own takes one focus treatment, declared once**
 [checked: `styles.test.ts`]. An accent border, the page background, and a
@@ -1818,6 +1829,12 @@ file cannot be read, cannot be edited, or holds changes not saved. That is the
 pane's place, not a global one, and it never displaces the row. The JSON view's
 own failure appears in its message line under its bar, which is that view's place
 as the outline is the pane's (`docs/features/layout-json-view.md` §4).
+A snapshot's own failure appears under its banner, which is drawn whatever the
+note holds: a note whose layout block is gone or not last, and a block whose
+layout does not parse, each draw one `.sheetsmith-error` sentence naming **Open
+as Markdown** as the way to read the sections, and no grid. A character the
+snapshot no longer finds is not a failure: the banner says *(note not found)*
+and the grid draws (`docs/features/character-snapshots.md` § Error states).
 
 Error text names the fix: `"max: 'con' is not defined on this sheet"`, not
 `"could not resolve"`.
