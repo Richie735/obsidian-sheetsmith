@@ -96,7 +96,15 @@ export function startsSection(body: string): string | null {
 	return null;
 }
 
-function splitFrontmatter(
+/**
+ * A note's frontmatter block, delimiters included, and everything after it.
+ * Null where the note opens with no block or never closes one.
+ *
+ * Exported for the snapshot take (`snapshots.ts`), which copies a character's
+ * body after its frontmatter and has to agree with this parser byte for byte
+ * about where that body starts.
+ */
+export function splitFrontmatter(
 	source: string,
 ): { frontmatter: string; rest: string } | null {
 	const lines = splitLines(source);
