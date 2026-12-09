@@ -2651,9 +2651,26 @@ export class Modal {
 	onOpen(): void {}
 	onClose(): void {}
 
+	/**
+	 * **Then focuses the modal's first focusable element, after `onOpen`**,
+	 * which is what the app's does: transcribed from Obsidian 1.15.1's
+	 * `Modal.open`, `this.onOpen(); … S.hasPhysicalKeyboard &&
+	 * this.hasInitialInputFocus && fc(modalEl, { preventScroll: true })`, where
+	 * `fc` focuses the first match of `a[href], button, input, select, textarea,
+	 * [contenteditable], [tabindex]`, each `:not([disabled]):not([tabindex="-1"])`.
+	 * So any focus `onOpen` places is overridden: the snapshots modal focused its
+	 * newest row there and the app moved focus to the label field above it, which
+	 * only the real app showed until this was modelled. Desktop, so a physical
+	 * keyboard is assumed; `hasInitialInputFocus` is not public, so nothing here
+	 * can turn it off and the double does not offer to.
+	 */
 	open(): void {
 		document.body.appendChild(this.containerEl);
 		this.onOpen();
+		const focusable = ['a[href]', 'button', 'input', 'select', 'textarea', '[contenteditable]:not([contenteditable="false"])', '[tabindex]']
+			.map((one) => `${one}:not([disabled]):not([tabindex="-1"])`)
+			.join(',');
+		this.modalEl.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true });
 	}
 
 	close(): void {
