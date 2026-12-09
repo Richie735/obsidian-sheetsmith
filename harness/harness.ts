@@ -81,6 +81,7 @@ import {
 	longValueSamples,
 } from './samples';
 import { renderJsonPane } from './json-pane';
+import { renderSnapshotPane, SNAPSHOT_MODAL_STATES, SnapshotPaneView } from './snapshot-pane';
 import { renderSettings } from './settings-panel';
 import { installStandInRenderer } from './stand-in-markdown';
 import { harnessLayout } from './stub-app';
@@ -142,7 +143,7 @@ type StateName =
 	| 'round-tracks'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
-type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json';
+type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot';
 
 /** The grant sheets (`poolGrantSamples`), one state per variant, from its one list. */
 const POOL_GRANT_STATES: readonly string[] = POOL_GRANT_VARIANTS.map((variant) => `pool-grant-${variant}`);
@@ -736,6 +737,11 @@ let settingsPane: HTMLElement | null = null;
  * its own rather than the sheet's, so it too needs no state.
  */
 let jsonPane: HTMLElement | null = null;
+/**
+ * The snapshot view (`harness/snapshot-pane.ts`), on a snapshot the take
+ * writes of the chosen state's sheet, built once.
+ */
+let snapshotPane: HTMLElement | null = null;
 
 async function ensureEditor(): Promise<HTMLElement> {
 	if (editorPane && editorState === state) return editorPane;
@@ -820,11 +826,38 @@ async function ensureJson(): Promise<HTMLElement> {
 	return pane;
 }
 
+/**
+ * `&snapshot=populated|tab|record|old|unresolved|no-tail|bad-layout|header`,
+ * and `&modal=` one of `SNAPSHOT_MODAL_STATES`, the states
+ * `SnapshotPaneView` stages, read once when the pane is built.
+ */
+async function ensureSnapshot(): Promise<HTMLElement> {
+	if (snapshotPane) return snapshotPane;
+	const pane = createDiv('harness-snapshot');
+	snapshotPane = pane;
+	const params = new URLSearchParams(window.location.search);
+	const pick = <T extends string>(name: string, allowed: readonly T[]): T | undefined => {
+		const value = params.get(name);
+		return allowed.find((one) => one === value);
+	};
+	const view: SnapshotPaneView = {
+		state: pick('snapshot', ['populated', 'tab', 'record', 'old', 'unresolved', 'no-tail', 'bad-layout', 'header'] as const),
+		modal: pick('modal', SNAPSHOT_MODAL_STATES),
+	};
+	await renderSnapshotPane(
+		pane,
+		{ layout, sections: live.map((entry) => [entry.config.label, entry.body] as const) },
+		view,
+	);
+	return pane;
+}
+
 /** Build whatever the chosen surface needs before anything is drawn. */
 async function ensureSurface(): Promise<void> {
 	if (surface === 'editor' || surface === 'both') await ensureEditor();
 	if (surface === 'settings') await ensureSettings();
 	if (surface === 'json') await ensureJson();
+	if (surface === 'snapshot') await ensureSnapshot();
 }
 
 /** One column per surface the choice asks for, in the order they are named. */
@@ -863,6 +896,9 @@ function draw(): void {
 	}
 	if (surface === 'json' && jsonPane) {
 		column((into) => into.appendChild(jsonPane as HTMLElement));
+	}
+	if (surface === 'snapshot' && snapshotPane) {
+		column((into) => into.appendChild(snapshotPane as HTMLElement));
 	}
 	if (posture !== null && sheetRoot !== null && sheetRoot !== before) {
 		restorePosture(sheetRoot, posture);
@@ -1139,7 +1175,11 @@ function applyQuery(): void {
 
 	const pane = params.get('surface');
 	surface =
-		pane === 'editor' || pane === 'settings' || pane === 'both' || pane === 'json'
+		pane === 'editor' ||
+		pane === 'settings' ||
+		pane === 'both' ||
+		pane === 'json' ||
+		pane === 'snapshot'
 			? pane
 			: 'sheet';
 	press('surface', surface);
