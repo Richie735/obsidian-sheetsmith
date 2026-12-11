@@ -4,6 +4,10 @@ Status: shipped (release/0.13.0, 2026-12-11; approved by the owner the same
 day, full design with three changes: one keep-and-reset rule for both doors,
 the select kept across a redraw, and the vault check asserting the list's
 order, groups and choice)
+Amendment status: shipped (release/0.13.0, 2026-12-11; approved by the owner
+the same day, full design with these decisions: the name kept, the date line left readable, the date unbreakable,
+the forced-colors opt-out checked; § Amendment: the whole heading opens the switch, at
+the end of this file; it supersedes the parts of the design marked so)
 Board card: Compare cannot switch snapshots without leaving it (`docs/BACKLOG.md` § UI).
 
 An amendment to `docs/features/snapshot-compare.md` (shipped on
@@ -36,7 +40,9 @@ switch from the snapshot view's own banner, which this one leaves out
 
 ### The control
 
-- **Where it is.** It goes in the label's place on the banner's heading line
+- **Where it is.** *Superseded by § Amendment: the whole heading opens the
+  switch, which makes the name line and the date line one target and moves the
+  ring and the chevron onto the select's own box.* It goes in the label's place on the banner's heading line
   (`.sheetsmith-snapshot-heading`), drawn at the label's rank and in its face:
   the label's text and a chevron after it, with no box at rest. Hover takes
   `--background-modifier-hover`. Keyboard focus draws an `outline` ring on the
@@ -187,7 +193,8 @@ route if wanted.*
 
 ### 6. Accessible name, and what a pick says
 
-- **Name.** A visually hidden `<label for>`, *Compare with*, a literal at its
+- **Name.** *The amendment keeps this name and leaves the date line as plain
+  text, read once (§ Amendment, question 2).* A visually hidden `<label for>`, *Compare with*, a literal at its
   one site (`docs/PATTERNS.md` §1: `src/en.ts` holds text read at two or
   more). A screen reader hears *Compare with, Level 5, pop-up button*. The name is not
   given by `aria-label`, because the app draws a tooltip for every
@@ -407,3 +414,315 @@ is kept and updated in place (§ The select is kept across a redraw), a pick
 replaces nothing under the open picker. The fix is built up front, not held in
 reserve. Mobile emulation cannot show an iOS picker, so the owner still tries
 one pick on a real phone at the land stop.
+
+## Amendment: the whole heading opens the switch
+
+Status: shipped (release/0.13.0, 2026-12-11; approved by the owner the same
+day, full design with these decisions)
+Board card: The compare switch's chevron sits outside its select
+(`docs/BACKLOG.md` § UI). The row closes when this lands.
+
+Route: standard. Everything above stands except the parts marked superseded:
+the keep-and-reset rule for both doors, the select kept across a pick with
+focus staying on it, newest first by month, the one-snapshot plain label, and
+the snapshot view's plain heading.
+
+### Model question
+
+None. Only what the heading presses and draws changes. Nothing is stored, and
+no note changes.
+
+### What it does
+
+While comparing, the banner's whole snapshot heading is one target for the
+switch: the name line, the *date · Comparing* line under it, and the chevron. A
+press anywhere on it opens the list, and one focus ring goes around all of it.
+Today only the name is the select. The chevron sits outside it and is reached
+through a routed `showPicker()`, and the date line presses nothing.
+
+### Smallest version
+
+The select is stretched over the whole heading block, its own text transparent,
+and the name face, the chevron and the date line are drawn over it, taking no
+pointer. Every press on the heading lands on the select itself, and the ring is
+the select's own `:focus-visible` outline. The wrapper's routed click and its
+JS focus class are removed.
+
+### 1. The select stretched over the heading, not the heading as its label
+
+**Decision: stretch the select over the block.** The switch's wrapper,
+`.sheetsmith-snapshot-switch`, becomes the heading block. It is a
+`position: relative` grid of two rows: the name face and the chevron, then the
+date line. The select is `position: absolute; inset: 0` inside it, under the
+rest, with `appearance: none`.
+
+- **The face stays `drawSelectFace`'s.** Its stack is a `position: static`
+  grid item on the name row, so the absolute select takes the block, not the
+  stack, as its containing block and is stretched over both lines. Its face is
+  `position: relative`, so it paints above the select rather than under it.
+  (`display: contents` on the stack was the first design; `styles.test.ts`
+  forbids it, because Obsidian's plugin review reports it.) Its refresh,
+  its microtask read after `change` and its ellipsis stay the shared module's.
+  Only this family's placement rules differ, as UI.md §9 lets each family say.
+- **The name face, the chevron (`::after`) and the date line take
+  `pointer-events: none`.** So a tap on any of them is a tap on the select:
+  the platform opens its own list, the iOS system picker included, with no
+  `showPicker()`.
+- **The same element is kept.** The select, the wrapper and the date line are
+  kept across every compare redraw, and `update` rewrites them in place (§ The
+  select is kept across a redraw). Focus never leaves the select.
+- **The alternative, rejected:** the heading as the select's `<label>`, with
+  presses routed to it. A label press only focuses a select. Opening the list
+  needs `showPicker()`, which is today's chevron workaround spread over the
+  whole heading, and which iOS WebKit does not reliably honour for a select.
+  So the system picker would not be guaranteed.
+- **What the banner hook changes.** While the switch is drawn, the date line
+  (`.sheetsmith-snapshot-meta`) moves into the switch's block.
+  `drawSnapshotBanner`'s `drawLabel` hook is also handed the meta element to
+  adopt. The banner's `update` still rewrites the meta in place, wherever it
+  sits. Where the label slot swaps kind (one snapshot ↔ two, § The select is
+  kept), the meta moves back out to the banner or in again.
+- **Forced colors.** The select-face rule brings the select's own text back in
+  forced colors. Here that text would paint across the two-line box, over the
+  date line. So this family keeps its face in forced colors: the select takes
+  `forced-color-adjust: none` with its text and fill transparent, and its ring
+  is set to `Highlight` explicitly under `forced-colors: active`.
+
+### 2. The accessible name, and the date read once
+
+- **The name stays *Compare with*** (the hidden `<label for>`), and **the
+  snapshot's name is the select's value** (owner, 2026-12-11). Focusing the
+  select reads *Compare with, Level 5, pop-up button*. The owner's reason:
+  naming the select after the snapshot reads the name twice, because a select
+  always speaks its value.
+- **No visible text is hidden from a screen reader** (owner, 2026-12-11). The
+  date line stays in the accessibility tree as ordinary text. It is **not**
+  `aria-hidden`, and it is **not** the select's `aria-describedby`. A reader
+  hears the date once, when reading the page, and focusing the select reads
+  only *Compare with, <name>*.
+- **The date line keeps its place in reading order.** It lies under the
+  stretched select with `pointer-events: none`, which changes where presses go
+  and nothing else. In the DOM it comes after the select, inside the block, so
+  browse mode reads the select and then *November 20, 2026, 7:00 PM ·
+  Comparing*.
+- **The face stays `aria-hidden`**, as every select face is. It repeats the
+  select's own value, so hiding it reads nothing twice and hides nothing a
+  reader would otherwise miss.
+
+### The date never breaks inside a part (owner, 2026-12-11)
+
+The date line may wrap, but only between parts, and **a wrapped line never
+begins with the dot** (owner, after vault run 6: the 380px shot put
+*· Comparing* on a line of its own). Each part is unbreakable and the dot ends
+the part before it, *November 20, 2026, 7:00 PM ·* then *Comparing*, so a
+narrow phone puts *Comparing* on its own line and never splits the date. The
+line stays one row wherever it fits in the block's column; it is not widened
+under **Back to now**, since that would move the switch's press target. The landed `drawMeta` already holds every part after the first in a
+`white-space: nowrap` span (`.sheetsmith-snapshot-meta-part`). The first part,
+the date, is a bare text node. **It now gets a nowrap span of its own**
+(`.sheetsmith-snapshot-meta-date`).
+
+**This is shared with the snapshot view, deliberately.** `drawMeta` is one
+function in `snapshot-banner.ts` that both views call, and giving compare its
+own copy would make two meta drawings to keep in step. Sharing is the simpler
+path, and it is harmless. The snapshot view's heading stays plain, and the one
+thing that changes there is that its date no longer breaks inside itself. At
+380px that date fits on one line beside nothing.
+
+### 3. Back to now on a phone keeps its own press
+
+- **The heading line becomes a two-column grid**: the switch's block in
+  `minmax(0, 1fr)`, and **Back to now** in `auto`, both on the first row. The
+  select's box is the block's, which ends at the column gap. So it cannot
+  cover **Back to now**, and **Back to now** stays a sibling that takes its own
+  presses.
+- **The name row is 44px tall**, and **Back to now** aligns to it
+  (`align-self: start`). So the name and the button still share one row,
+  `--size-4-2` apart, as landed. At full width the banner's **Back to now** is
+  `display: none`, as today, and the block takes the line.
+- **The date line now sits under the name, within the block's column**, not
+  under **Back to now**, so on a phone it is narrower than it was. It still
+  wraps only between parts, never before a dot (§ The date never breaks inside a part), which
+  `snapshot-compare.md` § Phone width already allows. *One row* there was always the name line and the sticky line, not
+  the date. Both still fit one row at 380px under mobile emulation, and the
+  vault check measures it.
+
+### 4. Hover, focus and the chevron
+
+- **Hover** fills the select's box, which is the whole two-line block, with
+  `--background-modifier-hover` at `--radius-s`. The faces above it are
+  transparent, so the fill shows behind both lines.
+- **Focus** is the select's own `:focus-visible` outline: 2px
+  `--interactive-accent` at the box's edge, around name, chevron and date
+  together. The JS class `sheetsmith-snapshot-switch-focused`, its listeners,
+  and the wrapper's ring rule are removed. The ring was only on the wrapper
+  because the chevron sat outside the select. Now it sits inside.
+- **The fill and the ring stand off the text** by a hover row's padding,
+  Obsidian's own file list's: `--size-2-2` block and `--size-4-2` inline on
+  the wrapper (owner, after vault run 5: the fill hugged the text). Hover and
+  focus share that one padded box, so they line up exactly, and each clears
+  the name, the date line and the chevron by 4px or more on every side.
+- **No change to layout.** Hover and focus set only a background and an
+  outline, so the block is the same size in all three states. The wrapper's
+  padding is handed back by an equal negative margin on the start and both
+  block edges, so the name and the date text start where the plain heading's
+  do. The end keeps its padding, the room after the chevron.
+- **The chevron** stays the wrapper's `::after`, on the name row, beside the
+  name as a card's is. It is now inside the select's box and takes no pointer,
+  as a record's does. The click routing to `showPicker()` is removed. Its
+  shape, size, lift and stroke stay the shared selector list's, and its colour
+  `--text-muted`. **It is a record menu's size** (owner, after vault runs 5
+  and 6: at the label's rank it was tiny): set in `--font-ui-small`, as the
+  record and cell menus are, so it matches the sheet's own select chevron, the
+  Forms picker's. A start margin of the rotated square's overhang makes the
+  column gap, `--size-2-2`, the room between the name and what is painted.
+- **The block is as wide as its wider line** (`width: fit-content`, never
+  past the column). So the hover fill and the ring do not run across an empty
+  banner at full width.
+
+**UI.md §9 changes, exactly:**
+
+- In the chevron paragraph, replace "and the compare banner's snapshot switch
+  after them, placed as a card's is." with "and the compare banner's snapshot
+  switch after them, beside its name as a card's is, but inside the select's
+  own box, which spans the whole two-line heading, and taking no pointer as a
+  record's does, so pressing it presses the select."
+- In the "A choice from a closed list" row, replace "and beside the switch's
+  label (`.sheetsmith-snapshot-switch::after`)" with "and beside the switch's
+  name, inside the select's two-line box (`.sheetsmith-snapshot-switch::after`)".
+
+### 5. The snapshot view keeps the plain heading
+
+Unchanged from question 5 above. The snapshot view draws no `drawLabel`, so its
+heading stays the plain label over a meta line that is not hidden. The
+character's link stays reachable there. A compare whose character has one
+snapshot also keeps the plain label and a visible meta line.
+
+### Where the code goes
+
+`src/view/snapshot-switch.ts` adopts the meta (no `aria-describedby`), and
+loses the click routing and the focus class. `src/view/snapshot-banner.ts`
+hands the meta to `drawLabel`, puts it back with `releaseMeta()`, and
+`drawMeta` spans the date. `src/view/compare-chrome.ts` passes the meta to the
+switch and calls `releaseMeta()` where the slot swaps to the plain label.
+`src/styles/sheet.css` gets the block grid, the
+stretched select, `pointer-events: none` on what lies over it, the select's
+ring, the phone grid and the forced-colors case. `snapshot-switch.test.ts`,
+`snapshot-banner.test.ts` and `compare-chrome.test.ts` grow with their modules (`docs/PATTERNS.md` §10). No
+new module.
+
+### Acceptance criteria
+
+- [x] The switch's wrapper holds the select, the name face and the date line.
+      The date line has no `aria-hidden`, and the select has no
+      `aria-describedby`. The date line comes after the select in DOM order.
+      Test: `snapshot-switch.test.ts`.
+- [x] `drawMeta` draws the date in its own nowrap span, and every part in a
+      nowrap span ending in the dot before the next, so no part begins with
+      `·`, for both views (owner, after vault run 6). Test:
+      `snapshot-banner.test.ts`.
+- [x] A click on the wrapper calls no `showPicker()`, and the switch adds no
+      focus class. Test.
+- [x] Across a pick and an outside redraw, the select, the wrapper and the
+      date line are the same elements, focus is still on the select, and the
+      date reads the new snapshot's. Test: `compare-session.test.ts`.
+- [x] The snapshot view's meta line is not inside any switch, and a
+      one-snapshot compare draws the plain label with its meta outside.
+      Tests: `snapshot-banner.test.ts` for the first half,
+      `compare-chrome.test.ts` for the one-snapshot half.
+- [x] `npm test`, `npm run lint`, `npm run build`, `npm run docs:build` and
+      `npm run docs:shot` pass.
+- [x] `npm run vault:check -- snapshot-compare` passes with the steps below,
+      and ends with the open tabs it started with.
+
+### Vault check
+
+Added to or changed in `vault-check/checks/snapshot-compare.mjs`. The fixture is
+unchanged (§ Vault check above).
+
+- **The heading is the select's target.** The native list cannot be pressed on
+  macOS, and a real press would open it and block the run. So the step
+  hit-tests instead: `document.elementFromPoint` at the centre of the date
+  line, of the name face, and of a point on the chevron (the face's end plus
+  the gap and half the chevron) each returns the banner's tagged select.
+- **One ring holds all of it.** The step reaches the select by a real Shift+Tab
+  from **Previous**, as the landed step does, and asserts that the select is
+  `:focus-visible` with a solid outline and that the wrapper draws none. The
+  select's rect, grown by its outline width, must contain the name face's
+  rect, the date line's rect and the chevron's painted box.
+- **No layout change on hover or focus.** The wrapper's rect is the same at
+  rest, under a real pointer hover (`Input.dispatchMouseEvent` `mouseMoved`)
+  and focused. The focused rect is held to a rest read on the same snapshot,
+  after the pick: the block is as wide as its date line, and Session 12's date
+  is narrower than Level 5's, which vault run 5 read as the focus narrowing
+  the block by 6.2px.
+- **The fill and the ring stand off.** The hovered select's box, and the
+  ring's inner edge, each clear the name face, the date line and the
+  chevron's painted box by 4px or more on every side.
+- **The chevron is the sheet's own select chevron's size.** The Forms
+  picker's chevron on Mira's sheet (the Stat block's record menu) is read the
+  way the switch's is, its mark's computed size grown to the rotated square's
+  diagonal. The switch's painted chevron is at least that, and 4px or more
+  after the name.
+- **Phone, at 380px under `app.emulateMobile`, with the long label.**
+  `elementFromPoint` at **Back to now**'s centre is that button, not the select,
+  and a real click on it leaves compare. The name face and **Back to now** sit
+  on one row (their vertical centres within 1px). Each is at least 44px tall.
+  The name face is ellipsised. The sticky controls line is one row.
+  **The date line breaks only between parts, never before a dot**: each part
+  lies on one line (one top among its `getClientRects()`), no line's first
+  part begins with `·`, and the line is one row wherever its parts and spaces
+  fit in its width.
+- **Forced colors.** The step runs under `Emulation.setEmulatedMedia`
+  `forced-colors: active`, as the landed check does, with the select focused
+  by Shift+Tab. Assert:
+  - the select's computed `outline-color` is the system `Highlight` (read from
+    a probe element styled `color: Highlight`, not a hard-coded value);
+  - the select's own `color` and `background-color` are transparent;
+  - the name face's and the date line's computed `color` is the system
+    `CanvasText` (probed the same way) and not transparent.
+
+  Then it takes the shot.
+
+### Shots for the design review
+
+From the real app through the vault check: the heading at rest, hovered and
+focused, in light and dark, at full width. The phone heading at 380px, in light
+and dark, with the long label beside **Back to now**. The focused heading under
+forced colors, for the select's `Highlight` ring.
+
+### Commit boundaries
+
+For `/land-it`, applied once at the end. No `Co-Authored-By` trailers.
+
+1. `feat: Open the snapshot switch from the whole heading`. Contains the
+   switch's block and stretched select, the date line adopted into the
+   block, `drawMeta`'s nowrap date span, the removal of the routed click and the focus class, the
+   styles, the regenerated `styles.css`, and the unit tests.
+2. `test: Check the switch's heading target in the vault`. Contains the
+   hit-test, ring, hover and phone steps in
+   `vault-check/checks/snapshot-compare.mjs`.
+3. `docs: Record the heading as the switch's target`. Contains UI.md §9's two
+   edits above, the BACKLOG § UI row *The compare switch's chevron sits
+   outside its select*, which is removed, the guide's sentence in
+   `site/guide/snapshots.md` ("select the snapshot's name or its date at the
+   top of the sheet"), and this amendment's status.
+
+### Deliberately not doing
+
+- **Anything else about the switch or compare**: the keep-and-reset rule, the
+  kept select, the list's order and groups, and the refusals are all as
+  landed.
+- **The snapshot view's heading**, which stays plain (question 5).
+- **A pressable date line on the snapshot view or a one-snapshot compare.**
+  There is no switch there.
+- **Every other compare row in `docs/BACKLOG.md`**, untouched:
+  - parts added since inside four components not drawn in compare (Track,
+    Roster, Stat block, Passport);
+  - the compare stamp sweep that cannot add a Record set field;
+  - region ids repeating across two open sheets;
+  - a changed Table's tint showing only below its rows;
+  - `sheet-draw.ts` having no test file;
+  - the view's share of the reader's posture having no test.
+
+  Table row marks also stay in §13.

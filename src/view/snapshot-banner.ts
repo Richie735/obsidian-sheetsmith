@@ -46,6 +46,12 @@ export interface SnapshotBanner {
 	 * caller's `drawLabel` is the caller's to update.
 	 */
 	update(snapshot: BannerSnapshot, after: readonly BannerPart[]): void;
+	/**
+	 * Put the meta line back where the banner draws it, after the heading line,
+	 * from wherever a `drawLabel` adopted it: a compare's switch giving way to
+	 * the plain label. The same element, so its contents stay.
+	 */
+	releaseMeta(): void;
 }
 
 /** The label's class pair, which a caller drawing in its place reuses (`drawPlainLabel`). */
@@ -69,23 +75,28 @@ export function drawPlainLabel(into: HTMLElement, text: string): HTMLElement {
  * `labelEnd`, where given, draws at the heading line's end, after the label:
  * a compare's phone **Back to now** (`compare-chrome.ts`). `drawLabel`, where
  * given, draws in the label's place instead of the plain label: a compare's
- * snapshot switch (`snapshot-switch.ts`). Without it the label is plain, which
- * is all the snapshot view draws.
+ * snapshot switch (`snapshot-switch.ts`). It is handed the meta line too, which
+ * a switch adopts into its block so the whole heading is one press
+ * (`docs/features/snapshot-switcher.md` § Amendment); `update` rewrites the
+ * meta in place wherever it sits. Without it the label is plain and the meta
+ * stays the banner's, which is all the snapshot view draws.
  */
 export function drawSnapshotBanner(
 	root: HTMLElement,
 	snapshot: BannerSnapshot,
 	after: readonly BannerPart[],
 	labelEnd?: (into: HTMLElement) => void,
-	drawLabel?: (into: HTMLElement, text: string) => void,
+	drawLabel?: (into: HTMLElement, text: string, meta: HTMLElement) => void,
 ): SnapshotBanner {
 	const banner = root.createDiv('sheetsmith-snapshot-banner');
 	const heading = banner.createDiv('sheetsmith-snapshot-heading');
-	const plain = drawLabel === undefined ? drawPlainLabel(heading, snapshotLabel(snapshot)) : null;
-	drawLabel?.(heading, snapshotLabel(snapshot));
-	labelEnd?.(heading);
+	// Drawn before the label so a caller's label can adopt it; it stays here,
+	// after the heading, unless one does.
 	const meta = banner.createDiv('sheetsmith-snapshot-meta');
 	drawMeta(meta, snapshot, after);
+	const plain = drawLabel === undefined ? drawPlainLabel(heading, snapshotLabel(snapshot)) : null;
+	drawLabel?.(heading, snapshotLabel(snapshot), meta);
+	labelEnd?.(heading);
 	const live = banner.createSpan('sheetsmith-sr-only');
 	live.setAttribute('aria-live', 'polite');
 	return {
@@ -96,23 +107,37 @@ export function drawSnapshotBanner(
 			meta.empty();
 			drawMeta(meta, next, parts);
 		},
+		releaseMeta() {
+			if (meta.previousElementSibling !== heading) heading.after(meta);
+		},
 	};
 }
 
-/** The meta line's parts: the time first where it reads, then `after`. */
+/**
+ * The meta line's parts: the time first where it reads, then `after`. **A wrap
+ * breaks only between parts, and never before a dot**: each part is held to
+ * one line in a span of its own, the time in its own span inside the first,
+ * and the separator ends the part before it, so a narrow phone moves a whole
+ * part down, never splits a date, and never starts a line with `·` (§ The date
+ * never breaks inside a part). Shared with the snapshot view, deliberately, so
+ * the two meta lines cannot drift.
+ */
 function drawMeta(meta: HTMLElement, snapshot: BannerSnapshot, after: readonly BannerPart[]): void {
 	const { fields } = snapshot;
 	const time = fields.taken === undefined ? null : readableTime(fields.taken);
-	const parts = time === null ? after : [time, ...after];
-	// Every part after the first in a span of its own with its separator, held
-	// to one line, so a wrap breaks before a dot and never after one.
+	const parts: BannerPart[] = time === null ? [...after] : [(into) => into.createSpan({ cls: 'sheetsmith-snapshot-meta-date', text: time }), ...after];
 	parts.forEach((part, index) => {
-		let into: HTMLElement = meta;
-		if (index > 0) {
-			meta.appendText(' ');
-			into = meta.createSpan({ cls: 'sheetsmith-snapshot-meta-part', text: '· ' });
+		if (index > 0) meta.appendText(' ');
+		const followed = index < parts.length - 1;
+		const held = meta.createSpan('sheetsmith-snapshot-meta-part');
+		// A written part and its dot are one text run, so the engine lays the
+		// span out as one fragment: Chromium hands back a client rect per text
+		// node, and two read as a break the line never made.
+		if (typeof part === 'string') {
+			held.setText(followed ? `${part} ·` : part);
+			return;
 		}
-		if (typeof part === 'string') into.appendText(part);
-		else part(into);
+		part(held);
+		if (followed) held.appendText(' ·');
 	});
 }

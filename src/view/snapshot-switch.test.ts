@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { TFile } from 'obsidian';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FoundSnapshot } from '../snapshot-scan';
 import { readableTime } from '../snapshot-time';
 import { TFile as StubFile } from '../test/obsidian-stub';
 import { faceOf } from '../test/select-face';
-import { drawSnapshotSwitch, offersSwitch, SWITCH_FOCUSED_CLASS, switchEntries, withCompared } from './snapshot-switch';
+import { drawSnapshotSwitch, offersSwitch, switchEntries, withCompared } from './snapshot-switch';
 
 /*
  * The compare banner's snapshot switch (`docs/features/snapshot-switcher.md`
@@ -156,56 +159,89 @@ describe('withCompared and offersSwitch', () => {
 	});
 });
 
-describe('a press on the chevron', () => {
-	it('focuses the select and opens its picker, as a press beside a Card dropdown does', () => {
+describe('the whole heading as the target', () => {
+	const metaLine = (): HTMLElement => {
+		const meta = document.body.createDiv('sheetsmith-snapshot-meta');
+		meta.createSpan({ cls: 'sheetsmith-snapshot-meta-date', text: 'November 20, 2026, 7:00 PM' });
+		return meta;
+	};
+
+	it('adopts the meta line after the select, readable: not hidden and not the select\'s description', () => {
 		const into = document.body.createDiv();
-		const { element, select } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined);
+		const meta = metaLine();
+		const { element, select } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined, meta);
+		expect(meta.parentElement).toBe(element);
+		expect(select.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(element.lastElementChild).toBe(meta);
+		expect(meta.hasAttribute('aria-hidden')).toBe(false);
+		expect(meta.closest('[aria-hidden]')).toBeNull();
+		expect(select.hasAttribute('aria-describedby')).toBe(false);
+		// The name stays the hidden label's, the value the snapshot's.
+		expect(select.labels[0]?.textContent).toBe('Compare with');
+		expect(select.hasAttribute('aria-label')).toBe(false);
+	});
+
+	it('keeps the adopted meta across an update', () => {
+		const into = document.body.createDiv();
+		const meta = metaLine();
+		const drawn = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined, meta);
+		drawn.update(LIST, SESSION_12.file);
+		expect(meta.parentElement).toBe(drawn.element);
+	});
+
+	it('routes no press to showPicker and marks no focus class: the select is the target and the ring', () => {
+		const into = document.body.createDiv();
+		const { element, select } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined, metaLine());
+		const before = element.className;
 		const acted: string[] = [];
-		select.focus = () => acted.push('focus');
 		select.showPicker = () => acted.push('picker');
-		// The chevron is the wrapper's ::after, so its press targets the wrapper.
 		element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		expect(acted).toEqual(['focus', 'picker']);
-	});
-
-	it('falls back to focus where the platform refuses the picker', () => {
-		const into = document.body.createDiv();
-		const { element, select } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined);
-		const acted: string[] = [];
-		select.focus = () => acted.push('focus');
-		select.showPicker = () => {
-			throw new Error('NotAllowedError');
-		};
-		expect(() => element.dispatchEvent(new MouseEvent('click', { bubbles: true }))).not.toThrow();
-		expect(acted).toEqual(['focus']);
-	});
-
-	it('leaves a press on the select itself to the platform', () => {
-		const into = document.body.createDiv();
-		const { select } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined);
-		const acted: string[] = [];
-		select.showPicker = () => acted.push('picker');
-		select.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		select.focus();
+		select.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' }));
 		expect(acted).toEqual([]);
+		expect(element.className).toBe(before);
 	});
 });
 
-describe('the focus ring', () => {
-	it('marks the wrapper, which holds the chevron, while the select is focus-visible, and not after blur', () => {
-		const into = document.body.createDiv();
-		const { element, select } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined);
-		let visible = true;
-		select.matches = (selector: string) => (selector === ':focus-visible' ? visible : false);
-		select.focus();
-		expect(element.classList.contains(SWITCH_FOCUSED_CLASS)).toBe(true);
-		select.blur();
-		expect(element.classList.contains(SWITCH_FOCUSED_CLASS)).toBe(false);
-		visible = false;
-		select.focus();
-		expect(element.classList.contains(SWITCH_FOCUSED_CLASS)).toBe(false);
-		// A key turns a pointer's focus visible.
-		visible = true;
-		select.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' }));
-		expect(element.classList.contains(SWITCH_FOCUSED_CLASS)).toBe(true);
+describe('the hidden name under the real stylesheet', () => {
+	it("keeps its own case inside the label rank's uppercase, so it is read Compare with", () => {
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'styles.css'), 'utf8'));
+		document.adoptedStyleSheets = [sheet];
+		try {
+			const heading = document.body.createDiv('sheetsmith-view').createDiv('sheetsmith-snapshot-heading');
+			const { element, select } = drawSnapshotSwitch(heading, LIST, LEVEL_5.file, () => undefined);
+			const label = select.labels[0] as HTMLElement;
+			expect(getComputedStyle(element).textTransform).toBe('uppercase');
+			expect(getComputedStyle(label).textTransform).toBe('none');
+		} finally {
+			document.adoptedStyleSheets = [];
+		}
+	});
+
+	it('pads the fill and the ring off the text and hands the padding back, so no state moves a word', () => {
+		const sheet = new CSSStyleSheet();
+		sheet.replaceSync(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'styles.css'), 'utf8'));
+		document.adoptedStyleSheets = [sheet];
+		try {
+			// The app's two sizes, which the plugin's stylesheet only names.
+			const app = new CSSStyleSheet();
+			app.replaceSync('body { --size-2-2: 4px; --size-4-2: 8px; }');
+			document.adoptedStyleSheets = [app, sheet];
+			const heading = document.body.createDiv('sheetsmith-view').createDiv('sheetsmith-snapshot-heading');
+			const { element } = drawSnapshotSwitch(heading, LIST, LEVEL_5.file, () => undefined);
+			const style = getComputedStyle(element);
+			// A hover row's padding, Obsidian's own file list's 4px over 8px.
+			expect([style.paddingTop, style.paddingLeft, style.paddingBottom]).toEqual(['4px', '8px', '4px']);
+			// And handed back by the block's own rule, read as written, since
+			// the test DOM resolves no `calc()`.
+			const block = Array.from(sheet.cssRules).find(
+				(rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === '.sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch',
+			);
+			const margin = (name: string) => block?.style.getPropertyValue(name).replace(/\s+/g, ' ') ?? null;
+			expect([margin('margin-block'), margin('margin-inline-start')]).toEqual(['calc(-1 * var(--size-2-2))', 'calc(-1 * var(--size-4-2))']);
+		} finally {
+			document.adoptedStyleSheets = [];
+		}
 	});
 });

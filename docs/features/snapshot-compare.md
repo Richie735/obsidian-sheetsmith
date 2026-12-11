@@ -1153,7 +1153,12 @@ window holds one Sheetsmith stylesheet.
    line's sticky container) is scrolled to its foot, and the controls line's
    top equals the scroller's visible top, uncovered, with a 1px
    `--background-modifier-border` rule along its lower edge that it lacked at
-   the top, and the same height. Step 8 does the same at 380px. Before that,
+   the top, and the same height. Step 8 does the same at 380px. The desktop
+   reading runs in a viewport fixed at 700px tall (window width kept, set by
+   `Emulation.setDeviceMetricsOverride` and cleared in a `finally`), and both
+   readings first check the scroller's overflow passes the line's offset from
+   its visible top by 16px, failing "not enough room to scroll" otherwise
+   (vault run 8: a taller window left 33px). Before that,
    **Previous**, the count and **Next** are measured as one group: each gap at
    most the line's `column-gap` plus 1px, and reading order is screen order.
    **Shot `compare-light`, `compare-dark`** (body theme class swapped, as

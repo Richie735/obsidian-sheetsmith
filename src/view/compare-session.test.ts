@@ -279,6 +279,8 @@ describe('switching snapshots while comparing', () => {
 		expect(count(view)).toBe('3 differences');
 		const at = select(view);
 		const banner = root(view).querySelector('.sheetsmith-snapshot-banner');
+		const block = root(view).querySelector('.sheetsmith-snapshot-switch');
+		const line = root(view).querySelector('.sheetsmith-snapshot-meta');
 		const grid = root(view).querySelector('.sheetsmith-grid');
 		at.focus();
 		expect(strip(view)).toEqual(['Armor class: formula changed', 'Speed: removed', 'Hit points: removed', 'Functions changed']);
@@ -300,6 +302,10 @@ describe('switching snapshots while comparing', () => {
 		expect(at.value).toBe(session12);
 		expect(faceOf(at)?.textContent).toBe('Session 12');
 		expect(root(view).querySelector('.sheetsmith-snapshot-meta')?.textContent).toMatch(/^December 8, 2026, .* · Comparing$/);
+		// The heading block and its date line are the same elements, the date the new one's.
+		expect(root(view).querySelector('.sheetsmith-snapshot-switch')).toBe(block);
+		expect(root(view).querySelector('.sheetsmith-snapshot-meta')).toBe(line);
+		expect(line?.parentElement).toBe(block);
 		expect(count(view)).toBe('No differences');
 		expect(root(view).querySelector('.sheetsmith-compare-changed, .sheetsmith-compare-mark')).toBeNull();
 		expect(live(view)).toBe('Comparing with Session 12: no differences.');
@@ -327,11 +333,17 @@ describe('switching snapshots while comparing', () => {
 		const at = select(view);
 		at.focus();
 
+		const block = root(view).querySelector('.sheetsmith-snapshot-switch');
+		const line = root(view).querySelector('.sheetsmith-snapshot-meta');
+
 		view.setViewData(NOW.replace('value: 7', 'value: 8'), false);
 		await settle();
 		expect(root(view).querySelector('[data-sheetsmith-component="level"] .sheetsmith-compare-mark')?.textContent).toBe('Now 8');
 		expect(select(view)).toBe(at);
 		expect(document.activeElement).toBe(at);
+		expect(root(view).querySelector('.sheetsmith-snapshot-switch')).toBe(block);
+		expect(root(view).querySelector('.sheetsmith-snapshot-meta')).toBe(line);
+		expect(line?.textContent).toMatch(/^November 20, 2026, .* · Comparing$/);
 
 		const options = Array.from(at.options);
 		await app.vault.modify(fileAt(level5), (app.vault.rawContent(level5) ?? '').replace('\n## Level', '\n## Level'));

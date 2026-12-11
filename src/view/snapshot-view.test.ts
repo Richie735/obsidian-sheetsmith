@@ -150,10 +150,10 @@ describe('what the snapshot view draws', () => {
 			`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} · Read-only · Snapshot of Aramil`,
 		);
 		expect(banner?.querySelector('.sheetsmith-snapshot-meta')?.textContent).not.toContain('not found');
-		// Each separator travels with the word after it, so a wrap never strands one.
+		// Each separator ends the part before it, so a wrap never starts a line with one.
 		expect(
 			Array.from(banner?.querySelectorAll('.sheetsmith-snapshot-meta-part') ?? []).map((part) => part.textContent),
-		).toEqual(['· Read-only', '· Snapshot of Aramil']);
+		).toEqual([`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} ·`, 'Read-only ·', 'Snapshot of Aramil']);
 		expect(root(view).firstElementChild).toBe(banner);
 		expect(root(view).querySelector('.sheetsmith-grid')).not.toBeNull();
 		expect(root(view).querySelector('.sheetsmith-triggers, .sheetsmith-trigger')).toBeNull();
