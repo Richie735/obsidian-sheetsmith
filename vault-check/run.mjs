@@ -31,6 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { connectCli, parseOutput, runCli } from './obsidian-cli.mjs';
 import * as drive from './drive.mjs';
+import { describeLeaves, isWatched, surplusLeaves } from './leaves.mjs';
 import {
 	backupStore,
 	createdProblem,
@@ -326,6 +327,26 @@ async function main() {
 
 	let pane = null;
 	let cleaned = null;
+	/*
+	 * **The tabs a run opens are closed on every path** (`leaves.mjs`). The
+	 * watched leaves are read once the plugin is reloaded, and after every
+	 * check, and again in cleanup, whatever is open beyond them is detached:
+	 * a tab a reload restored under a lost handle, a snapshot view a row
+	 * action opened, a sheet a check reopened. Reuse is `openSheet`'s; this is
+	 * the net under it, since a check that throws midway leaves whatever it
+	 * opened, and the next check must not start beside it.
+	 */
+	const leafPaths = [feature.note, ...feature.fixtures];
+	let leafBaseline = null;
+	const leaked = [];
+	const sweepLeaves = async (session, when) => {
+		if (leafBaseline === null) return;
+		const left = surplusLeaves(leafBaseline, await drive.listLeaves(session), leafPaths);
+		if (left.length === 0) return;
+		print(`  LEFT OPEN after ${when}, detached: ${describeLeaves(left, leafPaths).join('; ')}`);
+		leaked.push(...left.map((leaf) => `${when}: ${leaf.type} ${leaf.file ?? ''}`));
+		await drive.detachLeaves(session, left.map((leaf) => leaf.id).filter((id) => id !== null));
+	};
 	/**
 	 * Put everything back and prove it. Runs once, from the `finally` or from a
 	 * signal, whichever comes first; a second caller awaits the first.
@@ -345,6 +366,7 @@ async function main() {
 			await attempt('closing the tab', async () => {
 				if (await drive.hasOpenSheet(direct)) await drive.closeSheet(direct);
 			});
+			await attempt('closing the tabs the run left open', () => sweepLeaves(direct, 'the run'));
 			await attempt('restoring the fixtures', async () => store.restore(vault, feature.fixtures));
 			await attempt('removing what the checks created', async () => {
 				for (const path of removeCreated(vault, feature.created)) print(`  removed created ${path}`);
@@ -405,6 +427,9 @@ async function main() {
 		print('Reload: plugin:reload id=sheetsmith');
 		await reload(ctx);
 		pane = await drive.paneState(ctx);
+		leafBaseline = await drive.listLeaves(ctx);
+		const startLeaves = describeLeaves(leafBaseline, leafPaths);
+		print(`Leaves: ${startLeaves.length} Sheetsmith leaves open at the start${startLeaves.length > 0 ? `: ${startLeaves.join('; ')}` : ''}`);
 
 		for (const check of feature.checks) {
 			if (stopping) break;
@@ -420,7 +445,8 @@ async function main() {
 				// Any element, a modal say, named by an expression; `suffix` as above.
 				shotOf: (elementExpr, suffix = '') =>
 					drive.screenshotElement(ctx, elementExpr, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`)),
-				open: () => drive.openSheet(ctx, feature.note),
+				// With the run's starting leaves, so a tab a reload restored is adopted.
+				open: () => drive.openSheet(ctx, feature.note, leafBaseline),
 				close: () => drive.closeSheet(ctx),
 				log: (line) => print(`       ${line}`),
 			};
@@ -435,6 +461,7 @@ async function main() {
 				await vaultPhase(ctx.evaluate, 'between');
 				print(`  ${new Date().toISOString()} runner restore after ${check.name}`);
 				await drive.closeSheet(ctx);
+				await sweepLeaves(ctx, check.name);
 				await drive.restorePane(ctx, pane);
 				store.restore(vault, feature.fixtures);
 				for (const path of removeCreated(vault, feature.created)) {
@@ -450,6 +477,22 @@ async function main() {
 				failed = true;
 				print(`FAIL ${check.name} (${seconds}s): ${error.message}`);
 			}
+		}
+		/*
+		 * **The run ends with the tabs it started with**, for every feature: the
+		 * runner opens a tab for every check, so the count is the runner's to
+		 * hold, not one check's. Read after the last check's sweep, so it proves
+		 * the sweeps took; a tab a check left is named above as LEFT OPEN.
+		 */
+		const endLeaves = (await drive.listLeaves(ctx)).filter((leaf) => isWatched(leaf, leafPaths));
+		const startCount = leafBaseline.filter((leaf) => isWatched(leaf, leafPaths)).length;
+		print(`Leaves: ${startCount} at the start, ${endLeaves.length} at the end${endLeaves.length > 0 ? `: ${describeLeaves(endLeaves, leafPaths).join('; ')}` : ''}`);
+		if (leaked.length > 0) print(`Leaves: ${leaked.length} left open by a check and detached by the runner`);
+		if (endLeaves.length !== startCount) {
+			failed = true;
+			print(`FAIL the run ends with ${endLeaves.length} Sheetsmith leaves open, not the ${startCount} it started with`);
+		} else {
+			print('PASS the run ends with the Sheetsmith leaves it started with');
 		}
 	} catch (error) {
 		failed = true;

@@ -231,13 +231,21 @@ can run while the owner works.
      its own when `main.js` changes, because the repository carries
      `.hotreload`.
    - Fail if `dev:errors` is not empty.
-4. **Run each check in order.** Each check:
-   - opens the note in a new tab (`open path=… newtab`);
+4. **Run each check in order.** Before the first, read the open Sheetsmith
+   leaves (`leaves.mjs`). Each check:
+   - opens the note in a new tab (`open path=… newtab`), or adopts the
+     runner's own tab where a reload of the app restored it under a lost
+     handle (its leaf id is kept in session storage);
    - runs `command id=sheetsmith:open-as-sheet` if the leaf is still markdown;
    - waits for the sheet view and its component labels;
    - drives the sheet;
-   - closes its tab;
+   - closes its tab, then detaches every Sheetsmith leaf open beyond those at
+     the start, logged as `LEFT OPEN`;
    - restores the fixtures.
+
+   After the last check the run asserts it ends with as many Sheetsmith leaves
+   as it started with, logging both counts and each leaf's file. It is a
+   runner step, not a check's, because the runner opens a tab for every check.
 
    Restoring after every check means a check that writes cannot change what the
    next one reads, and one failure cannot cascade. A check that throws counts as
@@ -251,7 +259,8 @@ can run while the owner works.
 6. **Restore and verify, always.**
    - This happens in a `finally`, and on `SIGINT` and `SIGTERM`.
    - Restore the pane width and undo any emulation the run set.
-   - Close any tab the run opened.
+   - Close any tab the run opened, the sweep included, so a run stopped midway
+     leaves no tab either.
    - Write every backed-up fixture back, and delete each declared `created`
      path that exists.
    - Wait for the manifest to stay the same across a settle window, then

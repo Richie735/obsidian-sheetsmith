@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { adoptableLeaf } from './leaves.mjs';
 import { sha256 } from './vault-guard.mjs';
 
 /**
@@ -102,10 +103,32 @@ export async function until(probe, bound, what) {
  * is still markdown after a moment, `sheetsmith:open-as-sheet` does. Resolves
  * once the leaf is a sheet on that file and has drawn at least one component.
  */
-export async function openSheet(ctx, path) {
-	await ctx.command('open', { path, newtab: true });
+export async function openSheet(ctx, path, baseline = null) {
+	/*
+	 * **Reuse before opening.** A reload of the app (mobile emulation) drops
+	 * the window's handle and restores the runner's tab under a new id, so a
+	 * fresh `newtab` would leave two. Where the runner passes the leaves open at
+	 * its start, a sheet on this file beyond their count is the run's own and is
+	 * adopted (`leaves.mjs` `adoptableLeaf`). Without a baseline it opens, as
+	 * before.
+	 */
+	const own = baseline === null ? null : adoptableLeaf(baseline, await listLeaves(ctx), path);
+	const adopted =
+		own !== null &&
+		(await ctx.evaluate(`(async () => {
+			let found = null;
+			app.workspace.iterateAllLeaves((leaf) => {
+				if (leaf.id === ${JSON.stringify(own.id)}) found = leaf;
+			});
+			if (found === null) return false;
+			await found.loadIfDeferred?.();
+			app.workspace.setActiveLeaf(found, { focus: true });
+			${HANDLE} = { leaf: found };
+			return true;
+		})()`));
+	if (!adopted) await ctx.command('open', { path, newtab: true });
 	const leafState = `(() => {
-		const leaf = app.workspace.getMostRecentLeaf();
+		const leaf = ${adopted ? `${HANDLE}.leaf` : 'app.workspace.getMostRecentLeaf()'};
 		if (leaf?.view?.file?.path !== ${JSON.stringify(path)}) return null;
 		${HANDLE} = { leaf };
 		return leaf.view.getViewType();
@@ -138,6 +161,33 @@ export async function closeSheet(ctx) {
 		delete ${HANDLE};
 	})()`);
 }
+
+/**
+ * Every leaf in the workspace as `{ id, type, file }`, read off its view
+ * state so a tab not yet loaded (a deferred view after a reload) reads as
+ * what it is. `leaves.mjs` decides which of them a run watches.
+ */
+export const listLeaves = (ctx) =>
+	ctx.evaluate(`(() => {
+		const out = [];
+		app.workspace.iterateAllLeaves((leaf) => {
+			const state = leaf.getViewState();
+			out.push({ id: leaf.id ?? null, type: state?.type ?? null, file: state?.state?.file ?? null });
+		});
+		return out;
+	})()`);
+
+/** Detach the leaves with these ids, where they are still open. */
+export const detachLeaves = (ctx, ids) =>
+	ctx.evaluate(`(() => {
+		const ids = ${JSON.stringify(ids)};
+		const found = [];
+		app.workspace.iterateAllLeaves((leaf) => {
+			if (ids.includes(leaf.id)) found.push(leaf);
+		});
+		for (const leaf of found) leaf.detach();
+		return found.length;
+	})()`);
 
 /** Whether a leaf `openSheet` opened is still open, for the runner's cleanup. */
 export const hasOpenSheet = (ctx) => ctx.evaluate(`${HANDLE} !== undefined`);
