@@ -34,6 +34,8 @@ Only the values you enter are marked. Change Level and only Level is marked, whi
 
 The line across the top counts the differences. Select **Next difference** and **Previous difference** to step through them, which opens a tab or a record when one is closed. Select **Hide marks** to see the sheet exactly as it looked, including a form that was in play.
 
+To compare with another snapshot, select the snapshot's name at the top of the sheet and choose one from the list. The sheet stays in compare, and keeps **Hide marks** and the open tab as they were.
+
 Nothing on the sheet can be changed while it compares. Select **Back to now**, the **Snapshots** button in the header, or press Escape to return to the live sheet, untouched. To open the snapshot as its own note instead, select the arrow button on its row.
 
 ## Find and delete them

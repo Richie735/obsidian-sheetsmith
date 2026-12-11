@@ -1335,7 +1335,8 @@ are `/land-it`'s.
 - **Restore.** It stays a §13 entry of its own. Compare writes nothing, and its
   id matching is now the precedent a restore would reuse.
 - **Comparing two snapshots.** Deferred, in §13. Compare is with now only.
-- **A banner snapshot switcher.** Deferred by the owner to its own route: `docs/BACKLOG.md` § UI.
+- **A banner snapshot switcher.** Deferred by the owner to its own route, since
+  specified in `docs/features/snapshot-switcher.md`.
 - **Table row marks.** A Table is marked whole when any cell differs. A row is
   identified by its position, so an inserted row would mark every row under it
   as changed. Open in §13.
