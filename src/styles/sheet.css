@@ -848,7 +848,8 @@
    (`docs/UI.md` §9). Where it sits is each menu's own, and follows this rule. */
 .sheetsmith-card-dropdown::after,
 .sheetsmith-view .sheetsmith-record-menu::after,
-.sheetsmith-view .sheetsmith-table-menu::after {
+.sheetsmith-view .sheetsmith-table-menu::after,
+.sheetsmith-view .sheetsmith-snapshot-switch::after {
 	/* Named here because each placement below centres on them: a placement that
 	   restated 0.34em or the lift as its own number would decentre the moment
 	   this rule was retuned. On the mark itself, not `body`, so not a knob (§3 of
@@ -1393,10 +1394,12 @@
 
 /* One step further for someone who asked for it, since the default is
 	   already what this block would otherwise raise it to. A record's menu
-	   and a cell's wear the same mark, so they rise with it. */
+	   and a cell's wear the same mark, so they rise with it, and so does the
+	   compare banner's switch. */
 .sheetsmith-card-dropdown::after,
 .sheetsmith-view .sheetsmith-record-menu::after,
-.sheetsmith-view .sheetsmith-table-menu::after {
+.sheetsmith-view .sheetsmith-table-menu::after,
+.sheetsmith-view .sheetsmith-snapshot-switch::after {
 		border-color: var(--text-normal);
 	}
 
@@ -4133,6 +4136,96 @@ body {
 	min-width: 0;
 }
 
+/* **The compare banner's switch** (`docs/features/snapshot-switcher.md`): the
+   label's place, rank and face, so at rest it reads as the label with the
+   sheet's one chevron after it, and no box. The wrapper carries
+   `.sheetsmith-component-label` for the rank; its `overflow: hidden` is put
+   back to visible here, or the focus ring would be cut off, and the face does
+   the ellipsising. As wide as its chosen text, never wider than the line. */
+.sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	/* A card's gap between the name and the chevron. */
+	gap: var(--size-2-2);
+	min-width: 0;
+	/* **The text starts where the meta line's does**, as the plain label's
+	   did: the select keeps its inline padding for the hover fill, and the
+	   wrapper hands it back to the left. The end padding is the same room
+	   after the chevron, whose rotated square overhangs its box, so the ring
+	   clears it on both sides alike. */
+	margin-inline-start: calc(-1 * var(--size-2-1));
+	padding-inline-end: var(--size-2-1);
+	border-radius: var(--radius-s);
+	overflow: visible;
+}
+
+/* Obsidian's bare `select` rule set off, as on a Card's dropdown: its fixed
+   height, its dropdown background and its shadow. Sized to the chosen option,
+   so a short label does not draw a long box. */
+.sheetsmith-view .sheetsmith-snapshot-switch-select {
+	width: auto;
+	field-sizing: content;
+	max-width: 100%;
+	min-width: 0;
+	height: auto;
+	/* The desktop floor for a target (docs/UI.md §7); a phone raises it to
+	   44px below. */
+	min-height: var(--size-4-5);
+	padding-block: var(--size-2-1);
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	/* The forced-colors case only, as on a Card's dropdown: elsewhere the face
+	   ellipsises. */
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+/* The select and its face in one set of clothes: the label's, inherited from
+   the wrapper, so the face draws the label exactly as the plain label did. */
+.sheetsmith-view .sheetsmith-snapshot-switch-select,
+.sheetsmith-view .sheetsmith-snapshot-switch .sheetsmith-select-face {
+	padding-inline: var(--size-2-1);
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	line-height: normal;
+	color: inherit;
+	text-align: start;
+}
+
+.sheetsmith-view .sheetsmith-snapshot-switch-select:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+/* **The ring wraps the name and the chevron together** (owner, at the land
+   stop), so the chevron reads as part of the control it opens rather than a
+   second one. It is drawn on the wrapper, which `snapshot-switch.ts` marks
+   while the select is `:focus-visible` (no `:has()`: Obsidian's review reports
+   it as a performance risk), and taken off the select itself. At the box's
+   edge, as a card's ring is, which clears the meta line below. An outline, so
+   forced colors repaints it rather than dropping it. */
+.sheetsmith-view .sheetsmith-snapshot-switch-select:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+.sheetsmith-view .sheetsmith-snapshot-switch.sheetsmith-snapshot-switch-focused {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 0;
+}
+
+/* The chevron centred with the text beside it, as a Card's is. */
+.sheetsmith-view .sheetsmith-snapshot-switch::after {
+	align-self: center;
+	flex: none;
+	margin-block-start: var(--sheetsmith-chevron-lift);
+}
+
 /* The banner's **Back to now** is the phone's (§ Phone width, below); at full
    width the controls line's is the one drawn. `display: none` takes it out of
    the tab order and the accessibility tree, so only one is ever reachable. */
@@ -4435,6 +4528,16 @@ body {
 		overflow-wrap: normal;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* The switch takes the free room before **Back to now**, its face
+	   ellipsising, and is a 44px target on a line already that tall. */
+	.sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch {
+		flex: 1 1 auto;
+	}
+
+	.sheetsmith-view .sheetsmith-snapshot-switch-select {
+		min-height: 44px;
 	}
 }
 

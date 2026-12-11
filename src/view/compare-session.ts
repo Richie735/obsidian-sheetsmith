@@ -11,20 +11,28 @@
  * branch that hands it the parsed note and today's layout, and the `history`
  * action, which the view owns and this only asks to repaint and focus.
  *
+ * **Switching while comparing is one act, whichever door starts it**
+ * (`docs/features/snapshot-switcher.md` §2): the banner's switch and a row of
+ * the snapshots window both call `enter`, and `enter` carries Hide marks, open
+ * tabs, collapsed groups and the banner itself across, and starts the step,
+ * open records and the strip afresh, wherever a compare is already on. The
+ * rule is here once so the two doors cannot drift apart.
+ *
  * **The view keeps every registration** (`register`): the vault events and the
  * scroll listener are registered through the view's own `registerEvent` and
  * `registerDomEvent`, so unloading the view still cleans them up. Held by the
  * view only: not in `getState`, never written, gone with the leaf.
  */
 
-import { type App, type Component, type KeymapEventHandler, type Scope, TAbstractFile, TFile } from 'obsidian';
+import { type App, type Component, type KeymapEventHandler, Notice, type Scope, TAbstractFile, TFile } from 'obsidian';
 import { TEXT } from '../en';
+import { snapshotsOf } from '../snapshot-scan';
 import type { CharacterNote } from '../parse/character';
 import type { Layout } from '../parse/layout';
 import type { LinkContext } from '../types';
 import { closePopover, popoverOpen, showPopover } from '../ui/popover';
 import { openAnchoredPanelKey } from '../ui/anchored-panel';
-import { CompareChrome, countWords, differences, drawCompareChrome, markStuck } from './compare-chrome';
+import { CompareBanner, CompareBannerOptions, CompareChrome, countWords, differences, drawCompareChrome, markStuck } from './compare-chrome';
 import { applyCompareMarks, ComparePlace, nowText, openAround, publishedAt } from './compare-decorations';
 import { ComparableSnapshot, planCompare, readComparable } from './compare-plan';
 import { freezeControls, Frozen } from './freeze-controls';
@@ -39,6 +47,9 @@ import { snapshotLabel } from './snapshot-banner';
 /** What a blocked press says while comparing, once per render. */
 export const COMPARE_BLOCKED = `Comparing with a snapshot, so nothing on the sheet changes. Select ${TEXT.backToNow} to edit.`;
 
+/** What a pick of a snapshot deleted since the list was read says. */
+export const SNAPSHOT_GONE = 'That snapshot no longer exists.';
+
 /** The view a compare is drawn in, as far as a compare needs it. */
 export interface CompareHost {
 	readonly app: App;
@@ -48,6 +59,8 @@ export interface CompareHost {
 	scope(): Scope | null;
 	/** The character note's path, for resources a component draws. */
 	path(): string;
+	/** The character note, whose snapshots the banner's switch lists. */
+	character(): TFile | null;
 	/** Write any pending edit, so it is "now" in the comparison. */
 	flushSave(): Promise<void>;
 	/** Draw the sheet again, which draws the compare while one is on. */
@@ -89,6 +102,8 @@ interface Session {
 	/** The places this render marked, in reading order. */
 	places: ComparePlace[];
 	chrome: CompareChrome | null;
+	/** The banner the last draw made, kept across every redraw of this compare. */
+	banner: CompareBanner | null;
 	frozen: Frozen | null;
 	escape: KeymapEventHandler | null;
 	/** Whether the next render announces the compare it draws. */
@@ -129,6 +144,15 @@ export class SheetCompare {
 	}
 
 	/**
+	 * What a redraw must leave in place: the compare's banner, whose switch
+	 * keeps focus only by never being removed. Null on a live sheet, which the
+	 * view empties whole.
+	 */
+	kept(): HTMLElement | null {
+		return this.session?.banner?.banner ?? null;
+	}
+
+	/**
 	 * Put this sheet into compare with `file`, or switch the compare to it.
 	 * Returns null once it has, or the sentence saying why it cannot, for the
 	 * snapshots window to show under the row
@@ -139,6 +163,9 @@ export class SheetCompare {
 	 * across a compare, which saves nothing.
 	 */
 	async enter(file: TFile): Promise<string | null> {
+		// Asked of the vault, since a pick may name a file deleted since the
+		// banner read its list.
+		if (this.host.app.vault.getAbstractFileByPath(file.path) !== file) return SNAPSHOT_GONE;
 		const snapshot = readComparable(await this.host.app.vault.read(file));
 		if (!snapshot.ok) return snapshot.error;
 		await this.host.flushSave();
@@ -147,16 +174,22 @@ export class SheetCompare {
 		if (held !== null) {
 			held.frozen?.release();
 			if (held.escape !== null) scope?.unregister(held.escape);
+			// Records are keyed by position, which the new snapshot's struck
+			// records shift; tabs and groups by component id, which they do not.
+			held.posture.forgetRecords();
 		}
 		const session: Session = {
 			file,
 			snapshot,
-			posture: new ReaderPosture(),
-			hidden: false,
+			// A switch keeps the reader's tabs, groups, Hide marks and banner;
+			// the step and the strip describe the old snapshot's places and go.
+			posture: held?.posture ?? new ReaderPosture(),
+			hidden: held?.hidden ?? false,
 			step: null,
 			stripOpen: false,
 			places: [],
 			chrome: null,
+			banner: held?.banner ?? null,
 			frozen: null,
 			escape: null,
 			announce: true,
@@ -193,12 +226,15 @@ export class SheetCompare {
 		this.host.paintHistory(false);
 		if (!redraw) return;
 		await this.host.renderSheet();
-		if (by === 'history') {
-			this.host.focusHistory();
-		} else {
-			if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
-			root.focus({ preventScroll: true });
-		}
+		if (by === 'history') this.host.focusHistory();
+		else this.focusView();
+	}
+
+	/** Focus on the view itself, where a control that held it has gone. */
+	private focusView(): void {
+		const root = this.host.contentEl;
+		if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
+		root.focus({ preventScroll: true });
 	}
 
 	/**
@@ -212,7 +248,7 @@ export class SheetCompare {
 		const session = this.session;
 		if (session === null) return;
 		const root = this.host.contentEl;
-		const { frozen, then, fields } = session.snapshot;
+		const { frozen, then } = session.snapshot;
 		session.frozen?.release();
 		root.addClass('sheetsmith-comparing');
 		root.toggleClass('sheetsmith-marks-hidden', session.hidden);
@@ -223,10 +259,13 @@ export class SheetCompare {
 		for (const { marks } of plan.compared) {
 			for (const { kind } of marks) if (kind !== 'layout-added') kinds.add(kind);
 		}
-		const heading = { fields, basename: session.file.basename };
-		const label = snapshotLabel(heading);
+		const banner = this.bannerOptions(session);
+		const label = snapshotLabel(banner.snapshot);
 		const chrome = drawCompareChrome(root, {
-			snapshot: heading,
+			...banner,
+			kept: session.banner,
+			onSwitch: (picked) => void this.switchTo(picked),
+			onSlotLost: () => this.focusView(),
 			strip: plan.strip,
 			stripOpen: session.stripOpen,
 			kinds,
@@ -259,6 +298,7 @@ export class SheetCompare {
 		const { places } = applyCompareMarks(grid, plan.compared);
 		session.places = places;
 		session.chrome = chrome;
+		session.banner = chrome.banner;
 		if (session.step !== null && session.step >= places.length) session.step = null;
 		chrome.setCount({ total: places.length, step: session.step, hidden: session.hidden });
 		chrome.setHidden(session.hidden);
@@ -278,6 +318,36 @@ export class SheetCompare {
 		}
 		// A redraw keeps the scroll, so the line may already be stuck.
 		markStuck(root);
+	}
+
+	/**
+	 * A pick from the banner's switch: the compare switches to it, or, where
+	 * it cannot, stays where it was with the switch put back on the compared
+	 * snapshot, and says why in the banner and a notice. Nothing is redrawn on
+	 * a refusal, and focus never left the switch.
+	 */
+	private async switchTo(file: TFile): Promise<void> {
+		const refused = await this.enter(file);
+		const session = this.session;
+		if (refused === null || session === null) return;
+		// The list read again, so a file deleted since the draw loses its option.
+		session.banner?.update(this.bannerOptions(session));
+		session.chrome?.live.setText(refused);
+		new Notice(refused);
+	}
+
+	/**
+	 * What heads the banner for `session`. The character's snapshots are read
+	 * at each call, a cache read per note as the window reads them on open, so
+	 * a snapshot taken or deleted elsewhere shows at the next draw.
+	 */
+	private bannerOptions(session: Session): CompareBannerOptions {
+		const character = this.host.character();
+		return {
+			snapshot: { fields: session.snapshot.fields, basename: session.file.basename },
+			compared: session.file,
+			snapshots: character === null ? [] : snapshotsOf(this.host.app, character),
+		};
 	}
 
 	/**

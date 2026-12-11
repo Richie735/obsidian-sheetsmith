@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import type { TFile } from 'obsidian';
 import { afterEach, describe, expect, it } from 'vitest';
-import { countWords, drawCompareChrome, markStuck, STUCK_CLASS } from './compare-chrome';
+import type { FoundSnapshot } from '../snapshot-scan';
+import { TFile as StubFile } from '../test/obsidian-stub';
+import { CompareChromeOptions, countWords, drawCompareChrome, markStuck, STUCK_CLASS } from './compare-chrome';
 
 /*
  * A compare's chrome (`docs/features/snapshot-compare.md` § The banner, § The
@@ -13,11 +16,29 @@ afterEach(() => {
 
 const noop = (): void => undefined;
 
-function draw(strip: string[]): HTMLElement {
-	const root = document.body.createDiv();
-	drawCompareChrome(root, {
+/** A snapshot file as far as the chrome reads one: its path, name and creation. */
+function fileOf(name: string): TFile {
+	const file = new StubFile(`Snapshots/${name}.md`, null as never);
+	file.stat = { ctime: 0, mtime: 0, size: 0 };
+	return file as never;
+}
+
+const LEVEL_5 = fileOf('Mira - Level 5');
+const SESSION_12 = fileOf('Mira - Session 12');
+const FOUND: FoundSnapshot[] = [
+	{ file: SESSION_12, label: 'Session 12', taken: '2026-12-08T20:00' },
+	{ file: LEVEL_5, label: 'Level 5', taken: '2026-11-20T19:00' },
+];
+
+function options(overrides: Partial<CompareChromeOptions> = {}): CompareChromeOptions {
+	return {
 		snapshot: { fields: { label: 'Level 5', taken: '2026-11-20T19:00' }, basename: 'Mira - Level 5' },
-		strip,
+		compared: LEVEL_5,
+		snapshots: [],
+		kept: null,
+		onSwitch: noop,
+		onSlotLost: noop,
+		strip: [],
 		stripOpen: false,
 		kinds: new Set(['changed']),
 		onPrevious: noop,
@@ -25,7 +46,13 @@ function draw(strip: string[]): HTMLElement {
 		onToggleHide: noop,
 		onBack: noop,
 		onToggleStrip: noop,
-	});
+		...overrides,
+	};
+}
+
+function draw(strip: string[]): HTMLElement {
+	const root = document.body.createDiv();
+	drawCompareChrome(root, options({ strip }));
 	return root;
 }
 
@@ -66,17 +93,7 @@ describe('the strip', () => {
 	it('draws Back to now twice, at the controls line end and at the banner heading line end, each leaving', () => {
 		let left = 0;
 		const root = document.body.createDiv();
-		drawCompareChrome(root, {
-			snapshot: { fields: { label: 'Level 5', taken: '2026-11-20T19:00' }, basename: 'Mira - Level 5' },
-			strip: [],
-			stripOpen: false,
-			kinds: new Set(['changed']),
-			onPrevious: noop,
-			onNext: noop,
-			onToggleHide: noop,
-			onBack: () => (left += 1),
-			onToggleStrip: noop,
-		});
+		drawCompareChrome(root, options({ onBack: () => (left += 1) }));
 		const heading = root.querySelector('.sheetsmith-snapshot-banner > .sheetsmith-snapshot-heading');
 		expect(heading?.firstElementChild?.classList.contains('sheetsmith-snapshot-label')).toBe(true);
 		const banner = heading?.lastElementChild as HTMLElement;
@@ -102,6 +119,111 @@ describe('the strip', () => {
 			(el) => el.getAttribute('aria-label') ?? (el.classList.contains('sheetsmith-compare-count') ? 'count' : el.textContent),
 		);
 		expect(named).toEqual(['Previous difference', 'count', 'Next difference', 'Hide marks', 'Back to now']);
+	});
+});
+
+describe('the banner and its switch', () => {
+	const SWITCH = '.sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch';
+
+	it('heads the banner with a switch where the character has more than one snapshot, a plain label where it has one', () => {
+		const several = document.body.createDiv();
+		drawCompareChrome(several, options({ snapshots: FOUND }));
+		expect(several.querySelector(SWITCH)).not.toBeNull();
+		expect(several.querySelector('.sheetsmith-snapshot-heading > .sheetsmith-snapshot-label')).toBeNull();
+		// In the label's place, first on the line, Back to now after it.
+		expect(several.querySelector('.sheetsmith-snapshot-heading')?.firstElementChild?.matches('.sheetsmith-snapshot-switch')).toBe(true);
+		expect(several.querySelector('select')?.value).toBe(LEVEL_5.path);
+
+		const one = document.body.createDiv();
+		drawCompareChrome(one, options({ snapshots: [FOUND[1] as FoundSnapshot] }));
+		expect(one.querySelector('select')).toBeNull();
+		expect(one.querySelector('.sheetsmith-snapshot-heading > .sheetsmith-snapshot-label')?.textContent).toBe('Level 5');
+	});
+
+	it('adds the compared snapshot where the list no longer holds it, so the switch shows it chosen', () => {
+		const root = document.body.createDiv();
+		// Two others, neither of them the compared one.
+		const other = fileOf('Mira - Session 3');
+		drawCompareChrome(root, options({ snapshots: [FOUND[0] as FoundSnapshot, { file: other, label: 'Session 3', taken: '2026-12-01T20:00' }] }));
+		const select = root.querySelector('select');
+		expect(Array.from(select?.options ?? []).map((option) => option.text)).toEqual(['Level 5', 'Session 12', 'Session 3']);
+		expect(select?.value).toBe(LEVEL_5.path);
+	});
+
+	it('reports a pick through onSwitch', () => {
+		const picked: TFile[] = [];
+		const root = document.body.createDiv();
+		drawCompareChrome(root, options({ snapshots: FOUND, onSwitch: (file) => picked.push(file) }));
+		const select = root.querySelector('select') as HTMLSelectElement;
+		select.value = SESSION_12.path;
+		select.dispatchEvent(new Event('change'));
+		expect(picked).toEqual([SESSION_12]);
+	});
+
+	it('keeps a kept banner and its switch, updating them in place, and draws the rest again after it', () => {
+		const root = document.body.createDiv();
+		const first = drawCompareChrome(root, options({ snapshots: FOUND, strip: ['a'] }));
+		const select = root.querySelector('select') as HTMLSelectElement;
+		select.focus();
+		// What the view does between draws: everything but the kept banner goes.
+		for (const child of Array.from(root.children)) if (child !== first.banner.banner) child.remove();
+		const second = drawCompareChrome(
+			root,
+			options({
+				snapshot: { fields: { label: 'Session 12', taken: '2026-12-08T20:00' }, basename: 'Mira - Session 12' },
+				compared: SESSION_12,
+				snapshots: FOUND,
+				kept: first.banner,
+			}),
+		);
+		expect(second.banner).toBe(first.banner);
+		expect(second.live).toBe(first.live);
+		expect(root.querySelector('select')).toBe(select);
+		expect(select.value).toBe(SESSION_12.path);
+		expect(document.activeElement).toBe(select);
+		expect(root.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('December 8, 2026, 8:00 PM · Comparing');
+		expect(Array.from(root.children).map((child) => child.className.split(' ')[0])).toEqual([
+			'sheetsmith-snapshot-banner',
+			'sheetsmith-compare-controls',
+			'sheetsmith-compare-key',
+		]);
+	});
+
+	it('draws a new banner where the kept one is no longer in the root', () => {
+		const root = document.body.createDiv();
+		const first = drawCompareChrome(root, options({ snapshots: FOUND }));
+		root.empty();
+		const second = drawCompareChrome(root, options({ snapshots: FOUND, kept: first.banner }));
+		expect(second.banner).not.toBe(first.banner);
+		expect(root.querySelectorAll('.sheetsmith-snapshot-banner')).toHaveLength(1);
+	});
+
+	it('swaps the slot between switch and plain label only when the count crosses one, saying when the switch held focus', () => {
+		const root = document.body.createDiv();
+		let lost = 0;
+		const first = drawCompareChrome(root, options({ snapshots: FOUND, onSlotLost: () => lost++ }));
+		(root.querySelector('select') as HTMLSelectElement).focus();
+		const heading = root.querySelector('.sheetsmith-snapshot-heading');
+
+		first.banner.update(options({ snapshots: [FOUND[1] as FoundSnapshot] }));
+		expect(root.querySelector('select')).toBeNull();
+		expect(heading?.firstElementChild?.textContent).toBe('Level 5');
+		expect(heading?.firstElementChild?.classList.contains('sheetsmith-snapshot-label')).toBe(true);
+		expect(lost).toBe(1);
+
+		first.banner.update(options({ snapshots: FOUND }));
+		expect(heading?.firstElementChild?.matches('.sheetsmith-snapshot-switch')).toBe(true);
+		expect(heading?.lastElementChild?.classList.contains('sheetsmith-compare-back-banner')).toBe(true);
+		expect(first.banner.switcher()?.select).toBe(root.querySelector('select'));
+	});
+
+	it('renames a plain label in place', () => {
+		const root = document.body.createDiv();
+		const first = drawCompareChrome(root, options());
+		const label = root.querySelector('.sheetsmith-snapshot-label');
+		first.banner.update(options({ snapshot: { fields: {}, basename: 'Mira - Level five' } }));
+		expect(root.querySelector('.sheetsmith-snapshot-label')).toBe(label);
+		expect(label?.textContent).toBe('Mira - Level five');
 	});
 });
 

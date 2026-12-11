@@ -123,6 +123,21 @@ afterEach(() => {
 });
 
 describe('what the snapshot view draws', () => {
+	it('heads the banner with the plain label, never a switch, though the character has other snapshots', async () => {
+		const source = {
+			file: fileAt(CHARACTER),
+			flushSave: async () => undefined,
+			getViewData: () => app.vault.rawContent(CHARACTER) as string,
+		};
+		const other = await takeSnapshot(plugin, source as never, 'Session 12', new Date(2026, 11, 8, 20, 0));
+		if (!other.ok) throw new Error(other.error);
+		const view = await snapshotOn();
+
+		const heading = root(view).querySelector('.sheetsmith-snapshot-heading');
+		expect(heading?.querySelector('.sheetsmith-snapshot-label')?.textContent).toBe('Level 3');
+		expect(heading?.querySelector('select, .sheetsmith-snapshot-switch')).toBeNull();
+	});
+
 	it('draws the banner over the grid, and no trigger bar', async () => {
 		const view = await snapshotOn();
 

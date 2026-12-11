@@ -304,6 +304,7 @@ export class SheetView extends TextFileView {
 			contentEl: this.contentEl,
 			scope: () => this.scope,
 			path: () => this.file?.path ?? '',
+			character: () => this.file,
 			flushSave: () => this.flushSave(),
 			renderSheet: () => this.renderSheet(),
 			paintHistory: (on) => this.paintHistory(on),
@@ -662,11 +663,17 @@ export class SheetView extends TextFileView {
 		// by anything else — an external edit, a layout saved in settings —
 		// would strand it over a cell that no longer exists.
 		closePopover();
-		root.empty();
 		this.layoutReady = loadError === null && layout !== null;
 		// Today's layout gone or broken: the ordinary message, and no compare,
-		// which has nothing to draw with.
+		// which has nothing to draw with. Left before emptying, so the compare's
+		// banner goes with everything else.
 		if (!this.layoutReady) void this.leaveCompare('view', false);
+		// **While comparing, everything but the compare's banner**, whose
+		// snapshot switch keeps focus and an open picker only by never being
+		// removed (`docs/features/snapshot-switcher.md` § The select is kept
+		// across a redraw). A live sheet empties whole.
+		const kept = this.compare.kept();
+		for (const child of Array.from(root.childNodes)) if (child !== kept) child.remove();
 		if (loadError !== null) {
 			this.renderMessage(loadError);
 			return;

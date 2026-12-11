@@ -48,6 +48,16 @@ export class ReaderPosture {
 		this.heldNotices.clear();
 	}
 
+	/**
+	 * Close every open record and keep the rest. A compare switching snapshots
+	 * calls it (`docs/features/snapshot-switcher.md` §2): tabs and groups are
+	 * keyed by component id, which means the same thing in every snapshot, while
+	 * records are keyed by position, which a struck record shifts.
+	 */
+	forgetRecords(): void {
+		this.openRecords.clear();
+	}
+
 	/** The posture half of one component's context. */
 	contextFor(id: string): Pick<
 		RenderContext,
