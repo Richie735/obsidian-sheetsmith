@@ -5792,6 +5792,67 @@ describe("a snapshot compare's Back to now at phone width (docs/features/snapsho
 	});
 });
 
+describe('a read field in a frozen view shows no edit box (docs/features/snapshot-compare.md § Read-only, and the save guard)', () => {
+	const all = rules(CSS_WITHOUT_COMMENTS);
+	const FROZEN = '.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid ';
+	const STATES = /:(hover|focus|focus-visible|focus-within|active)\b/;
+	const CHROME = /(^|[\s;])(border(-[a-z-]*)?|background(-color)?|box-shadow)\s*:/;
+	const field = all.find((rule) => rule.selector === `${FROZEN}:is(input, textarea):read-only:is(:hover, :focus, :active)`);
+	// Obsidian's `input[type=text]:focus` and `:active`, which outweigh every resting field rule.
+	const APP: [number, number, number] = [0, 2, 1];
+
+	it('holds every read-only field at its rest: no fill, no border, no shadow', () => {
+		expect(declarations(field?.body ?? '')).toEqual([
+			'border-color: transparent',
+			'background-color: transparent',
+			'box-shadow: none',
+		]);
+		// The transparent focus outline is forced colors' one indicator, so it stays.
+		expect(field?.body).not.toMatch(/outline/);
+	});
+
+	it("outweighs every field's own hover and focus chrome, and the app's", () => {
+		const own = specificity(selectorList(field?.selector ?? '')[0] ?? '');
+		expect(heavier(own, APP)).toBe(true);
+		const fieldRules = all.filter(
+			(rule) =>
+				!rule.selector.startsWith(FROZEN) &&
+				CHROME.test(rule.body) &&
+				selectorList(rule.selector).some((one) => /-input\b|\.sheetsmith-pool-current\b/.test(one) && STATES.test(one)),
+		);
+		expect(fieldRules.length).toBeGreaterThanOrEqual(8);
+		for (const rule of fieldRules) {
+			for (const one of selectorList(rule.selector).filter((sel) => STATES.test(sel))) {
+				expect(heavier(own, specificity(one)), one).toBe(true);
+			}
+		}
+	});
+
+	it("keeps a Passport value's tag, a coarse Table cell's rule and a pill's surface", () => {
+		const passport = all.find((rule) => rule.selector === `${FROZEN}.sheetsmith-passport-input:read-only:is(:hover, :focus, :active)`);
+		expect(declarations(passport?.body ?? '')).toEqual(['border-color: var(--tag-border-color)', 'background-color: var(--tag-background)']);
+		const coarse = all.find((rule) => rule.selector === `${FROZEN}.sheetsmith-table-input:read-only:is(:hover, :focus, :active)`);
+		expect(coarse?.context).toEqual(['@media (pointer: coarse)']);
+		expect(coarse?.body).toMatch(/border-bottom-color:\s*var\(--background-modifier-border\)/);
+		const pills = all.filter((rule) => rule.selector.startsWith(FROZEN) && rule.selector.includes('.sheetsmith-pool-temp'));
+		expect(pills.map((rule) => declarations(rule.body)).flat()).toEqual(
+			expect.arrayContaining(['background-color: var(--background-primary)', 'box-shadow: none', 'border-color: var(--background-modifier-border)', 'border-color: var(--text-muted)']),
+		);
+		const pillWeight = Math.min(...pills.map((rule) => specificity(selectorList(rule.selector)[0] ?? '')[1]));
+		for (const rule of all.filter(
+			(one) => !one.selector.startsWith(FROZEN) && CHROME.test(one.body) && /(\.sheetsmith-card-value|\.sheetsmith-pool-temp):(hover|focus-within)/.test(one.selector),
+		)) {
+			for (const one of selectorList(rule.selector)) expect(pillWeight, one).toBeGreaterThan(specificity(one)[1]);
+		}
+	});
+
+	it('reaches only a frozen view: a live sheet keeps its edit box', () => {
+		const frozen = all.filter((rule) => rule.selector.includes(':read-only:is(:hover') || rule.selector.includes(':is(:hover, :focus-within)'));
+		expect(frozen.length).toBe(6);
+		for (const rule of frozen) expect(rule.selector.startsWith(FROZEN), rule.selector).toBe(true);
+	});
+});
+
 describe("a tag declared inside its frame sits inside it, and a Pool declares so (docs/features/snapshot-compare.md § The marks)", () => {
 	const all = rules(CSS_WITHOUT_COMMENTS);
 	const TAGS = ":is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)";

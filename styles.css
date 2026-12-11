@@ -5593,6 +5593,65 @@ body {
 	cursor: not-allowed;
 }
 
+/* **A read field shows no edit box, focused or not**
+   (`docs/features/snapshot-compare.md` § Read-only, and the save guard). The freeze keeps a
+   text field focusable, so a reader can select and copy, and a tap focuses it
+   and leaves it hovered. Three rules then drew the box a reader reads as
+   "edit me": the field roster's own `:focus` and `:hover` (a border on four
+   sides and `--background-primary`, black on a dark phone, as Rations' *Qty*
+   was), Obsidian's `input[type=text]:focus` and `:active` ring, and a card's
+   or a pool's accent ring. Measured on the harness snapshot, every grid field
+   rests on a transparent fill and border with no shadow, so that is what each
+   state is held to here, at (0,5,1), past all three. The exceptions are the
+   rules below it.
+
+   `outline` is left alone: the focus rules' outline is transparent, invisible
+   until forced colors repaints it as the one focus indicator that mode has.
+   A compare mark is drawn with `outline`, a `background-image` and a cell's
+   inset shadow, none of which this touches. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(input, textarea):read-only:is(:hover, :focus, :active) {
+	border-color: transparent;
+	background-color: transparent;
+	box-shadow: none;
+}
+
+/* A Passport value is the one field with a surface at rest, the host's tag, so
+   it keeps that surface rather than its hover's deeper one. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid .sheetsmith-passport-input:read-only:is(:hover, :focus, :active) {
+	border-color: var(--tag-border-color);
+	background-color: var(--tag-background);
+}
+
+/* And a Table cell under a coarse pointer keeps the rule under it, the one
+   chrome it has at rest there. */
+@media (pointer: coarse) {
+	.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid .sheetsmith-table-input:read-only:is(:hover, :focus, :active) {
+		border-bottom-color: var(--background-modifier-border);
+	}
+}
+
+/* **The pill a card's or a pool's field sits in is that field's chrome**, and
+   it answers through `:hover` and `:focus-within`, so a tap on the field lit
+   it the same way: the accent ring and border, and the hover's fill. Every
+   field in a frozen view is read-only, so the view's class says what
+   `:read-only` says above. Both pills rest on `--background-primary` inside a
+   `--background-modifier-border` edge; a refused temp keeps its error edge,
+   and more contrast its muted one. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(.sheetsmith-card-has-derived .sheetsmith-card-value, .sheetsmith-pool-temp):is(:hover, :focus-within) {
+	background-color: var(--background-primary);
+	box-shadow: none;
+}
+
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(.sheetsmith-card-has-derived .sheetsmith-card-value, .sheetsmith-pool-temp:not(.sheetsmith-pool-temp-refused)):is(:hover, :focus-within) {
+	border-color: var(--background-modifier-border);
+}
+
+@media (prefers-contrast: more) {
+	.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(.sheetsmith-card-has-derived .sheetsmith-card-value, .sheetsmith-pool-temp:not(.sheetsmith-pool-temp-refused)):is(:hover, :focus-within) {
+		border-color: var(--text-muted);
+	}
+}
+
 /* ---------------------------------------------------------------------------
    A snapshot compare's chrome (`docs/features/snapshot-compare.md` § The
    banner): four siblings before the grid, where a live sheet's trigger bar
