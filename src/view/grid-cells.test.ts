@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { GridComponent, renderGrid, walkLayout } from './grid-cells';
+import { GridComponent, LAYOUT_ADDED_CLASS, renderGrid, walkLayout } from './grid-cells';
 import { parseLayout } from '../parse/layout';
 
 import { getComponent } from '../components';
@@ -251,6 +251,46 @@ describe('renderGrid', () => {
 		);
 		// One cell, and everything else still drew.
 		expect(root.querySelectorAll('.sheetsmith-cell-error')).toHaveLength(1);
+		expect(root.querySelector('[data-drew="deep"]')).not.toBeNull();
+	});
+
+	it('draws a placeholder in a component\'s place, at its placement, without calling its render', () => {
+		// A snapshot compare's component added since
+		// (`docs/features/snapshot-compare.md` § Added and removed components).
+		const layout = parseLayout(NESTED);
+		const walk = walkLayout(layout.components);
+		let rendered = 0;
+		const entries = walk.map(({ config }) => {
+			const component = config.type === CONTAINER ? group() : marker(config.type);
+			const counting: ComponentDefinition = {
+				...component,
+				render: (container, cfg, data, ctx) => {
+					if (cfg.id === 'trailing') rendered += 1;
+					component.render(container, cfg, data, ctx);
+				},
+			};
+			return {
+				config,
+				component: counting,
+				data: null,
+				error: null,
+				...(config.id === 'trailing' ? { placeholder: 'Added since this snapshot' } : {}),
+			};
+		});
+		const root = document.createElement('div');
+		document.body.replaceChildren(root);
+		renderGrid(root, walk, entries, context());
+
+		expect(rendered).toBe(0);
+		const cell = root.querySelector<HTMLElement>('[data-sheetsmith-component="trailing"]');
+		expect(cell).not.toBeNull();
+		expect(cell?.style.gridColumn).toBe('1 / span 2');
+		expect(cell?.style.gridRow).toBe('3 / span 1');
+		const box = cell?.querySelector('.sheetsmith-compare-placeholder');
+		expect(box?.classList.contains(LAYOUT_ADDED_CLASS)).toBe(true);
+		expect(box?.querySelector('.sheetsmith-component-label')?.textContent).toBe('Trailing');
+		expect(box?.querySelector('.sheetsmith-compare-placeholder-line')?.textContent).toBe('Added since this snapshot');
+		// Everything else drew as it does.
 		expect(root.querySelector('[data-drew="deep"]')).not.toBeNull();
 	});
 

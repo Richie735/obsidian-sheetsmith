@@ -37,6 +37,7 @@ import {
 	TypedEffect,
 } from '../types';
 import { revealWhenTruncated } from '../ui/truncation';
+import type { GridComponent } from './grid-cells';
 import { renderGrid, walkLayout } from './grid-cells';
 import { WalkEntry } from '../parse/layout-walk';
 import { HeadlineFit } from './headline-fit';
@@ -79,6 +80,14 @@ export interface SheetDrawOptions {
 	 * copy — and the modifier form then offers no **Save to the layout**.
 	 */
 	promote?: (name: string, effect: TypedEffect) => Promise<PromoteResult>;
+	/**
+	 * What to draw, where it is not what computes: a snapshot compare's rebuilt
+	 * tree and the entry each of its configs draws with (`compare-plan.ts`).
+	 * `note` and `layout` above are then the snapshot's frozen pair, which every
+	 * number is computed from (`docs/features/snapshot-compare.md` § What the
+	 * sheet draws). Absent everywhere else, and the grid draws what computes.
+	 */
+	draw?: { components: ComponentConfig[]; entries: readonly GridComponent[] };
 }
 
 export interface DrawnSheet {
@@ -95,7 +104,7 @@ export interface DrawnSheet {
  * return what a host acting on the sheet needs from the draw.
  */
 export function drawSheetGrid(root: HTMLElement, options: SheetDrawOptions): DrawnSheet {
-	const { note, layout, link, renderMarkdown, headlineFit, posture, context, promote } = options;
+	const { note, layout, link, renderMarkdown, headlineFit, posture, context, promote, draw } = options;
 
 	const grid = root.createDiv('sheetsmith-grid');
 	grid.style.setProperty('--sheetsmith-columns', String(layout.columns ?? DEFAULT_COLUMNS));
@@ -108,33 +117,20 @@ export function drawSheetGrid(root: HTMLElement, options: SheetDrawOptions): Dra
 	// cells out in DOM order.
 	const walk = walkLayout(layout.components);
 
-	// Read everything before rendering anything: a formula may name any
-	// component on the sheet, including one that sits later in grid order or
-	// inside a container that is closed, so the name table has to be complete
-	// before the first card draws. A component that failed to read publishes
-	// nothing, which makes formulas depending on it report an unknown name
-	// rather than compute from a blank.
-	const prepared: PreparedComponent[] = readComponents(note, walk);
+	const { prepared, library, env, modifiers, marked } = computeSheet(note, layout, walk, promote);
 
-	// The layout's own arithmetic (SPEC §5). Definitions that failed to parse
-	// are left out and reported in the layout editor, where they can be fixed;
-	// a formula calling one fails on its own component.
-	const { library } = parseFunctions(layout.functions);
+	// A compare draws today's tree over the frozen sheet's numbers; every other
+	// draw draws exactly what it computed.
+	const drawnWalk = draw === undefined ? walk : walkLayout(draw.components);
+	const entries = draw === undefined ? prepared : draw.entries;
 
-	// **One call rather than the five steps it is made of**, and the reason is
-	// that review could not see the five: dropping the modifier input here left
-	// the whole suite green while every card read unmodified and every modifier
-	// cell still drew `zap`. `buildSheet` holds the sequence, and
-	// `formula/sheet.test.ts` scans every host for it.
-	const { env, modifiers, marked } = buildSheet(layout, prepared, library, promote);
-
-	renderGrid(grid, walk, prepared, (entry) => ({
+	renderGrid(grid, drawnWalk, entries, (entry) => ({
 		...formulaContext(entry.component, entry.config, entry.data, env),
 		link,
 		modifiers,
 		renderMarkdown,
 		...posture.contextFor(entry.config.id),
-		...context(entry, { walk, library }),
+		...context(entry, { walk: drawnWalk, library }),
 	}));
 
 	// The form tint, after every component has drawn and stamped its values
@@ -160,5 +156,45 @@ export function drawSheetGrid(root: HTMLElement, options: SheetDrawOptions): Dra
 	// (`view/headline-fit.ts`), after every component has drawn.
 	headlineFit.watch(grid);
 
-	return { grid, walk, prepared, library, env, modifiers };
+	return { grid, walk: drawnWalk, prepared, library, env, modifiers };
+}
+
+/**
+ * Compute a sheet without drawing it: every component read, the function
+ * library, and `buildSheet` over them. What `drawSheetGrid` draws from, and
+ * what a compare's never-drawn now sheet is, so the two cannot compute one note
+ * two ways.
+ */
+export function computeSheet(
+	note: CharacterNote,
+	layout: Layout,
+	walk: readonly WalkEntry[] = walkLayout(layout.components),
+	promote?: (name: string, effect: TypedEffect) => Promise<PromoteResult>,
+): {
+	prepared: PreparedComponent[];
+	library: FunctionLibrary;
+	env: FormulaEnv;
+	modifiers: ModifierContext;
+	marked: ReadonlySet<string>;
+} {
+	// Read everything before rendering anything: a formula may name any
+	// component on the sheet, including one that sits later in grid order or
+	// inside a container that is closed, so the name table has to be complete
+	// before the first card draws. A component that failed to read publishes
+	// nothing, which makes formulas depending on it report an unknown name
+	// rather than compute from a blank.
+	const prepared: PreparedComponent[] = readComponents(note, walk);
+
+	// The layout's own arithmetic (SPEC §5). Definitions that failed to parse
+	// are left out and reported in the layout editor, where they can be fixed;
+	// a formula calling one fails on its own component.
+	const { library } = parseFunctions(layout.functions);
+
+	// **One call rather than the five steps it is made of**, and the reason is
+	// that review could not see the five: dropping the modifier input here left
+	// the whole suite green while every card read unmodified and every modifier
+	// cell still drew `zap`. `buildSheet` holds the sequence, and
+	// `formula/sheet.test.ts` scans every host for it.
+	const { env, modifiers, marked } = buildSheet(layout, prepared, library, promote);
+	return { prepared, library, env, modifiers, marked };
 }

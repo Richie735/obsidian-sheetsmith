@@ -234,7 +234,22 @@ export interface GridComponent {
 	data: unknown;
 	/** Why this component's section would not read, or null where it did. */
 	error: string | null;
+	/**
+	 * Draw a placeholder in this component's place instead of the component:
+	 * its label and this line, muted and outlined, and never its own `render`.
+	 * A snapshot compare's component added since (`docs/features/snapshot-
+	 * compare.md` § Added and removed components), whose formulas would read
+	 * names the frozen sheet does not publish. Absent everywhere else.
+	 */
+	placeholder?: string;
 }
+
+/**
+ * The class a placeholder carries, and which a part a compare draws as added
+ * since carries too, so "added since" reads the same at both levels and one
+ * stylesheet rule draws both.
+ */
+export const LAYOUT_ADDED_CLASS = 'sheetsmith-compare-layout-added';
 
 /**
  * A component the grid has decided it can draw.
@@ -329,6 +344,18 @@ export function renderGrid(
 	): void {
 		const { config, component, data, error } = entry;
 		const own = innerPlacement(config, parent);
+
+		// **A placeholder names no component and calls no `render`**: the label
+		// the layout gives it and the host's line, in the cell its placement
+		// already sizes, so the sheet keeps today's shape. Stamped like any cell,
+		// so a pass after the render finds it by id.
+		if (entry.placeholder !== undefined) {
+			cell.setAttribute(COMPONENT_ATTRIBUTE, config.id);
+			const box = cell.createDiv(`sheetsmith-compare-placeholder ${LAYOUT_ADDED_CLASS}`);
+			box.createDiv({ cls: 'sheetsmith-component-label', text: config.label });
+			box.createDiv({ cls: 'sheetsmith-compare-placeholder-line', text: entry.placeholder });
+			return;
+		}
 
 		// A type the registry does not have, or one that holds a value being
 		// handed components to hold. Either way nothing inside it is drawn: only

@@ -42,6 +42,7 @@ import {
 	STATE_STORED_ATTRIBUTE,
 	TAG_BOX_ATTRIBUTE,
 } from '../components/modifier-breakdown';
+import { FRAME_ATTRIBUTE } from '../components/compare-part';
 
 /**
  * The class on the box a form changed — a card, a table row, a Roster card's
@@ -96,6 +97,16 @@ export const IN_PLAY_MARK_SEVERAL = 'sheetsmith-in-play-mark-several';
  * word; `pickTagText` writes it.
  */
 export const TAG_TEXT_ATTRIBUTE = 'data-sheetsmith-tag-text';
+
+/**
+ * The class on a box a snapshot compare marked as different now, and on its
+ * tag (`compare-decorations.ts`). Declared here rather than there because the
+ * tag text pick below reads both kinds of tag, and kept distinct from the
+ * in-play classes, which this module's own pass clears and must mean only a
+ * form (`docs/features/snapshot-compare.md` § The marks).
+ */
+export const COMPARE_BOX = 'sheetsmith-compare-changed';
+export const COMPARE_MARK = 'sheetsmith-compare-mark';
 
 /** The attribute a cell carries naming the component drawn into it. */
 export const COMPONENT_ATTRIBUTE = 'data-sheetsmith-component';
@@ -276,6 +287,60 @@ export function choiceLinesIn(
 	return found;
 }
 
+/**
+ * The frame a mark on a whole placement goes on: the element its component
+ * stamped as its frame (`stampFrame`), or the first thing the cell holds where
+ * it stamped none, which for a Card, a Pool or a Track is the card itself. Only
+ * this cell's own frame: a container's cell holds its children's frames too.
+ */
+export function placementFrame(cell: HTMLElement): HTMLElement | null {
+	for (const frame of Array.from(cell.querySelectorAll<HTMLElement>(`[${FRAME_ATTRIBUTE}]`))) {
+		if (frame.closest(`[${COMPONENT_ATTRIBUTE}]`) === cell) return frame;
+	}
+	const first = cell.firstElementChild;
+	return first instanceof HTMLElement ? first : null;
+}
+
+/** The zero-height line a clipping frame's tag hangs from, in a block parent. */
+export const TAG_ANCHOR = 'sheetsmith-placement-tag-anchor';
+
+/**
+ * Where a whole placement's tag is drawn, so it straddles the frame's bottom
+ * edge as a Card's does. Inside the frame where the frame lets content show
+ * past its edge. A frame that clips (a Table's scroller, a placed box) would
+ * cut the tag off at the edge it is meant to sit on, so the tag goes outside:
+ *
+ * - **inside a frame its component stamped `inside`**, clipping or not
+ *   (`stampFrame`): its stylesheet puts the tag at the frame's bottom inline
+ *   end, over nothing of its own. A Pool is one.
+ * - **in a flex or grid parent, the parent.** Every frame stamped there fills
+ *   its parent to the foot by design (a placed box, an open table's box), so
+ *   the parent's foot is the frame's.
+ * - **in a block parent, a zero-height line drawn right after the frame.** A
+ *   closed table's scroller sits in its cell, which may be taller than the
+ *   rows, so the cell's foot is not the frame's; the line's is. A zero-height
+ *   block with no margin moves nothing, which is the rule a mark keeps
+ *   (`docs/UI.md` § Compare). A flex parent would give it a gap, which is why
+ *   that case takes the parent instead.
+ */
+export function placementTagHost(frame: HTMLElement): HTMLElement {
+	const view = frame.ownerDocument.defaultView;
+	const style = view?.getComputedStyle(frame);
+	const shows = (value: string | undefined): boolean => value === undefined || value === '' || value === 'visible';
+	const clips = !shows(style?.overflow) || !shows(style?.overflowX) || !shows(style?.overflowY);
+	const parent = frame.parentElement;
+	// A frame whose component declared its tag inside it (`stampFrame`).
+	if (frame.getAttribute(FRAME_ATTRIBUTE) === 'inside') return frame;
+	if (!clips || parent === null) return frame;
+	const display = view?.getComputedStyle(parent).display ?? '';
+	if (/flex|grid/.test(display)) return parent;
+	const next = frame.nextElementSibling;
+	if (next instanceof HTMLElement && next.classList.contains(TAG_ANCHOR)) return next;
+	const anchor = parent.createDiv(TAG_ANCHOR);
+	frame.after(anchor);
+	return anchor;
+}
+
 /** The cell a component was drawn into, by its id. */
 function cellOf(root: HTMLElement, id: string): HTMLElement | null {
 	for (const cell of Array.from(root.querySelectorAll<HTMLElement>(`[${COMPONENT_ATTRIBUTE}]`))) {
@@ -343,6 +408,8 @@ export function applyDecorations(
 	const marked = new Map<HTMLElement, { boxes: HTMLElement[]; labels: string[]; tints: TintColour[] }>();
 	/** The colours of the forms reaching each box. */
 	const boxTints = new Map<HTMLElement, TintColour[]>();
+	/** Where a whole placement's tag goes, by its frame (`placementTagHost`). */
+	const placementHosts = new Map<HTMLElement, HTMLElement>();
 	for (const decoration of decorations) {
 		for (const name of decoration.names) {
 			const owner = name.split('.')[0] ?? name;
@@ -354,8 +421,9 @@ export function applyDecorations(
 				boxes = hosts.map(boxOf);
 			} else {
 				cell.classList.add(IN_PLAY_PLACEMENT);
-				const first = cell.firstElementChild;
-				boxes = first instanceof HTMLElement ? [first] : [];
+				const frame = placementFrame(cell);
+				boxes = frame === null ? [] : [frame];
+				if (frame !== null) placementHosts.set(frame, placementTagHost(frame));
 			}
 			const held = marked.get(cell) ?? { boxes: [], labels: [], tints: [] };
 			for (const box of boxes) {
@@ -393,7 +461,7 @@ export function applyDecorations(
 		// its name cell, unmarked, since that is the pinned cell and a
 		// carrier's `position: relative` would unpin it; a row with no name
 		// cell either, in its first cell.
-		const carrier = carrierOf(first, row);
+		const carrier = placementHosts.get(first) ?? carrierOf(first, row);
 		const rowEnd = carrier === null && row ? rowEndOf(first) : null;
 		const rowName =
 			carrier === null && rowEnd === null ? first.querySelector<HTMLElement>('th[scope="row"]') : null;
@@ -486,9 +554,13 @@ const TAG_TEXTS = { black: [0, 0, 0], white: [1, 1, 1] } as const satisfies Reco
  * layout engine — leaves the stylesheet's default.
  */
 export function pickTagText(root: HTMLElement): void {
-	const pills = Array.from(root.querySelectorAll<HTMLElement>(`.${IN_PLAY_MARK}[aria-hidden="true"]`));
+	// A compare's tag too, which is a button rather than a hidden pill and
+	// sits on its box exactly as a form's does.
+	const pills = Array.from(
+		root.querySelectorAll<HTMLElement>(`.${IN_PLAY_MARK}[aria-hidden="true"], .${COMPARE_MARK}`),
+	);
 	for (const pill of pills) {
-		const box = pill.parentElement;
+		const box = pill.parentElement === null ? null : tintedBoxOf(pill.parentElement);
 		const view = pill.ownerDocument.defaultView;
 		const fill = view === null ? null : readColour(view.getComputedStyle(pill).backgroundColor);
 		const surface = view === null || box === null ? null : surfaceOf(view, box);
@@ -507,6 +579,22 @@ export function pickTagText(root: HTMLElement): void {
 }
 
 /**
+ * The box a tag straddles, from where the tag was drawn: the box itself,
+ * or for a clipping frame's tag (`placementTagHost`) the frame its anchor
+ * follows or the frame its parent holds.
+ */
+function tintedBoxOf(host: HTMLElement): HTMLElement {
+	const boxed = (el: Element): boolean => el.classList.contains(IN_PLAY_BOX) || el.classList.contains(COMPARE_BOX);
+	if (boxed(host)) return host;
+	const before = host.previousElementSibling;
+	if (host.classList.contains(TAG_ANCHOR) && before instanceof HTMLElement && boxed(before)) return before;
+	for (const child of Array.from(host.children)) {
+		if (child.instanceOf(HTMLElement) && child.hasAttribute(FRAME_ATTRIBUTE) && boxed(child)) return child;
+	}
+	return host;
+}
+
+/**
  * The tint layer nearest at or above the tag's carrier, **no further out than
  * the tinted box holding it**.
  *
@@ -519,7 +607,7 @@ export function pickTagText(root: HTMLElement): void {
  * stop, which an unbounded walk would take for one.
  */
 function layerOf(view: Window, el: HTMLElement): ReturnType<typeof readColour> {
-	const bound = el.closest<HTMLElement>(`.${IN_PLAY_BOX}`) ?? el;
+	const bound = el.closest<HTMLElement>(`.${IN_PLAY_BOX}, .${COMPARE_BOX}`) ?? el;
 	for (let at: HTMLElement | null = el; at !== null; at = at.parentElement) {
 		const layer = readColour(view.getComputedStyle(at).backgroundImage);
 		if (layer !== null || at === bound) return layer;

@@ -49,9 +49,24 @@ export type SnapshotsOpening =
 	 * A sheet: **New snapshot**, and focus on the newest row, or in an open
 	 * entry's field where `focus` is `label` or there is no row.
 	 */
-	| { from: 'sheet'; source: SnapshotSource; focus: 'list' | 'label' }
+	| { from: 'sheet'; source: SnapshotSource; focus: 'list' | 'label'; compare?: SnapshotComparer }
 	/** A snapshot view: no entry, and the open snapshot's row marked as this one. */
 	| { from: 'snapshot'; current: TFile };
+
+/**
+ * What a sheet offers the window so a row can put it into compare
+ * (`docs/features/snapshot-compare.md` § Entering compare). Absent, or
+ * answering `offered` false — today's layout missing or broken — and a row
+ * opens its snapshot instead, as from a snapshot view.
+ */
+export interface SnapshotComparer {
+	/** Whether the sheet can compare at all right now. */
+	offered(): boolean;
+	/** The snapshot the sheet is comparing with, or null. */
+	compared(): TFile | null;
+	/** Read `file` and compare with it: null once it has, or why it cannot. */
+	compareWith(file: TFile): Promise<string | null>;
+}
 
 /** The sentence under the entry's line while nothing has gone wrong. */
 const DESCRIPTION = 'Name what this moment marks: a level, a chapter, a session.';
@@ -292,12 +307,25 @@ export class SnapshotsModal extends Modal {
 		}
 	}
 
-	/** One row: the open button, label then time then chevron, and the delete button. */
+	/**
+	 * One row: the open button, label then time then chevron, and the delete
+	 * button. On a sheet that can compare, the row's press compares and a
+	 * secondary action between the two opens the note
+	 * (`docs/features/snapshot-compare.md` § Entering compare).
+	 */
 	private drawRow(list: HTMLElement, snapshot: FoundSnapshot): void {
 		const row = list.createEl('li', 'sheetsmith-snapshots-row');
 		dot(row);
 		const current = this.opening.from === 'snapshot' && this.opening.current === snapshot.file;
-		const time = current ? 'This snapshot' : snapshot.taken === null ? null : readableTime(snapshot.taken, 'short');
+		const comparer = this.opening.from === 'sheet' && this.opening.compare?.offered() === true ? this.opening.compare : null;
+		const compared = comparer?.compared() === snapshot.file;
+		const time = current
+			? 'This snapshot'
+			: compared
+				? 'Comparing'
+				: snapshot.taken === null
+					? null
+					: readableTime(snapshot.taken, 'short');
 		const open = row.createEl('button', 'sheetsmith-snapshots-open');
 		const text = open.createSpan('sheetsmith-snapshots-row-text');
 		const id = `${this.id}-row-${++this.rowIds}`;
@@ -311,10 +339,25 @@ export class SnapshotsModal extends Modal {
 		// pointer it sat over the row below (owner, in the real app). Label then
 		// time, so the spoken name is what is on screen (WCAG 2.5.3).
 		open.setAttribute('aria-labelledby', time === null ? `${id}-label` : `${id}-label ${id}-time`);
-		open.addEventListener('click', () => {
-			this.close();
-			if (!current) void openSnapshot(this.plugin, snapshot.file.path);
-		});
+		if (comparer === null) {
+			open.addEventListener('click', () => {
+				this.close();
+				if (!current) void openSnapshot(this.plugin, snapshot.file.path);
+			});
+		} else {
+			open.addEventListener('click', () => void this.compare(comparer, snapshot, row, compared));
+			// The note itself, a secondary action named for the label as the
+			// delete is, since the row's own press now compares.
+			const note = row.createEl('button', 'clickable-icon sheetsmith-snapshots-open-note');
+			const opens = `Open ${snapshot.label}`;
+			note.setAttribute('aria-label', opens);
+			note.setAttribute('title', opens);
+			setIcon(note, 'external-link');
+			note.addEventListener('click', () => {
+				this.close();
+				void openSnapshot(this.plugin, snapshot.file.path);
+			});
+		}
 
 		// Named for the label, since the app's confirmation shows only the file name.
 		const remove = row.createEl('button', 'clickable-icon sheetsmith-snapshots-delete');
@@ -323,6 +366,33 @@ export class SnapshotsModal extends Modal {
 		remove.setAttribute('title', name);
 		setIcon(remove, 'trash-2');
 		remove.addEventListener('click', () => void this.delete(snapshot, row, remove));
+	}
+
+	/**
+	 * Put the sheet into compare with this row's snapshot, read before the
+	 * window closes: a snapshot that cannot be compared keeps the window open
+	 * and says why under its row, in place (UI.md §10). The compared row's
+	 * press closes the window and changes nothing.
+	 */
+	private async compare(
+		comparer: SnapshotComparer,
+		snapshot: FoundSnapshot,
+		row: HTMLElement,
+		compared: boolean,
+	): Promise<void> {
+		if (compared) {
+			this.close();
+			return;
+		}
+		const error = await comparer.compareWith(snapshot.file);
+		if (error === null) {
+			this.close();
+			return;
+		}
+		let said = row.querySelector<HTMLElement>('.sheetsmith-snapshots-row-error');
+		said ??= row.createDiv('sheetsmith-snapshots-row-error');
+		said.setText(error);
+		this.live?.setText(error);
 	}
 
 	/**
