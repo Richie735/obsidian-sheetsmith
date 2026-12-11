@@ -1,0 +1,345 @@
+/*
+ * One open sheet's compare with a snapshot (`docs/features/snapshot-compare.md`):
+ * entering and leaving it, drawing the sheet in it, stepping through its marked
+ * places, **Hide marks**, Esc, the compared snapshot's own file events, and the
+ * stuck line's lower rule.
+ *
+ * **Its own module rather than in `sheet-view.ts`** (`docs/PATTERNS.md` §8):
+ * the view is the sheet's lifecycle and its writes, and a compare is a second
+ * way of drawing that writes nothing. What stays in the view is what has to:
+ * the save and commit guards that refuse a write while this is on, the render
+ * branch that hands it the parsed note and today's layout, and the `history`
+ * action, which the view owns and this only asks to repaint and focus.
+ *
+ * **The view keeps every registration** (`register`): the vault events and the
+ * scroll listener are registered through the view's own `registerEvent` and
+ * `registerDomEvent`, so unloading the view still cleans them up. Held by the
+ * view only: not in `getState`, never written, gone with the leaf.
+ */
+
+import { type App, type Component, type KeymapEventHandler, type Scope, TAbstractFile, TFile } from 'obsidian';
+import { TEXT } from '../en';
+import type { CharacterNote } from '../parse/character';
+import type { Layout } from '../parse/layout';
+import type { LinkContext } from '../types';
+import { closePopover, popoverOpen, showPopover } from '../ui/popover';
+import { openAnchoredPanelKey } from '../ui/anchored-panel';
+import { CompareChrome, countWords, differences, drawCompareChrome, markStuck } from './compare-chrome';
+import { applyCompareMarks, ComparePlace, nowText, openAround, publishedAt } from './compare-decorations';
+import { ComparableSnapshot, planCompare, readComparable } from './compare-plan';
+import { freezeControls, Frozen } from './freeze-controls';
+import type { HeadlineFit } from './headline-fit';
+import type { MarkdownPasses } from './markdown-pass';
+import { noteResourceUrl } from './note-links';
+import { pickTagText } from './placement-decorations';
+import { ReaderPosture } from './reader-posture';
+import { computeSheet, drawSheetGrid } from './sheet-draw';
+import { snapshotLabel } from './snapshot-banner';
+
+/** What a blocked press says while comparing, once per render. */
+export const COMPARE_BLOCKED = `Comparing with a snapshot, so nothing on the sheet changes. Select ${TEXT.backToNow} to edit.`;
+
+/** The view a compare is drawn in, as far as a compare needs it. */
+export interface CompareHost {
+	readonly app: App;
+	/** The view's content, its scroller and the root a compare draws into. */
+	readonly contentEl: HTMLElement;
+	/** The view's scope, where Esc is registered while comparing. */
+	scope(): Scope | null;
+	/** The character note's path, for resources a component draws. */
+	path(): string;
+	/** Write any pending edit, so it is "now" in the comparison. */
+	flushSave(): Promise<void>;
+	/** Draw the sheet again, which draws the compare while one is on. */
+	renderSheet(): Promise<void>;
+	/** The `history` action in the accent and named *Back to now*, or not. */
+	paintHistory(comparing: boolean): void;
+	/** Focus the `history` action, where a reader left by it. */
+	focusHistory(): void;
+	/** A sentence in the view's own live region and in a notice. */
+	say(sentence: string): void;
+}
+
+/** What a compare registers through, so the view owns every cleanup. */
+export type CompareRegistrar = Pick<Component, 'registerEvent' | 'registerDomEvent'>;
+
+/** What one render hands a compare to draw with. */
+export interface CompareDraw {
+	note: CharacterNote;
+	layout: Layout;
+	link: LinkContext;
+	renderMarkdown: ReturnType<MarkdownPasses['begin']>;
+	headlineFit: HeadlineFit;
+}
+
+/** One compare's state. */
+interface Session {
+	file: TFile;
+	snapshot: Extract<ComparableSnapshot, { ok: true }>;
+	/**
+	 * Compare's own posture, never the sheet's: a struck record inserted into
+	 * the drawn data shifts every record position after it, so a shared posture
+	 * would open the wrong records on both sides of **Back to now**.
+	 */
+	posture: ReaderPosture;
+	hidden: boolean;
+	/** The place last stepped to, or null before the reader steps. */
+	step: number | null;
+	stripOpen: boolean;
+	/** The places this render marked, in reading order. */
+	places: ComparePlace[];
+	chrome: CompareChrome | null;
+	frozen: Frozen | null;
+	escape: KeymapEventHandler | null;
+	/** Whether the next render announces the compare it draws. */
+	announce: boolean;
+}
+
+/** One sheet's compare, on or off. */
+export class SheetCompare {
+	/** The compare this sheet is in, or null on the live sheet. */
+	private session: Session | null = null;
+
+	constructor(private readonly host: CompareHost) {}
+
+	/**
+	 * The compared snapshot's own events, explicit rather than leaned on the
+	 * base class for (`docs/BACKLOG.md`, "The sheet leans on the base class's
+	 * vault event"): each does nothing unless this sheet compares with it. And
+	 * the line's lower rule, shown only while it is stuck: passive, and a no-op
+	 * on a sheet that is not comparing, which draws no line.
+	 */
+	register(registrar: CompareRegistrar): void {
+		const { vault } = this.host.app;
+		registrar.registerEvent(vault.on('modify', (file) => void this.onSnapshotModified(file)));
+		registrar.registerEvent(vault.on('delete', (file) => this.onSnapshotDeleted(file)));
+		registrar.registerEvent(vault.on('rename', (file) => this.onSnapshotRenamed(file)));
+		const root = this.host.contentEl;
+		registrar.registerDomEvent(root, 'scroll', () => markStuck(root), { passive: true });
+	}
+
+	/** Whether this sheet is comparing. */
+	get active(): boolean {
+		return this.session !== null;
+	}
+
+	/** The snapshot this sheet compares with, or null. */
+	get file(): TFile | null {
+		return this.session?.file ?? null;
+	}
+
+	/**
+	 * Put this sheet into compare with `file`, or switch the compare to it.
+	 * Returns null once it has, or the sentence saying why it cannot, for the
+	 * snapshots window to show under the row
+	 * (`docs/features/snapshot-compare.md` § Entering compare).
+	 *
+	 * **A pending edit is written first**, so a value typed a moment before is
+	 * the reader's and is "now" in the comparison: nothing is held unsaved
+	 * across a compare, which saves nothing.
+	 */
+	async enter(file: TFile): Promise<string | null> {
+		const snapshot = readComparable(await this.host.app.vault.read(file));
+		if (!snapshot.ok) return snapshot.error;
+		await this.host.flushSave();
+		const scope = this.host.scope();
+		const held = this.session;
+		if (held !== null) {
+			held.frozen?.release();
+			if (held.escape !== null) scope?.unregister(held.escape);
+		}
+		const session: Session = {
+			file,
+			snapshot,
+			posture: new ReaderPosture(),
+			hidden: false,
+			step: null,
+			stripOpen: false,
+			places: [],
+			chrome: null,
+			frozen: null,
+			escape: null,
+			announce: true,
+		};
+		session.escape =
+			scope?.register([], 'Escape', () => {
+				// A popover or a panel open takes the key first; the popover's own
+				// Esc stops, and this is the backstop for any order the app's
+				// keymap runs in.
+				if (popoverOpen() || openAnchoredPanelKey() !== null) return true;
+				void this.leave('view');
+				return false;
+			}) ?? null;
+		this.session = session;
+		this.host.paintHistory(true);
+		await this.host.renderSheet();
+		return null;
+	}
+
+	/**
+	 * Back to now: redraw from the text the view holds, write nothing, close any
+	 * open popover, and put focus back on the history icon where the reader left
+	 * by it, or on the view.
+	 */
+	async leave(by: 'history' | 'view', redraw = true): Promise<void> {
+		const session = this.session;
+		if (session === null) return;
+		this.session = null;
+		session.frozen?.release();
+		if (session.escape !== null) this.host.scope()?.unregister(session.escape);
+		closePopover();
+		const root = this.host.contentEl;
+		root.removeClass('sheetsmith-comparing', 'sheetsmith-marks-hidden');
+		this.host.paintHistory(false);
+		if (!redraw) return;
+		await this.host.renderSheet();
+		if (by === 'history') {
+			this.host.focusHistory();
+		} else {
+			if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
+			root.focus({ preventScroll: true });
+		}
+	}
+
+	/**
+	 * The sheet in compare: today's layout draws, the snapshot's frozen layout
+	 * computes, and the note's own sheet computes beside it, never drawn, for
+	 * the popovers' *Now* (`docs/features/snapshot-compare.md` § What the sheet
+	 * draws). The chrome goes first, where the trigger bar would; the freeze
+	 * covers the grid alone. Does nothing on the live sheet.
+	 */
+	draw({ note, layout, link, renderMarkdown, headlineFit }: CompareDraw): void {
+		const session = this.session;
+		if (session === null) return;
+		const root = this.host.contentEl;
+		const { frozen, then, fields } = session.snapshot;
+		session.frozen?.release();
+		root.addClass('sheetsmith-comparing');
+		root.toggleClass('sheetsmith-marks-hidden', session.hidden);
+
+		const plan = planCompare({ today: layout, frozen, now: note, then }, TEXT.addedSinceSnapshot);
+		const now = computeSheet(note, layout);
+		const kinds = new Set<'changed' | 'added' | 'removed'>();
+		for (const { marks } of plan.compared) {
+			for (const { kind } of marks) if (kind !== 'layout-added') kinds.add(kind);
+		}
+		const heading = { fields, basename: session.file.basename };
+		const label = snapshotLabel(heading);
+		const chrome = drawCompareChrome(root, {
+			snapshot: heading,
+			strip: plan.strip,
+			stripOpen: session.stripOpen,
+			kinds,
+			onPrevious: () => this.step(-1),
+			onNext: () => this.step(1),
+			onToggleHide: () => this.toggleMarks(),
+			onBack: () => void this.leave('view'),
+			onToggleStrip: (open) => {
+				session.stripOpen = open;
+			},
+		});
+
+		const path = this.host.path();
+		const { grid } = drawSheetGrid(root, {
+			note: then,
+			layout: frozen,
+			link,
+			renderMarkdown,
+			headlineFit,
+			posture: session.posture,
+			context: () => ({
+				// The freeze's backstop: a control that reports anything reports
+				// it to nowhere, since nothing saves while comparing.
+				onChange: () => undefined,
+				resource: (target) => noteResourceUrl(this.host.app, target, path),
+			}),
+			draw: { components: plan.components, entries: plan.drawn },
+		});
+
+		const { places } = applyCompareMarks(grid, plan.compared);
+		session.places = places;
+		session.chrome = chrome;
+		if (session.step !== null && session.step >= places.length) session.step = null;
+		chrome.setCount({ total: places.length, step: session.step, hidden: session.hidden });
+		chrome.setHidden(session.hidden);
+		session.frozen = freezeControls(
+			grid,
+			() => chrome.live.setText(COMPARE_BLOCKED),
+			(target) => {
+				const hit = publishedAt(target);
+				if (hit === null) return false;
+				showPopover(hit.host, nowText(now.env.sheet(hit.name), hit.host.textContent ?? ''));
+				return true;
+			},
+		);
+		if (session.announce) {
+			session.announce = false;
+			chrome.live.setText(`Comparing with ${label}: ${differences(places.length).toLowerCase()}.`);
+		}
+		// A redraw keeps the scroll, so the line may already be stuck.
+		markStuck(root);
+	}
+
+	/**
+	 * Step to the next or the previous marked place, wrapping at the ends:
+	 * open what holds it, scroll it to the middle and focus it.
+	 */
+	private step(by: 1 | -1): void {
+		const session = this.session;
+		if (session === null || session.hidden) return;
+		const total = session.places.length;
+		if (total === 0) return;
+		const at = session.step === null ? (by === 1 ? 0 : total - 1) : (session.step + by + total) % total;
+		session.step = at;
+		const place = session.places[at]?.element;
+		if (place === undefined) return;
+		openAround(place);
+		place.setAttribute('tabindex', '-1');
+		const still = place.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		place.scrollIntoView?.({ block: 'center', behavior: still === false ? 'smooth' : 'auto' });
+		place.focus({ preventScroll: true });
+		session.chrome?.setCount({ total, step: at, hidden: false });
+		// Announced politely, beside the focus move: *Difference 3 of 10*.
+		session.chrome?.live.setText(countWords({ total, step: at, hidden: false }).spoken);
+	}
+
+	/** **Hide marks**: one class on the view, and no redraw. */
+	private toggleMarks(): void {
+		const session = this.session;
+		if (session === null) return;
+		session.hidden = !session.hidden;
+		this.host.contentEl.toggleClass('sheetsmith-marks-hidden', session.hidden);
+		session.chrome?.setHidden(session.hidden);
+		session.chrome?.setCount({ total: session.places.length, step: session.step, hidden: session.hidden });
+		// A form's tag shows or hides with the flip, so its text is picked again.
+		pickTagText(this.host.contentEl);
+	}
+
+	/** The compared snapshot edited (a link updated, a hand edit): redraw against it. */
+	private async onSnapshotModified(file: TAbstractFile): Promise<void> {
+		const session = this.session;
+		if (session === null || file !== session.file || !(file instanceof TFile)) return;
+		const snapshot = readComparable(await this.host.app.vault.read(file));
+		if (this.session !== session) return;
+		if (!snapshot.ok) {
+			await this.leave('view');
+			this.host.say(`${snapshot.error} The sheet is back to now.`);
+			return;
+		}
+		session.snapshot = snapshot;
+		await this.host.renderSheet();
+	}
+
+	/** The compared snapshot deleted: back to now, and said. */
+	private onSnapshotDeleted(file: TAbstractFile): void {
+		if (this.session === null || file !== this.session.file) return;
+		void this.leave('view');
+		this.host.say('The snapshot was deleted, so the sheet is back to now.');
+	}
+
+	/** The compared snapshot renamed: the compare follows the file, redrawn for its name. */
+	private onSnapshotRenamed(file: TAbstractFile): void {
+		if (this.session === null || file !== this.session.file) return;
+		void this.host.renderSheet();
+	}
+}

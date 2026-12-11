@@ -45,6 +45,17 @@ export const TEXT = {
 	/** The snapshot view's pane menu entry, and the guide page that names it. */
 	deleteSnapshot: 'Delete snapshot',
 	/**
+	 * Leaving a snapshot compare (`docs/features/snapshot-compare.md`): the
+	 * banner's button, the history action's name while comparing, the sheet's
+	 * pane menu entry, the blocked press's sentence and the guide page.
+	 */
+	backToNow: 'Back to now',
+	/**
+	 * What a compare says of a component or a part only today's layout has: the
+	 * placeholder's line and the words read with a dimmed part's name.
+	 */
+	addedSinceSnapshot: 'Added since this snapshot',
+	/**
 	 * The way from the layout editor to the same file as text: the pane's header
 	 * action, its "cannot be edited" and kept-draft blocks, and the guide pages
 	 * that name it (`docs/features/layout-json-view.md` §2, `site/guide/guide.test.ts`).

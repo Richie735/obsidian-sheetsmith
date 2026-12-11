@@ -10,6 +10,7 @@ import { referencesName } from '../formula/expression';
 import { entryLabel } from '../formula/name-label';
 import { readFenced, writeFenced } from '../parse/fenced';
 import {
+	CompareMark,
 	ComponentConfig,
 	ComponentDefinition,
 	ReadResult,
@@ -18,6 +19,8 @@ import {
 	showsOwnLabel,
 } from '../types';
 import { renderCardFace, toDerived } from './card-face';
+import { mergeAddedParts } from './compare-merge';
+import { stampComparePart } from './compare-part';
 import { effectiveReading } from './effective-value';
 import {
 	memberGroupsFault,
@@ -320,6 +323,36 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 		return writeFenced(body, new Map(Object.entries(data.values)));
 	},
 
+	/*
+	 * Each card is a box of its own, so a compare marks only the cards whose
+	 * stored value differs, keyed by the fenced key they are stamped with, and
+	 * never a derived number (`docs/features/snapshot-compare.md` § The marks).
+	 * **A card only today's layout declares is merged in**, empty and dimmed,
+	 * where today's list puts it: a card set has no per-card formula, so there
+	 * is nothing of it to take off, and its value is absent from the snapshot,
+	 * so it draws empty with no special case.
+	 */
+	compare(then, now, frozen, today) {
+		const marks: CompareMark[] = [];
+		for (const entry of frozen.entries ?? []) {
+			const was = then?.values[entry.key] ?? '';
+			const is = now?.values[entry.key] ?? '';
+			if (was !== is) marks.push({ part: entry.key, kind: 'changed', now: is });
+		}
+		const { merged, added } = mergeAddedParts(
+			frozen.entries ?? [],
+			today.entries ?? [],
+			(entry) => entry.key,
+			(entry) => entry,
+		);
+		for (const key of added) marks.push({ part: key, kind: 'layout-added', now: null });
+		return {
+			drawConfig: added.length === 0 ? frozen : { ...frozen, entries: merged },
+			draw: then,
+			marks,
+		};
+	},
+
 	render(container, config, data, context): void {
 		container.replaceChildren();
 
@@ -432,6 +465,8 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			/** What the note says for this entry, which is what its breakdown is about. */
 			const stored = derivedFor(entry.key)(values[entry.key] ?? '');
 			const card = strip.createDiv();
+			// The place a compare marks this card by, and where its name sits.
+			stampComparePart(card, entry.key);
 			renderCardFace(card, {
 				title: entry.name ?? entry.key,
 				publishes: `${config.id}.${entry.key}`,

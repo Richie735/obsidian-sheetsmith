@@ -41,6 +41,7 @@ import {
 } from './modifier-breakdown';
 import { DoorPart, doorText } from './state-ring';
 import { sampleNumber, sampleSeed, sampleText } from './sample-values';
+import { wholeMark } from './compare-whole';
 
 /**
  * SPEC §3.1: single-value components store their value under `value`, so
@@ -528,6 +529,18 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 		if (data.value !== undefined) updates.set(key, data.value);
 		if (data.note !== undefined) updates.set(NOTE_KEY, data.note);
 		return writeFenced(body, updates);
+	},
+
+	/*
+	 * A card is one box, so it is marked whole: changed where its value or its
+	 * note line differs, and tagged with the current value where only the value
+	 * does (`docs/features/snapshot-compare.md` § The marks). It has no parts in
+	 * its config to add since, so it draws its frozen config as it stands.
+	 */
+	compare(then, now, frozen) {
+		const valueMoved = (then?.value ?? '') !== (now?.value ?? '');
+		const noteMoved = (then?.note ?? '') !== (now?.note ?? '');
+		return { drawConfig: frozen, draw: then, marks: wholeMark(valueMoved, noteMoved, now?.value ?? '') };
 	},
 
 	// The note mark at the label line's end, through `card-face.ts`

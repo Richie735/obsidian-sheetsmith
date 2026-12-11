@@ -81,6 +81,9 @@ import {
 	RecordGroup,
 } from '../parse/record-groups';
 import { joinRecords, splitRecords } from '../parse/records';
+import { pairRecords } from '../parse/record-pairing';
+import { mergeAddedParts } from './compare-merge';
+import { stampComparePart, stampCompareRow, stampFrame } from './compare-part';
 import { conditionReads, heldCondition } from '../formula/field-condition';
 import { BODY_PLACEMENT } from './column-types';
 import {
@@ -89,6 +92,7 @@ import {
 	typedValue,
 } from './typed-value';
 import {
+	CompareMark,
 	ComponentConfig,
 	ComponentDefinition,
 	FieldValue,
@@ -267,6 +271,14 @@ export interface RecordSetData extends RecordList {
 	added?: readonly { name: string }[];
 	/** Positions to remove, as read. */
 	removed?: readonly number[];
+}
+
+/*
+ * A field's compare key: what `compare` names an added one by and what
+ * `render` stamps its cell with, spelled once so the two cannot drift.
+ */
+function fieldPartKey(field: RecordField): string {
+	return field.key.trim().toLowerCase();
 }
 
 /** Whether this field draws inside the opened record rather than on its summary line. */
@@ -955,6 +967,72 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		return joinRecords(editRecords(splitRecords(body ?? ''), data, config.fields));
 	},
 
+	/*
+	 * Records pair across time by name heading, duplicates in order
+	 * (`parse/record-pairing.ts`), never by position: a record deleted above
+	 * another would shift every record under it. A pair whose fields or body
+	 * differ is marked changed; a record only now has joins the drawn data,
+	 * struck, straight after its nearest drawn predecessor; a record only the
+	 * snapshot has stays where it was, faint (`docs/features/snapshot-compare.md`
+	 * § Records). **Only the drawn data gains the struck records**: the frozen
+	 * sheet is built from the snapshot's alone, so no derived number counts one.
+	 *
+	 * A field only today's layout declares is merged in at today's place, with
+	 * its formula and its condition taken off — a computed one drawn as an
+	 * empty text field — so it draws empty on every record rather than working
+	 * today's formula out over the frozen sheet.
+	 */
+	compare(then, now, frozen, today) {
+		const thenRecords = recordViews(then);
+		const nowRecords = recordViews(now);
+		const pairing = pairRecords(
+			thenRecords.map((record) => record.name),
+			nowRecords.map((record) => record.name),
+		);
+		const stored = (frozen.fields ?? []).filter((field) => fieldType(field) !== 'computed');
+		const differs = (left: RecordEntry, right: RecordEntry): boolean =>
+			// What is drawn: render reads a field by its exact key, so compare does too,
+			// and a fence key spelled differently draws blank and compares blank.
+			stored.some((field) => (left.fields[field.key] ?? '') !== (right.fields[field.key] ?? '')) ||
+			left.body.replace(/\s+$/, '') !== right.body.replace(/\s+$/, '');
+		const marks: CompareMark[] = [];
+		const drawn: Record<number, Partial<RecordEntry>> = {};
+		pairing.order.forEach((place, at) => {
+			const part = String(at);
+			if (place.from === 'now') {
+				const record = nowRecords[place.at];
+				if (record !== undefined) drawn[at] = record;
+				marks.push({ part, kind: 'added', now: null });
+				return;
+			}
+			const record = thenRecords[place.at];
+			if (record !== undefined) drawn[at] = record;
+			const partner = pairing.thenToNow[place.at];
+			const other = partner === null || partner === undefined ? undefined : nowRecords[partner];
+			if (other === undefined) marks.push({ part, kind: 'removed', now: null });
+			else if (record !== undefined && differs(record, other)) marks.push({ part, kind: 'changed', now: null });
+		});
+		const { merged, added } = mergeAddedParts(
+			frozen.fields ?? [],
+			today.fields ?? [],
+			fieldPartKey,
+			(field): RecordField => {
+				const { formula: _formula, visibleWhen: _visibleWhen, ...rest } = field;
+				return fieldType(field) === 'computed' ? { ...rest, type: 'text' } : rest;
+			},
+		);
+		for (const key of added) marks.push({ part: `field:${key}`, kind: 'layout-added', now: null });
+		// Only an inserted record moves anything: a removed one keeps its place.
+		const unchanged = !marks.some((mark) => mark.kind === 'added');
+		return {
+			drawConfig: added.length === 0 ? frozen : { ...frozen, fields: merged },
+			// `then` itself where nothing was inserted, so a compare with nothing
+			// new hands back exactly what it was given.
+			draw: unchanged ? then : { records: drawn },
+			marks,
+		};
+	},
+
 	resetColumns(config): readonly ResetColumn[] {
 		return resetColumnsOf(config);
 	},
@@ -1173,6 +1251,8 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			'sheetsmith-placed-box sheetsmith-record-set-box',
 			block,
 		);
+		// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+		stampFrame(box);
 		// The scroll area and the add control are the box's two children, so the
 		// control sits at the box's foot and never scrolls (see where it is drawn,
 		// below). The list is out of flow inside its wrapper, so nothing in it
@@ -1581,7 +1661,12 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		): void {
 			const named = recordLabel(record.name, noun);
 			const row = element('div', 'sheetsmith-record', into);
+			// The place a compare marks this record by: its position in the data
+			// this render was handed (`docs/features/snapshot-compare.md`).
+			stampComparePart(row, String(at));
 			const summary = element('div', 'sheetsmith-record-summary', row);
+			// The line a removed record's tag sits at the end of, inside it.
+			stampCompareRow(summary);
 
 			/*
 			 * The body, built before the chevron that reads it. A closed body is
@@ -1854,6 +1939,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				into,
 			);
 			fieldCells.set(`${at}:${index}`, cell);
+			stampComparePart(cell, `field:${fieldPartKey(field)}`);
 			if (!drawn.shown) cell.setAttribute('hidden', '');
 			if (drawn.track !== null) {
 				cell.style.setProperty(

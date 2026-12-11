@@ -39,6 +39,8 @@ import {
 import { refitHeadline, stampHeadline } from '../ui/headline-fit';
 import { showPopover } from '../ui/popover';
 import { formatDerived } from './card-face';
+import { stampFrame } from './compare-part';
+import { wholeMark } from './compare-whole';
 import {
 	ACCOUNT_GLYPH,
 	bufferAccountText,
@@ -111,6 +113,11 @@ export interface PoolData {
 	 * that spent from no grant.
 	 */
 	spent?: Record<string, string | null>;
+}
+
+/** The spent records the note holds in key order, so two readings compare as text. */
+function sortedRecords(data: PoolData | null): [string, string][] {
+	return Object.entries(recordsOf(data)).sort(([left], [right]) => left.localeCompare(right));
 }
 
 /** The spent records the note holds, the ones an edit removes left out. */
@@ -855,6 +862,21 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		return { spent: Object.fromEntries(gone.map((key) => [key, null])) };
 	},
 
+	/*
+	 * A Pool is one box, marked whole: changed where any stored half differs,
+	 * and tagged with the current value only where nothing else moved, since a
+	 * *Now 52* over a pool whose temporary points also moved would hide that
+	 * (`docs/features/snapshot-compare.md` § The marks).
+	 */
+	compare(then, now, frozen) {
+		const currentMoved = (then?.current ?? '') !== (now?.current ?? '');
+		const restMoved =
+			(then?.temp ?? '') !== (now?.temp ?? '') ||
+			(then?.max ?? '') !== (now?.max ?? '') ||
+			JSON.stringify(sortedRecords(then)) !== JSON.stringify(sortedRecords(now));
+		return { drawConfig: frozen, draw: then, marks: wholeMark(currentMoved, restMoved, now?.current ?? '') };
+	},
+
 	hasBuffer: true,
 
 	applyReset(data, config, reset, context): ResetResult<PoolData> {
@@ -914,6 +936,10 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		// two-digit number while the cards beside it stay tile-sized.
 		const card = container.createDiv('sheetsmith-pool');
 		flagControlPointer(card);
+		// The frame a whole-Pool mark goes on, its tag inside it at the bottom
+		// inline end, above the bar: the foot is the bar's, and a tag hung
+		// below it reached into the next row (owner).
+		stampFrame(card, 'inside');
 
 		// A pool has no `hideLabel` of its own, so this drew unconditionally until
 		// a container that names its children arrived. The accessible name below is

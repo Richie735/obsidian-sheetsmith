@@ -312,6 +312,43 @@ describe('what the pass lets through', () => {
 	});
 });
 
+describe('a host revealing something read-only', () => {
+	it('asks reveal before cancelling, and an answered press says nothing and runs no handler', () => {
+		const number = control('div');
+		number.textContent = '16';
+		const own = vi.fn();
+		number.addEventListener('click', own);
+		const field = control('input');
+		const reveal = vi.fn((target: Element) => target === number);
+
+		freezeControls(root, onBlocked, reveal);
+		const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+		number.dispatchEvent(click);
+		expect(reveal).toHaveBeenCalledWith(number);
+		expect(click.defaultPrevented).toBe(true);
+		expect(own).not.toHaveBeenCalled();
+		expect(onBlocked).not.toHaveBeenCalled();
+
+		number.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		number.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+		expect(reveal).toHaveBeenCalledTimes(3);
+		expect(onBlocked).not.toHaveBeenCalled();
+
+		// Unanswered, the press is blocked as before and the sentence said.
+		field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		expect(onBlocked).toHaveBeenCalledTimes(1);
+	});
+
+	it('never asks about a pointerdown or a plain key', () => {
+		const number = control('div');
+		const reveal = vi.fn(() => true);
+		freezeControls(root, onBlocked, reveal);
+		number.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+		number.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }));
+		expect(reveal).not.toHaveBeenCalled();
+	});
+});
+
 describe('saying why', () => {
 	it('says it once per freeze, on the first blocked press', () => {
 		const stepper = control('button');

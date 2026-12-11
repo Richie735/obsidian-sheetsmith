@@ -576,7 +576,7 @@ Every component follows the same order. A reader who knows one knows them all.
    order [judgement]:
    `type`, `description`, `storage`, `showsOneChild`, `formulaFields`,
    `configFields`, `palette`, `configName`, `example`, `sample`, `read`,
-   `scopeValues`, `scopeRows`, `scopeModifiers`, `write`, `endGrants`, `hasBuffer`,
+   `scopeValues`, `scopeRows`, `scopeModifiers`, `write`, `endGrants`, `compare`, `hasBuffer`,
    `drawsNotes`, `resetColumns`, `resetWhole`, `applyReset`, `render`.
    Contract first, then the data path in the order it runs, then rendering last
    because it is the longest. `showsOneChild` sits beside `storage` because it is
@@ -605,6 +605,9 @@ Every component follows the same order. A reader who knows one knows them all.
    `endGrants` sits directly after `write` because it is the write the sheet
    adds when a grant ends, the data path's last step, before the declarations
    (`docs/features/granted-temporary-points.md`).
+   `compare` sits directly after `endGrants` because it is the data path read
+   across time: data in and data out, a snapshot's against now's, before the
+   declarations that condition behaviour (`docs/features/snapshot-compare.md`).
    `resetWhole` sits directly after `resetColumns`
    because it answers the same picker read the other way: one names the parts a
    binding may pick, the other names what the picker calls a binding that picks
@@ -1287,6 +1290,24 @@ decided.
   `published-names.test.ts` asserts all three strings over the one case where
   shown and copied differ. Worth correcting rather than leaving, because "have
   neither" is the sentence a reader would check a sixth module against.
+- **A drawing helper in `view/` takes a test file of its own** [judgement]
+  (owner, the snapshot compare's patterns review). A drawing helper is a
+  `view/` module that draws part of a view's DOM for the view to place:
+  `snapshot-banner.ts`, `compare-chrome.ts`, `compare-decorations.ts`,
+  `placement-decorations.ts`, `missing-layout.ts`. None of the four exceptions
+  above reaches it. It is not a gesture, a vocabulary or a note-format
+  primitive. It is not a painter beside the components, since the box it draws
+  into is a view's, not a component's, and a view's suite drives it only
+  through a whole plugin, a leaf and a note, so a fallback or a branch it owns
+  can stay undriven behind that weight. `snapshot-banner.ts` was the case: the
+  label's fallback to the file's name, the time first or left out, and the
+  heading line's end drawer were driven by no test until it took
+  `snapshot-banner.test.ts`. A session or a controller in `view/`
+  (`compare-session.ts`) keeps the plain rule above, one test file per module,
+  for what its views' suites do not already drive. Nothing checks it; review
+  does, by listing `view/*.ts` without a `.test.ts` beside it.
+  `sheet-draw.ts` is the one drawing helper without one, recorded in
+  `docs/BACKLOG.md` § Patterns.
 - **Duplication between components requires a test that drives both** (§1).
 
 ---

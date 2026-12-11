@@ -191,6 +191,18 @@ const ALLOWED = [
 	// the layout editor, so the two cannot disagree (D11, D12).
 	"import { renderGroupChips } from './group-chips';",
 	"import { renderGroupChips } from '../components/group-chips';",
+	// The three stamps a snapshot compare finds a part, its name and a derived
+	// number by: an attribute and one writer each, shared by Card set, Record
+	// set, Table and the card face.
+	"import { stampComparePart } from './compare-part';",
+	"import { stampComparePart } from '../components/compare-part';",
+	// The merge of parts added since into a frozen list, shared by the same
+	// three components' `compare`.
+	"import { mergeAddedParts } from './compare-merge';",
+	"import { mergeAddedParts } from '../components/compare-merge';",
+	// The mark on a box marked whole, shared by Card's and Pool's `compare`.
+	"import { wholeMark } from './compare-whole';",
+	"import { wholeMark } from '../components/compare-whole';",
 	"import { MODIFIED_CLASS } from '../components/modifier-breakdown';",
 	"import { paintLinkedText } from '../components/linked-text';",
 	"import { paintLevelRing } from '../components/level-ring';",
@@ -564,6 +576,21 @@ describe("a field's placement is spelled in one place", () => {
 			);
 		const { hits } = scan(SRC, importsBody, true);
 		expect(hits.sort()).toEqual(['list-fields.ts', 'record-set.ts']);
+	});
+});
+
+describe("a compare's stamps are spelled in one file", () => {
+	/*
+	 * The view's compare pass finds a part, its name and a derived number by
+	 * these attributes alone, so one spelled anywhere else is a place it cannot
+	 * find (`docs/features/snapshot-compare.md` § How a component takes part).
+	 */
+	it('spells the part, name, published and frame attributes in compare-part.ts alone', () => {
+		const spelled = (source: string): boolean =>
+			/['"]data-sheetsmith-(compare-part|compare-name|compare-row|published|frame)['"]/.test(source);
+		const { files, hits } = scan(SRC, spelled, true);
+		expect(files).toBeGreaterThan(100);
+		expect(hits).toEqual(['compare-part.ts']);
 	});
 });
 

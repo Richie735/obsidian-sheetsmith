@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { adoptableLeaf } from './leaves.mjs';
 import { sha256 } from './vault-guard.mjs';
 
 /**
@@ -102,10 +103,32 @@ export async function until(probe, bound, what) {
  * is still markdown after a moment, `sheetsmith:open-as-sheet` does. Resolves
  * once the leaf is a sheet on that file and has drawn at least one component.
  */
-export async function openSheet(ctx, path) {
-	await ctx.command('open', { path, newtab: true });
+export async function openSheet(ctx, path, baseline = null) {
+	/*
+	 * **Reuse before opening.** A reload of the app (mobile emulation) drops
+	 * the window's handle and restores the runner's tab under a new id, so a
+	 * fresh `newtab` would leave two. Where the runner passes the leaves open at
+	 * its start, a sheet on this file beyond their count is the run's own and is
+	 * adopted (`leaves.mjs` `adoptableLeaf`). Without a baseline it opens, as
+	 * before.
+	 */
+	const own = baseline === null ? null : adoptableLeaf(baseline, await listLeaves(ctx), path);
+	const adopted =
+		own !== null &&
+		(await ctx.evaluate(`(async () => {
+			let found = null;
+			app.workspace.iterateAllLeaves((leaf) => {
+				if (leaf.id === ${JSON.stringify(own.id)}) found = leaf;
+			});
+			if (found === null) return false;
+			await found.loadIfDeferred?.();
+			app.workspace.setActiveLeaf(found, { focus: true });
+			${HANDLE} = { leaf: found };
+			return true;
+		})()`));
+	if (!adopted) await ctx.command('open', { path, newtab: true });
 	const leafState = `(() => {
-		const leaf = app.workspace.getMostRecentLeaf();
+		const leaf = ${adopted ? `${HANDLE}.leaf` : 'app.workspace.getMostRecentLeaf()'};
 		if (leaf?.view?.file?.path !== ${JSON.stringify(path)}) return null;
 		${HANDLE} = { leaf };
 		return leaf.view.getViewType();
@@ -138,6 +161,33 @@ export async function closeSheet(ctx) {
 		delete ${HANDLE};
 	})()`);
 }
+
+/**
+ * Every leaf in the workspace as `{ id, type, file }`, read off its view
+ * state so a tab not yet loaded (a deferred view after a reload) reads as
+ * what it is. `leaves.mjs` decides which of them a run watches.
+ */
+export const listLeaves = (ctx) =>
+	ctx.evaluate(`(() => {
+		const out = [];
+		app.workspace.iterateAllLeaves((leaf) => {
+			const state = leaf.getViewState();
+			out.push({ id: leaf.id ?? null, type: state?.type ?? null, file: state?.state?.file ?? null });
+		});
+		return out;
+	})()`);
+
+/** Detach the leaves with these ids, where they are still open. */
+export const detachLeaves = (ctx, ids) =>
+	ctx.evaluate(`(() => {
+		const ids = ${JSON.stringify(ids)};
+		const found = [];
+		app.workspace.iterateAllLeaves((leaf) => {
+			if (ids.includes(leaf.id)) found.push(leaf);
+		});
+		for (const leaf of found) leaf.detach();
+		return found.length;
+	})()`);
 
 /** Whether a leaf `openSheet` opened is still open, for the runner's cleanup. */
 export const hasOpenSheet = (ctx) => ctx.evaluate(`${HANDLE} !== undefined`);
@@ -431,6 +481,92 @@ export async function screenshot(ctx, label, file) {
 	const shot = await screenshotElement(ctx, componentExpr(label), file, { scroll: true });
 	if (shot === null) throw new Error(`No component labelled "${label}" to photograph.`);
 	return shot;
+}
+
+/**
+ * Photograph a marked frame whole, with what hangs off it, clear of the app's
+ * chrome. `elementExpr` is the frame; `parts` are expressions for what must be
+ * in the shot too (its tag, every record), each named for the result.
+ *
+ * - **Scrolled into the real scroller's visible area**: the nearest ancestor
+ *   that scrolls is moved so the union's top sits `margin` below its visible
+ *   top. `scrollIntoView` centred it in the pane, which still put a tall
+ *   frame's foot under the status bar.
+ * - **The status bar is hidden for the capture and put back**, in a `finally`,
+ *   since it floats over the pane's foot whatever is scrolled.
+ * - **Clipped to the union expanded by `margin`**, inside the window.
+ *
+ * Returns the file and, per part, whether its rect lies inside the clip and
+ * is not cut off by a box that clips it (a placed box scrolls its records), so
+ * the check can assert the shot shows what it is named for. Measured before
+ * the capture.
+ */
+export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 12 } = {}) {
+	const names = Object.keys(parts);
+	const frame = await ctx.evaluate(`(() => {
+		const el = ${elementExpr};
+		if (!el) return null;
+		const parts = [${names.map((name) => parts[name]).join(', ')}];
+		const all = [el, ...parts.filter(Boolean)];
+		const union = () => {
+			const rects = all.map((one) => one.getBoundingClientRect());
+			return {
+				top: Math.min(...rects.map((r) => r.top)),
+				left: Math.min(...rects.map((r) => r.left)),
+				bottom: Math.max(...rects.map((r) => r.bottom)),
+				right: Math.max(...rects.map((r) => r.right)),
+			};
+		};
+		let scroller = null;
+		for (let at = el.parentElement; at && scroller === null; at = at.parentElement) {
+			if (/(auto|scroll)/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight + 1) scroller = at;
+		}
+		if (scroller !== null) {
+			const visibleTop = scroller.getBoundingClientRect().top + scroller.clientTop;
+			scroller.scrollTop += union().top - (visibleTop + ${margin});
+		}
+		const bar = document.querySelector('.status-bar');
+		if (bar) {
+			window.__sheetsmithStatusBar = bar.style.getPropertyValue('visibility');
+			bar.style.setProperty('visibility', 'hidden');
+		}
+		const u = union();
+		const x = Math.max(0, u.left - ${margin});
+		const y = Math.max(0, u.top - ${margin});
+		const clip = { x, y, width: Math.min(innerWidth, u.right + ${margin}) - x, height: Math.min(innerHeight, u.bottom + ${margin}) - y, scale: 1 };
+		// Inside the clip, and not cut off by a box between it and the frame's cell.
+		const shown = (one) => {
+			if (!one) return false;
+			const r = one.getBoundingClientRect();
+			if (r.top < clip.y - 0.5 || r.left < clip.x - 0.5 || r.bottom > clip.y + clip.height + 0.5 || r.right > clip.x + clip.width + 0.5) return false;
+			for (let at = one.parentElement; at && at !== document.body; at = at.parentElement) {
+				if (getComputedStyle(at).overflowY === 'visible' && getComputedStyle(at).overflowX === 'visible') continue;
+				const box = at.getBoundingClientRect();
+				if (r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) return false;
+				if (at === scroller) break;
+			}
+			return true;
+		};
+		return { clip, inside: parts.map(shown) };
+	})()`);
+	if (frame === null) return null;
+	try {
+		await wait(150);
+		const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: frame.clip });
+		writeFileSync(file, Buffer.from(data, 'base64'));
+	} finally {
+		await ctx.evaluate(`(() => {
+			const bar = document.querySelector('.status-bar');
+			if (bar) {
+				const was = window.__sheetsmithStatusBar ?? '';
+				if (was === '') bar.style.removeProperty('visibility');
+				else bar.style.setProperty('visibility', was);
+			}
+			delete window.__sheetsmithStatusBar;
+			return true;
+		})()`);
+	}
+	return { file, clip: frame.clip, inside: Object.fromEntries(names.map((name, at) => [name, frame.inside[at]])) };
 }
 
 /**

@@ -1251,6 +1251,7 @@ body {
 .sheetsmith-snapshots-modal .sheetsmith-snapshots-row {
 	position: relative;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--size-2-2);
 	border-radius: var(--radius-s);
@@ -1369,6 +1370,23 @@ body {
 	}
 }
 
+/* **Open the note**, the row's secondary action on a sheet that compares
+   (`docs/features/snapshot-compare.md` § Entering compare): muted at rest like
+   the delete beside it, in the app's own hover colour rather than the error's. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-open-note.clickable-icon {
+	flex: 0 0 auto;
+	color: var(--text-muted);
+}
+
+/* **Why a snapshot cannot be compared**, under its row, in place (UI.md §10):
+   a whole line of the row's own, the label above it kept. */
+.sheetsmith-snapshots-modal .sheetsmith-snapshots-row-error {
+	flex: 1 0 100%;
+	padding: 0 var(--size-4-2) var(--size-2-3);
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+}
+
 .sheetsmith-snapshots-modal .sheetsmith-snapshots-empty {
 	padding-block: var(--size-4-2);
 	color: var(--text-muted);
@@ -1393,7 +1411,8 @@ body {
 		min-height: 44px;
 	}
 
-	.sheetsmith-snapshots-modal .sheetsmith-snapshots-delete.clickable-icon {
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-delete.clickable-icon,
+	.sheetsmith-snapshots-modal .sheetsmith-snapshots-open-note.clickable-icon {
 		width: var(--touch-size-m, 44px);
 		height: var(--touch-size-m, 44px);
 	}
@@ -4181,6 +4200,11 @@ body {
 	height: 100%;
 	padding: var(--size-4-2);
 	padding-block-end: calc(var(--size-4-2) + var(--sheetsmith-in-play-mark-room));
+	/* Its whole-Pool tag sits inside (`stampFrame`'s `inside`). On a frozen
+	   sheet that is the bottom inline end, its foot 2px above the bar's 3px,
+	   which ends at the padding edge: in the steppers' row, hidden there, under
+	   the value. A live sheet's corner is the top inline-start. */
+	--sheetsmith-tag-inside-end: calc(3px + var(--size-2-1));
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
 	background-color: var(--background-secondary);
@@ -5515,6 +5539,28 @@ body {
 	white-space: normal;
 }
 
+/* **The heading line**: the label, and on a compare at phone width **Back to
+   now** at its end. A flex row whose label takes the room and may shrink, so
+   the label wraps as it always has where nothing shares the line. */
+.sheetsmith-snapshot-heading {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.sheetsmith-snapshot-heading > .sheetsmith-snapshot-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* The banner's **Back to now** is the phone's (§ Phone width, below); at full
+   width the controls line's is the one drawn. `display: none` takes it out of
+   the tab order and the accessibility tree, so only one is ever reachable. */
+.sheetsmith-compare-back-banner {
+	display: none;
+	flex: none;
+}
+
 .sheetsmith-snapshot-meta {
 	margin-top: var(--size-2-1);
 	color: var(--text-muted);
@@ -5535,16 +5581,281 @@ body {
    is lifted. The banner's *Read-only* says the rest. Text fields are
    `readonly` by the freeze, which the app does not dim, so this reaches the
    selects and the checkbox, radio, range and colour inputs still `disabled`. */
-.sheetsmith-view.sheetsmith-snapshot :is(input, select, textarea):disabled {
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(input, select, textarea):disabled {
 	opacity: 1;
 }
 
 /* The cursor is said again because a component's own `cursor: pointer`
    outweighs the app's `not-allowed`: the pointer still says a press does
    nothing. */
-.sheetsmith-view.sheetsmith-snapshot :is(button, [role='button'])[aria-disabled='true'] {
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(button, [role='button'])[aria-disabled='true'] {
 	opacity: 1;
 	cursor: not-allowed;
+}
+
+/* **A read field shows no edit box, focused or not**
+   (`docs/features/snapshot-compare.md` § Read-only, and the save guard). The freeze keeps a
+   text field focusable, so a reader can select and copy, and a tap focuses it
+   and leaves it hovered. Three rules then drew the box a reader reads as
+   "edit me": the field roster's own `:focus` and `:hover` (a border on four
+   sides and `--background-primary`, black on a dark phone, as Rations' *Qty*
+   was), Obsidian's `input[type=text]:focus` and `:active` ring, and a card's
+   or a pool's accent ring. Measured on the harness snapshot, every grid field
+   rests on a transparent fill and border with no shadow, so that is what each
+   state is held to here, at (0,5,1), past all three. The exceptions are the
+   rules below it.
+
+   `outline` is left alone: the focus rules' outline is transparent, invisible
+   until forced colors repaints it as the one focus indicator that mode has.
+   A compare mark is drawn with `outline`, a `background-image` and a cell's
+   inset shadow, none of which this touches. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(input, textarea):read-only:is(:hover, :focus, :active) {
+	border-color: transparent;
+	background-color: transparent;
+	box-shadow: none;
+}
+
+/* A Passport value is the one field with a surface at rest, the host's tag, so
+   it keeps that surface rather than its hover's deeper one. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid .sheetsmith-passport-input:read-only:is(:hover, :focus, :active) {
+	border-color: var(--tag-border-color);
+	background-color: var(--tag-background);
+}
+
+/* And a Table cell under a coarse pointer keeps the rule under it, the one
+   chrome it has at rest there. */
+@media (pointer: coarse) {
+	.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid .sheetsmith-table-input:read-only:is(:hover, :focus, :active) {
+		border-bottom-color: var(--background-modifier-border);
+	}
+}
+
+/* **The pill a card's or a pool's field sits in is that field's chrome**, and
+   it answers through `:hover` and `:focus-within`, so a tap on the field lit
+   it the same way: the accent ring and border, and the hover's fill. Every
+   field in a frozen view is read-only, so the view's class says what
+   `:read-only` says above. Both pills rest on `--background-primary` inside a
+   `--background-modifier-border` edge; a refused temp keeps its error edge,
+   and more contrast its muted one. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(.sheetsmith-card-has-derived .sheetsmith-card-value, .sheetsmith-pool-temp):is(:hover, :focus-within) {
+	background-color: var(--background-primary);
+	box-shadow: none;
+}
+
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(.sheetsmith-card-has-derived .sheetsmith-card-value, .sheetsmith-pool-temp:not(.sheetsmith-pool-temp-refused)):is(:hover, :focus-within) {
+	border-color: var(--background-modifier-border);
+}
+
+@media (prefers-contrast: more) {
+	.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid :is(.sheetsmith-card-has-derived .sheetsmith-card-value, .sheetsmith-pool-temp:not(.sheetsmith-pool-temp-refused)):is(:hover, :focus-within) {
+		border-color: var(--text-muted);
+	}
+}
+
+/* ---------------------------------------------------------------------------
+   A snapshot compare's chrome (`docs/features/snapshot-compare.md` § The
+   banner): four siblings before the grid, where a live sheet's trigger bar
+   sits. The banner is the snapshot view's; the rest is below. None of it is
+   frozen, so none of it is undimmed: a disabled **Previous** looks disabled. */
+
+/* **The controls line sticks** to the top of the view, its scroller, on the
+   view's own background, so **Next** and **Back to now** stay under the hand
+   on a long sheet. A direct child of the view for that reason: sticky never
+   leaves its containing block. Previous, the count, Next, Hide marks, Back to
+   now, in the DOM as on screen at every width, so no `order` is needed.
+
+   **Flush with the scroller's visible top, not its content edge.** Chrome
+   sticks a `top: 0` line inside the scroller's block-start padding, so the
+   sixth run measured it 12px low on desktop and phone alike, with the sheet
+   showing through above it. That padding is Obsidian's own
+   `.workspace-leaf-content .view-content` rule, `var(--size-4-3)`, which
+   outweighs `.sheetsmith-view`'s, so the line takes that token back. Before any
+   scroll it sits where it flows, under the banner, so nothing jumps.
+
+   **Opaque across the whole scroller**: the line spans the view's width on
+   its background, and the sheet's width cap is its inline padding instead of
+   its width, so its controls still sit over the sheet and nothing scrolls past
+   visibly beside them. Where there is no cap the padding is invalid and falls
+   to 0, which is the full width the line then wants. */
+.sheetsmith-compare-controls {
+	position: sticky;
+	top: calc(-1 * var(--size-4-3));
+	z-index: 3;
+	display: flex;
+	/* One row at every width, said rather than left to the default, so the
+	   phone measurement's "one row" is a property of the rule. */
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin: 0 0 var(--size-4-2);
+	padding-block: var(--size-4-1);
+	padding-inline: max(0px, calc((100% - var(--sheetsmith-sheet-max-width)) / 2));
+	background-color: var(--background-primary);
+	/* The lower rule, drawn only while stuck (`.is-stuck`, below), declared at
+	   rest as transparent so sticking changes a colour and never a size. */
+	box-shadow: inset 0 -1px 0 transparent;
+}
+
+/* **A stuck line has a lower edge** (design wave): without one it cut the cards
+   passing under it mid-glyph. An inset shadow, so the line keeps its height;
+   `markStuck` (`view/compare-chrome.ts`) sets the class on scroll. */
+.sheetsmith-compare-controls.is-stuck {
+	box-shadow: inset 0 -1px 0 var(--background-modifier-border);
+}
+
+/* **Previous, the count and Next stay together** at the line's start, the count
+   between its steps; Hide marks and Back to now go to the line's end. */
+.sheetsmith-compare-hide {
+	margin-inline-start: auto;
+}
+
+.sheetsmith-compare-count {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sheetsmith-compare-count-narrow,
+.sheetsmith-compare-hide-icon {
+	display: none;
+}
+
+/* **Pressed is drawn as the app draws an active toggle**, the words kept the
+   same in both states and `aria-pressed` saying which. */
+.sheetsmith-compare-hide[aria-pressed='true'] {
+	background-color: var(--background-modifier-active-hover);
+	color: var(--text-accent);
+}
+
+/* The one-line key under the controls, unseen while marks are hidden, with its
+   line kept (the marks-hidden rule further down). */
+.sheetsmith-compare-key {
+	max-width: var(--sheetsmith-sheet-max-width, none);
+	margin: 0 auto var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* **Hide marks moves nothing but the struck records** (owner): the key keeps
+   its line, unseen and out of the accessibility tree, so the strip and the
+   sheet under it stay where they were. `display: none` here once lifted the
+   sheet about 12px each time marks were hidden. */
+.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-key {
+	visibility: hidden;
+}
+
+/* **The Layout changed since strip**: a list, each line wrapping, three shown
+   and the rest behind **+N more**. A heading, not a warning, like the banner. */
+.sheetsmith-compare-strip {
+	max-width: var(--sheetsmith-sheet-max-width, none);
+	margin: 0 auto var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compare-strip-heading {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-compare-strip-list {
+	margin: var(--size-2-1) 0 0;
+	padding-inline-start: var(--size-4-5);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compare-strip-more {
+	height: auto;
+	/* The strip's own step, the one between its heading and its list. */
+	margin-top: var(--size-2-1);
+	border: none;
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+/* **A text control, past the app's button rules.** `button:not(.clickable-icon)`
+   (0,1,1) outweighed the single class, so the third run drew *+2 more* as a
+   filled grey button in `--text-color` whose fill met the list above it. The
+   fill, shadow and colour go here, at (0,3,0), with the padding, which the
+   tablet rule's `.is-tablet button:not(.clickable-icon)` (0,2,1) would set. */
+.sheetsmith-view .sheetsmith-compare-strip-more.sheetsmith-compare-strip-more {
+	padding: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--text-accent);
+}
+
+/* **The history action carries the accent while comparing**, and its name
+   says **Back to now** (`view/sheet-view.ts`). */
+.view-action.sheetsmith-history-comparing {
+	color: var(--interactive-accent);
+}
+
+/* **Phone width** (§ Phone width): the line keeps one row of 44px targets,
+   **Previous**, the count, **Next** and **Hide marks** as an `eye-off` icon
+   still named by its words. **Back to now**, with its words, is the banner's,
+   at the end of the label's line. The count drops to *3/9*, its spoken text
+   unchanged. */
+@container sheetsmith-sheet (max-width: 480px) {
+	.sheetsmith-compare-controls {
+		gap: var(--size-4-2);
+	}
+
+	.sheetsmith-compare-count {
+		text-align: center;
+	}
+
+	/* Out of sight, still read: `.sheetsmith-sr-only`'s declarations. */
+	.sheetsmith-compare-count-wide,
+	.sheetsmith-compare-hide-text {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	.sheetsmith-compare-count-narrow,
+	.sheetsmith-compare-hide-icon {
+		display: inline-flex;
+	}
+
+	.sheetsmith-compare-controls > button {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	/* **Back to now moves to the banner's heading line**, beside the label, so
+	   the sticky line keeps one row: Previous, the count, Next and Hide marks,
+	   which goes to the line's end. The label truncates with an ellipsis so the
+	   button stays on its line however long the label is. */
+	.sheetsmith-compare-back-line {
+		display: none;
+	}
+
+	.sheetsmith-compare-back-banner {
+		display: inline-flex;
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.sheetsmith-comparing .sheetsmith-snapshot-banner .sheetsmith-snapshot-label {
+		overflow: hidden;
+		overflow-wrap: normal;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 }
 
 
@@ -9044,8 +9355,14 @@ a.sheetsmith-notice-action {
    modifier button — a destructive control touching a form opener, mitigated by
    arm-then-commit and not removed by it. A stacked line gives it up, since the
    glyph shares its row with the name and not with the fields. */
+.sheetsmith-view .sheetsmith-record-summary {
+	/* Named on the row, where a compare's tag before the control reads it too
+	   (the removed record's tag rule). The one read of the stacked value. */
+	--sheetsmith-record-remove-margin: var(--sheetsmith-record-stacked-remove-margin, var(--size-4-5));
+}
+
 .sheetsmith-view .sheetsmith-record-remove {
-	margin-left: var(--sheetsmith-record-stacked-remove-margin, var(--size-4-5));
+	margin-left: var(--sheetsmith-record-remove-margin, var(--size-4-5));
 }
 
 .sheetsmith-record-field {
@@ -13102,6 +13419,8 @@ a.sheetsmith-notice-action {
    out on the row, which carries the word. */
 .sheetsmith-view .sheetsmith-in-play,
 .sheetsmith-view .sheetsmith-in-play-mark,
+.sheetsmith-view .sheetsmith-compare-changed,
+.sheetsmith-view .sheetsmith-compare-mark,
 .sheetsmith-view [data-sheetsmith-tint] {
 	--sheetsmith-tint-edge: color-mix(
 		in srgb,
@@ -13110,7 +13429,7 @@ a.sheetsmith-notice-action {
 	);
 }
 
-.sheetsmith-view .sheetsmith-in-play:not(tr) {
+.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
@@ -13220,6 +13539,14 @@ a.sheetsmith-notice-action {
    by `placement-decorations.ts`, where this was `tr:has(+ tr.sheetsmith-in-play)`
    (`docs/PATTERNS.md` §5). */
 @media (forced-colors: active) {
+	/* The box's outline in the system highlight, as the row's edges below.
+	   Its colour is an author colour, which the mode repaints in its text
+	   colour, so a form's box and a compare's changed box would read as any
+	   other outlined box. A system colour named here is kept. */
+	.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
+		outline-color: Highlight;
+	}
+
 	.sheetsmith-view tr.sheetsmith-in-play > th,
 	.sheetsmith-view tr.sheetsmith-in-play > td,
 	.sheetsmith-view tr.sheetsmith-in-play-above > th,
@@ -13402,11 +13729,20 @@ a.sheetsmith-notice-action {
    on every `css-change`. Black and white are the one place a sheet names a
    literal colour (UI.md §1): one of the two reaches 4.58:1 on any opaque
    colour, which the theme's own text and page colours did not. */
-.sheetsmith-view .sheetsmith-in-play-marked:not(tr) {
+.sheetsmith-view :is(.sheetsmith-in-play-marked, .sheetsmith-compare-marked):not(tr) {
 	position: relative;
 }
 
-.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'] {
+/* **A clipping frame's tag hangs from a line of no height drawn right after
+   it** (`placementTagHost`): a closed table's scroller would cut a tag off at
+   the foot it straddles, and its cell's foot can sit below the rows. No height,
+   no margin and no padding, so it moves nothing. */
+.sheetsmith-view .sheetsmith-placement-tag-anchor {
+	display: block;
+	height: 0;
+}
+
+.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark) {
 	position: absolute;
 	inset-block-end: 0;
 	inset-inline-end: var(--size-4-2);
@@ -13457,24 +13793,73 @@ a.sheetsmith-notice-action {
 
 /* The text `placement-decorations.ts` measured reading better on the fill as
    the theme drew it. Unmeasured, the tag keeps `--text-normal`. */
-.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'][data-sheetsmith-tag-text='black'] {
+.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)[data-sheetsmith-tag-text='black'] {
 	color: black;
 }
 
-.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'][data-sheetsmith-tag-text='white'] {
+.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)[data-sheetsmith-tag-text='white'] {
 	color: white;
 }
 
-/* **On a Pool the tag sits in the top inline-start corner, inside the box.**
-   A Pool clips its overflow, so the bar's ends follow its corners, and its
-   bottom padding is where the bar runs, so the bottom corner would cut the tag
-   in half and cover the bar's end. The top inline-end corner holds the
-   ceiling's door; the inline-start one holds nothing, and the label is centred. */
-.sheetsmith-view .sheetsmith-pool > .sheetsmith-in-play-mark[aria-hidden='true'] {
+/* **A removed record's tag sits inside its row, immediately before the row's
+   reserved delete slot, centred on the row** (`docs/features/snapshot-compare.md`
+   § Records; owner, fifth and sixth runs), not on a bottom edge: the record
+   draws exactly as it was, with no outline, since on a record an outline means
+   "different now".
+
+   **Placed by the row's own grid, so it meets nothing, hidden controls
+   included.** The row is a grid, and an absolutely positioned child of a grid
+   takes the grid area it names as its containing block. The delete control
+   is the row's last track in every regime: the fifth unheaded, `-2` under a
+   field strip, the third stacked. Compare keeps that control's space while it
+   is unseen. So the tag's area is every track before it, on the row's first
+   line, which is the name's in every regime. Its inline end is then pulled
+   past the column gap and the control's own leading margin, to stand one
+   normal gap (`--size-2-2`, the row's column gap) before the control's box.
+   Out of flow, so the row keeps its size. */
+.sheetsmith-view .sheetsmith-compare-mark.sheetsmith-compare-mark-row {
+	grid-column: 1 / -2;
+	grid-row: 1;
+	inset-block-start: 50%;
+	inset-block-end: auto;
+	inset-inline-end: calc(-1 * var(--sheetsmith-record-remove-margin, var(--size-4-5)));
+	transform: translateY(-50%);
+}
+
+/* **A tag its frame's component declared `inside` sits inside the frame**
+   (`stampFrame`): where an edge cannot hold a tag without the tag covering
+   something or reaching into the next row, the tag goes inside the thing it
+   labels, as a record's *Now removed* goes inside its row. A Pool is the one
+   such frame. Which corner depends on whether the sheet is live, and two rules
+   say it, both keyed on the declaration and neither naming a component; the
+   pass puts the tag in the frame either way (`placementTagHost`).
+
+   **Live, the shipped corner: top inline-start** (owner, the land stop's third
+   ruling, restoring `release/0.13.0`'s). A live Pool draws its steppers in the
+   bottom row, so the bottom inline-end corner covered **Increase** on a narrow
+   Pool; the top inline-end holds the ceiling's door. Only a form's tag is ever
+   on a live sheet, so the rule names that tag alone. No transform, so a frame
+   that clips does not cut it. */
+.sheetsmith-view [data-sheetsmith-frame='inside'] > .sheetsmith-in-play-mark[aria-hidden='true'] {
 	inset-block-start: var(--size-2-2);
 	inset-block-end: auto;
 	inset-inline-start: var(--size-2-2);
 	inset-inline-end: auto;
+	transform: none;
+}
+
+/* **Frozen, the bottom inline end, above the frame's foot** (owner, the land
+   stop's second ruling): in a snapshot or a compare the steppers are hidden
+   with their space kept, so that corner is empty and under the value, and the
+   top inline-start one covered *HIT POINTS*. How far above the foot is the
+   component's to say, through `--sheetsmith-tag-inside-end` on its frame. At
+   (0,5,0), past the live rule's (0,4,0), for a form's tag in a snapshot and a
+   compare's tag alike. */
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) [data-sheetsmith-frame='inside'] > :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark) {
+	inset-block-start: auto;
+	inset-block-end: var(--sheetsmith-tag-inside-end, var(--size-4-2));
+	inset-inline-start: auto;
+	inset-inline-end: var(--size-4-2);
 	transform: none;
 }
 
@@ -13563,13 +13948,13 @@ a.sheetsmith-notice-action {
    The edge measures at least 3.30:1 against a card and 3.56:1 against the page
    in every colour and theme, so it needs no fallback to `--text-muted`. */
 @media (prefers-contrast: more) {
-	.sheetsmith-view .sheetsmith-in-play:not(tr),
+	.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr),
 	.sheetsmith-view tr.sheetsmith-in-play > th,
 	.sheetsmith-view tr.sheetsmith-in-play > td {
 		background-image: none;
 	}
 
-	.sheetsmith-view .sheetsmith-in-play:not(tr) {
+	.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
 		outline-width: 2px;
 		outline-offset: -2px;
 	}
@@ -13579,8 +13964,8 @@ a.sheetsmith-notice-action {
 		--sheetsmith-in-play-edge: 2px;
 	}
 
-	.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'],
-	.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'][data-sheetsmith-tag-text] {
+	.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark),
+	.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)[data-sheetsmith-tag-text] {
 		outline: 2px solid var(--sheetsmith-tint-edge);
 		outline-offset: -2px;
 		background-color: var(--background-primary);
@@ -13593,8 +13978,8 @@ a.sheetsmith-notice-action {
    the mode drops, so the edge is what still draws the chip. Below the pill's
    own rule, which it overrides at the same selector. */
 @media (forced-colors: active) {
-	.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'],
-	.sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true'][data-sheetsmith-tag-text] {
+	.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark),
+	.sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)[data-sheetsmith-tag-text] {
 		outline: 2px solid CanvasText;
 		outline-offset: -2px;
 		background-color: Canvas;
@@ -13608,12 +13993,130 @@ a.sheetsmith-notice-action {
    does not reflow around the gap. At this file's foot and through the grid,
    so it outweighs a component's own reveal, such as a Passport part's remove
    shown under `:focus-within`, which a read-only field can now take. */
-.sheetsmith-view.sheetsmith-snapshot .sheetsmith-grid [data-sheetsmith-write-only='remove'] {
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid [data-sheetsmith-write-only='remove'] {
 	display: none;
 }
 
-.sheetsmith-view.sheetsmith-snapshot .sheetsmith-grid [data-sheetsmith-write-only='keep'] {
+.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid [data-sheetsmith-write-only='keep'] {
 	visibility: hidden;
+}
+
+/* ---------------------------------------------------------------------------
+   A snapshot compare's marks (`docs/features/snapshot-compare.md` § The marks,
+   `view/compare-decorations.ts`). The tint and the tag share the in-play
+   rules above through `:is()`; what is compare's alone is here, at the foot,
+   so it outweighs a component's own rule. */
+
+/* **The tag is a button**, so the app's button chrome is taken off it: the tag
+   rule above draws it, at the tag's size. */
+.sheetsmith-view .sheetsmith-compare-mark {
+	height: auto;
+	border: none;
+	box-shadow: none;
+	font-weight: inherit;
+	cursor: pointer;
+}
+
+/* **While marks show, a changed box is the accent**, over a form's colour on
+   a box that is both, and the snapshot's own form tints step aside, so the
+   tint means only "changed". The number keeps its modified underline, which
+   is the push's. Hide marks flips the class and shows the forms as they were. */
+.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-compare-changed {
+	--sheetsmith-tint: var(--interactive-accent);
+}
+
+.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-in-play:not(.sheetsmith-compare-changed):not(tr) {
+	background-image: none;
+	outline: none;
+}
+
+.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) tr.sheetsmith-in-play > :is(th, td) {
+	background-image: none;
+	box-shadow: none;
+}
+
+.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-in-play-mark[aria-hidden='true'] {
+	display: none;
+}
+
+/* The lane a row-end tag sits in steps aside with its tag: zero lane and zero
+   gap leave each end cell's padding exactly what it is with no form in play,
+   so the snapshot's form moves no column while marks show. */
+.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-in-play-lane {
+	--sheetsmith-tag-lane: 0px;
+	--sheetsmith-tag-gap: 0px;
+}
+
+/* **Hide marks**: no compare tint and no compare tag. */
+.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-changed:not(.sheetsmith-in-play) {
+	background-image: none;
+	outline: none;
+}
+
+/* Out of flow already, so hidden the way the key is, for one rule throughout. */
+.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-mark {
+	visibility: hidden;
+}
+
+/* **Struck**: a record only now has, "not there yet, in the past you are
+   looking at". Its name and its field values are struck and muted, on the
+   summary line and in the body's field block alike, muted as an added
+   component's placeholder is; its body prose is neither. `--text-muted` on the
+   record's surface measures at least 4.5:1 in both themes (the vault check
+   measures it). Gone under Hide marks. */
+/* The value, never the field's label: a strike on the field itself reaches its
+   label too, since a field's children are flex items and a line-through
+   propagates into them where a `none` on the label cannot undo it. So the
+   rule names each child of a field but its label (`.sheetsmith-card-
+   abbreviation`), and the inputs again, which a propagated strike does not
+   reach. The design wave found *Uses* struck on the second Maneuver. */
+.sheetsmith-view .sheetsmith-compare-struck > .sheetsmith-record-summary .sheetsmith-record-name,
+.sheetsmith-view .sheetsmith-compare-struck > .sheetsmith-record-summary .sheetsmith-record-field > :not(.sheetsmith-card-abbreviation),
+.sheetsmith-view .sheetsmith-compare-struck > .sheetsmith-record-summary :is(input, .sheetsmith-record-name a),
+.sheetsmith-view .sheetsmith-compare-struck > .sheetsmith-record-body > .sheetsmith-record-body-fields .sheetsmith-record-field > :not(.sheetsmith-card-abbreviation),
+.sheetsmith-view .sheetsmith-compare-struck > .sheetsmith-record-body > .sheetsmith-record-body-fields input {
+	text-decoration: line-through;
+	color: var(--text-muted);
+}
+
+.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-struck {
+	display: none;
+}
+
+/* **Removed since**: a record only the snapshot has is drawn as it was, with
+   no rule of its own. Its *Now removed* tag is the changed box's tag
+   (`.sheetsmith-compare-mark`), so it hides with the others under Hide marks. */
+
+/* **Added since**: a component's placeholder and a part only today's layout
+   has share one rule, muted text and a dashed outline that survives forced
+   colors, so "added since" reads the same at both levels. Kept in place but
+   unseen under Hide marks, so the grid and a Card set's columns do not move. */
+.sheetsmith-view .sheetsmith-compare-layout-added {
+	outline: 1px dashed var(--background-modifier-border-hover);
+	outline-offset: -1px;
+	color: var(--text-muted);
+}
+
+.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-layout-added {
+	visibility: hidden;
+}
+
+.sheetsmith-compare-placeholder {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	height: 100%;
+	padding: var(--size-4-2);
+	border-radius: var(--radius-m);
+}
+
+.sheetsmith-compare-placeholder .sheetsmith-component-label {
+	color: var(--text-muted);
+}
+
+.sheetsmith-compare-placeholder-line {
+	font-size: var(--font-ui-small);
 }
 
 /*

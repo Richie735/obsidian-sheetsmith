@@ -29,6 +29,7 @@ import { startsRecord } from '../parse/records';
 import { startsSection } from '../parse/character';
 import { hasLink } from '../parse/wikilink';
 import { formatDerived } from './card-face';
+import { stampCompareName } from './compare-part';
 import { fencedLinkRefusal } from './fenced-link';
 import { boundedText, TypedField } from './typed-value';
 import {
@@ -407,6 +408,9 @@ export function drawRecordName(
 ): HTMLInputElement | null {
 	const { context, noun, status } = host;
 	const cell = element('div', 'sheetsmith-record-name', into);
+	// Where the record's name sits, so the words a compare says of it are read
+	// with the name and never on the disclosure, whose name is its own.
+	stampCompareName(cell);
 	if (record.error !== null || options.readOnly === true) {
 		cell.classList.add('sheetsmith-record-name-plain');
 		paintLinkedText(cell, record.name, {

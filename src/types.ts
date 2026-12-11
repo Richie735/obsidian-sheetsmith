@@ -257,6 +257,32 @@ export interface ComponentConfig {
 }
 
 /**
+ * What a snapshot compare draws and marks for one component
+ * (`docs/features/snapshot-compare.md` § How a component takes part).
+ */
+export interface Comparison<TConfig extends ComponentConfig = ComponentConfig, TData = unknown> {
+	/** The config to draw with: the frozen one, plus each part only today's has, empty. */
+	drawConfig: TConfig;
+	/** The data to draw: `then`, plus anything only `now` has, which is drawn struck. */
+	draw: TData | null;
+	marks: CompareMark[];
+}
+
+/** One place a compare marks (`docs/features/snapshot-compare.md` § The marks). */
+export interface CompareMark {
+	/** The part's key as `stampComparePart` wrote it; null is the whole component. */
+	part: string | null;
+	/**
+	 * `changed`: a stored value differs. `added`: a record only now has (struck).
+	 * `removed`: a record only the snapshot has (faint). `layout-added`: a part
+	 * only today's config has (dimmed, never counted).
+	 */
+	kind: 'changed' | 'added' | 'removed' | 'layout-added';
+	/** The current value as text, for the tag and the popover; null where there is none to show. */
+	now: string | null;
+}
+
+/**
  * Outcome of applying a reset (SPEC §6). Shaped like `ReadResult` because it
  * is the same situation: one component's failure, reported on that component
  * while everything else carries on.
@@ -3246,6 +3272,26 @@ export interface ComponentDefinition<
 	 * keys. Declaring a `buffer` entry obliges it [checked: `contract.test.ts`].
 	 */
 	endGrants?(data: TData | null, config: TConfig, ended: readonly string[]): TData | null;
+	/**
+	 * What a snapshot compare draws and marks for this component
+	 * (`docs/features/snapshot-compare.md` § How a component takes part): `then`
+	 * read through `frozen`, the snapshot's own config, against `now` read through
+	 * `today`'s. It returns the config to draw with (the frozen one, with each part
+	 * only today's has merged in, empty and formula-free), the data to draw
+	 * (`then`, plus anything only `now` has that is drawn struck) and the marks.
+	 *
+	 * **Optional under §4.1's rule, on `applyReset`'s grounds**: the alternative is
+	 * code outside the component knowing its data shape — which card of a Card set
+	 * changed, how a Record set's `###` blocks pair across time, what a part of a
+	 * config is. A component without it is compared whole, by its section's text,
+	 * and draws its frozen config as it stands. `contract.test.ts` holds every
+	 * declaring component to `compare(x, x, c, c)` marking nothing and handing `x`
+	 * and `c` back.
+	 *
+	 * Declared after `endGrants`, as the data path's last step: data in and data
+	 * out, before the declarations that condition behaviour.
+	 */
+	compare?(then: TData | null, now: TData | null, frozen: TConfig, today: TConfig): Comparison<TConfig, TData>;
 	/**
 	 * Display the component. `data` is null when the section is missing or
 	 * failed to read.

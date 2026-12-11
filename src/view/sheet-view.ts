@@ -3,16 +3,15 @@ import {
 	HoverPopover,
 	type Menu,
 	Notice,
+	Scope,
 	TextFileView,
+	TFile,
 	type ViewState,
 	WorkspaceLeaf,
 } from 'obsidian';
 import { getComponent } from '../components';
 import { closePopover } from '../ui/popover';
-import {
-	closeAnchoredPanel,
-	dropDetachedAnchoredPanel,
-} from '../ui/anchored-panel';
+import { closeAnchoredPanel, dropDetachedAnchoredPanel } from '../ui/anchored-panel';
 import { offerUndo } from '../ui/undo-notice';
 import {
 	appendModifierDefinition,
@@ -64,6 +63,8 @@ import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-end
 import { ReaderPosture } from './reader-posture';
 import { drawSheetGrid, PreparedComponent } from './sheet-draw';
 import { FunctionLibrary } from '../formula/expression';
+import { SheetCompare } from './compare-session';
+
 
 export const VIEW_TYPE_SHEET = 'sheetsmith-sheet';
 
@@ -187,6 +188,22 @@ export class SheetView extends TextFileView {
 	private posture = new ReaderPosture();
 
 	/**
+	 * This sheet's compare with a snapshot, on or off (`compare-session.ts`).
+	 * The view keeps the guards that refuse a write while it is on, the render
+	 * branch that hands it what to draw, and the `history` action.
+	 */
+	private compare: SheetCompare;
+	/** The `history` header action, which leaves a compare while one is on. */
+	private historyAction: HTMLElement;
+	/**
+	 * A polite live region outside the drawn content, which survives the redraw
+	 * leaving a compare, so the sentence saying why it left is still heard.
+	 */
+	private viewLive: HTMLElement;
+	/** Whether the last render found today's layout, which a compare needs. */
+	private layoutReady = false;
+
+	/**
 	 * What the last render knew about grants with spent records, so an edit that
 	 * ends one clears its record in the same write
 	 * (`docs/features/granted-temporary-points.md` D7). Null before a render and
@@ -273,7 +290,29 @@ export class SheetView extends TextFileView {
 		this.addAction('file-text', TEXT.openAsMarkdown, () => this.openAsMarkdown());
 		// Added after, so it sits beside **Open as Markdown**: the app puts each
 		// new action first (`docs/features/character-snapshots.md`).
-		this.addAction('history', TEXT.snapshots, () => this.openSnapshots('list'));
+		this.historyAction = this.addAction('history', TEXT.snapshots, () => {
+			if (this.compare.active) void this.leaveCompare('history');
+			else this.openSnapshots('list');
+		});
+		// Esc leaves a compare, registered on entering and removed on leaving
+		// (`enterCompare`), so the view answers it only where focus is in it.
+		this.scope = new Scope(this.app.scope);
+		this.viewLive = this.containerEl.createDiv({ cls: 'sheetsmith-sr-only' });
+		this.viewLive.setAttribute('aria-live', 'polite');
+		this.compare = new SheetCompare({
+			app: this.app,
+			contentEl: this.contentEl,
+			scope: () => this.scope,
+			path: () => this.file?.path ?? '',
+			flushSave: () => this.flushSave(),
+			renderSheet: () => this.renderSheet(),
+			paintHistory: (on) => this.paintHistory(on),
+			focusHistory: () => this.historyAction.focus(),
+			say: (sentence) => this.say(sentence),
+		});
+		// Registered through the view, so unloading it removes them: the compared
+		// snapshot's own file events and the stuck line's scroll listener.
+		this.compare.register(this);
 		// A form tag's text is picked against the fill the theme drew, so a theme
 		// or snippet change measures it again rather than waiting for a render
 		// (`placement-decorations.ts`, `pickTagText`).
@@ -296,6 +335,17 @@ export class SheetView extends TextFileView {
 	 */
 	onPaneMenu(menu: Menu, source: string): void {
 		super.onPaneMenu(menu, source);
+		// At the top of the pane section while comparing: a phone may show no
+		// header actions, so the way back has words here too.
+		if (this.compare.active) {
+			menu.addItem((item) =>
+				item
+					.setTitle(TEXT.backToNow)
+					.setIcon('history')
+					.setSection('pane')
+					.onClick(() => void this.leaveCompare('view')),
+			);
+		}
 		menu.addItem((item) =>
 			item
 				.setTitle(TEXT.openAsMarkdown)
@@ -321,7 +371,47 @@ export class SheetView extends TextFileView {
 	openSnapshots(focus: 'list' | 'label'): void {
 		const file = this.file;
 		if (!file) return;
-		openSnapshots(this.plugin, file, { from: 'sheet', source: this, focus });
+		openSnapshots(this.plugin, file, {
+			from: 'sheet',
+			source: this,
+			focus,
+			compare: {
+				offered: () => this.layoutReady,
+				compared: () => this.compare.file,
+				compareWith: (snapshot) => this.enterCompare(snapshot),
+			},
+		});
+	}
+
+	/** Whether this sheet is comparing with a snapshot, and which. */
+	comparedSnapshot(): TFile | null {
+		return this.compare.file;
+	}
+
+	/**
+	 * Put this sheet into compare with `file`, or switch the compare to it:
+	 * null once it has, or the sentence saying why not (`compare-session.ts`).
+	 */
+	enterCompare(file: TFile): Promise<string | null> {
+		return this.compare.enter(file);
+	}
+
+	/** Back to now (`compare-session.ts`); `redraw` false where the view is going anyway. */
+	leaveCompare(by: 'history' | 'view', redraw = true): Promise<void> {
+		return this.compare.leave(by, redraw);
+	}
+
+	/** The history icon in the accent and named *Back to now* while comparing. */
+	private paintHistory(on: boolean): void {
+		this.historyAction.toggleClass('is-active', on);
+		this.historyAction.toggleClass('sheetsmith-history-comparing', on);
+		this.historyAction.setAttribute('aria-label', on ? TEXT.backToNow : TEXT.snapshots);
+	}
+
+	/** A sentence in the view's own live region and in a notice. */
+	private say(sentence: string): void {
+		this.viewLive.setText(sentence);
+		new Notice(sentence);
 	}
 
 	getViewType(): string {
@@ -371,6 +461,9 @@ export class SheetView extends TextFileView {
 	 * leaves the edit outstanding, which is what the flag is for.
 	 */
 	async save(clear?: boolean): Promise<void> {
+		// Nothing saves while comparing (`docs/features/snapshot-compare.md` §
+		// Read-only, and the save guard); entering wrote what was pending.
+		if (this.compare.active) return;
 		if (!this.pendingSave) return;
 		await super.save(clear);
 		this.pendingSave = false;
@@ -404,6 +497,8 @@ export class SheetView extends TextFileView {
 		this.pendingSave = false;
 		this.renderId++;
 		this.posture.clear();
+		// Another file in the leaf leaves a compare, which is per open sheet.
+		void this.leaveCompare('view', false);
 		this.grants = null;
 		// An undo offered on the note being left has nothing to restore into.
 		this.undoExpectation = null;
@@ -421,6 +516,7 @@ export class SheetView extends TextFileView {
 	}
 
 	async onClose(): Promise<void> {
+		void this.leaveCompare('view', false);
 		this.headlineFit?.disconnect();
 		closePopover();
 		closeAnchoredPanel();
@@ -567,6 +663,10 @@ export class SheetView extends TextFileView {
 		// would strand it over a cell that no longer exists.
 		closePopover();
 		root.empty();
+		this.layoutReady = loadError === null && layout !== null;
+		// Today's layout gone or broken: the ordinary message, and no compare,
+		// which has nothing to draw with.
+		if (!this.layoutReady) void this.leaveCompare('view', false);
 		if (loadError !== null) {
 			this.renderMessage(loadError);
 			return;
@@ -589,11 +689,6 @@ export class SheetView extends TextFileView {
 			return;
 		}
 
-		// Created before the grid so the buttons sit above it, filled in once
-		// the components have been read and the name table built — a reset
-		// resolves formulas, so it needs both.
-		const triggerBar = root.createDiv('sheetsmith-triggers');
-
 		// One pass per render, begun before the first component draws and ended by
 		// the next render or by the file changing. Resolved against this note's own
 		// path, exactly as `linkContext` is, so a relative link or embed inside a
@@ -605,6 +700,20 @@ export class SheetView extends TextFileView {
 		const renderMarkdown = this.markdown.begin(this.file?.path ?? '', (target) =>
 			link.resolves(target),
 		);
+
+		// A compare draws instead of the live sheet: no trigger bar, no grant
+		// bookkeeping and no promoted-field write, since nothing saves.
+		if (this.compare.active) {
+			this.headlineFit ??= createHeadlineFit(resizeObserverOf(root));
+			this.compare.draw({ note, layout, link, renderMarkdown, headlineFit: this.headlineFit });
+			restorePosture(root, posture);
+			return;
+		}
+
+		// Created before the grid so the buttons sit above it, filled in once
+		// the components have been read and the name table built — a reset
+		// resolves formulas, so it needs both.
+		const triggerBar = root.createDiv('sheetsmith-triggers');
 
 		// What a formula field on the sheet may name, built once per render by the
 		// assembly the layout editor uses, and read only when a popup answers.
@@ -930,6 +1039,8 @@ export class SheetView extends TextFileView {
 	 */
 	private commit(text: string, redraw = true): void {
 		if (text === this.data) return;
+		// The save guard's other half: nothing reaches the note while comparing.
+		if (this.compare.active) return;
 		/*
 		 * A write the plugin made as its own *output* carries a standing undo's
 		 * expectation forward with it, and the promoted-field write is the only

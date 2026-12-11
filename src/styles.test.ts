@@ -44,10 +44,8 @@ function selectors(): string[] {
 	for (const match of withoutComments.matchAll(/(^|[}{;])([^{}@;]+)\{/gm)) {
 		const raw = (match[2] ?? '').trim();
 		if (raw === '' || raw.startsWith('@')) continue;
-		for (const part of raw.split(',')) {
-			const selector = part.trim();
-			if (selector !== '') found.push(selector);
-		}
+		// Split at top-level commas only: a comma inside `:is()` is not a list's.
+		found.push(...selectorList(raw));
 	}
 	return found;
 }
@@ -3790,7 +3788,11 @@ describe("a Record set's stacking tiers", () => {
 		const read = new Map<string, string[]>();
 		for (const rule of all) {
 			for (const one of declarations(rule.body)) {
-				if (one.startsWith('--')) continue;
+				// A stacked value's own definition is not a read of one. A custom
+				// property that reads a stacked value is (the row's
+				// `--sheetsmith-record-remove-margin`, which the delete control and a
+				// compare tag before it both take), so it counts like any reader.
+				if (/^--sheetsmith-record-stacked-/.test(one)) continue;
 				for (const match of one.matchAll(/var\(\s*(--sheetsmith-record-stacked-[\w-]+)\s*(,?)/g)) {
 					const name = match[1] ?? '';
 					// No fallback means the property is unset whenever the switch is
@@ -4154,6 +4156,7 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-stat-block-brief',
 		'sheetsmith-stat-block-disclosure',
 		'sheetsmith-group-chip-remove',
+		'sheetsmith-compare-strip-more',
 	];
 	/**
 	 * Classes on a sheet `<button>` that set no padding of their own: the four
@@ -4166,6 +4169,11 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-panel-confirm',
 		'sheetsmith-panel-remove',
 		'sheetsmith-track-harm',
+		// A snapshot compare's **Hide marks** and **Back to now**, app buttons.
+		'sheetsmith-compare-hide',
+		'sheetsmith-compare-back',
+		'sheetsmith-compare-back-line',
+		'sheetsmith-compare-back-banner',
 	];
 	/**
 	 * The layout editor pane's own buttons that set padding
@@ -5665,7 +5673,13 @@ describe('the stat block under Every form (docs/features/character-forms.md)', (
 
 describe('a table row\'s tag lane (docs/features/table-row-end-room.md)', () => {
 	it('declares the lane once, in the tag\'s own size token', () => {
-		const declared = rules(CSS_WITHOUT_COMMENTS).filter((rule) => /--sheetsmith-tag-lane:/.test(rule.body));
+		// Sized once. The one other declaration collapses it to nothing while a
+		// snapshot compare's marks show, and sizes nothing.
+		const all = rules(CSS_WITHOUT_COMMENTS).filter((rule) => /--sheetsmith-tag-lane:/.test(rule.body));
+		const declared = all.filter((rule) => !/--sheetsmith-tag-lane:\s*0px/.test(rule.body));
+		expect(all.filter((rule) => !declared.includes(rule)).map((rule) => rule.selector)).toEqual([
+			'.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-in-play-lane',
+		]);
 		expect(declared).toHaveLength(1);
 		expect(declared[0]?.body).toMatch(/--sheetsmith-tag-lane:\s*calc\([\d.]+ \* var\(--font-ui-smaller\)\)/);
 	});
@@ -5689,6 +5703,297 @@ describe('a table row\'s tag lane (docs/features/table-row-end-room.md)', () => 
 		expect(declarations(tag?.body ?? '')).toEqual(
 			expect.arrayContaining(['max-width: var(--sheetsmith-tag-lane)', 'z-index: auto']),
 		);
+	});
+});
+
+describe("a snapshot compare's Back to now at phone width (docs/features/snapshot-compare.md § Phone width)", () => {
+	const all = rules(CSS_WITHOUT_COMMENTS);
+	const PHONE = '@container sheetsmith-sheet (max-width: 480px)';
+	const at = (selector: string, phone: boolean): Rule | undefined =>
+		all.find((rule) => rule.selector === selector && rule.context.includes(PHONE) === phone);
+
+	it("pins the controls line flush with the scroller's visible top, opaque across it", () => {
+		const line = all.find((rule) => rule.selector === '.sheetsmith-compare-controls' && rule.context.length === 0);
+		// Obsidian's `.view-content` block-start padding, the token, not 12px.
+		expect(line?.body).toMatch(/position:\s*sticky/);
+		expect(line?.body).toMatch(/top:\s*calc\(-1 \* var\(--size-4-3\)\)/);
+		expect(line?.body).toMatch(/background-color:\s*var\(--background-primary\)/);
+		// Full width on its background; the sheet's cap is its padding, not its width.
+		expect(line?.body).not.toMatch(/(^|[\s;])max-width:/);
+		expect(line?.body).toMatch(/padding-inline:\s*max\(0px, calc\(\(100% - var\(--sheetsmith-sheet-max-width\)\) \/ 2\)\)/);
+		for (const rule of all.filter((one) => one.selector === '.sheetsmith-compare-controls' && one.context.length > 0)) {
+			expect(rule.body, rule.context.join(' ')).not.toMatch(/(^|[^-])top:|position:/);
+		}
+	});
+
+	it('draws a stuck line its lower rule without changing its size', () => {
+		const line = all.find((rule) => rule.selector === '.sheetsmith-compare-controls' && rule.context.length === 0);
+		const stuck = all.find((rule) => rule.selector === '.sheetsmith-compare-controls.is-stuck');
+		// The same inset shadow at rest, transparent, so sticking changes a colour only.
+		expect(line?.body).toMatch(/box-shadow:\s*inset 0 -1px 0 transparent/);
+		expect(stuck?.body).toMatch(/box-shadow:\s*inset 0 -1px 0 var\(--background-modifier-border\)/);
+		expect(declarations(stuck?.body ?? '').map((one) => one.split(':')[0])).toEqual(['box-shadow']);
+	});
+
+	it('keeps Previous, the count and Next together, in DOM order, at every width', () => {
+		expect(all.filter((rule) => /sheetsmith-compare-(previous|count|next)/.test(rule.selector) && /(^|[\s;])order:/.test(rule.body))).toEqual([]);
+		const count = all.find((rule) => rule.selector === '.sheetsmith-compare-count' && rule.context.length === 0);
+		expect(count?.body).toMatch(/flex:\s*0 1 auto/);
+		const hide = all.find((rule) => rule.selector === '.sheetsmith-compare-hide' && rule.context.length === 0);
+		expect(hide?.body).toMatch(/margin-inline-start:\s*auto/);
+	});
+
+	it('hides marks without moving anything but the struck records', () => {
+		// Struck records leave by owner decision; everything else Hide marks hides
+		// keeps its space, so `display: none` names only them.
+		const hiding = all.filter(
+			(rule) => /\.sheetsmith-marks-hidden(?!\))/.test(rule.selector) && /display:\s*none/.test(rule.body),
+		);
+		expect(hiding.map((rule) => rule.selector)).toEqual(['.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-struck']);
+		const key = all.find((rule) => rule.selector === '.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-key');
+		expect(key?.body).toMatch(/visibility:\s*hidden/);
+	});
+
+	it('keeps the controls line one row at every width: nothing lets it wrap', () => {
+		const line = all.filter((rule) => rule.selector === '.sheetsmith-compare-controls');
+		expect(line.find((rule) => rule.context.length === 0)?.body).toMatch(/flex-wrap:\s*nowrap/);
+		for (const rule of all.filter((one) => one.selector.includes('sheetsmith-compare-controls'))) {
+			expect(rule.body, rule.selector).not.toMatch(/flex-wrap:\s*wrap/);
+		}
+	});
+
+	it('draws the controls line one at full width and the banner one on a phone, never both', () => {
+		expect(at('.sheetsmith-compare-back-banner', false)?.body).toMatch(/display:\s*none/);
+		expect(at('.sheetsmith-compare-back-line', false)).toBeUndefined();
+		expect(at('.sheetsmith-compare-back-line', true)?.body).toMatch(/display:\s*none/);
+		expect(at('.sheetsmith-compare-back-banner', true)?.body).toMatch(/display:\s*inline-flex/);
+		expect(at('.sheetsmith-compare-back-banner', true)?.body).toMatch(/min-height:\s*44px/);
+	});
+
+	it("draws +N more as accent text with no fill, past the app's button rule", () => {
+		// `button:not(.clickable-icon)` is (0,1,1): a lone class loses to it.
+		const more = at('.sheetsmith-view .sheetsmith-compare-strip-more.sheetsmith-compare-strip-more', false);
+		expect(more?.body).toMatch(/background:\s*none/);
+		expect(more?.body).toMatch(/box-shadow:\s*none/);
+		expect(more?.body).toMatch(/color:\s*var\(--text-accent\)/);
+		const lone = at('.sheetsmith-compare-strip-more', false);
+		expect(lone?.body).not.toMatch(/background|box-shadow|(^|[^-])color:/);
+		expect(lone?.body).toMatch(/margin-top:\s*var\(--size-2-1\)/);
+	});
+
+	it("truncates a compare's label on a phone, and only there", () => {
+		const label = at('.sheetsmith-comparing .sheetsmith-snapshot-banner .sheetsmith-snapshot-label', true);
+		expect(label?.body).toMatch(/text-overflow:\s*ellipsis/);
+		expect(label?.body).toMatch(/white-space:\s*nowrap/);
+		expect(label?.body).toMatch(/overflow:\s*hidden/);
+		expect(at('.sheetsmith-comparing .sheetsmith-snapshot-banner .sheetsmith-snapshot-label', false)).toBeUndefined();
+		// The label shares its line and may shrink to make room.
+		expect(at('.sheetsmith-snapshot-heading > .sheetsmith-snapshot-label', false)?.body).toMatch(/min-width:\s*0/);
+	});
+});
+
+describe('a read field in a frozen view shows no edit box (docs/features/snapshot-compare.md § Read-only, and the save guard)', () => {
+	const all = rules(CSS_WITHOUT_COMMENTS);
+	const FROZEN = '.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) .sheetsmith-grid ';
+	const STATES = /:(hover|focus|focus-visible|focus-within|active)\b/;
+	const CHROME = /(^|[\s;])(border(-[a-z-]*)?|background(-color)?|box-shadow)\s*:/;
+	const field = all.find((rule) => rule.selector === `${FROZEN}:is(input, textarea):read-only:is(:hover, :focus, :active)`);
+	// Obsidian's `input[type=text]:focus` and `:active`, which outweigh every resting field rule.
+	const APP: [number, number, number] = [0, 2, 1];
+
+	it('holds every read-only field at its rest: no fill, no border, no shadow', () => {
+		expect(declarations(field?.body ?? '')).toEqual([
+			'border-color: transparent',
+			'background-color: transparent',
+			'box-shadow: none',
+		]);
+		// The transparent focus outline is forced colors' one indicator, so it stays.
+		expect(field?.body).not.toMatch(/outline/);
+	});
+
+	it("outweighs every field's own hover and focus chrome, and the app's", () => {
+		const own = specificity(selectorList(field?.selector ?? '')[0] ?? '');
+		expect(heavier(own, APP)).toBe(true);
+		const fieldRules = all.filter(
+			(rule) =>
+				!rule.selector.startsWith(FROZEN) &&
+				CHROME.test(rule.body) &&
+				selectorList(rule.selector).some((one) => /-input\b|\.sheetsmith-pool-current\b/.test(one) && STATES.test(one)),
+		);
+		expect(fieldRules.length).toBeGreaterThanOrEqual(8);
+		for (const rule of fieldRules) {
+			for (const one of selectorList(rule.selector).filter((sel) => STATES.test(sel))) {
+				expect(heavier(own, specificity(one)), one).toBe(true);
+			}
+		}
+	});
+
+	it("keeps a Passport value's tag, a coarse Table cell's rule and a pill's surface", () => {
+		const passport = all.find((rule) => rule.selector === `${FROZEN}.sheetsmith-passport-input:read-only:is(:hover, :focus, :active)`);
+		expect(declarations(passport?.body ?? '')).toEqual(['border-color: var(--tag-border-color)', 'background-color: var(--tag-background)']);
+		const coarse = all.find((rule) => rule.selector === `${FROZEN}.sheetsmith-table-input:read-only:is(:hover, :focus, :active)`);
+		expect(coarse?.context).toEqual(['@media (pointer: coarse)']);
+		expect(coarse?.body).toMatch(/border-bottom-color:\s*var\(--background-modifier-border\)/);
+		const pills = all.filter((rule) => rule.selector.startsWith(FROZEN) && rule.selector.includes('.sheetsmith-pool-temp'));
+		expect(pills.map((rule) => declarations(rule.body)).flat()).toEqual(
+			expect.arrayContaining(['background-color: var(--background-primary)', 'box-shadow: none', 'border-color: var(--background-modifier-border)', 'border-color: var(--text-muted)']),
+		);
+		const pillWeight = Math.min(...pills.map((rule) => specificity(selectorList(rule.selector)[0] ?? '')[1]));
+		for (const rule of all.filter(
+			(one) => !one.selector.startsWith(FROZEN) && CHROME.test(one.body) && /(\.sheetsmith-card-value|\.sheetsmith-pool-temp):(hover|focus-within)/.test(one.selector),
+		)) {
+			for (const one of selectorList(rule.selector)) expect(pillWeight, one).toBeGreaterThan(specificity(one)[1]);
+		}
+	});
+
+	it('reaches only a frozen view: a live sheet keeps its edit box', () => {
+		const frozen = all.filter((rule) => rule.selector.includes(':read-only:is(:hover') || rule.selector.includes(':is(:hover, :focus-within)'));
+		expect(frozen.length).toBe(6);
+		for (const rule of frozen) expect(rule.selector.startsWith(FROZEN), rule.selector).toBe(true);
+	});
+});
+
+describe("a tag declared inside its frame sits inside it, and a Pool declares so (docs/features/snapshot-compare.md § The marks)", () => {
+	const all = rules(CSS_WITHOUT_COMMENTS);
+	const TAGS = ":is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)";
+
+	it('reads the declaration, not a component: on a frozen sheet, inside the frame at its bottom inline end', () => {
+		const frozen = all.find(
+			(rule) => rule.selector === `.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) [data-sheetsmith-frame='inside'] > ${TAGS}`,
+		);
+		expect(declarations(frozen?.body ?? '')).toEqual([
+			'inset-block-start: auto',
+			'inset-block-end: var(--sheetsmith-tag-inside-end, var(--size-4-2))',
+			'inset-inline-start: auto',
+			'inset-inline-end: var(--size-4-2)',
+			'transform: none',
+		]);
+		// No component is named by a tag-placing rule, and nothing hangs a Pool's tag outside it.
+		expect(all.filter((rule) => /\.sheetsmith-pool\s*(~|\+|>)/.test(rule.selector) && rule.selector.includes('mark'))).toEqual([]);
+	});
+
+	it("keeps a live form tag at the shipped top inline-start corner, clear of the live steppers", () => {
+		const live = all.find(
+			(rule) => rule.selector === ".sheetsmith-view [data-sheetsmith-frame='inside'] > .sheetsmith-in-play-mark[aria-hidden='true']",
+		);
+		expect(declarations(live?.body ?? '')).toEqual([
+			'inset-block-start: var(--size-2-2)',
+			'inset-block-end: auto',
+			'inset-inline-start: var(--size-2-2)',
+			'inset-inline-end: auto',
+			'transform: none',
+		]);
+		// Only the frozen rule moves a tag to the bottom inline end: no unscoped
+		// inside rule reaches the bottom, so a live sheet never takes it.
+		const toBottom = all.filter(
+			(rule) => rule.selector.includes("[data-sheetsmith-frame='inside']") && /inset-block-end:\s*var/.test(rule.body),
+		);
+		expect(toBottom.map((rule) => rule.selector)).toEqual([
+			`.sheetsmith-view:is(.sheetsmith-snapshot, .sheetsmith-comparing) [data-sheetsmith-frame='inside'] > ${TAGS}`,
+		]);
+	});
+
+	it("puts a Pool's tag above its bar, which ends at the padding edge", () => {
+		const pool = all.find((rule) => rule.selector === '.sheetsmith-pool' && rule.context.length === 0);
+		expect(pool?.body).toMatch(/--sheetsmith-tag-inside-end:\s*calc\(3px \+ var\(--size-2-1\)\)/);
+		const track = all.find((rule) => rule.selector === '.sheetsmith-pool-track' && rule.context.length === 0);
+		// The bar the inset clears: 3px tall, bled to the padding edge.
+		expect(track?.body).toMatch(/height:\s*3px/);
+	});
+});
+
+describe('a snapshot compare steps the form tint aside (docs/features/snapshot-compare.md)', () => {
+	const all = rules(CSS_WITHOUT_COMMENTS);
+	const ON = '.sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden)';
+	const find = (selector: string): Rule | undefined => all.find((rule) => rule.selector === selector);
+
+	it('hides an in-play fill, outline, row tint and tag while marks show, and only then', () => {
+		// Every step-aside rule is scoped to marks showing, so Hide marks, which
+		// flips the one class, shows the forms as they were with no redraw.
+		expect(find(`${ON} .sheetsmith-in-play:not(.sheetsmith-compare-changed):not(tr)`)?.body).toMatch(
+			/background-image:\s*none[\s\S]*outline:\s*none/,
+		);
+		expect(find(`${ON} tr.sheetsmith-in-play > :is(th, td)`)?.body).toMatch(/background-image:\s*none/);
+		expect(find(`${ON} .sheetsmith-in-play-mark[aria-hidden='true']`)?.body).toMatch(/display:\s*none/);
+		// A frozen sheet's placement of an `inside` tag is not a step-aside: it
+		// holds with marks hidden too, where the form's tag shows again.
+		const stepAside = all.filter(
+			(rule) => /sheetsmith-comparing/.test(rule.selector) && /sheetsmith-in-play/.test(rule.selector) && !rule.selector.includes('[data-sheetsmith-frame'),
+		);
+		for (const rule of stepAside) expect(rule.selector, rule.selector).toContain(':not(.sheetsmith-marks-hidden)');
+	});
+
+	it("collapses a row-end tag's lane with its tag, so no column moves", () => {
+		const lane = find(`${ON} .sheetsmith-in-play-lane`);
+		expect(lane?.body).toMatch(/--sheetsmith-tag-lane:\s*0px/);
+		expect(lane?.body).toMatch(/--sheetsmith-tag-gap:\s*0px/);
+	});
+
+	it("centres a removed record's tag in its row, just before the reserved delete slot, out of flow", () => {
+		const row = all.find((rule) => rule.selector === '.sheetsmith-view .sheetsmith-compare-mark.sheetsmith-compare-mark-row');
+		expect(row?.body).toMatch(/inset-block-start:\s*50%/);
+		expect(row?.body).toMatch(/inset-block-end:\s*auto/);
+		expect(row?.body).toMatch(/transform:\s*translateY\(-50%\)/);
+		// Every track before the delete slot, on the row's first line, ending a gap before the slot.
+		expect(row?.body).toMatch(/grid-column:\s*1 \/ -2/);
+		expect(row?.body).toMatch(/grid-row:\s*1/);
+		expect(row?.body).toMatch(/inset-inline-end:\s*calc\(-1 \* var\(--sheetsmith-record-remove-margin, var\(--size-4-5\)\)\)/);
+		// The slot's leading margin it is pulled past is that same property.
+		const slot = all.find((rule) => rule.selector === '.sheetsmith-view .sheetsmith-record-remove' && /margin-left/.test(rule.body));
+		expect(slot?.body).toMatch(/margin-left:\s*var\(--sheetsmith-record-remove-margin, var\(--size-4-5\)\)/);
+	});
+
+	it('mutes a struck record as an added placeholder is, and draws a removed one with no rule of its own', () => {
+		const struck = all.filter((rule) => /\.sheetsmith-compare-struck/.test(rule.selector) && /line-through/.test(rule.body));
+		for (const rule of struck) expect(rule.body).toMatch(/color:\s*var\(--text-muted\)/);
+		expect(all.filter((rule) => /sheetsmith-compare-(removed|faint)/.test(rule.selector))).toEqual([]);
+	});
+
+	/*
+	 * **No compare mark changes layout** (`docs/UI.md` § Compare): a mark is an
+	 * outline, an inset shadow, a fill, a colour or a strike, never a border,
+	 * padding or margin, so a marked record and an unmarked one are the same
+	 * size and Previous and Next move nothing. Read on every rule whose subject
+	 * is a marked box; a tag is out of flow, so its own padding moves nothing.
+	 */
+	it('sets no border, padding or margin on any compare-marked box', () => {
+		const MARKED = /\.sheetsmith-(compare-(changed|marked|struck|removed|layout-added)|placement-tag-anchor)\b/;
+		const subject = (selector: string): string => selector.trim().split(/\s+|>|\+|~/).filter(Boolean).pop() ?? '';
+		const moves = (line: string): boolean =>
+			/^(border|padding|margin)(-[a-z-]+)?:/.test(line) &&
+			!/^border(-[a-z-]+)?-(radius|color|style):/.test(line) &&
+			!/^border-(radius|color|style):/.test(line) &&
+			!/:\s*0(px)?$/.test(line);
+		const marked = all.filter((rule) => selectorList(rule.selector).some((one) => MARKED.test(subject(one))));
+		// The changed box's tint, the struck strike, the added outline and the tag's host at least.
+		expect(marked.length).toBeGreaterThan(4);
+		const offending = marked
+			.filter((rule) => declarations(rule.body).some(moves))
+			.map((rule) => `${rule.selector} { ${rule.body.trim()} }`);
+		expect(offending).toEqual([]);
+	});
+
+	it("strikes a struck record's field values in the body as on the summary, and never its prose", () => {
+		const struck = all.filter((rule) => /\.sheetsmith-compare-struck/.test(rule.selector) && /line-through/.test(rule.body));
+		const selector = struck.map((rule) => rule.selector).join(',');
+		expect(selector).toContain('> .sheetsmith-record-summary');
+		expect(selector).toContain('> .sheetsmith-record-body > .sheetsmith-record-body-fields .sheetsmith-record-field');
+		// The body's prose is not struck: every body selector reaches only its field block.
+		for (const one of selector.split(',').filter((part) => part.includes('sheetsmith-record-body'))) {
+			expect(one).toContain('.sheetsmith-record-body-fields');
+		}
+	});
+
+	it("strikes a field's value and never its label", () => {
+		// A strike on the field reaches its label, a flex item it propagates into
+		// and a `none` cannot take back, so no struck subject is a field or label.
+		const subjects = all
+			.filter((rule) => /\.sheetsmith-compare-struck/.test(rule.selector) && /line-through/.test(rule.body))
+			.flatMap((rule) => selectorList(rule.selector))
+			.map((one) => one.trim().split(/\s+|>/).filter(Boolean).pop() ?? '');
+		expect(subjects.filter((one) => /^(\.sheetsmith-record-field|\.sheetsmith-card-abbreviation)$/.test(one))).toEqual([]);
+		expect(subjects).toContain(':not(.sheetsmith-card-abbreviation)');
+		expect(subjects.filter((one) => one.includes('sheetsmith-card-abbreviation') && !one.startsWith(':not('))).toEqual([]);
 	});
 });
 
@@ -5728,7 +6033,8 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 		const outline = more.find((rule) => /outline-width:\s*2px/.test(rule.body));
 		// The box and a row's cells both lose the fill; the box doubles its outline.
 		expect(fill?.selector).toContain('tr.sheetsmith-in-play > td');
-		expect(outline?.selector).toBe('.sheetsmith-view .sheetsmith-in-play:not(tr)');
+		// Shared with a snapshot compare's changed box through `:is()`.
+		expect(outline?.selector).toBe('.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr)');
 		// A row's cells thicken their share of the outline the same way.
 		const edge = more.find((rule) => /--sheetsmith-in-play-edge:\s*2px/.test(rule.body));
 		expect(edge?.selector).toContain('tr.sheetsmith-in-play > th');
@@ -5761,9 +6067,11 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 		expect(rowCells?.body).toMatch(/box-shadow:[^;]*inset/);
 		// The row itself draws neither, which is what made a second layer.
 		const box = tint.find((rule) => rule.context.length === 0 && /outline:/.test(rule.body));
-		expect(box?.selector).toBe('.sheetsmith-view .sheetsmith-in-play:not(tr)');
+		expect(box?.selector).toBe('.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr)');
 		// And forced colors, which drops the shadow, rules the row top and bottom.
-		const forced = tint.find((rule) => rule.context.includes('@media (forced-colors: active)'));
+		const forced = tint.find(
+			(rule) => rule.context.includes('@media (forced-colors: active)') && /border-bottom-color:/.test(rule.body),
+		);
 		expect(forced?.selector).toContain('tr.sheetsmith-in-play-above > th');
 		expect(forced?.body).toMatch(/border-bottom-color:\s*Highlight/);
 		// And at each end, which the shadows drew, so the row is closed all round.
@@ -5772,6 +6080,22 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 		const end = forcedRules.find((rule) => /border-inline-end:\s*1px solid Highlight/.test(rule.body));
 		expect(start?.selector).toBe('.sheetsmith-view tr.sheetsmith-in-play > :first-child');
 		expect(end?.selector).toBe('.sheetsmith-view tr.sheetsmith-in-play > :last-child');
+	});
+
+	it("keeps a form's box and a compare's changed box outlined in the system highlight under forced colors", () => {
+		// The outline's own colour is an author colour, which the mode repaints in
+		// its text colour; a system colour named in the mode's query is kept.
+		const forced = rules(CSS_WITHOUT_COMMENTS).find(
+			(rule) =>
+				rule.context.includes('@media (forced-colors: active)') &&
+				rule.selector === '.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr)',
+		);
+		expect(forced?.body).toMatch(/outline-color:\s*Highlight/);
+		// After the box's own outline, at the same weight, so it wins.
+		const box = CSS_WITHOUT_COMMENTS.indexOf('.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {');
+		const override = CSS_WITHOUT_COMMENTS.indexOf('outline-color: Highlight;', box);
+		expect(box).toBeGreaterThan(-1);
+		expect(override).toBeGreaterThan(box);
 	});
 
 	it('closes a Roster band head on all four sides and tags it at its line\'s start', () => {
@@ -5929,7 +6253,9 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 
 	it('lays the pill over its box, taking no room', () => {
 		const pill = tint.find(
-			(rule) => rule.context.length === 0 && rule.selector === ".sheetsmith-view .sheetsmith-in-play-mark[aria-hidden='true']",
+			(rule) =>
+				rule.context.length === 0 &&
+				rule.selector === ".sheetsmith-view :is(.sheetsmith-in-play-mark[aria-hidden='true'], .sheetsmith-compare-mark)",
 		);
 		expect(pill?.body).toMatch(/position:\s*absolute/);
 		// A neutral chip in the theme's own text with a coloured edge, never
@@ -5969,7 +6295,9 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 		// text size, and hit-testable, so a clipped name's reveal answers it.
 		expect(pill?.body).toMatch(/font-size:\s*var\(--font-ui-smaller\)/);
 		expect(pill?.body).not.toMatch(/pointer-events/);
-		const host = tint.find((rule) => rule.selector === '.sheetsmith-view .sheetsmith-in-play-marked:not(tr)');
+		const host = tint.find(
+			(rule) => rule.selector === '.sheetsmith-view :is(.sheetsmith-in-play-marked, .sheetsmith-compare-marked):not(tr)',
+		);
 		expect(host?.body).toMatch(/position:\s*relative/);
 	});
 
@@ -5977,14 +6305,14 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 		// A Roster card carries the tag for its rows as for its score, and at
 		// the bottom corner the tag cannot read as the score having moved
 		// (`docs/features/character-forms.md`, "Row first"). Only a row's tag,
-		// which rides its line, and a Pool's, whose bottom holds the bar, may
-		// set a top inset.
+		// which rides its line, and a tag its frame declares `inside` (a Pool,
+		// whose live bottom row holds the steppers), may set a top inset.
 		const tops = rules(CSS_WITHOUT_COMMENTS).filter(
 			(rule) => rule.selector.includes('.sheetsmith-in-play-mark') && /inset-block-start\s*:/.test(rule.body),
 		);
 		expect(tops.length).toBeGreaterThan(1);
 		for (const rule of tops) {
-			expect(rule.selector).toMatch(/\.sheetsmith-in-play-mark-inline|\.sheetsmith-pool\s*>/);
+			expect(rule.selector).toMatch(/\.sheetsmith-in-play-mark-inline|\[data-sheetsmith-frame='inside'\]\s*>/);
 		}
 	});
 });

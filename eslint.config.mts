@@ -532,6 +532,33 @@ export default defineConfig(
 								 * and touching no file.
 								 */
 								'!./group-chips',
+								/*
+								 * **The three stamps a snapshot compare finds a part,
+								 * its name and a derived number by**
+								 * (`docs/features/snapshot-compare.md` § How a component
+								 * takes part): an attribute each and one writer each,
+								 * shared by Card set, Record set, Table and the card
+								 * face, and read by the view's compare pass. A spelling,
+								 * so §1's one-step tier puts it in one place. In no
+								 * registry, declaring no `ComponentDefinition`,
+								 * importing nothing and touching no file.
+								 */
+								'!./compare-part',
+								/*
+								 * **The merge of parts added since into a frozen
+								 * list**, the one placement rule Card set, Record set
+								 * and Table share for a part only today's layout has.
+								 * Pure: no DOM, in no registry, declaring no
+								 * `ComponentDefinition`, importing nothing.
+								 */
+								'!./compare-merge',
+								/*
+								 * **The mark on a box marked whole**, the one rule
+								 * Card and Pool share for when *Now X* is said. Pure:
+								 * no DOM, in no registry, declaring no
+								 * `ComponentDefinition`, importing only types.
+								 */
+								'!./compare-whole',
 								'!../components/column-types',
 								'!../components/level-ring',
 								'!../components/card-face',
@@ -558,6 +585,9 @@ export default defineConfig(
 								'!../components/zone-rules',
 								'!../components/member-groups',
 								'!../components/group-chips',
+								'!../components/compare-part',
+								'!../components/compare-merge',
+								'!../components/compare-whole',
 							],
 							message:
 								'A component must not import another component. Move the shared behaviour into a module named for what it does — a sibling painter, or src/interaction/ — and import that from both.',

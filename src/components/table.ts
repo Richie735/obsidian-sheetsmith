@@ -45,6 +45,7 @@ import { displayText, hasLink } from '../parse/wikilink';
 import { ColumnType, PUBLISHABLE_TYPES, TOTALLED_TYPES } from './column-types';
 import { boundedText, formatComputed, typedValue, typeOf } from './typed-value';
 import {
+	CompareMark,
 	ComponentConfig,
 	ComponentDefinition,
 	FieldResolver,
@@ -67,6 +68,8 @@ import { markWriteOnly } from '../interaction/write-only';
 import { armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
 import { levelCount, levelName, levelOf, parseLevel } from './level-ring';
 import { paintLinkedText } from './linked-text';
+import { mergeAddedParts } from './compare-merge';
+import { stampCompareName, stampComparePart, stampFrame } from './compare-part';
 import {
 	stampModifiedHost,
 	applying,
@@ -378,6 +381,18 @@ function rowLabel(label: string): string {
  * in every layout into a text column, silently."
  */
 const columnType = typeOf;
+
+/*
+ * The compare keys of a column and a declared row: what `compare` names an
+ * added one by and what `render` stamps it with, spelled once so the two
+ * cannot drift and leave a mark with no box to land on (snapshot-compare.md).
+ */
+function columnPartKey(column: TableColumn): string {
+	return column.key.toLowerCase();
+}
+function rowPartKey(row: TableRow): string {
+	return (row.label ?? '').trim().toLowerCase();
+}
 
 /** Columns whose values live in the note. Computed ones are never stored. */
 function storedColumns(config: TableConfig): TableColumn[] {
@@ -1732,6 +1747,67 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 	},
 
 	/*
+	 * **Marked whole, if any cell differs, and never by row**
+	 * (`docs/features/snapshot-compare.md` § The marks): a row is identified by
+	 * its position, so a row inserted since would mark every row under it as
+	 * changed. Only the stored columns the frozen layout declares are read, so a
+	 * column added since is not a difference.
+	 *
+	 * **A column or a declared row only today's layout has is merged in**,
+	 * empty and dimmed at today's place: a column with its formula taken off,
+	 * drawn as an empty text column where it was computed, and a row with its
+	 * named values taken off, so neither works today's formula out over the
+	 * frozen sheet.
+	 */
+	compare(then, now, frozen, today) {
+		const keys = storedColumns(frozen).map((column) => column.key.toLowerCase());
+		const rowsOf = (data: TableData | null): string[] => {
+			const held = data?.rows ?? {};
+			const count = Object.keys(held).length === 0 ? 0 : Math.max(...Object.keys(held).map(Number)) + 1;
+			return Array.from({ length: count }, (_none, at) => {
+				const row = held[at];
+				return JSON.stringify([row?.name ?? '', ...keys.map((key) => row?.cells?.[key] ?? '')]);
+			});
+		};
+		const marks: CompareMark[] =
+			JSON.stringify(rowsOf(then)) === JSON.stringify(rowsOf(now))
+				? []
+				: [{ part: null, kind: 'changed', now: null }];
+		const columns = mergeAddedParts(
+			frozen.columns ?? [],
+			today.columns ?? [],
+			columnPartKey,
+			(column): TableColumn => {
+				const { formula: _formula, ...rest } = column;
+				return columnType(column) === 'computed' ? { ...rest, type: 'text' } : rest;
+			},
+		);
+		const rows = mergeAddedParts(
+			frozen.rows ?? [],
+			today.rows ?? [],
+			rowPartKey,
+			(row): TableRow => {
+				const { values: _values, ...rest } = row;
+				return rest;
+			},
+		);
+		for (const key of columns.added) marks.push({ part: `column:${key}`, kind: 'layout-added', now: null });
+		for (const key of rows.added) marks.push({ part: `row:${key}`, kind: 'layout-added', now: null });
+		return {
+			drawConfig:
+				columns.added.length === 0 && rows.added.length === 0
+					? frozen
+					: {
+							...frozen,
+							...(columns.added.length === 0 ? {} : { columns: columns.merged }),
+							...(rows.added.length === 0 ? {} : { rows: rows.merged }),
+						},
+			draw: then,
+			marks,
+		};
+	},
+
+	/*
 	 * A published row's cell and a column total draw the note mark, after the
 	 * number or the control (`docs/features/modifier-notes.md`).
 	 */
@@ -1959,6 +2035,10 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				: 'sheetsmith-table-wrapper',
 			box,
 		);
+		// The table's frame, which a whole-table mark outlines: never the cell,
+		// which also holds the label strip. An open table's border is on its box,
+		// around the scroller and the add control; a closed one's on the scroller.
+		stampFrame(open ? box : wrapper);
 		// The name cell is pinned at the scroller's start, so a control focused
 		// behind it is scrolled clear (`ui/pinned-column-focus.ts`).
 		keepFocusClearOfPinned(wrapper, '.sheetsmith-table-name');
@@ -2000,6 +2080,9 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			const column = columns[entry] as TableColumn;
 			const heading = column.name ?? column.key;
 			const cell = element('th', '', head);
+			// The place a compare marks this column by, and where its name sits.
+			stampComparePart(cell, `column:${columnPartKey(column)}`);
+			stampCompareName(cell);
 			cell.classList.add(`sheetsmith-table-${columnType(column)}`);
 			// The cell itself always stays in flow — the hidden text goes in a
 			// span, because sr-only positions absolutely and a th taken out of
@@ -2305,6 +2388,12 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					? {}
 					: (data?.rows[rowView.at]?.cells ?? {});
 			const tr = element('tr', '', body);
+			// A declared row is a part a compare can find: one only today's
+			// layout declares is drawn dimmed (`docs/features/snapshot-compare.md`).
+			const declaredRow = rowIndex === null ? undefined : config.rows?.[rowIndex];
+			if (declaredRow !== undefined) {
+				stampComparePart(tr, `row:${rowPartKey(declaredRow)}`);
+			}
 
 			/** What is being typed in this row's cells, by column key. */
 			const drafts = new Map<string, string>();
@@ -2474,6 +2563,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				const column = columns[index] as TableColumn;
 				const type = columnType(column);
 				const td = element('td', `sheetsmith-table-${type}`, tr);
+				stampComparePart(td, `column:${columnPartKey(column)}`);
 				const raw = stored[column.key.toLowerCase()] ?? '';
 				const label = `${rowLabel(rowView.label)} ${column.name ?? column.key}`;
 
@@ -3174,6 +3264,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			const renderName = () => {
 				const cell = element('th', 'sheetsmith-table-name', tr);
 				cell.setAttribute('scope', 'row');
+				stampCompareName(cell);
 				if (!rowView.owned || (rowView.at === null && rowDraft === null)) {
 					// A declared row's name is static text from the layout, so it
 					// needs the display alone and no field to stack it over.
