@@ -80,6 +80,48 @@ describe('drawSnapshotBanner', () => {
 		expect(plain.querySelector('.sheetsmith-snapshot-heading')?.children.length).toBe(1);
 	});
 
+	it('draws drawLabel in the label’s place, before labelEnd, and no plain label with it', () => {
+		const root = document.body.createDiv();
+		drawSnapshotBanner(
+			root,
+			{ fields: { label: 'Level 5' }, basename: 'x' },
+			[],
+			(into) => into.createEl('button', { cls: 'sheetsmith-test-end' }),
+			(into, text) => into.createEl('select', { cls: 'sheetsmith-test-switch', attr: { 'data-text': text } }),
+		);
+		const heading = root.querySelector('.sheetsmith-snapshot-heading');
+		expect(Array.from(heading?.children ?? []).map((el) => el.className)).toEqual(['sheetsmith-test-switch', 'sheetsmith-test-end']);
+		expect(heading?.firstElementChild?.getAttribute('data-text')).toBe('Level 5');
+		expect(root.querySelector('.sheetsmith-snapshot-label')).toBeNull();
+	});
+
+	it('updates in place: the meta line and a plain label rewritten, the heading, its drawer and the live region kept', () => {
+		const root = document.body.createDiv();
+		const drawn = drawSnapshotBanner(root, { fields: { label: 'Level 5', taken: TAKEN }, basename: 'x' }, ['Comparing'], (into) =>
+			into.createEl('button', { cls: 'sheetsmith-test-end' }),
+		);
+		const heading = root.querySelector('.sheetsmith-snapshot-heading');
+		const label = root.querySelector('.sheetsmith-snapshot-label');
+		const end = root.querySelector('.sheetsmith-test-end');
+		drawn.update({ fields: { label: 'Session 12' }, basename: 'y' }, ['Comparing']);
+		expect(root.querySelector('.sheetsmith-snapshot-heading')).toBe(heading);
+		expect(root.querySelector('.sheetsmith-snapshot-label')).toBe(label);
+		expect(label?.textContent).toBe('Session 12');
+		expect(root.querySelector('.sheetsmith-test-end')).toBe(end);
+		expect(meta(root)).toBe('Comparing');
+		expect(drawn.banner.lastElementChild).toBe(drawn.live);
+		expect(root.querySelectorAll('.sheetsmith-snapshot-banner')).toHaveLength(1);
+	});
+
+	it('leaves a label drawn by drawLabel to its caller on update', () => {
+		const root = document.body.createDiv();
+		const drawn = drawSnapshotBanner(root, { fields: { label: 'Level 5' }, basename: 'x' }, [], undefined, (into, text) =>
+			into.createDiv({ cls: 'sheetsmith-test-switch', text }),
+		);
+		drawn.update({ fields: { label: 'Session 12' }, basename: 'y' }, []);
+		expect(root.querySelector('.sheetsmith-test-switch')?.textContent).toBe('Level 5');
+	});
+
 	it('ends with a polite live region and hands it back', () => {
 		const root = document.body.createDiv();
 		const { banner, live } = drawSnapshotBanner(root, { fields: {}, basename: 'a' }, []);

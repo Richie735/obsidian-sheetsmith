@@ -9,10 +9,12 @@
  * as Obsidian's link updating carried the property along. A cache read per
  * note, never a body read, as `layoutCandidates` costs.
  *
- * Three callers: the snapshots modal's list (`snapshot-modal.ts`), the take,
+ * Four callers: the snapshots modal's list (`snapshot-modal.ts`), the take,
  * which puts a new snapshot in the folder holding the newest of the
- * character's others (`snapshots.ts`), and the snapshot view, which asks
- * `snapshotCharacter` for its banner and its menu (`view/snapshot-view.ts`).
+ * character's others (`snapshots.ts`), the snapshot view, which asks
+ * `snapshotCharacter` for its banner and its menu (`view/snapshot-view.ts`),
+ * and the compare, whose banner switch lists the character's snapshots at each
+ * draw (`view/compare-session.ts`).
  */
 
 import { App, TFile } from 'obsidian';
