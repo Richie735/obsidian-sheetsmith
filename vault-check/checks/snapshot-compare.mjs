@@ -12,6 +12,18 @@
  * outside-render shots (§ No harness compare), so the shots here are the
  * design review's evidence.
  *
+ * **Switching snapshots** (`docs/features/snapshot-switcher.md` § Vault check)
+ * has two steps of its own and re-measures the phone step, where the heading
+ * line now holds the switch. **The banner's switch is not pressed with real
+ * input, and that is a gap**: on macOS a `<select>`'s list is a native menu,
+ * which CDP cannot press, and a real click would open it and block the run. So
+ * the select is focused through `evaluate` and its value set directly with a
+ * dispatched `change`, as **More options** is driven through `onPaneMenu`.
+ * Whether the native menu opens and lists what the select holds is left to
+ * the design review's eye and the land stop's phone. While comparing, the
+ * `history` action is **Back to now**, so the window-switch step opens the
+ * window from **More options → Snapshots** instead.
+ *
  * **What a run changes, and how it goes back.** Nothing a compare does writes.
  * The checks that write do so deliberately and on their own: step 7 writes
  * Mira's Level through `vault.modify`, step 12 trashes the snapshot through
@@ -51,8 +63,11 @@
  *   and 2nd only, a Card `speed` *Speed* (removed since), `armour_class`
  *   `10 + floor((abilities.DEX - 10) / 2)`, `notes` a Card, and `mod(x)` spelt
  *   `floor(x / 2) - 5`.
- * - `Sheetsmith snapshots/Mira/Mira - Session 12.md`, *Session 12*: today's
- *   layout over Mira's current body, so **No differences**.
+ * - `Sheetsmith snapshots/Mira/Mira - Session 12.md`, *Session 12*, taken
+ *   2026-12-08T20:00: today's layout over Mira's current body, so **No
+ *   differences**. Its stamp matters to the switch steps: it puts Session 12 in
+ *   *December 2026* and Level 5 in *November 2026*, the two groups the list
+ *   assertion reads.
  * - `Sunblade.md` at the vault root, already in the vault.
  */
 
@@ -458,8 +473,11 @@ const comparing = (ctx) => ctx.evaluate(`${ROOT}.classList.contains('sheetsmith-
 const chrome = (ctx) =>
 	ctx.evaluate(`(() => {
 		const root = ${ROOT};
+		// The plain label where the character has one snapshot, the switch's
+		// chosen option where it has more.
+		const select = root.querySelector('.sheetsmith-snapshot-switch-select');
 		return {
-			label: root.querySelector('.sheetsmith-snapshot-label')?.textContent ?? null,
+			label: select ? (select.options[select.selectedIndex]?.text ?? null) : (root.querySelector('.sheetsmith-snapshot-label')?.textContent ?? null),
 			meta: root.querySelector('.sheetsmith-snapshot-meta')?.textContent ?? null,
 			count: root.querySelector('.sheetsmith-compare-count-wide')?.textContent ?? null,
 			live: root.querySelector('.sheetsmith-snapshot-banner [aria-live]')?.textContent ?? null,
@@ -467,6 +485,37 @@ const chrome = (ctx) =>
 			more: root.querySelector('.sheetsmith-compare-strip-more')?.textContent ?? null,
 		};
 	})()`);
+
+/** The banner's switch, the select in the label's place. */
+const SWITCH = `${ROOT}.querySelector('.sheetsmith-snapshot-switch-select')`;
+
+/**
+ * Pick the option labelled `label` from the banner's switch: focus the select,
+ * set its value and dispatch `change`, since its list is a native menu CDP
+ * cannot press (the header's gap). Then wait for the compare to answer.
+ */
+async function pickSnapshot(ctx, label) {
+	const picked = await ctx.evaluate(`(() => {
+		const select = ${SWITCH};
+		const option = [...(select?.options ?? [])].find((one) => one.text === ${JSON.stringify(label)});
+		if (!option) return false;
+		select.focus();
+		select.value = option.value;
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		return true;
+	})()`);
+	if (!picked) throw new Error(`The banner's switch offered no ${label}.`);
+	await until(
+		async () => (await chrome(ctx)).live?.startsWith(`Comparing with ${label}:`) === true,
+		OPEN_BOUND_MS,
+		`Picking ${label} did not compare with it.`,
+	);
+	await wait(300);
+}
+
+/** The Tab set tab named `name`, as an expression. */
+const tabOf = (name) =>
+	`[...${ROOT}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
 
 /** Open the window from the history action and press the row labelled `label`, then wait for compare. */
 async function enterCompare(ctx, label = 'Level 5') {
@@ -1110,6 +1159,145 @@ export const checks = [
 		},
 	},
 	{
+		name: "the banner's switch lists the snapshots by month, newest first, and a pick compares in place on the same focused select",
+		async run(ctx) {
+			const before = { note: sha256(noteBytes(ctx, note)), level5: sha256(noteBytes(ctx, LEVEL_5)), session12: sha256(noteBytes(ctx, SESSION_12)) };
+			await enterCompare(ctx);
+			const list = await ctx.evaluate(`(() => {
+				const select = ${SWITCH};
+				if (!select) return null;
+				return {
+					groups: [...select.querySelectorAll('optgroup')].map((group) => group.label),
+					options: [...select.options].map((option) => option.parentElement.label + ' / ' + option.text),
+					chosen: select.options[select.selectedIndex]?.text ?? null,
+					name: select.labels?.[0]?.textContent ?? null,
+				};
+			})()`);
+			ctx.log(`the switch: ${JSON.stringify(list)}`);
+			ctx.expect(list?.groups ?? null, ['December 2026', 'November 2026'], 'the month groups, newest first');
+			ctx.expect(list?.options ?? null, ['December 2026 / Session 12', 'November 2026 / Level 5'], 'the options, newest first, each in its month');
+			ctx.expect(list?.chosen ?? null, 'Level 5', 'the compared snapshot is chosen');
+			ctx.expect(list?.name ?? null, 'Compare with', 'the select is named Compare with');
+			await shootThemes(ctx, 'compare-switch-rest');
+			// Tagged, so a pick that replaced the element would be seen.
+			await ctx.evaluate(`(() => { ${SWITCH}.__sheetsmithVaultCheckTag = 'kept'; return true; })()`);
+			const same = `(() => { const select = ${SWITCH}; return { tagged: select?.__sheetsmithVaultCheckTag === 'kept', focused: document.activeElement === select && select !== null, chosen: select ? select.options[select.selectedIndex]?.text ?? null : null }; })()`;
+
+			await pickSnapshot(ctx, 'Session 12');
+			const said = await chrome(ctx);
+			ctx.expect(said.label, 'Session 12', 'the label reads Session 12');
+			ctx.expect(said.count, 'No differences', 'the count reads No differences');
+			ctx.expect(await ctx.evaluate(`${ROOT}.querySelectorAll('.sheetsmith-compare-changed').length`), 0, 'no changed mark is left');
+			const after12 = await ctx.evaluate(same);
+			ctx.expect(after12.chosen, 'Session 12', 'the selected option is Session 12');
+			ctx.expect(after12.tagged, true, 'the select is the same element');
+			ctx.expect(after12.focused, true, 'focus is still on the select');
+			// The ring is `:focus-visible`'s, which Chromium withholds from a
+			// focus a script set after mouse presses. So the shot's focus comes
+			// by keyboard: Shift+Tab back from Previous, the next stop after the
+			// select, which is focusable while disabled (`aria-disabled`).
+			await ctx.evaluate(`(() => { ${ROOT}.querySelector('[aria-label="Previous difference"]').focus(); return true; })()`);
+			const shiftTab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 };
+			await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...shiftTab });
+			await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...shiftTab });
+			await wait(200);
+			// Read off the focused element itself, so a wrong tab order lands on
+			// something that fails here, and `expect` throws before any shot.
+			// The ring is the wrapper's, holding the name and the chevron
+			// together. The chevron is the wrapper's ::after, which has no rect
+			// of its own, so its box is placed from layout: after the select's
+			// stack by the wrapper's gap, its computed size, centred on the
+			// wrapper's line and lifted by its own margin, and grown to the
+			// rotated square's diagonal, which is what is painted.
+			const ring = await ctx.evaluate(`(() => {
+				const at = document.activeElement;
+				const wrapper = at?.closest('.sheetsmith-snapshot-switch') ?? null;
+				const stack = wrapper?.querySelector('.sheetsmith-select-stack') ?? null;
+				if (!wrapper || !stack) return { focused: at?.className ?? null, same: false };
+				const w = getComputedStyle(wrapper);
+				const after = getComputedStyle(wrapper, '::after');
+				const box = wrapper.getBoundingClientRect();
+				const reach = (parseFloat(w.outlineWidth) || 0) + (parseFloat(w.outlineOffset) || 0);
+				const ringBox = { left: box.left - reach, right: box.right + reach, top: box.top - reach, bottom: box.bottom + reach };
+				const size = parseFloat(after.width) || 0;
+				const painted = size * Math.SQRT2;
+				const left = stack.getBoundingClientRect().right + (parseFloat(w.columnGap) || 0);
+				const centreX = left + size / 2;
+				const centreY = box.top + box.height / 2 + (parseFloat(after.marginTop) || 0) / 2;
+				const chevron = { left: centreX - painted / 2, right: centreX + painted / 2, top: centreY - painted / 2, bottom: centreY + painted / 2 };
+				const r = (n) => Math.round(n * 10) / 10;
+				return {
+					focused: at.className,
+					same: at === ${SWITCH} && at.__sheetsmithVaultCheckTag === 'kept',
+					visible: at.matches(':focus-visible'),
+					outline: w.outlineStyle,
+					selectOutline: getComputedStyle(at).outlineStyle,
+					content: after.content,
+					ring: [r(ringBox.left), r(ringBox.top), r(ringBox.right), r(ringBox.bottom)],
+					chevron: [r(chevron.left), r(chevron.top), r(chevron.right), r(chevron.bottom)],
+					contains: after.content !== 'none' && size > 0 && chevron.left >= ringBox.left && chevron.right <= ringBox.right && chevron.top >= ringBox.top && chevron.bottom <= ringBox.bottom,
+					clear: r(box.right - chevron.right),
+				};
+			})()`);
+			ctx.log(`the switch by keyboard: ${JSON.stringify(ring)}`);
+			ctx.expect(ring.same, true, `Shift+Tab from Previous focuses the banner's tagged snapshot select (focused: ${ring.focused})`);
+			ctx.expect(ring.visible, true, 'the select is :focus-visible');
+			ctx.expect(ring.outline, 'solid', "the switch's wrapper draws the outline ring while the select is :focus-visible");
+			ctx.expect(ring.selectOutline, 'none', 'the select itself draws no second ring');
+			ctx.expect(ring.contains, true, `the ring's box ${JSON.stringify(ring.ring)} holds the chevron's ${JSON.stringify(ring.chevron)}`);
+			await shootThemes(ctx, 'compare-switch-focused');
+
+			await pickSnapshot(ctx, 'Level 5');
+			ctx.expect(
+				await ctx.evaluate(`${cellOf('Level')}?.querySelector('.sheetsmith-compare-mark')?.textContent ?? null`),
+				'Now 7',
+				'Level is tagged Now 7 again',
+			);
+			ctx.expect((await chrome(ctx)).count, '10 differences', 'the count reads 10 differences');
+			const after5 = await ctx.evaluate(same);
+			ctx.expect(after5.tagged && after5.focused, true, 'the tagged select is still the focused element');
+			await backToNow(ctx);
+			const after = { note: sha256(await settle(ctx, note)), level5: sha256(noteBytes(ctx, LEVEL_5)), session12: sha256(noteBytes(ctx, SESSION_12)) };
+			ctx.expect(after.note, before.note, 'the note is byte-identical');
+			ctx.expect(after.level5, before.level5, 'the Level 5 snapshot is byte-identical');
+			ctx.expect(after.session12, before.session12, 'the Session 12 snapshot is byte-identical');
+		},
+	},
+	{
+		name: "a switch from the window keeps Hide marks and the open Features tab, as the banner's does",
+		async run(ctx) {
+			await enterCompare(ctx);
+			// Next before Hide marks, since a hidden compare has no step to take.
+			for (let press = 0; press < 12; press++) {
+				if (await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') === 'true'`)) break;
+				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next difference"]')`, 'Next difference');
+				await wait(200);
+			}
+			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'Next opened the Features tab');
+			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-hide')`, 'Hide marks');
+			await wait(300);
+			ctx.expect((await chrome(ctx)).count, 'Marks hidden', 'the count reads Marks hidden');
+			// The history action is Back to now while comparing, so the window
+			// opens from More options.
+			await paneMenu(ctx, 'Snapshots');
+			await until(() => ctx.evaluate(`${MODAL} !== null`), OPEN_BOUND_MS, 'The snapshots window did not open.');
+			await clickAt(
+				ctx,
+				`[...${MODAL}.querySelectorAll('.sheetsmith-snapshots-open')].find((open) => open.querySelector('.sheetsmith-snapshots-row-label')?.textContent === 'Session 12')`,
+				'the Session 12 row',
+			);
+			await until(
+				async () => (await chrome(ctx)).label === 'Session 12',
+				OPEN_BOUND_MS,
+				'Pressing the Session 12 row did not compare with it.',
+			);
+			await wait(300);
+			ctx.expect(await ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-compare-hide')?.getAttribute('aria-pressed') ?? null`), 'true', 'Hide marks is still pressed');
+			ctx.expect((await chrome(ctx)).count, 'Marks hidden', 'the count still reads Marks hidden');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab is still the active one');
+		},
+	},
+	{
 		name: 'at 380px under mobile emulation the controls line and the label line each fit one row, Back to now beside a truncated label',
 		async run(ctx) {
 			const reachable = await ctx.evaluate(`typeof app.emulateMobile === 'function'`);
@@ -1164,30 +1352,38 @@ export const checks = [
 				ctx.expect(line.scroll <= line.client, true, 'the controls line does not overflow');
 				ctx.expect(line.rows, 1, 'the controls line is one row');
 				ctx.expect(JSON.stringify(line.small), '[]', 'every target on the controls line is at least 44px');
+				// Mira has two snapshots, so the label's place holds the switch:
+				// its face is what truncates (`docs/features/snapshot-switcher.md`).
 				const heading = await ctx.evaluate(`(() => {
 					const heading = ${ROOT}.querySelector('.sheetsmith-snapshot-heading');
-					const label = heading.querySelector('.sheetsmith-snapshot-label');
+					const select = heading.querySelector('.sheetsmith-snapshot-switch-select');
+					const face = heading.querySelector('.sheetsmith-snapshot-switch .sheetsmith-select-face');
 					const back = heading.querySelector('.sheetsmith-compare-back-banner');
+					if (!select || !face || !back) return null;
 					const box = heading.getBoundingClientRect();
 					const style = getComputedStyle(heading);
-					const l = label.getBoundingClientRect();
+					const s = select.getBoundingClientRect();
 					const b = back.getBoundingClientRect();
 					return {
 						width: box.width,
 						end: box.right - parseFloat(style.paddingRight),
 						backEnd: b.right,
 						backSize: [Math.round(b.width), Math.round(b.height)],
-						oneRow: b.top < l.bottom && l.top < b.bottom,
-						truncated: label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis',
-						labelShown: label.clientWidth,
-						labelWants: label.scrollWidth,
+						selectSize: [Math.round(s.width), Math.round(s.height)],
+						gap: Math.round((b.left - s.right) * 10) / 10,
+						oneRow: b.top < s.bottom && s.top < b.bottom,
+						truncated: face.scrollWidth > face.clientWidth && getComputedStyle(face).textOverflow === 'ellipsis',
+						labelShown: face.clientWidth,
+						labelWants: face.scrollWidth,
 						exposed: [...${ROOT}.querySelectorAll('.sheetsmith-compare-back')].filter((el) => getComputedStyle(el).display !== 'none').length,
 					};
 				})()`);
-				ctx.log(`label line ${heading.width}px: the label shows ${heading.labelShown}px of ${heading.labelWants}px; Back to now ${heading.backSize.join('x')} ends at ${heading.backEnd}, the content box at ${heading.end}`);
-				ctx.expect(heading.oneRow, true, 'the label line is one row');
+				ctx.expect(heading !== null, true, 'the heading line holds the switch, its face and Back to now');
+				ctx.log(`label line ${heading.width}px: the switch ${heading.selectSize.join('x')} shows ${heading.labelShown}px of ${heading.labelWants}px, ${heading.gap}px before Back to now ${heading.backSize.join('x')}, which ends at ${heading.backEnd}, the content box at ${heading.end}`);
+				ctx.expect(heading.oneRow, true, 'the switch and Back to now share one row');
 				ctx.expect(heading.backEnd <= heading.end + 0.5, true, 'Back to now ends inside the content box');
-				ctx.expect(heading.truncated, true, 'the long label truncates with an ellipsis');
+				ctx.expect(heading.truncated, true, "the switch's face truncates the long label with an ellipsis");
+				ctx.expect(heading.selectSize[1] >= 44, true, 'the switch is at least 44px tall');
 				ctx.expect(heading.backSize[0] >= 44 && heading.backSize[1] >= 44, true, 'Back to now is at least 44px');
 				ctx.expect(heading.exposed, 1, 'one Back to now is drawn');
 				// **A read field shows no edit box, focused or not.** Each read-only
@@ -1257,13 +1453,13 @@ export const checks = [
 				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
 				await wait(300);
 				const headingShot = await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-snapshot-heading')`, 'compare-phone-heading', {
-					label: `${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-label')`,
+					label: `${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-switch')`,
 					back: `${ROOT}.querySelector('.sheetsmith-compare-back-banner')`,
 				});
 				const header = await ctx.evaluate(`(() => {
 					const header = ${SHEET}.view.containerEl.querySelector('.view-header');
 					const r = header?.getBoundingClientRect();
-					const label = ${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-label');
+					const label = ${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-switch .sheetsmith-select-face');
 					return { bottom: r ? r.bottom : null, shown: header ? getComputedStyle(header).visibility !== 'hidden' && getComputedStyle(header).display !== 'none' : false, truncated: label.scrollWidth > label.clientWidth };
 				})()`);
 				ctx.log(`shot ${headingShot?.file ?? null} ${JSON.stringify(headingShot?.inside ?? null)} clip ${JSON.stringify(headingShot?.clip ?? null)}, app header ${JSON.stringify(header)}`);
