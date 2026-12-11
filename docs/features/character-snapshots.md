@@ -517,7 +517,7 @@ comment names `history` as the tab icon too. The no-camera guard test in
    on hover and paints unresolved as a cell's link does. Not the markdown pass:
    its output is a paragraph, which broke the banner's line in two. It is held to the reading width the sheet's own prose holds
    (SPEC §8, `--sheetsmith-sheet-max-width`'s note), and it wraps on a phone,
-   each ` · ` held to the word after it so no line is left with *Read-only* alone.
+   each ` · ` held to the word before it so no line is left with *Read-only* alone and none begins with a dot.
    It uses no colour of its own (UI.md §1) and no fill: it is a heading, not a
    warning.
 2. **The grid**, drawn from the snapshot's body through its frozen layout by the
