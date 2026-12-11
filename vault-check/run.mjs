@@ -442,6 +442,10 @@ async function main() {
 				original: store.bytes(feature.note),
 				shot: (label, suffix = '') =>
 					drive.screenshot(ctx, label, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`)),
+				// A marked frame whole with what hangs off it, clear of the status
+				// bar (`drive.frameShot`); `parts` name what must be in it.
+				frameShotOf: (elementExpr, suffix, parts) =>
+					drive.frameShot(ctx, elementExpr, join(SHOTS, `${slug}-${suffix}.png`), parts),
 				// Any element, a modal say, named by an expression; `suffix` as above.
 				shotOf: (elementExpr, suffix = '') =>
 					drive.screenshotElement(ctx, elementExpr, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`)),

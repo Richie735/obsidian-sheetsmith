@@ -484,6 +484,92 @@ export async function screenshot(ctx, label, file) {
 }
 
 /**
+ * Photograph a marked frame whole, with what hangs off it, clear of the app's
+ * chrome. `elementExpr` is the frame; `parts` are expressions for what must be
+ * in the shot too (its tag, every record), each named for the result.
+ *
+ * - **Scrolled into the real scroller's visible area**: the nearest ancestor
+ *   that scrolls is moved so the union's top sits `margin` below its visible
+ *   top. `scrollIntoView` centred it in the pane, which still put a tall
+ *   frame's foot under the status bar.
+ * - **The status bar is hidden for the capture and put back**, in a `finally`,
+ *   since it floats over the pane's foot whatever is scrolled.
+ * - **Clipped to the union expanded by `margin`**, inside the window.
+ *
+ * Returns the file and, per part, whether its rect lies inside the clip and
+ * is not cut off by a box that clips it (a placed box scrolls its records), so
+ * the check can assert the shot shows what it is named for. Measured before
+ * the capture.
+ */
+export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 12 } = {}) {
+	const names = Object.keys(parts);
+	const frame = await ctx.evaluate(`(() => {
+		const el = ${elementExpr};
+		if (!el) return null;
+		const parts = [${names.map((name) => parts[name]).join(', ')}];
+		const all = [el, ...parts.filter(Boolean)];
+		const union = () => {
+			const rects = all.map((one) => one.getBoundingClientRect());
+			return {
+				top: Math.min(...rects.map((r) => r.top)),
+				left: Math.min(...rects.map((r) => r.left)),
+				bottom: Math.max(...rects.map((r) => r.bottom)),
+				right: Math.max(...rects.map((r) => r.right)),
+			};
+		};
+		let scroller = null;
+		for (let at = el.parentElement; at && scroller === null; at = at.parentElement) {
+			if (/(auto|scroll)/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight + 1) scroller = at;
+		}
+		if (scroller !== null) {
+			const visibleTop = scroller.getBoundingClientRect().top + scroller.clientTop;
+			scroller.scrollTop += union().top - (visibleTop + ${margin});
+		}
+		const bar = document.querySelector('.status-bar');
+		if (bar) {
+			window.__sheetsmithStatusBar = bar.style.getPropertyValue('visibility');
+			bar.style.setProperty('visibility', 'hidden');
+		}
+		const u = union();
+		const x = Math.max(0, u.left - ${margin});
+		const y = Math.max(0, u.top - ${margin});
+		const clip = { x, y, width: Math.min(innerWidth, u.right + ${margin}) - x, height: Math.min(innerHeight, u.bottom + ${margin}) - y, scale: 1 };
+		// Inside the clip, and not cut off by a box between it and the frame's cell.
+		const shown = (one) => {
+			if (!one) return false;
+			const r = one.getBoundingClientRect();
+			if (r.top < clip.y - 0.5 || r.left < clip.x - 0.5 || r.bottom > clip.y + clip.height + 0.5 || r.right > clip.x + clip.width + 0.5) return false;
+			for (let at = one.parentElement; at && at !== document.body; at = at.parentElement) {
+				if (getComputedStyle(at).overflowY === 'visible' && getComputedStyle(at).overflowX === 'visible') continue;
+				const box = at.getBoundingClientRect();
+				if (r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) return false;
+				if (at === scroller) break;
+			}
+			return true;
+		};
+		return { clip, inside: parts.map(shown) };
+	})()`);
+	if (frame === null) return null;
+	try {
+		await wait(150);
+		const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: frame.clip });
+		writeFileSync(file, Buffer.from(data, 'base64'));
+	} finally {
+		await ctx.evaluate(`(() => {
+			const bar = document.querySelector('.status-bar');
+			if (bar) {
+				const was = window.__sheetsmithStatusBar ?? '';
+				if (was === '') bar.style.removeProperty('visibility');
+				else bar.style.setProperty('visibility', was);
+			}
+			delete window.__sheetsmithStatusBar;
+			return true;
+		})()`);
+	}
+	return { file, clip: frame.clip, inside: Object.fromEntries(names.map((name, at) => [name, frame.inside[at]])) };
+}
+
+/**
  * Photograph whatever element `elementExpr` yields, clipped to its rect, as a
  * PNG at `file`; null where the expression yields nothing. For what is not a
  * component on the runner's sheet: a modal, which the app draws over the
