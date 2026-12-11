@@ -35,7 +35,6 @@ import { parseLayout } from '../parse/layout';
 import { readSnapshot, readSnapshotFields, snapshotNote } from '../parse/snapshot';
 import { openSnapshots } from '../snapshot-modal';
 import { snapshotCharacter } from '../snapshot-scan';
-import { readableTime } from '../snapshot-time';
 import { closeAnchoredPanel } from '../ui/anchored-panel';
 import { closePopover } from '../ui/popover';
 import { freezeControls, Frozen } from './freeze-controls';
@@ -46,6 +45,7 @@ import { noteLinkContext, noteResourceUrl } from './note-links';
 import { showAsMarkdown } from './open-as-markdown';
 import { ReaderPosture } from './reader-posture';
 import { drawSheetGrid } from './sheet-draw';
+import { BannerPart, drawSnapshotBanner } from './snapshot-banner';
 import { VIEW_TYPE_SHEET } from './sheet-view';
 import { VIEW_TYPE_SNAPSHOT } from './snapshot-view-type';
 import type { LinkContext } from '../types';
@@ -251,9 +251,10 @@ export class SnapshotView extends FileView {
 	/**
 	 * The banner: the label at a component label's rank, then *December 7,
 	 * 2026, 2:32 PM · Read-only · Snapshot of [[Aramil]]*, muted, and a polite
-	 * live region the freeze speaks through. It draws what the frontmatter has:
-	 * the label falls back to the filename and a missing time is left out.
-	 * Returns the live region.
+	 * live region the freeze speaks through (`snapshot-banner.ts`, which the
+	 * sheet's compare shares). It draws what the frontmatter has: the label
+	 * falls back to the filename and a missing time is left out. Returns the
+	 * live region.
 	 */
 	private drawBanner(
 		root: HTMLElement,
@@ -261,18 +262,9 @@ export class SnapshotView extends FileView {
 		fields: ReturnType<typeof readSnapshotFields>,
 		link: LinkContext,
 	): HTMLElement {
-		const banner = root.createDiv('sheetsmith-snapshot-banner');
-		banner.createDiv({
-			cls: 'sheetsmith-component-label sheetsmith-snapshot-label',
-			text: fields.label ?? file.basename,
-		});
-		const meta = banner.createDiv('sheetsmith-snapshot-meta');
 		// **The moment first, then what it is, then whose**: the date a reader
 		// came for, *Read-only*, and the character's link last.
-		const parts: (string | ((into: HTMLElement) => void))[] = [];
-		const time = fields.taken === undefined ? null : readableTime(fields.taken);
-		if (time !== null) parts.push(time);
-		parts.push('Read-only');
+		const parts: BannerPart[] = ['Read-only'];
 		const character = fields.character;
 		if (character !== undefined && character !== '') {
 			parts.push((into) => {
@@ -289,19 +281,6 @@ export class SnapshotView extends FileView {
 		} else {
 			parts.push('Snapshot');
 		}
-		// Every part after the first in a span of its own with its separator, held
-		// to one line, so a wrap breaks before a dot and never after one.
-		parts.forEach((part, index) => {
-			let into: HTMLElement = meta;
-			if (index > 0) {
-				meta.appendText(' ');
-				into = meta.createSpan({ cls: 'sheetsmith-snapshot-meta-part', text: '· ' });
-			}
-			if (typeof part === 'string') into.appendText(part);
-			else part(into);
-		});
-		const live = banner.createSpan('sheetsmith-sr-only');
-		live.setAttribute('aria-live', 'polite');
-		return live;
+		return drawSnapshotBanner(root, { fields, basename: file.basename }, parts).live;
 	}
 }
