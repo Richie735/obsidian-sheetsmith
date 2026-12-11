@@ -6021,6 +6021,22 @@ describe('the form tint (docs/features/character-forms.md)', () => {
 		expect(end?.selector).toBe('.sheetsmith-view tr.sheetsmith-in-play > :last-child');
 	});
 
+	it("keeps a form's box and a compare's changed box outlined in the system highlight under forced colors", () => {
+		// The outline's own colour is an author colour, which the mode repaints in
+		// its text colour; a system colour named in the mode's query is kept.
+		const forced = rules(CSS_WITHOUT_COMMENTS).find(
+			(rule) =>
+				rule.context.includes('@media (forced-colors: active)') &&
+				rule.selector === '.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr)',
+		);
+		expect(forced?.body).toMatch(/outline-color:\s*Highlight/);
+		// After the box's own outline, at the same weight, so it wins.
+		const box = CSS_WITHOUT_COMMENTS.indexOf('.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {');
+		const override = CSS_WITHOUT_COMMENTS.indexOf('outline-color: Highlight;', box);
+		expect(box).toBeGreaterThan(-1);
+		expect(override).toBeGreaterThan(box);
+	});
+
 	it('closes a Roster band head on all four sides and tags it at its line\'s start', () => {
 		// The band is one cell, both first and last child, so one rule draws all
 		// four inset edges, after the two that each draw three.

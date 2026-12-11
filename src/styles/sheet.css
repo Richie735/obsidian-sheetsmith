@@ -12060,6 +12060,14 @@ a.sheetsmith-notice-action {
    by `placement-decorations.ts`, where this was `tr:has(+ tr.sheetsmith-in-play)`
    (`docs/PATTERNS.md` §5). */
 @media (forced-colors: active) {
+	/* The box's outline in the system highlight, as the row's edges below.
+	   Its colour is an author colour, which the mode repaints in its text
+	   colour, so a form's box and a compare's changed box would read as any
+	   other outlined box. A system colour named here is kept. */
+	.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
+		outline-color: Highlight;
+	}
+
 	.sheetsmith-view tr.sheetsmith-in-play > th,
 	.sheetsmith-view tr.sheetsmith-in-play > td,
 	.sheetsmith-view tr.sheetsmith-in-play-above > th,
