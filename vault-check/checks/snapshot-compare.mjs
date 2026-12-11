@@ -24,6 +24,13 @@
  * `history` action is **Back to now**, so the window-switch step opens the
  * window from **More options → Snapshots** instead.
  *
+ * **The whole heading opens the switch** (§ Amendment of the same spec): the
+ * banner step hit-tests the date line, the name and the chevron with
+ * `elementFromPoint`, since a real press would open that native menu; it
+ * measures the one ring, the block's box at rest, hovered and focused, and the
+ * select under forced colors. The phone step presses **Back to now** for real,
+ * last, to show the stretched select does not reach it.
+ *
  * **What a run changes, and how it goes back.** Nothing a compare does writes.
  * The checks that write do so deliberately and on their own: step 7 writes
  * Mira's Level through `vault.modify`, step 12 trashes the snapshot through
@@ -289,7 +296,26 @@ async function bearOnHitPoints(ctx) {
  * line's own sticky container, the nearest ancestor that clips at all, since a
  * sticky line holds only against that one, and what is drawn at the line's
  * centre, so a fixed header over it reads as covered. Logged in full.
+ *
+ * **It first proves there is room to stick**: the scroller's overflow, its
+ * scroll height less its client height, must pass the line's offset from the
+ * scroller's visible top at rest by `STICKY_ROOM_MARGIN`. Otherwise the line
+ * could never reach the top, and the failure says so rather than "not stuck".
  */
+/**
+ * The desktop sticky check's viewport height, in CSS px: under the 709px the
+ * scroller had in the runs that passed, so Mira's sheet always overflows it by
+ * well past the controls line's own offset.
+ */
+const DESKTOP_STICKY_HEIGHT = 700;
+
+/**
+ * How much scroll room past the line's offset the sticky check needs, in px:
+ * the line has to travel its offset to reach the top, and this much further,
+ * so a sticky line has visibly held rather than just arrived.
+ */
+const STICKY_ROOM_MARGIN = 16;
+
 async function stickyReading(ctx, where) {
 	const scrolled = await ctx.evaluate(`(() => {
 		const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
@@ -328,6 +354,13 @@ async function stickyReading(ctx, where) {
 			check.border = getComputedStyle(probe).color;
 			probe.remove();
 			check.rest = { shadow: getComputedStyle(check.line).boxShadow, height: check.line.getBoundingClientRect().height, stuck: check.line.classList.contains('is-stuck') };
+			const atTop = check.scroller === document.scrollingElement ? 0 : check.scroller.getBoundingClientRect().top + check.scroller.clientTop;
+			check.room = {
+				viewport: window.innerHeight,
+				overflow: check.scroller.scrollHeight - check.scroller.clientHeight,
+				offset: Math.round((check.line.getBoundingClientRect().top - atTop) * 10) / 10,
+				size: check.scroller.scrollHeight + '/' + check.scroller.clientHeight,
+			};
 			check.scroller.scrollTop = check.scroller.scrollHeight;
 			return true;
 		})()`);
@@ -339,7 +372,7 @@ async function stickyReading(ctx, where) {
 	}
 	await wait(400);
 	const reading = await ctx.evaluate(`(() => {
-		const { line, scroller, sticky, chain, names, border, rest } = window.__sheetsmithStickyCheck;
+		const { line, scroller, sticky, chain, names, border, rest, room } = window.__sheetsmithStickyCheck;
 		delete window.__sheetsmithStickyCheck;
 		const page = scroller === document.scrollingElement;
 		const box = scroller.getBoundingClientRect();
@@ -358,9 +391,15 @@ async function stickyReading(ctx, where) {
 			chain,
 			border,
 			rest,
+			room,
 			stuckEdge: { shadow: getComputedStyle(line).boxShadow, height: r.height, stuck: line.classList.contains('is-stuck') },
 		};
 	})()`);
+	const { room } = reading;
+	ctx.log(`${where}: viewport ${room.viewport}px tall; scroller ${room.size}, ${room.overflow}px of scroll room against the line's offset ${room.offset}px and a ${STICKY_ROOM_MARGIN}px margin`);
+	if (!(room.overflow > room.offset + STICKY_ROOM_MARGIN)) {
+		throw new Error(`not enough room to scroll the controls line to the top (${where}): the scroller overflows by ${room.overflow}px (${room.size}), the line sits ${room.offset}px below its visible top, and the check needs ${room.offset + STICKY_ROOM_MARGIN}px, in a ${room.viewport}px viewport.`);
+	}
 	ctx.log(`${where}: scroller ${reading.scroller} (scrollTop ${reading.scrollTop}), sticky container ${reading.sticky}${reading.same ? '' : ' (not the scroller)'}; line top ${reading.lineTop} against the visible top ${reading.visibleTop}${reading.covered ? ', covered at its centre' : ''}`);
 	ctx.log(`${where}: chain ${reading.chain.join(' > ')}`);
 	ctx.log(`${where}: lower edge at rest ${JSON.stringify(reading.rest)}, stuck ${JSON.stringify(reading.stuckEdge)}, border colour ${reading.border}`);
@@ -490,6 +529,84 @@ const chrome = (ctx) =>
 const SWITCH = `${ROOT}.querySelector('.sheetsmith-snapshot-switch-select')`;
 
 /**
+ * The switch's heading block as drawn, in viewport px: the wrapper, the select
+ * stretched over it, the name's face, the date line and its two spans, and the
+ * chevron. The chevron is the wrapper's `::after`, which has no rect of its
+ * own, so its box is placed from layout: its grid column starts after the
+ * face's stack by the wrapper's column gap, the mark starts its own start
+ * margin into that column, it is its computed size, centred
+ * on the face's row and lifted by its own margin, and it is grown to the
+ * rotated square's diagonal, which is what is painted.
+ */
+const HEADING_BLOCK = `(() => {
+	const select = ${SWITCH};
+	const wrapper = select?.closest('.sheetsmith-snapshot-switch') ?? null;
+	const stack = wrapper?.querySelector('.sheetsmith-select-stack') ?? null;
+	const face = wrapper?.querySelector('.sheetsmith-select-face') ?? null;
+	const meta = wrapper?.querySelector(':scope > .sheetsmith-snapshot-meta') ?? null;
+	if (!select || !wrapper || !stack || !face || !meta) return null;
+	const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+	const w = getComputedStyle(wrapper);
+	const after = getComputedStyle(wrapper, '::after');
+	const size = parseFloat(after.width) || 0;
+	const painted = size * Math.SQRT2;
+	const f = rect(face);
+	const centreX = rect(stack).right + (parseFloat(w.columnGap) || 0) + (parseFloat(after.marginLeft) || 0) + size / 2;
+	const centreY = f.top + f.height / 2 + (parseFloat(after.marginTop) || 0) / 2;
+	return {
+		wrapper: rect(wrapper),
+		select: rect(select),
+		face: f,
+		meta: rect(meta),
+		chevron: after.content === 'none' || size === 0 ? null : { left: centreX - painted / 2, right: centreX + painted / 2, top: centreY - painted / 2, bottom: centreY + painted / 2, x: centreX, y: centreY },
+	};
+})()`;
+
+/**
+ * The accessibility tree under what `elementExpr` yields, as the app's own
+ * Chromium computes it: a remote handle to the element from `Runtime.evaluate`,
+ * then `Accessibility.queryAXTree` for its subtree (`role` narrows it) or
+ * `Accessibility.getPartialAXTree` for the element's own node. Each node comes
+ * back as `{ role, name, value, description, ignored }`.
+ */
+async function axOf(ctx, elementExpr, { role = null, own = false } = {}) {
+	const handle = await ctx.send('Runtime.evaluate', { expression: elementExpr, returnByValue: false });
+	const objectId = handle?.result?.objectId;
+	if (typeof objectId !== 'string') throw new Error(`No element to read the accessibility tree of: ${elementExpr}`);
+	try {
+		const reply = own
+			? await ctx.send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })
+			: await ctx.send('Accessibility.queryAXTree', role === null ? { objectId } : { objectId, role });
+		return (reply?.nodes ?? []).map((node) => ({
+			role: node.role?.value ?? null,
+			name: node.name?.value ?? null,
+			value: node.value?.value ?? null,
+			description: node.description?.value ?? null,
+			ignored: node.ignored === true,
+		}));
+	} finally {
+		await ctx.send('Runtime.releaseObject', { objectId }).catch(() => undefined);
+	}
+}
+
+/** Whether box `outer` holds box `inner`, to the half pixel. */
+const holds = (outer, inner) =>
+	outer !== null && inner !== null && inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+
+/**
+ * How far box `outer` clears box `inner` on its nearest side, in px: the
+ * least of the four gaps between their edges, negative where `inner` reaches
+ * past `outer`.
+ */
+const clearance = (outer, inner) =>
+	outer === null || inner === null
+		? -Infinity
+		: Math.min(inner.left - outer.left, outer.right - inner.right, inner.top - outer.top, outer.bottom - inner.bottom);
+
+/** A box rounded to a tenth for a log line. */
+const boxText = (box) => (box === null ? 'null' : `[${[box.left, box.top, box.right, box.bottom].map((n) => Math.round(n * 10) / 10).join(', ')}]`);
+
+/**
  * Pick the option labelled `label` from the banner's switch: focus the select,
  * set its value and dispatch `change`, since its list is a native menu CDP
  * cannot press (the header's gap). Then wait for the compare to answer.
@@ -528,6 +645,14 @@ async function enterCompare(ctx, label = 'Level 5') {
 		`the ${label} row`,
 	);
 	await until(() => comparing(ctx), OPEN_BOUND_MS, `Pressing ${label} did not put the sheet into compare.`);
+	// **The window is gone, not just closing.** It closes on the press but
+	// animates out, and its container lies over the sheet until it has: a hit
+	// test at 380px once landed on its `.modal-bg` beside Back to now.
+	await until(
+		() => ctx.evaluate(`document.querySelector('.modal-container') === null`),
+		OPEN_BOUND_MS,
+		`The snapshots window was still in the DOM ${OPEN_BOUND_MS / 1000}s after pressing ${label}.`,
+	);
 	await wait(300);
 }
 
@@ -712,13 +837,24 @@ export const checks = [
 			ctx.log(`desktop controls: ${JSON.stringify(group)}`);
 			ctx.expect(group.before <= group.gap + 1 && group.after <= group.gap + 1, true, `the count sits a gap from Previous and from Next (${group.before} and ${group.after}, gap ${group.gap})`);
 			ctx.expect(group.order, group.screen, 'reading order is screen order on the controls line');
-			// Desktop: the controls line stays at the top of the real scroller.
-			const sticky = await stickyReading(ctx, 'desktop');
-			ctx.expect(sticky.scrolls, true, 'the sheet scrolls on desktop');
-			if (sticky.scrolls) {
-				ctx.expect(sticky.scrollTop > 0, true, 'the scroller moved');
-				ctx.expect(Math.abs(sticky.lineTop - sticky.visibleTop) <= 1, true, `after scrolling to the foot the line's top is the scroller's visible top (${sticky.lineTop} against ${sticky.visibleTop})`);
-				ctx.expect(sticky.covered, false, 'nothing covers the line');
+			// Desktop: the controls line stays at the top of the real scroller,
+			// in a viewport of a fixed height, so a taller window cannot take the
+			// scroll room away (vault run 8: 945/912 left 33px, under the line's
+			// own offset). The window's width is kept.
+			const width = await ctx.evaluate('window.innerWidth');
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				const sticky = await stickyReading(ctx, 'desktop');
+				ctx.expect(sticky.scrolls, true, 'the sheet scrolls on desktop');
+				if (sticky.scrolls) {
+					ctx.expect(sticky.scrollTop > 0, true, 'the scroller moved');
+					ctx.expect(Math.abs(sticky.lineTop - sticky.visibleTop) <= 1, true, `after scrolling to the foot the line's top is the scroller's visible top (${sticky.lineTop} against ${sticky.visibleTop})`);
+					ctx.expect(sticky.covered, false, 'nothing covers the line');
+				}
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
 			}
 		},
 	},
@@ -1178,9 +1314,84 @@ export const checks = [
 			ctx.expect(list?.options ?? null, ['December 2026 / Session 12', 'November 2026 / Level 5'], 'the options, newest first, each in its month');
 			ctx.expect(list?.chosen ?? null, 'Level 5', 'the compared snapshot is chosen');
 			ctx.expect(list?.name ?? null, 'Compare with', 'the select is named Compare with');
-			await shootThemes(ctx, 'compare-switch-rest');
 			// Tagged, so a pick that replaced the element would be seen.
 			await ctx.evaluate(`(() => { ${SWITCH}.__sheetsmithVaultCheckTag = 'kept'; return true; })()`);
+			// **The heading at rest**: the pointer off it and nothing focused.
+			await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+			await ctx.evaluate(`(() => { document.activeElement?.blur?.(); return true; })()`);
+			await wait(200);
+			const rest = await ctx.evaluate(HEADING_BLOCK);
+			ctx.expect(rest !== null, true, "the switch's block holds the select, the name's face, the date line and the chevron");
+			await shootThemes(ctx, 'compare-switch-rest');
+			// **The heading is the select's target**: a hit test at the date
+			// line's centre, the name face's and the chevron's each lands on the
+			// tagged select, since what is drawn over it takes no pointer. The
+			// native list cannot be pressed on macOS, so no real press is made.
+			const hitAt = (x, y) => ctx.evaluate(`(() => { const at = document.elementFromPoint(${x}, ${y}); return { tagged: at?.__sheetsmithVaultCheckTag === 'kept', at: at ? at.tagName + '.' + [...at.classList].join('.') : null }; })()`);
+			const centre = (box) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+			for (const [what, point] of [
+				['the date line', centre(rest.meta)],
+				["the name's face", centre(rest.face)],
+				['the chevron', rest.chevron === null ? null : { x: rest.chevron.x, y: rest.chevron.y }],
+			]) {
+				ctx.expect(point !== null, true, `${what} is drawn`);
+				const hit = await hitAt(point.x, point.y);
+				ctx.log(`hit at ${what} (${Math.round(point.x)}, ${Math.round(point.y)}): ${hit.at}`);
+				ctx.expect(hit.tagged, true, `a press on ${what} lands on the banner's tagged select`);
+			}
+			// **No layout change on hover**: a real pointer over the name.
+			const faceCentre = centre(rest.face);
+			await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: faceCentre.x, y: faceCentre.y });
+			await wait(200);
+			const hovered = await ctx.evaluate(`(() => { const select = ${SWITCH}; return { hover: select.matches(':hover'), fill: getComputedStyle(select).backgroundColor, block: ${HEADING_BLOCK} }; })()`);
+			ctx.log(`hovered: ${hovered.hover}, fill ${hovered.fill}; block at rest ${boxText(rest.wrapper)}, hovered ${boxText(hovered.block?.wrapper ?? null)}`);
+			ctx.expect(hovered.hover, true, 'the pointer over the name hovers the select');
+			ctx.expect(boxText(hovered.block?.wrapper ?? null), boxText(rest.wrapper), "the block's box is the same hovered as at rest");
+			// **The fill stands off the text**: the hovered select's box, which is
+			// what the fill paints, clears the name, the date line and the
+			// chevron's painted box by 4px or more on every side.
+			for (const [what, inner] of [["the name's face", hovered.block?.face ?? null], ['the date line', hovered.block?.meta ?? null], ['the chevron', hovered.block?.chevron ?? null]]) {
+				const room = clearance(hovered.block?.select ?? null, inner);
+				ctx.expect(room >= 4 - 0.05, true, `the hover fill clears ${what} by 4px or more on every side (read ${Math.round(room * 10) / 10}px)`);
+			}
+			// **The chevron is the sheet's own select chevron's size**: the Forms
+			// picker's, a record menu's, on Mira's sheet in this view. Read as the
+			// switch's is, its mark's computed size grown to the rotated square's
+			// diagonal, so the two are measured alike.
+			const forms = await ctx.evaluate(`(() => {
+				const menu = ${cellOf('Forms')}?.querySelector('.sheetsmith-stat-block-menu') ?? null;
+				if (!menu) return null;
+				const after = getComputedStyle(menu, '::after');
+				const size = parseFloat(after.width) || 0;
+				return after.content === 'none' || size === 0 ? null : { size, painted: size * Math.SQRT2, fontSize: after.fontSize };
+			})()`);
+			const painted = rest.chevron === null ? 0 : rest.chevron.right - rest.chevron.left;
+			ctx.log(`the Forms picker's chevron: ${JSON.stringify(forms)}; the switch's chevron painted ${Math.round(painted * 10) / 10}px square, ${Math.round(((rest.chevron?.left ?? 0) - rest.face.right) * 10) / 10}px after the name`);
+			ctx.expect(forms !== null, true, "the Forms picker on Mira's sheet draws its chevron");
+			ctx.expect(painted >= (forms?.painted ?? Infinity) - 0.05, true, `the chevron is at least the Forms picker's (${Math.round(painted * 10) / 10}px against ${Math.round((forms?.painted ?? 0) * 10) / 10}px)`);
+			ctx.expect(rest.chevron !== null && rest.chevron.left - rest.face.right >= 4 - 0.05, true, 'the chevron is painted 4px or more after the name');
+			await shootThemes(ctx, 'compare-switch-hover');
+			await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+			// **The date line is read, once, and the select is named alone**
+			// (§ Amendment, question 2), from the app's own accessibility tree:
+			// the date is ordinary static text, nothing over it hidden, and the
+			// select is *Compare with*, valued the snapshot's name, with no
+			// description taken from the date line.
+			const dateText = await ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-snapshot-switch .sheetsmith-snapshot-meta-date')?.textContent ?? null`);
+			const hiddenOver = await ctx.evaluate(`(() => { const line = ${ROOT}.querySelector('.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta'); return line ? line.closest('[aria-hidden="true"]') !== null : null; })()`);
+			const dateNodes = await axOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta')`, { role: 'StaticText' });
+			const selectNode = (await axOf(ctx, SWITCH, { own: true }))[0] ?? null;
+			ctx.log(`the date line in the accessibility tree: ${JSON.stringify(dateNodes)}; the select: ${JSON.stringify(selectNode)}; an aria-hidden ancestor: ${hiddenOver}`);
+			ctx.expect(dateText !== null && dateText !== '', true, 'the date line has its date');
+			ctx.expect(hiddenOver, false, 'nothing over the date line is aria-hidden');
+			// Read as the tree's text runs joined, since how the engine splits a
+			// line into static text nodes is its own.
+			const spoken = dateNodes.filter((node) => !node.ignored).map((node) => node.name ?? '').join('');
+			ctx.expect(spoken.includes(dateText), true, `the date "${dateText}" is static text in the accessibility tree, not ignored (read "${spoken}")`);
+			ctx.expect(spoken.includes('Comparing'), true, `the Comparing part is static text in the accessibility tree, not ignored (read "${spoken}")`);
+			ctx.expect(selectNode?.name ?? null, 'Compare with', "the select's accessible name is Compare with");
+			ctx.expect(selectNode?.value ?? null, 'Level 5', "the select's value is the snapshot's name");
+			ctx.expect((selectNode?.description ?? '').includes(dateText), false, "the select takes no description from the date line");
 			const same = `(() => { const select = ${SWITCH}; return { tagged: select?.__sheetsmithVaultCheckTag === 'kept', focused: document.activeElement === select && select !== null, chosen: select ? select.options[select.selectedIndex]?.text ?? null : null }; })()`;
 
 			await pickSnapshot(ctx, 'Session 12');
@@ -1192,6 +1403,15 @@ export const checks = [
 			ctx.expect(after12.chosen, 'Session 12', 'the selected option is Session 12');
 			ctx.expect(after12.tagged, true, 'the select is the same element');
 			ctx.expect(after12.focused, true, 'focus is still on the select');
+			// **The focused box is held to a rest on the same snapshot.** The
+			// block is as wide as its date line, and Session 12's date is not
+			// Level 5's, so the pick moves its end; a rest read before it would
+			// measure the dates, not the focus (vault run 5, 6.2px).
+			await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+			await ctx.evaluate(`(() => { document.activeElement?.blur?.(); return true; })()`);
+			await wait(200);
+			const rest12 = await ctx.evaluate(HEADING_BLOCK);
+			ctx.log(`block at rest on Level 5 ${boxText(rest.wrapper)}, on Session 12 ${boxText(rest12?.wrapper ?? null)}`);
 			// The ring is `:focus-visible`'s, which Chromium withholds from a
 			// focus a script set after mouse presses. So the shot's focus comes
 			// by keyboard: Shift+Tab back from Previous, the next stop after the
@@ -1203,49 +1423,81 @@ export const checks = [
 			await wait(200);
 			// Read off the focused element itself, so a wrong tab order lands on
 			// something that fails here, and `expect` throws before any shot.
-			// The ring is the wrapper's, holding the name and the chevron
-			// together. The chevron is the wrapper's ::after, which has no rect
-			// of its own, so its box is placed from layout: after the select's
-			// stack by the wrapper's gap, its computed size, centred on the
-			// wrapper's line and lifted by its own margin, and grown to the
-			// rotated square's diagonal, which is what is painted.
+			// **One ring holds all of it**: the select's own outline, grown by
+			// its width and offset, around the name, the date line and the
+			// chevron's painted box, and none on the wrapper.
 			const ring = await ctx.evaluate(`(() => {
 				const at = document.activeElement;
 				const wrapper = at?.closest('.sheetsmith-snapshot-switch') ?? null;
-				const stack = wrapper?.querySelector('.sheetsmith-select-stack') ?? null;
-				if (!wrapper || !stack) return { focused: at?.className ?? null, same: false };
-				const w = getComputedStyle(wrapper);
-				const after = getComputedStyle(wrapper, '::after');
-				const box = wrapper.getBoundingClientRect();
-				const reach = (parseFloat(w.outlineWidth) || 0) + (parseFloat(w.outlineOffset) || 0);
-				const ringBox = { left: box.left - reach, right: box.right + reach, top: box.top - reach, bottom: box.bottom + reach };
-				const size = parseFloat(after.width) || 0;
-				const painted = size * Math.SQRT2;
-				const left = stack.getBoundingClientRect().right + (parseFloat(w.columnGap) || 0);
-				const centreX = left + size / 2;
-				const centreY = box.top + box.height / 2 + (parseFloat(after.marginTop) || 0) / 2;
-				const chevron = { left: centreX - painted / 2, right: centreX + painted / 2, top: centreY - painted / 2, bottom: centreY + painted / 2 };
-				const r = (n) => Math.round(n * 10) / 10;
+				const s = at ? getComputedStyle(at) : null;
 				return {
-					focused: at.className,
-					same: at === ${SWITCH} && at.__sheetsmithVaultCheckTag === 'kept',
-					visible: at.matches(':focus-visible'),
-					outline: w.outlineStyle,
-					selectOutline: getComputedStyle(at).outlineStyle,
-					content: after.content,
-					ring: [r(ringBox.left), r(ringBox.top), r(ringBox.right), r(ringBox.bottom)],
-					chevron: [r(chevron.left), r(chevron.top), r(chevron.right), r(chevron.bottom)],
-					contains: after.content !== 'none' && size > 0 && chevron.left >= ringBox.left && chevron.right <= ringBox.right && chevron.top >= ringBox.top && chevron.bottom <= ringBox.bottom,
-					clear: r(box.right - chevron.right),
+					focused: at?.className ?? null,
+					same: at !== null && at === ${SWITCH} && at.__sheetsmithVaultCheckTag === 'kept',
+					visible: at?.matches(':focus-visible') ?? false,
+					outline: s?.outlineStyle ?? null,
+					reach: s ? (parseFloat(s.outlineWidth) || 0) + (parseFloat(s.outlineOffset) || 0) : 0,
+					offset: s ? parseFloat(s.outlineOffset) || 0 : 0,
+					wrapperOutline: wrapper ? getComputedStyle(wrapper).outlineStyle : null,
+					block: ${HEADING_BLOCK},
 				};
 			})()`);
-			ctx.log(`the switch by keyboard: ${JSON.stringify(ring)}`);
 			ctx.expect(ring.same, true, `Shift+Tab from Previous focuses the banner's tagged snapshot select (focused: ${ring.focused})`);
 			ctx.expect(ring.visible, true, 'the select is :focus-visible');
-			ctx.expect(ring.outline, 'solid', "the switch's wrapper draws the outline ring while the select is :focus-visible");
-			ctx.expect(ring.selectOutline, 'none', 'the select itself draws no second ring');
-			ctx.expect(ring.contains, true, `the ring's box ${JSON.stringify(ring.ring)} holds the chevron's ${JSON.stringify(ring.chevron)}`);
+			ctx.expect(ring.outline, 'solid', 'the focused select draws its own outline ring');
+			ctx.expect(ring.wrapperOutline, 'none', 'the wrapper draws no second ring');
+			const b = ring.block;
+			const ringBox = { left: b.select.left - ring.reach, top: b.select.top - ring.reach, right: b.select.right + ring.reach, bottom: b.select.bottom + ring.reach };
+			ctx.log(`the ring ${boxText(ringBox)} around the name ${boxText(b.face)}, the date ${boxText(b.meta)} and the chevron ${boxText(b.chevron)}`);
+			ctx.expect(holds(ringBox, b.face), true, "the ring holds the name's face");
+			ctx.expect(holds(ringBox, b.meta), true, 'the ring holds the date line');
+			ctx.expect(holds(ringBox, b.chevron), true, "the ring holds the chevron's painted box");
+			// From the ring's inner edge, the select's box grown by the offset.
+			const ringInner = { left: b.select.left - ring.offset, top: b.select.top - ring.offset, right: b.select.right + ring.offset, bottom: b.select.bottom + ring.offset };
+			for (const [what, inner] of [["the name's face", b.face], ['the date line', b.meta], ['the chevron', b.chevron]]) {
+				const room = clearance(ringInner, inner);
+				ctx.expect(room >= 4 - 0.05, true, `the focus ring clears ${what} by 4px or more on every side (read ${Math.round(room * 10) / 10}px)`);
+			}
+			ctx.expect(boxText(b.wrapper), boxText(rest12?.wrapper ?? null), "the block's box is the same focused as at rest");
 			await shootThemes(ctx, 'compare-switch-focused');
+			// **Forced colors**: the select opts out, so its ring is set to the
+			// system's highlight and its text and fill stay transparent, while
+			// the face and the date line are painted in the system's text.
+			// Both system colours are read off a probe, never spelt.
+			await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+			try {
+				await wait(300);
+				const forced = await ctx.evaluate(`(() => {
+					const select = ${SWITCH};
+					const wrapper = select.closest('.sheetsmith-snapshot-switch');
+					const probe = (colour) => { const el = document.body.createDiv(); el.style.color = colour; const read = getComputedStyle(el).color; el.remove(); return read; };
+					const s = getComputedStyle(select);
+					return {
+						forced: matchMedia('(forced-colors: active)').matches,
+						focused: document.activeElement === select && select.matches(':focus-visible'),
+						highlight: probe('Highlight'),
+						canvasText: probe('CanvasText'),
+						outline: s.outlineStyle,
+						outlineColor: s.outlineColor,
+						color: s.color,
+						fill: s.backgroundColor,
+						face: getComputedStyle(wrapper.querySelector('.sheetsmith-select-face')).color,
+						faceShown: getComputedStyle(wrapper.querySelector('.sheetsmith-select-face')).display !== 'none',
+						date: getComputedStyle(wrapper.querySelector('.sheetsmith-snapshot-meta')).color,
+					};
+				})()`);
+				ctx.log(`forced colors: ${JSON.stringify(forced)}`);
+				const clear = 'rgba(0, 0, 0, 0)';
+				ctx.expect(forced.forced && forced.focused, true, 'forced colors is emulated, the select still focus-visible');
+				ctx.expect(forced.outline, 'solid', 'the select keeps its ring');
+				ctx.expect(forced.outlineColor, forced.highlight, "the select's ring is the system Highlight");
+				ctx.expect([forced.color, forced.fill], [clear, clear], "the select's own text and fill are transparent");
+				ctx.expect(forced.faceShown, true, 'the name face is kept');
+				ctx.expect(forced.face === forced.canvasText && forced.face !== clear, true, `the name face is the system CanvasText (${forced.face})`);
+				ctx.expect(forced.date === forced.canvasText && forced.date !== clear, true, `the date line is the system CanvasText (${forced.date})`);
+				ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-switch-forced-colors')}`);
+			} finally {
+				await ctx.send('Emulation.setEmulatedMedia', { features: [] });
+			}
 
 			await pickSnapshot(ctx, 'Level 5');
 			ctx.expect(
@@ -1352,39 +1604,76 @@ export const checks = [
 				ctx.expect(line.scroll <= line.client, true, 'the controls line does not overflow');
 				ctx.expect(line.rows, 1, 'the controls line is one row');
 				ctx.expect(JSON.stringify(line.small), '[]', 'every target on the controls line is at least 44px');
-				// Mira has two snapshots, so the label's place holds the switch:
-				// its face is what truncates (`docs/features/snapshot-switcher.md`).
+				// Mira has two snapshots, so the label's place holds the switch's
+				// block: its name face is what truncates, its name row is the line
+				// Back to now sits on, and its date line wraps only between parts, never before a dot
+				// (`docs/features/snapshot-switcher.md` § Amendment, question 3).
 				const heading = await ctx.evaluate(`(() => {
 					const heading = ${ROOT}.querySelector('.sheetsmith-snapshot-heading');
 					const select = heading.querySelector('.sheetsmith-snapshot-switch-select');
 					const face = heading.querySelector('.sheetsmith-snapshot-switch .sheetsmith-select-face');
+					const meta = heading.querySelector('.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta');
+					const parts = meta ? [...meta.querySelectorAll(':scope > .sheetsmith-snapshot-meta-part')] : [];
 					const back = heading.querySelector('.sheetsmith-compare-back-banner');
-					if (!select || !face || !back) return null;
+					if (!select || !face || !back || !meta || parts.length < 2) return null;
+					// Each part's line or lines, one line being one top: an engine
+					// hands back a rect per text node, so a count of rects is not
+					// a line count. The parts as laid out, line by line, each
+					// line's parts in reading order.
+					const tops = (el) => [...new Set([...el.getClientRects()].map((r) => Math.round(r.top)))];
+					const laid = parts.map((el) => ({ text: el.textContent ?? '', tops: tops(el), left: el.getClientRects()[0]?.left ?? 0, width: [...el.getClientRects()].reduce((sum, r) => sum + r.width, 0) }));
+					const lineTops = [...new Set(laid.flatMap((one) => one.tops))].sort((x, y) => x - y);
+					const starts = lineTops.map((top) => laid.filter((one) => one.tops[0] === top).sort((x, y) => x.left - y.left)[0]?.text ?? '');
+					// What the line would take on one row: its parts and the spaces
+					// between them, a space measured in the line's own font.
+					const probe = document.body.createSpan({ text: ' ' });
+					probe.style.cssText = 'position: fixed; visibility: hidden; white-space: pre; font: ' + getComputedStyle(meta).font;
+					const space = probe.getBoundingClientRect().width;
+					probe.remove();
+					const natural = laid.reduce((sum, one) => sum + one.width, 0) + space * (laid.length - 1);
 					const box = heading.getBoundingClientRect();
 					const style = getComputedStyle(heading);
 					const s = select.getBoundingClientRect();
+					const f = face.getBoundingClientRect();
 					const b = back.getBoundingClientRect();
+					const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
 					return {
 						width: box.width,
 						end: box.right - parseFloat(style.paddingRight),
 						backEnd: b.right,
 						backSize: [Math.round(b.width), Math.round(b.height)],
-						selectSize: [Math.round(s.width), Math.round(s.height)],
+						faceSize: [Math.round(f.width), Math.round(f.height)],
+						selectEnd: s.right,
 						gap: Math.round((b.left - s.right) * 10) / 10,
-						oneRow: b.top < s.bottom && s.top < b.bottom,
+						centres: Math.round(Math.abs((f.top + f.height / 2) - (b.top + b.height / 2)) * 10) / 10,
 						truncated: face.scrollWidth > face.clientWidth && getComputedStyle(face).textOverflow === 'ellipsis',
 						labelShown: face.clientWidth,
 						labelWants: face.scrollWidth,
+						backHit: hit === back || back.contains(hit),
+						hitAt: hit ? hit.tagName + '.' + [...hit.classList].join('.') : null,
+						parts: laid.map((one) => one.text),
+						partLines: laid.map((one) => one.tops.length),
+						lines: lineTops.length,
+						starts,
+						natural: Math.round(natural * 10) / 10,
+						room: Math.round(meta.clientWidth * 10) / 10,
 						exposed: [...${ROOT}.querySelectorAll('.sheetsmith-compare-back')].filter((el) => getComputedStyle(el).display !== 'none').length,
 					};
 				})()`);
-				ctx.expect(heading !== null, true, 'the heading line holds the switch, its face and Back to now');
-				ctx.log(`label line ${heading.width}px: the switch ${heading.selectSize.join('x')} shows ${heading.labelShown}px of ${heading.labelWants}px, ${heading.gap}px before Back to now ${heading.backSize.join('x')}, which ends at ${heading.backEnd}, the content box at ${heading.end}`);
-				ctx.expect(heading.oneRow, true, 'the switch and Back to now share one row');
+				ctx.expect(heading !== null, true, "the heading line holds the switch's block, its name face, its date line and Back to now");
+				ctx.log(`label line ${heading.width}px: the name ${heading.faceSize.join('x')} shows ${heading.labelShown}px of ${heading.labelWants}px; the select ends ${heading.gap}px before Back to now ${heading.backSize.join('x')}, which ends at ${heading.backEnd}, the content box at ${heading.end}; centres ${heading.centres}px apart; the date line ${JSON.stringify(heading.parts)} on ${heading.lines} line(s) starting ${JSON.stringify(heading.starts)}, ${heading.natural}px on one row in ${heading.room}px; a hit at Back to now lands on ${heading.hitAt}`);
+				ctx.expect(heading.backHit, true, "a hit at Back to now's centre is Back to now, not the select");
+				ctx.expect(heading.gap >= 0, true, "the select's box ends before Back to now");
+				ctx.expect(heading.centres <= 1, true, 'the name and Back to now share one row, their centres within 1px');
 				ctx.expect(heading.backEnd <= heading.end + 0.5, true, 'Back to now ends inside the content box');
-				ctx.expect(heading.truncated, true, "the switch's face truncates the long label with an ellipsis");
-				ctx.expect(heading.selectSize[1] >= 44, true, 'the switch is at least 44px tall');
+				ctx.expect(heading.truncated, true, "the switch's name face truncates the long label with an ellipsis");
+				ctx.expect(heading.faceSize[1] >= 44, true, 'the name row is at least 44px tall');
 				ctx.expect(heading.backSize[0] >= 44 && heading.backSize[1] >= 44, true, 'Back to now is at least 44px');
+				// **The date line breaks only between parts, never before a dot**,
+				// and stays on one row where it fits there.
+				ctx.expect(heading.partLines.every((n) => n === 1), true, `each part of the date line holds to one line (${JSON.stringify(heading.partLines)})`);
+				ctx.expect(heading.starts.filter((text) => text.trimStart().startsWith('·')), [], 'no line of the date line begins with a dot');
+				ctx.expect(heading.natural > heading.room + 0.5 || heading.lines === 1, true, `the date line is one row where it fits (${heading.natural}px in ${heading.room}px, ${heading.lines} line(s))`);
 				ctx.expect(heading.exposed, 1, 'one Back to now is drawn');
 				// **A read field shows no edit box, focused or not.** Each read-only
 				// field's painted chrome (its fill, its shadow, and each border
@@ -1452,9 +1741,13 @@ export const checks = [
 				// app's header: the truncated label and Back to now beside it.
 				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
 				await wait(300);
-				const headingShot = await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-snapshot-heading')`, 'compare-phone-heading', {
-					label: `${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-switch')`,
-					back: `${ROOT}.querySelector('.sheetsmith-compare-back-banner')`,
+				let headingShot = null;
+				await withThemes(ctx, async (theme) => {
+					headingShot = await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-snapshot-heading')`, `compare-phone-heading-${theme}`, {
+						label: `${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-switch')`,
+						back: `${ROOT}.querySelector('.sheetsmith-compare-back-banner')`,
+					});
+					ctx.log(`shot ${headingShot?.file ?? null} (${theme})`);
 				});
 				const header = await ctx.evaluate(`(() => {
 					const header = ${SHEET}.view.containerEl.querySelector('.view-header');
@@ -1466,6 +1759,10 @@ export const checks = [
 				ctx.expect(headingShot?.inside ?? null, { label: true, back: true }, 'the heading shot holds the label and Back to now');
 				ctx.expect(header.truncated, true, 'the label is truncated in the heading shot');
 				ctx.expect(!header.shown || header.bottom === null || header.bottom <= headingShot.clip.y + 0.5, true, "the heading shot is clear of the app's header");
+				// Last, since it ends the compare: a real press on Back to now is
+				// Back to now's, not the select's stretched under the heading.
+				await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-back-banner')`, 'Back to now on the heading line');
+				await until(async () => !(await comparing(ctx)), OPEN_BOUND_MS, 'Pressing Back to now on the heading line did not leave compare.');
 			} catch (thrown) {
 				failure = thrown;
 			}
