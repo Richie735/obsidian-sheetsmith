@@ -1306,6 +1306,15 @@ describe('a screen-reader twin adds nothing to any scroller\'s width', () => {
 		expect(declared).toContain('inset-inline-start: 0');
 	});
 
+	it('keeps its own case inside an uppercase parent', () => {
+		// A hidden label inside a component label's rank inherited its
+		// uppercase, and Chromium builds an accessible name from the rendered
+		// text: the compare switch's *Compare with* was read COMPARE WITH. The
+		// base rule sets the case back, so every twin placed anywhere keeps it.
+		const [base] = twinRules(CSS_WITHOUT_COMMENTS).filter(isBase);
+		expect(declarations(base?.body ?? '')).toContain('text-transform: none');
+	});
+
 	it('lets no other rule move it, inside an at-rule or a selector list', () => {
 		expect(movers(CSS_WITHOUT_COMMENTS)).toEqual([]);
 	});

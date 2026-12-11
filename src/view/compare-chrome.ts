@@ -216,6 +216,8 @@ function drawCompareBanner(root: HTMLElement, options: CompareChromeOptions): Co
 	const { onSwitch, onBack, onSlotLost } = options;
 	let slot: HTMLElement | null = null;
 	let switcher: SnapshotSwitch | null = null;
+	/** The banner's meta line, the switch's second row where one is drawn. */
+	let meta: HTMLElement | null = null;
 	const listOf = (heading: CompareBannerOptions): FoundSnapshot[] =>
 		withCompared(heading.snapshots, {
 			file: heading.compared,
@@ -224,7 +226,7 @@ function drawCompareBanner(root: HTMLElement, options: CompareChromeOptions): Co
 		});
 	const drawSlot = (into: HTMLElement, heading: CompareBannerOptions): HTMLElement => {
 		const list = listOf(heading);
-		switcher = offersSwitch(list) ? drawSnapshotSwitch(into, list, heading.compared, onSwitch) : null;
+		switcher = offersSwitch(list) ? drawSnapshotSwitch(into, list, heading.compared, onSwitch, meta ?? undefined) : null;
 		return switcher?.element ?? drawPlainLabel(into, snapshotLabel(heading.snapshot));
 	};
 	/*
@@ -245,7 +247,8 @@ function drawCompareBanner(root: HTMLElement, options: CompareChromeOptions): Co
 		(heading) => {
 			backButton(heading, 'sheetsmith-compare-back sheetsmith-compare-back-banner', onBack);
 		},
-		(heading) => {
+		(heading, _text, adopted) => {
+			meta = adopted;
 			slot = drawSlot(heading, options);
 		},
 	);
@@ -272,6 +275,9 @@ function drawCompareBanner(root: HTMLElement, options: CompareChromeOptions): Co
 			// the switch had it, the view is told and places it.
 			const held = old.contains(old.ownerDocument.activeElement);
 			const fresh = drawSlot(old.parentElement ?? drawn.banner, heading);
+			// A plain label presses nothing, so the meta goes back to the banner
+			// before the switch holding it is removed.
+			if (switcher === null) drawn.releaseMeta();
 			old.replaceWith(fresh);
 			slot = fresh;
 			if (held && switcher === null) onSlotLost();

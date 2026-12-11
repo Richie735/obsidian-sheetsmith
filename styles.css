@@ -2597,6 +2597,11 @@ body {
 	clip: rect(0, 0, 0, 0);
 	white-space: nowrap;
 	border: 0;
+	/* **Its own case, wherever it sits.** Chromium builds an accessible name
+	   from the rendered text, so a twin inside a component label's uppercase
+	   was read in capitals: the compare switch's *Compare with* came out
+	   COMPARE WITH in the real app's accessibility tree. */
+	text-transform: none;
 }
 
 /* A number something has been pushed at, on a card or in a cell (SPEC §5).
@@ -5543,71 +5548,123 @@ body {
 }
 
 /* **The heading line**: the label, and on a compare at phone width **Back to
-   now** at its end. A flex row whose label takes the room and may shrink, so
-   the label wraps as it always has where nothing shares the line. */
+   now** at its end. A grid of two columns, the label's taking the room and
+   allowed to shrink, the button's its own width, so the label wraps as it
+   always has where nothing shares the line. A grid rather than a flex row so a
+   compare's switch block, two lines tall, cannot reach over **Back to now**:
+   its select's box ends at the column gap (`docs/features/snapshot-switcher.md`
+   § Amendment, question 3). */
 .sheetsmith-snapshot-heading {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: var(--size-4-2);
 }
 
 .sheetsmith-snapshot-heading > .sheetsmith-snapshot-label {
-	flex: 1 1 auto;
 	min-width: 0;
 }
 
-/* **The compare banner's switch** (`docs/features/snapshot-switcher.md`): the
-   label's place, rank and face, so at rest it reads as the label with the
-   sheet's one chevron after it, and no box. The wrapper carries
-   `.sheetsmith-component-label` for the rank; its `overflow: hidden` is put
-   back to visible here, or the focus ring would be cut off, and the face does
-   the ellipsising. As wide as its chosen text, never wider than the line. */
+/* **The compare banner's switch is the whole heading block**
+   (`docs/features/snapshot-switcher.md` § Amendment: the whole heading opens
+   the switch): the name's face and the sheet's one chevron on the first row,
+   the banner's meta line, adopted, on the second. The select is stretched
+   over all of it, transparent, and what is drawn over it takes no pointer, so
+   a press anywhere on the heading is a press on the select.
+
+   The wrapper carries `.sheetsmith-component-label` for the name's rank; its
+   `overflow: hidden` is put back to visible, or the ring would be cut off.
+   **As wide as its wider line** and never past its column, so the hover fill
+   and the ring do not run across an empty banner. **Its text starts where the
+   plain heading's does**: the fill and the ring sit a hover row's padding off
+   the text, Obsidian's own file list's 4px over 8px, and that padding is
+   handed back by an equal negative margin on the start and both block edges,
+   so no state moves a word. The end keeps its padding, the room after the
+   chevron, whose rotated square overhangs its box. */
 .sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch {
-	display: inline-flex;
-	flex: 0 1 auto;
+	position: relative;
+	display: grid;
+	/* The name's column as wide as the name and no wider, the chevron's the
+	   rest: a flexible track, so the date line spanning both widens the
+	   chevron's column and never the name's. The chevron sits at its start,
+	   beside the name, and a long name gives way to it. */
+	grid-template-columns: minmax(0, max-content) 1fr;
 	align-items: center;
+	justify-self: start;
 	/* A card's gap between the name and the chevron. */
-	gap: var(--size-2-2);
+	gap: 0 var(--size-2-2);
+	width: fit-content;
 	min-width: 0;
-	/* **The text starts where the meta line's does**, as the plain label's
-	   did: the select keeps its inline padding for the hover fill, and the
-	   wrapper hands it back to the left. The end padding is the same room
-	   after the chevron, whose rotated square overhangs its box, so the ring
-	   clears it on both sides alike. */
-	margin-inline-start: calc(-1 * var(--size-2-1));
-	padding-inline-end: var(--size-2-1);
-	border-radius: var(--radius-s);
+	max-width: 100%;
+	margin-block: calc(-1 * var(--size-2-2));
+	margin-inline-start: calc(-1 * var(--size-4-2));
+	padding: var(--size-2-2) var(--size-4-2);
 	overflow: visible;
 }
 
-/* Obsidian's bare `select` rule set off, as on a Card's dropdown: its fixed
-   height, its dropdown background and its shadow. Sized to the chosen option,
-   so a short label does not draw a long box. */
-.sheetsmith-view .sheetsmith-snapshot-switch-select {
-	width: auto;
-	field-sizing: content;
-	max-width: 100%;
+/* **The face's stack holds the name row's cell and no more.** Static rather
+   than the shared `relative`, so the select, absolute, is stretched over the
+   whole block and not just its stack; the face stays in the stack's flow, so
+   the stack is as wide as the name. Not `display: contents`, which Obsidian's
+   plugin review reports (`styles.test.ts`). */
+.sheetsmith-snapshot-switch > .sheetsmith-select-stack {
+	position: static;
+	grid-row: 1;
+	grid-column: 1;
 	min-width: 0;
-	height: auto;
-	/* The desktop floor for a target (docs/UI.md §7); a phone raises it to
-	   44px below. */
-	min-height: var(--size-4-5);
-	padding-block: var(--size-2-1);
+}
+
+/* **The select under the whole block.** Obsidian's bare `select` rule set off,
+   as on a Card's dropdown: its fixed height, its dropdown background and its
+   shadow, and its native arrow with `appearance`. Its own text is the shared
+   face rule's transparent; the face and the date line are drawn over it. */
+.sheetsmith-view .sheetsmith-snapshot-switch-select {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	max-width: none;
+	height: 100%;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
 	border: none;
 	border-radius: var(--radius-s);
 	background: transparent;
 	box-shadow: none;
-	/* The forced-colors case only, as on a Card's dropdown: elsewhere the face
-	   ellipsises. */
-	text-overflow: ellipsis;
+	appearance: none;
+	font: inherit;
 	cursor: pointer;
 }
 
-/* The select and its face in one set of clothes: the label's, inherited from
-   the wrapper, so the face draws the label exactly as the plain label did. */
-.sheetsmith-view .sheetsmith-snapshot-switch-select,
+.sheetsmith-view .sheetsmith-snapshot-switch-select:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+/* **The one ring**, the select's own, around name, chevron and date together.
+   At the box's edge, as a card's ring is. Obsidian's focus shadow is set off
+   so only the outline draws. */
+.sheetsmith-view .sheetsmith-snapshot-switch-select:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 0;
+	box-shadow: none;
+}
+
+/* **What is drawn over the select.** Positioned, so each paints above it in
+   tree order rather than under it, and taking no pointer, so a press goes
+   through to the select. The face is the name at the label's rank, on the
+   first row; the date line the whole second row. */
+.sheetsmith-view .sheetsmith-snapshot-switch .sheetsmith-select-face,
+.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta,
+.sheetsmith-view .sheetsmith-snapshot-switch::after {
+	position: relative;
+	pointer-events: none;
+}
+
 .sheetsmith-view .sheetsmith-snapshot-switch .sheetsmith-select-face {
-	padding-inline: var(--size-2-1);
+	flex: 0 1 auto;
+	min-width: 0;
+	inset: auto;
+	padding: 0;
 	font-family: inherit;
 	font-size: inherit;
 	font-weight: inherit;
@@ -5618,32 +5675,65 @@ body {
 	text-align: start;
 }
 
-.sheetsmith-view .sheetsmith-snapshot-switch-select:hover {
-	background-color: var(--background-modifier-hover);
+/* **The date line in its own clothes**, not the label's it would inherit. The
+   four declarations mirror the inherited half of `.sheetsmith-component-label`
+   (its weight, letter-spacing, transform and wrapping; its size and colour the
+   meta's own rule already sets), so a change there is a change here. The rank
+   stays on the whole block rather than the name row alone because the chevron
+   is the block's `::after` and is sized in its `em`: moved to the name, the
+   block would need the label's size restated for the chevron, which is the
+   same duplication the other way round. */
+.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta {
+	grid-row: 2;
+	grid-column: 1 / -1;
+	font-weight: var(--font-normal);
+	letter-spacing: normal;
+	text-transform: none;
+	white-space: normal;
 }
 
-/* **The ring wraps the name and the chevron together** (owner, at the land
-   stop), so the chevron reads as part of the control it opens rather than a
-   second one. It is drawn on the wrapper, which `snapshot-switch.ts` marks
-   while the select is `:focus-visible` (no `:has()`: Obsidian's review reports
-   it as a performance risk), and taken off the select itself. At the box's
-   edge, as a card's ring is, which clears the meta line below. An outline, so
-   forced colors repaints it rather than dropping it. */
-.sheetsmith-view .sheetsmith-snapshot-switch-select:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
-.sheetsmith-view .sheetsmith-snapshot-switch.sheetsmith-snapshot-switch-focused {
-	outline: 2px solid var(--interactive-accent);
-	outline-offset: 0;
-}
-
-/* The chevron centred with the text beside it, as a Card's is. */
+/* The chevron beside the name, as a Card's is, inside the select's box.
+   **At a record menu's size**, the sheet's own select chevron (a Stat block's
+   Forms picker wears it): set in `--font-ui-small`, as the record and cell
+   menus are, rather than in the label's smaller rank, where it read as a
+   speck (owner). Size and lift stay the shared rule's, in that `em`. The
+   start margin is the rotated square's overhang past its box, so the column
+   gap is the room between the name and what is painted. */
 .sheetsmith-view .sheetsmith-snapshot-switch::after {
+	grid-row: 1;
+	grid-column: 2;
+	justify-self: start;
 	align-self: center;
-	flex: none;
 	margin-block-start: var(--sheetsmith-chevron-lift);
+	margin-inline-start: calc(var(--sheetsmith-chevron-size) * 0.2071);
+	font-size: var(--font-ui-small);
+}
+
+/* **Forced colors keep the face.** The shared rule brings a select's own text
+   back there, which here would paint across the two-line box, over the date.
+   So this select opts out of the mode, its text and fill left transparent,
+   the face stays, and the ring is set to the system's own highlight. A
+   departure from `docs/UI.md` §6's use of `forced-color-adjust: none`, which
+   is for a glyph on a fill the plugin painted, and argued here: the select is
+   invisible, stretched under drawn text, so the mode loses nothing it would
+   have shown, and every colour it keeps is a keyword (`transparent`,
+   `Highlight`). The evidence is the vault check's
+   `compare-switch-forced-colors` shot, since the harness draws no compare. */
+@media (forced-colors: active) {
+	.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > .sheetsmith-select-face {
+		display: block;
+	}
+
+	.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced {
+		forced-color-adjust: none;
+		color: transparent;
+		-webkit-text-fill-color: transparent;
+		background-color: transparent;
+	}
+
+	.sheetsmith-view .sheetsmith-snapshot-switch-select:focus-visible {
+		outline-color: Highlight;
+	}
 }
 
 /* The banner's **Back to now** is the phone's (§ Phone width, below); at full
@@ -5661,8 +5751,10 @@ body {
 	overflow-wrap: anywhere;
 }
 
-/* **A separator stays with the word after it**, so a phone's wrap never leaves
-   *Read-only* alone on a line under a dangling dot. */
+/* **Each part holds to one line, the dot after it included**
+   (`drawMeta`), so a phone's wrap moves a whole part down, never starts a
+   line with a dot, and never splits the date inside itself. */
+.sheetsmith-snapshot-meta-date,
 .sheetsmith-snapshot-meta-part {
 	white-space: nowrap;
 }
@@ -5941,6 +6033,8 @@ body {
 		display: inline-flex;
 		min-width: 44px;
 		min-height: 44px;
+		/* Level with the switch's 44px name row, not centred on its two lines. */
+		align-self: start;
 	}
 
 	.sheetsmith-comparing .sheetsmith-snapshot-banner .sheetsmith-snapshot-label {
@@ -5950,13 +6044,9 @@ body {
 		white-space: nowrap;
 	}
 
-	/* The switch takes the free room before **Back to now**, its face
-	   ellipsising, and is a 44px target on a line already that tall. */
-	.sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch {
-		flex: 1 1 auto;
-	}
-
-	.sheetsmith-view .sheetsmith-snapshot-switch-select {
+	/* The switch's name row is 44px, the line **Back to now** sits on; its
+	   face ellipsises in the column left beside the button. */
+	.sheetsmith-view .sheetsmith-snapshot-switch .sheetsmith-select-face {
 		min-height: 44px;
 	}
 }

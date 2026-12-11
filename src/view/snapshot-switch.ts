@@ -16,6 +16,16 @@
  * that reason. The visible text is the value, so the spoken name and value
  * are what is on screen (WCAG 2.5.3).
  *
+ * **The whole heading is the target** (§ Amendment: the whole heading opens
+ * the switch). The wrapper is the heading block: the name's face and the
+ * chevron on one row, the banner's meta line, adopted, on the next. The
+ * select is stretched over all of it in CSS, its own text transparent, and
+ * everything drawn over it takes no pointer, so a press anywhere on the
+ * heading is a press on the select and the platform opens its own list, the
+ * iOS picker included. Its own `:focus-visible` outline is the one ring. The
+ * meta stays ordinary text after the select, read once in browse order, and
+ * is neither hidden nor the select's description.
+ *
  * It draws and reports a pick; what a pick does is the compare's
  * (`compare-session.ts`). The months and the times are read the way the
  * snapshots window reads them (`snapshot-time.ts`), so one snapshot is filed
@@ -27,26 +37,11 @@ import type { FoundSnapshot } from '../snapshot-scan';
 import { monthOf, readableTime } from '../snapshot-time';
 import { drawSelectFace } from '../ui/select-face';
 
-/** The class on the switch's wrapper, which carries the label's rank and the chevron. */
+/** The class on the switch's wrapper, the heading block: the label's rank, the chevron, the meta. */
 export const SWITCH_CLASS = 'sheetsmith-snapshot-switch';
 
 /** The class on the select itself. `-select`, so `styles.test.ts` holds its scope. */
 export const SWITCH_SELECT_CLASS = 'sheetsmith-snapshot-switch-select';
-/** On the wrapper while its select is `:focus-visible`: the ring is drawn there. */
-export const SWITCH_FOCUSED_CLASS = 'sheetsmith-snapshot-switch-focused';
-
-/**
- * Whether `select` is focused and the platform would show its focus. An engine
- * that cannot parse `:focus-visible` throws; there the ring follows focus alone.
- */
-function focusVisible(select: HTMLSelectElement): boolean {
-	if (select.ownerDocument.activeElement !== select) return false;
-	try {
-		return select.matches(':focus-visible');
-	} catch {
-		return true;
-	}
-}
 
 /** What the banner holds of the switch between draws. */
 export interface SnapshotSwitch {
@@ -111,15 +106,17 @@ function sameEntries(a: readonly Entry[], b: readonly Entry[]): boolean {
 }
 
 /**
- * Draw the switch at the end of `into`: the hidden *Compare with* label, then
- * the select in its face's stack. `onPick` hears the file chosen; choosing the
- * chosen option again fires nothing, which is the platform's own no-op.
+ * Draw the switch at the end of `into`: the hidden *Compare with* label, the
+ * select in its face's stack, then `meta`, the banner's meta line, moved in
+ * where given. `onPick` hears the file chosen; choosing the chosen option
+ * again fires nothing, which is the platform's own no-op.
  */
 export function drawSnapshotSwitch(
 	into: HTMLElement,
 	list: readonly FoundSnapshot[],
 	compared: TFile,
 	onPick: (file: TFile) => void,
+	meta?: HTMLElement,
 ): SnapshotSwitch {
 	const element = into.createDiv(`sheetsmith-component-label ${SWITCH_CLASS}`);
 	const id = `sheetsmith-snapshot-switch-${++drawn}`;
@@ -127,6 +124,8 @@ export function drawSnapshotSwitch(
 	const select = element.createEl('select', { cls: SWITCH_SELECT_CLASS });
 	select.id = id;
 	const refresh = drawSelectFace(select);
+	// After the select, so browse mode reads the name and then the date.
+	if (meta !== undefined) element.appendChild(meta);
 
 	let entries: Entry[] = [];
 	let files = new Map<string, TFile>();
@@ -158,30 +157,6 @@ export function drawSnapshotSwitch(
 		const file = files.get(select.value);
 		if (file !== undefined) onPick(file);
 	});
-	// **A press on the chevron opens the list.** The chevron is the wrapper's
-	// `::after`, outside the select's box (a select carries no pseudo-element),
-	// so without this it is a dead target beside the select. Routed as a Card's
-	// press beside its dropdown is (`components/card-face.ts`): focus, so a
-	// dismissed picker leaves the keyboard there, then the picker, which throws
-	// where the platform will not honour it, leaving the focus as the fallback.
-	element.addEventListener('click', (event) => {
-		if (event.target !== element) return;
-		select.focus();
-		try {
-			select.showPicker();
-		} catch {
-			// Focused, which is the outcome where no picker can open.
-		}
-	});
-	// **The ring is the wrapper's**, so it holds the chevron too: marked while
-	// the select is `:focus-visible`, read again on each focus change and key,
-	// since a key press is what turns a pointer's focus visible.
-	const ring = (): void => {
-		element.classList.toggle(SWITCH_FOCUSED_CLASS, focusVisible(select));
-	};
-	select.addEventListener('focus', ring);
-	select.addEventListener('blur', ring);
-	select.addEventListener('keyup', ring);
 	update(list, compared);
 	return { element, select, update };
 }

@@ -140,6 +140,21 @@ describe('the banner and its switch', () => {
 		expect(one.querySelector('.sheetsmith-snapshot-heading > .sheetsmith-snapshot-label')?.textContent).toBe('Level 5');
 	});
 
+	it("puts the meta line in the switch's block, after the select, and leaves it the banner's beside a plain label", () => {
+		const several = document.body.createDiv();
+		drawCompareChrome(several, options({ snapshots: FOUND }));
+		const block = several.querySelector(SWITCH);
+		const line = several.querySelector('.sheetsmith-snapshot-meta');
+		expect(line?.parentElement).toBe(block);
+		expect(block?.lastElementChild).toBe(line);
+
+		const one = document.body.createDiv();
+		const { banner } = drawCompareChrome(one, options({ snapshots: [FOUND[1] as FoundSnapshot] }));
+		const plain = one.querySelector('.sheetsmith-snapshot-meta');
+		expect(plain?.parentElement).toBe(banner.banner);
+		expect(plain?.previousElementSibling?.classList.contains('sheetsmith-snapshot-heading')).toBe(true);
+	});
+
 	it('adds the compared snapshot where the list no longer holds it, so the switch shows it chosen', () => {
 		const root = document.body.createDiv();
 		// Two others, neither of them the compared one.
@@ -204,17 +219,23 @@ describe('the banner and its switch', () => {
 		const first = drawCompareChrome(root, options({ snapshots: FOUND, onSlotLost: () => lost++ }));
 		(root.querySelector('select') as HTMLSelectElement).focus();
 		const heading = root.querySelector('.sheetsmith-snapshot-heading');
+		const line = root.querySelector('.sheetsmith-snapshot-meta');
 
 		first.banner.update(options({ snapshots: [FOUND[1] as FoundSnapshot] }));
 		expect(root.querySelector('select')).toBeNull();
 		expect(heading?.firstElementChild?.textContent).toBe('Level 5');
 		expect(heading?.firstElementChild?.classList.contains('sheetsmith-snapshot-label')).toBe(true);
 		expect(lost).toBe(1);
+		// The same meta line, moved back out under the heading.
+		expect(root.querySelector('.sheetsmith-snapshot-meta')).toBe(line);
+		expect(line?.parentElement).toBe(first.banner.banner);
+		expect(line?.previousElementSibling).toBe(heading);
 
 		first.banner.update(options({ snapshots: FOUND }));
 		expect(heading?.firstElementChild?.matches('.sheetsmith-snapshot-switch')).toBe(true);
 		expect(heading?.lastElementChild?.classList.contains('sheetsmith-compare-back-banner')).toBe(true);
 		expect(first.banner.switcher()?.select).toBe(root.querySelector('select'));
+		expect(line?.parentElement).toBe(heading?.firstElementChild);
 	});
 
 	it('renames a plain label in place', () => {
