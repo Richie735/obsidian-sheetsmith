@@ -8653,3 +8653,69 @@ describe('record set: focusing a record name', () => {
 		expect([name.selectionStart, name.selectionEnd]).toEqual([2, 2]);
 	});
 });
+
+describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
+	const records = (...blocks: string[]): RecordSetData => readData(blocks.join('\n'));
+	const block = (name: string, uses: string, body = ''): string =>
+		['', `### ${name}`, '```sheet', `Uses: ${uses}`, '```', body].join('\n');
+
+	it('pairs by name heading, marks added, removed and changed, and places the added one after its predecessor', () => {
+		const then = records(block('Second wind', '1', 'Old'), block('Tough', '0'), block('Maneuver', '1'));
+		const now = records(block('Second wind', '1', 'New'), block('Maneuver', '1'), block('Maneuver', '1'), block('Indomitable', '1'));
+		const compared = recordSet.compare?.(then, now, config, config);
+		expect(compared?.marks).toEqual([
+			{ part: '0', kind: 'changed', now: null },
+			{ part: '1', kind: 'removed', now: null },
+			{ part: '3', kind: 'added', now: null },
+			{ part: '4', kind: 'added', now: null },
+		]);
+		const drawn = compared?.draw?.records ?? {};
+		expect(Object.values(drawn).map((record) => record?.name)).toEqual([
+			'Second wind',
+			'Tough',
+			'Maneuver',
+			'Maneuver',
+			'Indomitable',
+		]);
+	});
+
+	it('compares a field by the exact key it draws by, so a fence spelling it differently compares blank as it draws', () => {
+		// The render reads `fields[key]` exactly: a fence holding `uses: 3` under
+		// key `Uses` draws an empty Uses, so the compare must not read 3 from it.
+		const then = records(['', '### Tough', '```sheet', 'uses: 3', '```'].join('\n'));
+		const now = records(['', '### Tough', '```sheet', 'uses: 1', '```'].join('\n'));
+		expect(recordSet.compare?.(then, now, config, config).marks).toEqual([]);
+	});
+
+	it("merges a field only today's layout has into every record, with no formula", () => {
+		const today: RecordSetConfig = {
+			...config,
+			fields: [...(config.fields ?? []), { key: 'Level', type: 'computed', formula: 'Uses + 1' }],
+		};
+		const then = records(block('Second wind', '1'));
+		const compared = recordSet.compare?.(then, then, config, today);
+		expect(compared?.marks).toEqual([{ part: 'field:level', kind: 'layout-added', now: null }]);
+		expect(compared?.drawConfig.fields?.at(-1)).toEqual({ key: 'Level', type: 'text' });
+		expect(compared?.draw).toBe(then);
+	});
+
+	it('names an added field by the same key it stamps the cell with, whatever its case and spacing', () => {
+		const today: RecordSetConfig = { ...config, fields: [...(config.fields ?? []), { key: ' Spell Level ', type: 'text' }] };
+		const then = readData(BODY);
+		const compared = recordSet.compare?.(then, then, config, today);
+		const [mark] = compared?.marks ?? [];
+		expect(mark?.kind).toBe('layout-added');
+		const el = render(compared?.drawConfig ?? {});
+		expect(el.querySelector(`[data-sheetsmith-compare-part="${mark?.part}"]`)).not.toBeNull();
+	});
+
+	it('stamps each record by position, each field by key, and the name slot outside the disclosure', () => {
+		const el = render();
+		const first = el.querySelector('[data-sheetsmith-compare-part="0"]');
+		expect(first).not.toBeNull();
+		expect(first?.querySelector('[data-sheetsmith-compare-part="field:uses"]')).not.toBeNull();
+		const name = first?.querySelector('[data-sheetsmith-compare-name]');
+		expect(name).not.toBeNull();
+		expect(name?.closest('.sheetsmith-record-disclosure')).toBeNull();
+	});
+});

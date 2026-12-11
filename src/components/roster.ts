@@ -46,6 +46,7 @@
  * argument against each.
  */
 
+import { stampFrame } from './compare-part';
 import { isName, referencesName } from '../formula/expression';
 import { entryLabel } from '../formula/name-label';
 import { coerceValue } from '../formula/resolve';
@@ -1054,6 +1055,8 @@ function renderShared(
 ): void {
 	const columns = config.columns ?? [];
 	const wrapper = container.createDiv('sheetsmith-table-wrapper');
+	// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+	stampFrame(wrapper);
 	// Table's pinned name cell, so Table's answer to a control focused behind it.
 	keepFocusClearOfPinned(wrapper, '.sheetsmith-table-name');
 	const grid = wrapper.createEl('table', { cls: 'sheetsmith-table sheetsmith-roster' });

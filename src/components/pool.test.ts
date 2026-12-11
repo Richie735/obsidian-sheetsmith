@@ -3615,3 +3615,24 @@ describe("the value field is sized to its characters beside a ceiling", () => {
 		expect(chars(el)).toBe('');
 	});
 });
+
+describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
+	const hp: PoolConfig = { id: 'hp', type: 'pool', label: 'Hit points', position: { col: 1, row: 1, width: 3, height: 1 }, max: '52', hasTemp: true };
+
+	it('marks nothing when nothing changed', () => {
+		const data: PoolData = { current: '30', temp: '0' };
+		expect(pool.compare?.(data, data, hp, hp)).toEqual({ drawConfig: hp, draw: data, marks: [] });
+	});
+
+	it('reads Now 52 where only the current moved', () => {
+		expect(pool.compare?.({ current: '30', temp: '0' }, { current: '52', temp: '0' }, hp, hp).marks).toEqual([
+			{ part: null, kind: 'changed', now: '52' },
+		]);
+	});
+
+	it('says nothing of the current where the temporary points moved too', () => {
+		expect(pool.compare?.({ current: '30', temp: '0' }, { current: '52', temp: '5' }, hp, hp).marks).toEqual([
+			{ part: null, kind: 'changed', now: null },
+		]);
+	});
+});

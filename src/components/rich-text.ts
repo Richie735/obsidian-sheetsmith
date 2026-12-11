@@ -81,6 +81,7 @@
  * cannot help and an app that is not there are the same situation.
  */
 
+import { stampFrame } from './compare-part';
 import { bindMultiline } from '../interaction/editable';
 import { bodyText, writeBodyText } from '../parse/markdown-body';
 import {
@@ -332,6 +333,8 @@ export const richText: ComponentDefinition<RichTextConfig, RichTextData> = {
 		 *    fix, and it has not been taken.
 		 */
 		const box = block.createDiv({ cls: ['sheetsmith-placed-box', 'sheetsmith-rich-text-box'] });
+		// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+		stampFrame(box);
 
 		const field = box.createEl('textarea', 'sheetsmith-rich-text-input');
 		field.value = data?.text ?? '';

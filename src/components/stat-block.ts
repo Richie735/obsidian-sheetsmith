@@ -49,6 +49,7 @@
  * mistyped word would be out of proportion.
  */
 
+import { stampFrame } from './compare-part';
 import { setIcon } from 'obsidian';
 import { bindEditable } from '../interaction/editable';
 import { markWriteOnly } from '../interaction/write-only';
@@ -1261,6 +1262,8 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			element('div', 'sheetsmith-component-label sheetsmith-stat-block-label', head, config.label);
 		}
 		const box = element('div', 'sheetsmith-placed-box sheetsmith-stat-block-box', block);
+		// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+		stampFrame(box);
 		const status = element('div', 'sheetsmith-sr-only', block);
 		status.setAttribute('aria-live', 'polite');
 		const controls: RecordHost = { context, id: config.id, noun, status, source: config.label };

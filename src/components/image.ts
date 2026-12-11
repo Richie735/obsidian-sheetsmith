@@ -80,6 +80,7 @@
  * a file path (SPEC §13).
  */
 
+import { stampFrame } from './compare-part';
 import { bodyText, writeBodyText } from '../parse/markdown-body';
 import {
 	ComponentConfig,
@@ -226,6 +227,8 @@ export const image: ComponentDefinition<ImageConfig, ImageData> = {
 		}
 
 		const box = block.createDiv({ cls: ['sheetsmith-placed-box', 'sheetsmith-image-box'] });
+		// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+		stampFrame(box);
 
 		// The *global* `createDiv`, which attaches to nothing, and the position is
 		// the whole reason (`PATTERNS.md` §5). This is appended as the last

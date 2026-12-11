@@ -86,6 +86,7 @@
  * not one value, and `ScopeValues.self` is optional for exactly this case.
  */
 
+import { stampFrame } from './compare-part';
 import { setIcon } from 'obsidian';
 import { TEXT } from '../en';
 import { entryLabel, ownWord } from '../formula/name-label';
@@ -1370,6 +1371,8 @@ export const passport: ComponentDefinition<PassportConfig, PassportData> = {
 		 * not already say — that the picture and the text sit side by side.
 		 */
 		const face = block.createDiv({ cls: ['sheetsmith-card', 'sheetsmith-passport-face'] });
+		// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+		stampFrame(face);
 
 		// The *global* `createDiv`, which attaches to nothing: appended after the
 		// picture rather than at creation (`PATTERNS.md` §5). Invisible, so its

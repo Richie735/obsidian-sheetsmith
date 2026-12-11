@@ -141,6 +141,12 @@ function passes(event: KeyboardEvent): boolean {
 	return event.key === 'Tab' || event.key === 'Escape' || event.ctrlKey || event.metaKey;
 }
 
+/** A press `reveal` is asked about: a click, or Enter or Space. */
+function asksReveal(event: Event): boolean {
+	if (event.type === 'click') return true;
+	return event instanceof KeyboardEvent && event.type === 'keydown' && (event.key === 'Enter' || event.key === ' ');
+}
+
 /** What `freezeControls` hands back. */
 export interface Frozen {
 	/** Take the listener off the root, before the next render freezes again. */
@@ -154,8 +160,20 @@ export interface Frozen {
  * `onBlocked` is called once per freeze, on the first press or key the pass
  * cancels on a control, so the view can say why nothing happened; a press on a
  * view-only control or a link calls nothing.
+ *
+ * `reveal` is asked on a click, and on Enter or Space, before the press is
+ * cancelled: a host that answers `true` has shown something read-only for the
+ * target (a compare's popover over a derived number,
+ * `docs/features/snapshot-compare.md` § The marks), so the press is spent and
+ * the read-only sentence is not said. The press is still stopped and
+ * cancelled, so no component's own handler runs. The pass asks and names
+ * nothing; what the target is, is the host's question.
  */
-export function freezeControls(root: HTMLElement, onBlocked: () => void): Frozen {
+export function freezeControls(
+	root: HTMLElement,
+	onBlocked: () => void,
+	reveal?: (target: Element) => boolean,
+): Frozen {
 	for (const field of Array.from(root.querySelectorAll('input, select, textarea'))) {
 		if (isTextField(field)) field.readOnly = true;
 		else (field as HTMLInputElement | HTMLSelectElement).disabled = true;
@@ -181,6 +199,13 @@ export function freezeControls(root: HTMLElement, onBlocked: () => void): Frozen
 		if (!(target instanceof Element)) return;
 		if (target.closest(LINK) !== null || target.closest(VIEW_ONLY) !== null) return;
 		if (event instanceof KeyboardEvent && passes(event)) return;
+		// Asked before anything is cancelled for what a press would read rather
+		// than change; answered, the press is spent here and nothing is said.
+		if (reveal !== undefined && asksReveal(event) && reveal(target)) {
+			event.stopPropagation();
+			event.preventDefault();
+			return;
+		}
 		// Only a control drawn under the root: the root itself may carry a
 		// `tabindex` from the workspace, and is never a control of the sheet's.
 		const hit = target.closest(CONTROL);

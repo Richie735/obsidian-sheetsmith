@@ -126,6 +126,10 @@ const MEMBER_ORDER = [
 	// Directly after `write`, because it is the write the sheet adds when a
 	// grant ends: the data path's last step, before the declarations below.
 	'endGrants',
+	// Directly after `endGrants`: data in and data out, the data path read
+	// across time, before the declarations that condition behaviour
+	// (`docs/features/snapshot-compare.md`).
+	'compare',
 	'hasBuffer',
 	// Beside `hasBuffer` because it is the same kind of declaration: a fact about
 	// what this component draws that nothing outside it could infer, read by the
@@ -455,6 +459,31 @@ describe('component registry', () => {
 		// The floor: some component that draws no note does publish a name, or
 		// this would pass on a registry where every check was an empty list.
 		expect(refusing).toBeGreaterThan(0);
+	});
+
+	it('compares a reading with itself as nothing changed, for every component declaring compare', () => {
+		/*
+		 * `docs/features/snapshot-compare.md` § How a component takes part: a
+		 * snapshot taken a moment ago marks nothing, draws exactly what it read
+		 * and draws with exactly the config it was handed. A member that marked a
+		 * value against itself would tint a sheet nothing has happened to.
+		 */
+		let declaring = 0;
+		for (const type of types) {
+			const component = getComponent(type);
+			if (component?.compare === undefined) continue;
+			declaring += 1;
+			const config = { ...bareConfig(type), ...(component.example ?? {}) };
+			const read = component.read(component.sample?.(config) ?? '', config);
+			expect(read.ok, type).toBe(true);
+			const data = read.ok ? read.data : null;
+			const compared = component.compare(data, data, config, config);
+			expect(compared.marks, type).toEqual([]);
+			expect(compared.draw, type).toEqual(data);
+			expect(compared.drawConfig, type).toEqual(config);
+		}
+		// Card, Card set, Pool, Record set and Table, so the loop is not empty.
+		expect(declaring).toBeGreaterThanOrEqual(5);
 	});
 
 	it('declares a typed effect as a change plus a condition, and no more', () => {
@@ -1214,6 +1243,7 @@ describe('a component that says what a sample of itself looks like', () => {
 			MEMBER_ORDER.indexOf('type') + 1,
 		);
 		expect(MEMBER_ORDER.indexOf('read')).toBe(MEMBER_ORDER.indexOf('sample') + 1);
+		expect(MEMBER_ORDER.indexOf('compare')).toBe(MEMBER_ORDER.indexOf('endGrants') + 1);
 		// And the rule applied to something that breaks it, so an order check
 		// that had stopped comparing anything does not read as a rule nothing
 		// violates — the same shape as the two-things-about-one-name case above.

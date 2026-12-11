@@ -7911,3 +7911,51 @@ describe('table marks each row\'s end', () => {
 		}
 	});
 });
+
+describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
+	it('marks the table whole when any cell differs, and nothing otherwise', () => {
+		const then = stored(BODY);
+		expect(table.compare?.(then, stored(BODY), config, config)).toEqual({ drawConfig: config, draw: then, marks: [] });
+		const moved = stored(BODY.replace('| Perception | 2 | 1 |', '| Perception | 2 | 3 |'));
+		expect(table.compare?.(then, moved, config, config).marks).toEqual([{ part: null, kind: 'changed', now: null }]);
+	});
+
+	it('merges a column and a declared row added since, empty, with no formula', () => {
+		const today: TableConfig = {
+			...config,
+			rows: [...(config.rows ?? []), { label: 'Stealth', values: { ability: 'abilities.DEX' } }],
+			columns: [...(config.columns ?? []), { key: 'Half', type: 'computed', formula: 'Bonus / 2' }],
+		};
+		const then = stored(BODY);
+		const compared = table.compare?.(then, then, config, today);
+		expect(compared?.marks).toEqual([
+			{ part: 'column:half', kind: 'layout-added', now: null },
+			{ part: 'row:stealth', kind: 'layout-added', now: null },
+		]);
+		const half = compared?.drawConfig.columns?.find((column) => column.key === 'Half');
+		expect(half).toEqual({ key: 'Half', type: 'text' });
+		expect(compared?.drawConfig.rows?.at(-1)).toEqual({ label: 'Stealth' });
+	});
+
+	it('names an added column and row by the same key it stamps them with, whatever their case and spacing', () => {
+		const today: TableConfig = {
+			...config,
+			rows: [...(config.rows ?? []), { label: '  Sleight Of Hand ' }],
+			columns: [...(config.columns ?? []), { key: 'HalfBonus', type: 'number' }],
+		};
+		const then = stored(BODY);
+		const compared = table.compare?.(then, then, config, today);
+		const el = render(then, compared?.drawConfig);
+		const parts = compared?.marks.map((mark) => mark.part) ?? [];
+		expect(parts).toHaveLength(2);
+		for (const part of parts) {
+			expect(el.querySelector(`[data-sheetsmith-compare-part="${part}"]`), String(part)).not.toBeNull();
+		}
+	});
+
+	it('stamps each column and each declared row', () => {
+		const el = render(stored(BODY));
+		expect(el.querySelectorAll('[data-sheetsmith-compare-part="column:bonus"]').length).toBeGreaterThan(1);
+		expect(el.querySelector('[data-sheetsmith-compare-part="row:perception"]')).not.toBeNull();
+	});
+});

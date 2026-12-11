@@ -576,7 +576,7 @@ Every component follows the same order. A reader who knows one knows them all.
    order [judgement]:
    `type`, `description`, `storage`, `showsOneChild`, `formulaFields`,
    `configFields`, `palette`, `configName`, `example`, `sample`, `read`,
-   `scopeValues`, `scopeRows`, `scopeModifiers`, `write`, `endGrants`, `hasBuffer`,
+   `scopeValues`, `scopeRows`, `scopeModifiers`, `write`, `endGrants`, `compare`, `hasBuffer`,
    `drawsNotes`, `resetColumns`, `resetWhole`, `applyReset`, `render`.
    Contract first, then the data path in the order it runs, then rendering last
    because it is the longest. `showsOneChild` sits beside `storage` because it is
@@ -605,6 +605,9 @@ Every component follows the same order. A reader who knows one knows them all.
    `endGrants` sits directly after `write` because it is the write the sheet
    adds when a grant ends, the data path's last step, before the declarations
    (`docs/features/granted-temporary-points.md`).
+   `compare` sits directly after `endGrants` because it is the data path read
+   across time: data in and data out, a snapshot's against now's, before the
+   declarations that condition behaviour (`docs/features/snapshot-compare.md`).
    `resetWhole` sits directly after `resetColumns`
    because it answers the same picker read the other way: one names the parts a
    binding may pick, the other names what the picker calls a binding that picks
