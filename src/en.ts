@@ -56,6 +56,18 @@ export const TEXT = {
 	 */
 	addedSinceSnapshot: 'Added since this snapshot',
 	/**
+	 * A compare's two modes (`docs/features/snapshot-banner.md` § Marked |
+	 * Clean): the radios' words, the Changes list's lead line while *Clean* is
+	 * chosen, and the guide page that names them.
+	 */
+	markedMode: 'Marked',
+	cleanMode: 'Clean',
+	/**
+	 * A compare's list of every marked place and layout change: the button's
+	 * accessible name's lead and the list's own name.
+	 */
+	changes: 'Changes',
+	/**
 	 * The way from the layout editor to the same file as text: the pane's header
 	 * action, its "cannot be edited" and kept-draft blocks, and the guide pages
 	 * that name it (`docs/features/layout-json-view.md` §2, `site/guide/guide.test.ts`).

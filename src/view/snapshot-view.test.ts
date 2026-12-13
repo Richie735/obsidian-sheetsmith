@@ -147,13 +147,15 @@ describe('what the snapshot view draws', () => {
 			'Aramil',
 		);
 		expect(banner?.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe(
-			`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} · Read-only · Snapshot of Aramil`,
+			`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} · Snapshot of Aramil`,
 		);
+		// *Read-only* is the chip's, not the meta's.
+		expect(banner?.querySelector('.sheetsmith-snapshot-chip')?.textContent).toMatch(/· Read-only$/);
 		expect(banner?.querySelector('.sheetsmith-snapshot-meta')?.textContent).not.toContain('not found');
 		// Each separator ends the part before it, so a wrap never starts a line with one.
 		expect(
 			Array.from(banner?.querySelectorAll('.sheetsmith-snapshot-meta-part') ?? []).map((part) => part.textContent),
-		).toEqual([`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} ·`, 'Read-only ·', 'Snapshot of Aramil']);
+		).toEqual([`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} ·`, 'Snapshot of Aramil']);
 		expect(root(view).firstElementChild).toBe(banner);
 		expect(root(view).querySelector('.sheetsmith-grid')).not.toBeNull();
 		expect(root(view).querySelector('.sheetsmith-triggers, .sheetsmith-trigger')).toBeNull();
@@ -170,20 +172,22 @@ describe('what the snapshot view draws', () => {
 		expect(root(view).querySelector('.sheetsmith-pool-max')?.textContent).toBe('15');
 	});
 
-	it('orders the banner label, then date, then Read-only, then the character', async () => {
+	it('orders the chip, then the banner label, then the date, then the character', async () => {
 		const view = await snapshotOn();
 		const banner = root(view).querySelector('.sheetsmith-snapshot-banner');
 		const label = banner?.querySelector('.sheetsmith-snapshot-label');
 		const meta = banner?.querySelector('.sheetsmith-snapshot-meta');
+		const chip = banner?.querySelector('.sheetsmith-snapshot-chip');
 
+		expect(chip?.compareDocumentPosition(label as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		// The label before the muted line, in document order.
 		expect(label?.compareDocumentPosition(meta as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		const text = meta?.textContent ?? '';
 		const at = (part: string): number => text.indexOf(part);
 		const date = readableTime(new Date(2026, 11, 7, 14, 32)) ?? '';
 		expect(at(date)).toBe(0);
-		expect(at(date)).toBeLessThan(at('Read-only'));
-		expect(at('Read-only')).toBeLessThan(at('Snapshot of'));
+		expect(at(date)).toBeLessThan(at('Snapshot of'));
+		expect(text).not.toContain('Read-only');
 		// The link closes the line.
 		expect(meta?.lastElementChild?.querySelector('a.internal-link')).not.toBeNull();
 	});
@@ -198,8 +202,24 @@ describe('what the snapshot view draws', () => {
 		const banner = root(view).querySelector('.sheetsmith-snapshot-banner');
 
 		expect(banner?.querySelector('.sheetsmith-snapshot-label')?.textContent).toBe('Level 3');
-		expect(banner?.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('Read-only · Snapshot of Aramil');
+		expect(banner?.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('Snapshot of Aramil');
 		expect(banner?.querySelector('.sheetsmith-snapshot-meta a.internal-link')).not.toBeNull();
+		// No age without a time: the chip says what it is and no more.
+		expect(banner?.querySelector('.sheetsmith-snapshot-chip')?.textContent).toMatch(/Snapshot · Read-only$/);
+	});
+
+	it('reads the date alone where the snapshot names no character', async () => {
+		const text = app.vault.rawContent(snapshotPath) ?? '';
+		const orphan = text.replace(/^sheet-snapshot: .*$/m, 'sheet-snapshot: ""');
+		expect(orphan).not.toBe(text);
+		await app.vault.modify(fileAt(snapshotPath), orphan);
+
+		const view = await snapshotOn();
+		const banner = root(view).querySelector('.sheetsmith-snapshot-banner');
+
+		expect(banner?.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe(
+			`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''}`,
+		);
 	});
 
 	it('says where its character is not found, and still draws', async () => {

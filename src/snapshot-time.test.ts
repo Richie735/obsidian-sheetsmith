@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { takenStamp } from './parse/snapshot';
-import { monthOf, readableTime } from './snapshot-time';
+import { monthOf, readableTime, snapshotAge } from './snapshot-time';
 
 /*
  * The stored stamp and its reading agree: what the take writes is what the
@@ -33,5 +33,18 @@ describe('the month a snapshot is listed under', () => {
 		const created = new Date(2026, 2, 14, 19, 5).getTime();
 		expect(monthOf(null, created)).toBe('March 2026');
 		expect(monthOf('last Tuesday', created)).toBe('March 2026');
+	});
+});
+
+describe('how long ago a snapshot was taken', () => {
+	const DAY = 24 * 3600 * 1000;
+
+	it('reads the stored stamp against now, in words', () => {
+		expect(snapshotAge(takenStamp(new Date(Date.now() - 21 * DAY)))).toBe('21 days ago');
+	});
+
+	it('reads nothing where the stamp is missing or is not one', () => {
+		expect(snapshotAge(undefined)).toBeNull();
+		expect(snapshotAge('yesterday')).toBeNull();
 	});
 });

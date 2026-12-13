@@ -1,7 +1,7 @@
 /*
  * One open sheet's compare with a snapshot (`docs/features/snapshot-compare.md`):
  * entering and leaving it, drawing the sheet in it, stepping through its marked
- * places, **Hide marks**, Esc, the compared snapshot's own file events, and the
+ * places, **Marked | Clean**, the Changes list, Esc, the compared snapshot's own file events, and the
  * stuck line's lower rule.
  *
  * **Its own module rather than in `sheet-view.ts`** (`docs/PATTERNS.md` §8):
@@ -13,9 +13,9 @@
  *
  * **Switching while comparing is one act, whichever door starts it**
  * (`docs/features/snapshot-switcher.md` §2): the banner's switch and a row of
- * the snapshots window both call `enter`, and `enter` carries Hide marks, open
- * tabs, collapsed groups and the banner itself across, and starts the step,
- * open records and the strip afresh, wherever a compare is already on. The
+ * the snapshots window both call `enter`, and `enter` carries the mode, open
+ * tabs, collapsed groups and the banner itself across, and starts the step
+ * and open records afresh, wherever a compare is already on. The
  * rule is here once so the two doors cannot drift apart.
  *
  * **The view keeps every registration** (`register`): the vault events and the
@@ -31,12 +31,14 @@ import type { CharacterNote } from '../parse/character';
 import type { Layout } from '../parse/layout';
 import type { LinkContext } from '../types';
 import { closePopover, popoverOpen, showPopover } from '../ui/popover';
-import { openAnchoredPanelKey } from '../ui/anchored-panel';
-import { CompareBanner, CompareBannerOptions, CompareChrome, countWords, differences, drawCompareChrome, markStuck } from './compare-chrome';
+import { anchoredPanelHolding, closeAnchoredPanel, openAnchoredPanelKey } from '../ui/anchored-panel';
+import { changeCount, CHANGES_LIST_KEY, stepWords } from './compare-changes';
+import { CompareBanner, CompareBannerOptions, CompareChrome, drawCompareChrome, markStuck } from './compare-chrome';
 import { applyCompareMarks, ComparePlace, nowText, openAround, publishedAt } from './compare-decorations';
 import { ComparableSnapshot, planCompare, readComparable } from './compare-plan';
 import { freezeControls, Frozen } from './freeze-controls';
 import type { HeadlineFit } from './headline-fit';
+import type { SwitchFit } from './switch-fit';
 import type { MarkdownPasses } from './markdown-pass';
 import { noteResourceUrl } from './note-links';
 import { pickTagText } from './placement-decorations';
@@ -83,6 +85,8 @@ export interface CompareDraw {
 	link: LinkContext;
 	renderMarkdown: ReturnType<MarkdownPasses['begin']>;
 	headlineFit: HeadlineFit;
+	/** The view's refit of the banner's switch: its name column, ended at the name's ellipsis. */
+	switchFit: SwitchFit;
 }
 
 /** One compare's state. */
@@ -98,7 +102,6 @@ interface Session {
 	hidden: boolean;
 	/** The place last stepped to, or null before the reader steps. */
 	step: number | null;
-	stripOpen: boolean;
 	/** The places this render marked, in reading order. */
 	places: ComparePlace[];
 	chrome: CompareChrome | null;
@@ -152,6 +155,20 @@ export class SheetCompare {
 		return this.session?.banner?.banner ?? null;
 	}
 
+	/** Whether **Changes** held focus when the view began its last rebuild. */
+	private changesHeld = false;
+
+	/**
+	 * Read before the view removes the controls line: whether **Changes** has
+	 * focus, which the draw after puts back on the new one, or, where that is
+	 * *No changes* drawn as text, on the switch (design wave, D3). A node
+	 * removed with focus on it leaves focus nowhere.
+	 */
+	beforeRebuild(): void {
+		const changes = this.session?.chrome?.changes ?? null;
+		this.changesHeld = changes !== null && changes.isConnected && changes.ownerDocument.activeElement === changes;
+	}
+
 	/**
 	 * Put this sheet into compare with `file`, or switch the compare to it.
 	 * Returns null once it has, or the sentence saying why it cannot, for the
@@ -181,12 +198,11 @@ export class SheetCompare {
 		const session: Session = {
 			file,
 			snapshot,
-			// A switch keeps the reader's tabs, groups, Hide marks and banner;
-			// the step and the strip describe the old snapshot's places and go.
+			// A switch keeps the reader's tabs, groups, mode and banner; the
+			// step describes the old snapshot's places and goes.
 			posture: held?.posture ?? new ReaderPosture(),
 			hidden: held?.hidden ?? false,
 			step: null,
-			stripOpen: false,
 			places: [],
 			chrome: null,
 			banner: held?.banner ?? null,
@@ -221,12 +237,28 @@ export class SheetCompare {
 		session.frozen?.release();
 		if (session.escape !== null) this.host.scope()?.unregister(session.escape);
 		closePopover();
+		closeList(this.host.contentEl.ownerDocument);
 		const root = this.host.contentEl;
 		root.removeClass('sheetsmith-comparing', 'sheetsmith-marks-hidden');
 		this.host.paintHistory(false);
 		if (!redraw) return;
 		await this.host.renderSheet();
 		if (by === 'history') this.host.focusHistory();
+		else this.focusView();
+	}
+
+	/**
+	 * Focus back on **Changes** after a redraw, or, where it is now *No changes*
+	 * as text, which takes no focus, on the banner's switch, the control before
+	 * it; on the view where the banner draws a plain label.
+	 */
+	private focusChanges(chrome: CompareChrome): void {
+		if (chrome.changesPressable()) {
+			chrome.changes.focus();
+			return;
+		}
+		const select = chrome.banner.switcher()?.select ?? null;
+		if (select !== null) select.focus({ preventScroll: true });
 		else this.focusView();
 	}
 
@@ -244,7 +276,7 @@ export class SheetCompare {
 	 * draws). The chrome goes first, where the trigger bar would; the freeze
 	 * covers the grid alone. Does nothing on the live sheet.
 	 */
-	draw({ note, layout, link, renderMarkdown, headlineFit }: CompareDraw): void {
+	draw({ note, layout, link, renderMarkdown, headlineFit, switchFit }: CompareDraw): void {
 		const session = this.session;
 		if (session === null) return;
 		const root = this.host.contentEl;
@@ -255,10 +287,9 @@ export class SheetCompare {
 
 		const plan = planCompare({ today: layout, frozen, now: note, then }, TEXT.addedSinceSnapshot);
 		const now = computeSheet(note, layout);
-		const kinds = new Set<'changed' | 'added' | 'removed'>();
-		for (const { marks } of plan.compared) {
-			for (const { kind } of marks) if (kind !== 'layout-added') kinds.add(kind);
-		}
+		// **A redraw closes an open list**: its rows name the last draw's places.
+		// Where focus was in it, it lands on the redrawn Changes button below.
+		const listHeld = closeList(root.ownerDocument);
 		const banner = this.bannerOptions(session);
 		const label = snapshotLabel(banner.snapshot);
 		const chrome = drawCompareChrome(root, {
@@ -267,16 +298,15 @@ export class SheetCompare {
 			onSwitch: (picked) => void this.switchTo(picked),
 			onSlotLost: () => this.focusView(),
 			strip: plan.strip,
-			stripOpen: session.stripOpen,
-			kinds,
+			places: () => session.places,
 			onPrevious: () => this.step(-1),
 			onNext: () => this.step(1),
+			onStepTo: (index) => this.stepTo(index),
 			onToggleHide: () => this.toggleMarks(),
 			onBack: () => void this.leave('view'),
-			onToggleStrip: (open) => {
-				session.stripOpen = open;
-			},
 		});
+		// The switch drawn or kept, where the label is not plain.
+		switchFit.watch(root);
 
 		const path = this.host.path();
 		const { grid } = drawSheetGrid(root, {
@@ -314,8 +344,11 @@ export class SheetCompare {
 		);
 		if (session.announce) {
 			session.announce = false;
-			chrome.live.setText(`Comparing with ${label}: ${differences(places.length).toLowerCase()}.`);
+			chrome.live.setText(`Comparing with ${label}: ${changeCount(places.length).toLowerCase()}.`);
 		}
+		const changesHeld = listHeld || this.changesHeld;
+		this.changesHeld = false;
+		if (changesHeld) this.focusChanges(chrome);
 		// A redraw keeps the scroll, so the line may already be stuck.
 		markStuck(root);
 	}
@@ -350,16 +383,25 @@ export class SheetCompare {
 		};
 	}
 
-	/**
-	 * Step to the next or the previous marked place, wrapping at the ends:
-	 * open what holds it, scroll it to the middle and focus it.
-	 */
+	/** Step to the next or the previous marked place, wrapping at the ends. */
 	private step(by: 1 | -1): void {
+		const session = this.session;
+		if (session === null) return;
+		const total = session.places.length;
+		if (total === 0) return;
+		this.stepTo(session.step === null ? (by === 1 ? 0 : total - 1) : (session.step + by + total) % total);
+	}
+
+	/**
+	 * Step to the marked place at `at`: open what holds it, scroll it to the
+	 * middle and focus it. **Previous**, **Next** and a row of the Changes list
+	 * all come here, so the three cannot step differently.
+	 */
+	private stepTo(at: number): void {
 		const session = this.session;
 		if (session === null || session.hidden) return;
 		const total = session.places.length;
-		if (total === 0) return;
-		const at = session.step === null ? (by === 1 ? 0 : total - 1) : (session.step + by + total) % total;
+		if (at < 0 || at >= total) return;
 		session.step = at;
 		const place = session.places[at]?.element;
 		if (place === undefined) return;
@@ -369,11 +411,14 @@ export class SheetCompare {
 		place.scrollIntoView?.({ block: 'center', behavior: still === false ? 'smooth' : 'auto' });
 		place.focus({ preventScroll: true });
 		session.chrome?.setCount({ total, step: at, hidden: false });
-		// Announced politely, beside the focus move: *Difference 3 of 10*.
-		session.chrome?.live.setText(countWords({ total, step: at, hidden: false }).spoken);
+		// Announced politely, beside the focus move: *Change 3 of 10*.
+		session.chrome?.live.setText(stepWords(at, total));
 	}
 
-	/** **Hide marks**: one class on the view, and no redraw. */
+	/**
+	 * **Marked | Clean**: one class on the view, and no redraw. The radio
+	 * names the mode; the region says what it did.
+	 */
 	private toggleMarks(): void {
 		const session = this.session;
 		if (session === null) return;
@@ -381,6 +426,7 @@ export class SheetCompare {
 		this.host.contentEl.toggleClass('sheetsmith-marks-hidden', session.hidden);
 		session.chrome?.setHidden(session.hidden);
 		session.chrome?.setCount({ total: session.places.length, step: session.step, hidden: session.hidden });
+		session.chrome?.live.setText(session.hidden ? 'Marks hidden' : 'Marks shown');
 		// A form's tag shows or hides with the flip, so its text is picked again.
 		pickTagText(this.host.contentEl);
 	}
@@ -412,4 +458,16 @@ export class SheetCompare {
 		if (this.session === null || file !== this.session.file) return;
 		void this.host.renderSheet();
 	}
+}
+
+/**
+ * Close the Changes list where it is the open panel, and say whether focus
+ * was in it, so a redraw can put it on the new Changes button.
+ */
+function closeList(doc: Document): boolean {
+	if (openAnchoredPanelKey() !== CHANGES_LIST_KEY) return false;
+	const active = doc.activeElement;
+	const held = active !== null && anchoredPanelHolding(active) === CHANGES_LIST_KEY;
+	closeAnchoredPanel();
+	return held;
 }

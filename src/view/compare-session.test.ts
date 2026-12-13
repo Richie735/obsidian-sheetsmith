@@ -8,6 +8,7 @@ import { LAYOUT_FOLDER } from '../test/plugin';
 import { loadPlugin } from '../test/plugin-shell';
 import { faceOf } from '../test/select-face';
 import { openView, showFile } from '../test/workspace';
+import { closeAnchoredPanel, openAnchoredPanelKey } from '../ui/anchored-panel';
 import { CompareHost, SheetCompare, SNAPSHOT_GONE } from './compare-session';
 import { SheetView } from './sheet-view';
 
@@ -210,10 +211,30 @@ describe('switching snapshots while comparing', () => {
 	const select = (view: SheetView): HTMLSelectElement =>
 		root(view).querySelector<HTMLSelectElement>('.sheetsmith-snapshot-switch-select') as HTMLSelectElement;
 	const count = (view: SheetView): string =>
-		root(view).querySelector('.sheetsmith-compare-count-wide')?.textContent ?? '';
-	/** Every line of the *Layout changed since* strip, shown or behind its **+n more**. */
-	const strip = (view: SheetView): string[] =>
-		Array.from(root(view).querySelectorAll('.sheetsmith-compare-strip li')).map((li) => li.textContent ?? '');
+		root(view).querySelector('.sheetsmith-compare-changes-count')?.textContent ?? '';
+	const changes = (view: SheetView): HTMLElement =>
+		root(view).querySelector<HTMLElement>('.sheetsmith-compare-changes') as HTMLElement;
+	/** Every line of the Changes list's *Layout changed since* section, read by opening it. */
+	const strip = (view: SheetView): string[] => {
+		changes(view).click();
+		const lines = Array.from(document.querySelectorAll('.sheetsmith-compare-list-layout li')).map((li) => li.textContent ?? '');
+		closeAnchoredPanel();
+		return lines;
+	};
+	/** Choose a mode, as the platform reports a radio chosen. */
+	const choose = (view: SheetView, mode: 'Marked' | 'Clean'): void => {
+		const radio = Array.from(root(view).querySelectorAll<HTMLInputElement>('.sheetsmith-compare-mode-radio')).find(
+			(one) => one.closest('label')?.querySelector('.sheetsmith-compare-mode-word')?.textContent === mode,
+		);
+		if (radio === undefined) throw new Error(`expected a ${mode} mode`);
+		radio.checked = true;
+		radio.dispatchEvent(new Event('change'));
+	};
+	const checked = (view: SheetView): string | null | undefined =>
+		root(view)
+			.querySelector<HTMLInputElement>('.sheetsmith-compare-mode-radio:checked')
+			?.closest('label')
+			?.querySelector('.sheetsmith-compare-mode-word')?.textContent;
 	const live = (view: SheetView): string =>
 		root(view).querySelector('.sheetsmith-snapshot-banner [aria-live]')?.textContent ?? '';
 	const tab = (view: SheetView, name: string): HTMLElement | undefined =>
@@ -236,30 +257,28 @@ describe('switching snapshots while comparing', () => {
 		await settle();
 	}
 
-	/** Hide marks on, a step taken, the Features tab open with a record open, the strip open. */
+	/** Clean chosen, a step taken, the Features tab open with a record open. */
 	function posture(view: SheetView): void {
-		root(view).querySelector<HTMLElement>('.sheetsmith-compare-strip-more')?.click();
-		root(view).querySelector<HTMLElement>('[aria-label="Next difference"]')?.click();
+		root(view).querySelector<HTMLElement>('[aria-label="Next change"]')?.click();
 		expect(count(view)).toMatch(/^1 of /);
 		tab(view, 'Features')?.click();
 		root(view).querySelector<HTMLElement>('[data-sheetsmith-component="features"] .sheetsmith-record-disclosure')?.click();
 		expect(openRecords(view)).toBe(1);
-		expect(root(view).querySelector('.sheetsmith-compare-strip-more')?.getAttribute('aria-expanded')).toBe('true');
-		root(view).querySelector<HTMLElement>('.sheetsmith-compare-hide')?.click();
-		expect(count(view)).toBe('Marks hidden');
+		choose(view, 'Clean');
+		// The count keeps its words while the marks are hidden.
+		expect(count(view)).toMatch(/^1 of /);
 	}
 
 	/** What one rule keeps and resets, whichever door switched. */
 	function expectCarried(view: SheetView): void {
 		expect(root(view).classList.contains('sheetsmith-marks-hidden')).toBe(true);
-		expect(root(view).querySelector('.sheetsmith-compare-hide')?.getAttribute('aria-pressed')).toBe('true');
-		expect(count(view)).toBe('Marks hidden');
+		expect(checked(view)).toBe('Clean');
 		expect(tab(view, 'Features')?.getAttribute('aria-selected')).toBe('true');
 		expect(openRecords(view)).toBe(0);
-		expect(root(view).querySelector('.sheetsmith-compare-strip-more')?.getAttribute('aria-expanded')).toBe('false');
-		// The step reset: with marks back on, the count is the new total, not "n of m".
-		root(view).querySelector<HTMLElement>('.sheetsmith-compare-hide')?.click();
-		expect(count(view)).toMatch(/differences?$/);
+		// The step reset: the count is the new total, not "n of m".
+		expect(count(view)).not.toMatch(/ of /);
+		choose(view, 'Marked');
+		expect(count(view)).not.toMatch(/ of /);
 	}
 
 	it("draws the banner's name as a switch over the character's snapshots, the compared one chosen", async () => {
@@ -276,24 +295,16 @@ describe('switching snapshots while comparing', () => {
 	it('redraws the compare against a pick, keeping the same select with focus on it', async () => {
 		const view = await sheet();
 		await enter(view, level5);
-		expect(count(view)).toBe('3 differences');
+		expect(count(view)).toBe('3 changes');
 		const at = select(view);
 		const banner = root(view).querySelector('.sheetsmith-snapshot-banner');
 		const block = root(view).querySelector('.sheetsmith-snapshot-switch');
 		const line = root(view).querySelector('.sheetsmith-snapshot-meta');
 		const grid = root(view).querySelector('.sheetsmith-grid');
-		at.focus();
 		expect(strip(view)).toEqual(['Armor class: formula changed', 'Speed: removed', 'Hit points: removed', 'Functions changed']);
+		at.focus();
 		await pick(view, session12);
 
-		// The strip is the new snapshot's, drawn against its own frozen layout.
-		expect(strip(view)).toEqual([
-			'Armor class: formula changed',
-			'Hit points: removed',
-			'Initiative: removed',
-			'Luck: removed',
-			'Functions changed',
-		]);
 		expect(view.comparedSnapshot()?.path).toBe(session12);
 		expect(select(view)).toBe(at);
 		expect(document.activeElement).toBe(at);
@@ -301,30 +312,85 @@ describe('switching snapshots while comparing', () => {
 		expect(root(view).querySelector('.sheetsmith-grid')).not.toBe(grid);
 		expect(at.value).toBe(session12);
 		expect(faceOf(at)?.textContent).toBe('Session 12');
-		expect(root(view).querySelector('.sheetsmith-snapshot-meta')?.textContent).toMatch(/^December 8, 2026, .* · Comparing$/);
+		expect(root(view).querySelector('.sheetsmith-snapshot-meta')?.textContent).toMatch(/^December 8, 2026, [^·]*$/);
 		// The heading block and its date line are the same elements, the date the new one's.
 		expect(root(view).querySelector('.sheetsmith-snapshot-switch')).toBe(block);
 		expect(root(view).querySelector('.sheetsmith-snapshot-meta')).toBe(line);
 		expect(line?.parentElement).toBe(block);
-		expect(count(view)).toBe('No differences');
+		// No marked place, but the layout changed, which is still something to list.
+		expect(count(view)).toBe('Layout changed');
 		expect(root(view).querySelector('.sheetsmith-compare-changed, .sheetsmith-compare-mark')).toBeNull();
-		expect(live(view)).toBe('Comparing with Session 12: no differences.');
-		// One banner, the rest drawn again after it in their order.
-		expect(Array.from(root(view).children).map((child) => child.className.split(' ')[0]).slice(0, 4)).toEqual([
+		expect(live(view)).toBe('Comparing with Session 12: no changes.');
+		// The layout lines are the new snapshot's, drawn against its own frozen layout.
+		expect(strip(view)).toEqual([
+			'Armor class: formula changed',
+			'Hit points: removed',
+			'Initiative: removed',
+			'Luck: removed',
+			'Functions changed',
+		]);
+		at.focus();
+		// One banner, the line drawn again after it.
+		expect(Array.from(root(view).children).map((child) => child.className.split(' ')[0]).slice(0, 3)).toEqual([
 			'sheetsmith-snapshot-banner',
 			'sheetsmith-compare-controls',
-			'sheetsmith-compare-strip',
 			'sheetsmith-grid',
 		]);
 
 		await pick(view, level5);
-		expect(strip(view)).toEqual(['Armor class: formula changed', 'Speed: removed', 'Hit points: removed', 'Functions changed']);
 		expect(select(view)).toBe(at);
 		expect(document.activeElement).toBe(at);
+		expect(strip(view)).toEqual(['Armor class: formula changed', 'Speed: removed', 'Hit points: removed', 'Functions changed']);
 		expect(root(view).querySelector('[data-sheetsmith-component="level"] .sheetsmith-compare-mark')?.textContent).toBe('Now 7');
-		expect(count(view)).toBe('3 differences');
-		expect(live(view)).toBe('Comparing with Level 5: 3 differences.');
+		expect(count(view)).toBe('3 changes');
+		expect(live(view)).toBe('Comparing with Level 5: 3 changes.');
 		expect(app.vault.rawContent(CHARACTER)).toBe(NOW);
+	});
+
+	describe('Changes held across a redraw (design wave, D3)', () => {
+		/** A snapshot of the note as it is now, under today's layout: nothing to list. */
+		const today = (): Promise<string> => take(NOW, 'Today', new Date(2026, 11, 10, 20, 0));
+		const plain = (view: SheetView): HTMLElement | null =>
+			root(view).querySelector<HTMLElement>('.sheetsmith-compare-changes-plain:not([hidden])');
+
+		it('puts focus back on the new Changes button where a redraw keeps it a button', async () => {
+			const view = await sheet();
+			await enter(view, level5);
+			changes(view).focus();
+			view.setViewData(NOW.replace('value: 7', 'value: 8'), false);
+			await settle();
+			expect(changes(view).isConnected).toBe(true);
+			expect(document.activeElement).toBe(changes(view));
+		});
+
+		it('sends focus to the switch where a redraw turns Changes into text, never leaving it on a removed node', async () => {
+			const path = await today();
+			const view = await sheet();
+			view.setViewData(NOW.replace('value: 7', 'value: 8'), false);
+			await settle();
+			await enter(view, path);
+			expect(count(view)).toBe('1 change');
+			expect(plain(view)).toBeNull();
+			changes(view).focus();
+			expect(document.activeElement).toBe(changes(view));
+
+			// The note back as the snapshot has it: nothing to list.
+			view.setViewData(NOW, false);
+			await settle();
+			expect(plain(view)?.textContent).toBe('No changes');
+			expect(changes(view).hidden).toBe(true);
+			expect(document.activeElement).toBe(select(view));
+		});
+
+		it('draws No changes as text on entering a snapshot of now, and the steppers stay disabled', async () => {
+			const path = await today();
+			const view = await sheet();
+			await enter(view, path);
+			expect(plain(view)?.textContent).toBe('No changes');
+			expect(changes(view).hidden).toBe(true);
+			expect(root(view).querySelector('[aria-label="Previous change"]')?.getAttribute('aria-disabled')).toBe('true');
+			expect(root(view).querySelector('[aria-label="Next change"]')?.getAttribute('aria-disabled')).toBe('true');
+		});
 	});
 
 	it('keeps the select through an outside change to the note and an edit to the compared snapshot', async () => {
@@ -343,7 +409,7 @@ describe('switching snapshots while comparing', () => {
 		expect(document.activeElement).toBe(at);
 		expect(root(view).querySelector('.sheetsmith-snapshot-switch')).toBe(block);
 		expect(root(view).querySelector('.sheetsmith-snapshot-meta')).toBe(line);
-		expect(line?.textContent).toMatch(/^November 20, 2026, .* · Comparing$/);
+		expect(line?.textContent).toMatch(/^November 20, 2026, [^·]*$/);
 
 		const options = Array.from(at.options);
 		await app.vault.modify(fileAt(level5), (app.vault.rawContent(level5) ?? '').replace('\n## Level', '\n## Level'));
@@ -354,7 +420,7 @@ describe('switching snapshots while comparing', () => {
 		Array.from(at.options).forEach((option, index) => expect(option).toBe(options[index]));
 	});
 
-	it('follows one rule from the banner: Hide marks and the tab kept, the step, records and strip reset', async () => {
+	it('follows one rule from the banner: the mode and the tab kept, the step and records reset', async () => {
 		const view = await sheet();
 		await enter(view, level5);
 		posture(view);
@@ -384,6 +450,129 @@ describe('switching snapshots while comparing', () => {
 		await enter(view, session12);
 		expect(root(view).classList.contains('sheetsmith-marks-hidden')).toBe(false);
 		expect(tab(view, 'Notes')?.getAttribute('aria-selected')).toBe('true');
+	});
+
+	it("steps to a list row's place: what holds it opened, it focused, the count and the region saying where", async () => {
+		const view = await sheet();
+		await enter(view, level5);
+		changes(view).click();
+		const rows = Array.from(document.querySelectorAll<HTMLElement>('.sheetsmith-compare-list-row'));
+		expect(rows).toHaveLength(3);
+		const last = rows[rows.length - 1] as HTMLElement;
+		last.click();
+		expect(openAnchoredPanelKey()).toBeNull();
+		expect(count(view)).toBe('3 of 3');
+		expect(live(view)).toBe('Change 3 of 3');
+		const focused = document.activeElement as HTMLElement;
+		expect(root(view).contains(focused)).toBe(true);
+		// Whatever held it was opened: nothing around it is closed.
+		expect(focused.closest('[hidden], [inert]')).toBeNull();
+	});
+
+	it('says Marks hidden and Marks shown on a flip, and keeps the total while hidden', async () => {
+		const view = await sheet();
+		await enter(view, level5);
+		choose(view, 'Clean');
+		expect(live(view)).toBe('Marks hidden');
+		expect(count(view)).toBe('3 changes');
+		expect(root(view).querySelector('[aria-label="Next change"]')?.getAttribute('aria-disabled')).toBe('true');
+		choose(view, 'Marked');
+		expect(live(view)).toBe('Marks shown');
+		expect(root(view).querySelector('[aria-label="Next change"]')?.hasAttribute('aria-disabled')).toBe(false);
+	});
+
+	it('closes an open list on a redraw, and puts focus on the new Changes button', async () => {
+		const view = await sheet();
+		await enter(view, level5);
+		const before = changes(view);
+		before.click();
+		expect(openAnchoredPanelKey()).not.toBeNull();
+		view.setViewData(NOW.replace('value: 7', 'value: 8'), false);
+		await settle();
+		expect(openAnchoredPanelKey()).toBeNull();
+		expect(changes(view)).not.toBe(before);
+		expect(document.activeElement).toBe(changes(view));
+	});
+
+	it("watches the view for the banner's fit, and lets it go on leaving", async () => {
+		/*
+		 * The view's second observer (`switch-fit.ts`), on headline-fit's
+		 * lifecycle: a compare draw watches the view, for the switch's name,
+		 * and a leave's rebuild releases it.
+		 * The headline observer watches the view too, so the banner's is told
+		 * apart as the one the compare made.
+		 */
+		const made: Set<Element>[] = [];
+		class Recording {
+			observed = new Set<Element>();
+			constructor() {
+				made.push(this.observed);
+			}
+			observe(target: Element): void {
+				this.observed.add(target);
+			}
+			unobserve(target: Element): void {
+				this.observed.delete(target);
+			}
+			disconnect(): void {
+				this.observed.clear();
+			}
+		}
+		const real = (window as unknown as { ResizeObserver?: unknown }).ResizeObserver;
+		(window as unknown as { ResizeObserver: unknown }).ResizeObserver = Recording;
+		try {
+			const view = await sheet();
+			const before = made.length;
+			await enter(view, level5);
+			expect(made).toHaveLength(before + 1);
+			const banner = made.at(-1);
+			expect(banner?.has(root(view))).toBe(true);
+			await view.leaveCompare('view');
+			await settle();
+			expect(banner?.size).toBe(0);
+		} finally {
+			(window as unknown as { ResizeObserver: unknown }).ResizeObserver = real;
+		}
+	});
+
+	it('closes an open list on leaving, so nothing is left listing a compare that is gone', async () => {
+		/*
+		 * Left without a redraw, as a file change and a close leave: a redraw
+		 * would drop the list anyway, its button detached (`sheet-view.ts`,
+		 * `dropDetachedAnchoredPanel`), so only this leave shows that the
+		 * session closes its own list rather than relying on its callers.
+		 */
+		const view = await sheet();
+		await enter(view, level5);
+		changes(view).click();
+		expect(openAnchoredPanelKey()).not.toBeNull();
+		await view.leaveCompare('view', false);
+		expect(view.comparedSnapshot()).toBeNull();
+		expect(openAnchoredPanelKey()).toBeNull();
+		expect(document.querySelector('.sheetsmith-compare-list')).toBeNull();
+	});
+
+	it('closes the list on one Escape and stays comparing; a second leaves', async () => {
+		const view = await sheet();
+		await enter(view, level5);
+		changes(view).click();
+		const escape = (): void => {
+			// The app's keymap hears what reaches the window; a spent key never does.
+			let reached = false;
+			const hear = (): void => void (reached = true);
+			window.addEventListener('keydown', hear);
+			(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			window.removeEventListener('keydown', hear);
+			if (reached) (view.scope as unknown as { press(modifiers: string[], key: string): boolean }).press([], 'Escape');
+		};
+		escape();
+		await settle();
+		expect(openAnchoredPanelKey()).toBeNull();
+		expect(view.comparedSnapshot()?.path).toBe(level5);
+		expect(document.activeElement).toBe(changes(view));
+		escape();
+		await settle();
+		expect(view.comparedSnapshot()).toBeNull();
 	});
 
 	it('refuses a pick it cannot compare in place: the select back on the compared one, said, and focus kept', async () => {

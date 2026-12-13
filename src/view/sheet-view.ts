@@ -59,6 +59,7 @@ import { attachFormulaSuggest, FormulaSuggest } from '../editor/formula-suggest'
 import { layoutVocabulary } from '../formula/vocabulary';
 import { pickTagText } from './placement-decorations';
 import { createHeadlineFit, HeadlineFit, resizeObserverOf } from './headline-fit';
+import { createSwitchFit, SwitchFit } from './switch-fit';
 import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-ends';
 import { ReaderPosture } from './reader-posture';
 import { drawSheetGrid, PreparedComponent } from './sheet-draw';
@@ -232,6 +233,14 @@ export class SheetView extends TextFileView {
 	 * before every rebuild and when the view closes.
 	 */
 	private headlineFit: HeadlineFit | null = null;
+	/**
+	 * The second observer this view owns: a compare banner switch's name
+	 * column, refit as the heading is resized (`view/switch-fit.ts`). The same
+	 * lifecycle as `headlineFit`: made on the first compare draw, disconnected
+	 * before every rebuild (which is how leaving a compare drops it), on a file
+	 * change and on close.
+	 */
+	private switchFit: SwitchFit | null = null;
 	/**
 	 * Every vault file suggester attached during the render in progress.
 	 *
@@ -507,6 +516,7 @@ export class SheetView extends TextFileView {
 		// file just closed has nothing left to be attached to.
 		this.markdown.end();
 		this.headlineFit?.disconnect();
+		this.switchFit?.disconnect();
 		this.contentEl.empty();
 		// A popover and a modifier form both live on document.body, so emptying
 		// this element does not reach either — they would be left pointing at a
@@ -519,6 +529,7 @@ export class SheetView extends TextFileView {
 	async onClose(): Promise<void> {
 		void this.leaveCompare('view', false);
 		this.headlineFit?.disconnect();
+		this.switchFit?.disconnect();
 		closePopover();
 		closeAnchoredPanel();
 	}
@@ -616,6 +627,7 @@ export class SheetView extends TextFileView {
 		// Before anything is rebuilt, so no observer outlives the headlines it
 		// watched, whichever exit below this render takes.
 		this.headlineFit?.disconnect();
+		this.switchFit?.disconnect();
 		// Closed before anything else, so every exit below — an error message,
 		// a missing layout, or the grid itself — starts from none standing,
 		// whichever one the render before this took.
@@ -672,6 +684,7 @@ export class SheetView extends TextFileView {
 		// snapshot switch keeps focus and an open picker only by never being
 		// removed (`docs/features/snapshot-switcher.md` § The select is kept
 		// across a redraw). A live sheet empties whole.
+		this.compare.beforeRebuild();
 		const kept = this.compare.kept();
 		for (const child of Array.from(root.childNodes)) if (child !== kept) child.remove();
 		if (loadError !== null) {
@@ -712,7 +725,8 @@ export class SheetView extends TextFileView {
 		// bookkeeping and no promoted-field write, since nothing saves.
 		if (this.compare.active) {
 			this.headlineFit ??= createHeadlineFit(resizeObserverOf(root));
-			this.compare.draw({ note, layout, link, renderMarkdown, headlineFit: this.headlineFit });
+			this.switchFit ??= createSwitchFit(resizeObserverOf(root));
+			this.compare.draw({ note, layout, link, renderMarkdown, headlineFit: this.headlineFit, switchFit: this.switchFit });
 			restorePosture(root, posture);
 			return;
 		}

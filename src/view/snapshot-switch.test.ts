@@ -73,12 +73,13 @@ describe('drawSnapshotSwitch', () => {
 		expect(faceOf(select)?.textContent).toBe('Session 12');
 	});
 
-	it('takes the label rank and the switch class on its wrapper, at the end of where it is drawn', () => {
+	it("takes the note title's rank and the switch class on its wrapper, at the end of where it is drawn", () => {
 		const into = document.body.createDiv();
 		into.createSpan({ text: 'before' });
 		const { element } = drawSnapshotSwitch(into, LIST, LEVEL_5.file, () => undefined);
 		expect(into.lastElementChild).toBe(element);
-		expect(element.classList.contains('sheetsmith-component-label')).toBe(true);
+		expect(element.classList.contains('sheetsmith-snapshot-title')).toBe(true);
+		expect(element.classList.contains('sheetsmith-component-label')).toBe(false);
 		expect(element.classList.contains('sheetsmith-snapshot-switch')).toBe(true);
 	});
 
@@ -204,7 +205,7 @@ describe('the whole heading as the target', () => {
 });
 
 describe('the hidden name under the real stylesheet', () => {
-	it("keeps its own case inside the label rank's uppercase, so it is read Compare with", () => {
+	it("keeps its own case at the title rank, which transforms nothing, so it is read Compare with", () => {
 		const sheet = new CSSStyleSheet();
 		sheet.replaceSync(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'styles.css'), 'utf8'));
 		document.adoptedStyleSheets = [sheet];
@@ -212,7 +213,7 @@ describe('the hidden name under the real stylesheet', () => {
 			const heading = document.body.createDiv('sheetsmith-view').createDiv('sheetsmith-snapshot-heading');
 			const { element, select } = drawSnapshotSwitch(heading, LIST, LEVEL_5.file, () => undefined);
 			const label = select.labels[0] as HTMLElement;
-			expect(getComputedStyle(element).textTransform).toBe('uppercase');
+			expect(getComputedStyle(element).textTransform).toBe('none');
 			expect(getComputedStyle(label).textTransform).toBe('none');
 		} finally {
 			document.adoptedStyleSheets = [];

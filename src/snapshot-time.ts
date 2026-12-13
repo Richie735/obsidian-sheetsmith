@@ -31,3 +31,15 @@ export function monthOf(taken: string | null, created: number): string {
 	const at = stamped?.isValid() ? stamped : moment(new Date(created));
 	return at.format('MMMM YYYY');
 }
+
+/**
+ * How long ago a snapshot was taken, `21 days ago`, in the app's locale
+ * through moment's `fromNow()`, read at each draw: the banner's chip
+ * (`docs/features/snapshot-banner.md` § The chip). Null where the stamp is
+ * missing or does not read, and the chip then says *Snapshot* alone.
+ */
+export function snapshotAge(taken: string | undefined): string | null {
+	if (taken === undefined) return null;
+	const at = moment(taken, TAKEN_FORMAT, true);
+	return at.isValid() ? at.fromNow() : null;
+}
