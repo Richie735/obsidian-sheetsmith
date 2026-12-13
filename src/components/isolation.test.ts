@@ -355,25 +355,25 @@ describe('the app\'s own menu is imported in one file in src', () => {
 	});
 });
 
-describe('a ResizeObserver is made in one file in src, the view\'s', () => {
+describe('a ResizeObserver is made only in the view\'s fit modules', () => {
 	/*
 	 * `docs/PATTERNS.md` §5, "A `ResizeObserver` belongs to the view": one per
-	 * view, owned by the view, observing what a render stamped. A component that
-	 * made its own would leave one observer per card per render with nothing to
-	 * disconnect it, since a rebuild replaces its DOM without telling it. The
-	 * lifecycle of the one there is is held in `view/headline-fit.test.ts`; this
-	 * is what holds that there is one.
+	 * view per job, owned by the view, observing what a render stamped or drew.
+	 * A component that made its own would leave one observer per card per render
+	 * with nothing to disconnect it, since a rebuild replaces its DOM without
+	 * telling it. The lifecycles are held in `view/headline-fit.test.ts` and
+	 * `view/switch-fit.test.ts`; this is what holds that there are no others.
 	 *
 	 * Code only, comments stripped: the word appears in prose where the view and
 	 * the fit module say why they are shaped this way. Shipping code only, since a
 	 * test stubbing the constructor is entitled to name it.
 	 */
-	it('names ResizeObserver in code in no file under src but view/headline-fit.ts', () => {
+	it('names ResizeObserver in code in no file under src but view/headline-fit.ts and view/switch-fit.ts', () => {
 		const named = (source: string): boolean =>
 			/\bResizeObserver\b/.test(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
 		const { files, hits } = scan(SRC, named, true);
 		expect(files).toBeGreaterThan(100);
-		expect(hits).toEqual(['headline-fit.ts']);
+		expect(hits).toEqual(['headline-fit.ts', 'switch-fit.ts']);
 		// The scan reports a file's name, and `ui/` holds a `headline-fit.ts` too:
 		// the one hit is the view's.
 		expect(named(readFileSync(join(SRC, 'view', 'headline-fit.ts'), 'utf8'))).toBe(true);

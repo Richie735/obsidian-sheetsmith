@@ -3,14 +3,19 @@ import type { TFile } from 'obsidian';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FoundSnapshot } from '../snapshot-scan';
 import { TFile as StubFile } from '../test/obsidian-stub';
-import { CompareChromeOptions, countWords, drawCompareChrome, markStuck, STUCK_CLASS } from './compare-chrome';
+import { closeAnchoredPanel } from '../ui/anchored-panel';
+import type { ComparePlace } from './compare-decorations';
+import { CompareChrome, CompareChromeOptions, drawCompareChrome, markStuck, STUCK_CLASS } from './compare-chrome';
 
 /*
- * A compare's chrome (`docs/features/snapshot-compare.md` § The banner, § The
- * **Layout changed since** strip): the count's words and the strip's cap.
+ * A compare's chrome (`docs/features/snapshot-compare.md` § The banner, and its
+ * redesign, `docs/features/snapshot-banner.md`): the panel's chip and date, the
+ * footer's order, and Marked | Clean. Changes and its list are
+ * `compare-changes.test.ts`'s.
  */
 
 afterEach(() => {
+	closeAnchoredPanel();
 	document.body.replaceChildren();
 });
 
@@ -30,6 +35,11 @@ const FOUND: FoundSnapshot[] = [
 	{ file: LEVEL_5, label: 'Level 5', taken: '2026-11-20T19:00' },
 ];
 
+/** Marked places as the decoration pass hands them over, on elements of their own. */
+function placesOf(...named: [string, string][]): ComparePlace[] {
+	return named.map(([name, detail]) => ({ element: document.createElement('div'), kind: 'changed', name, detail }));
+}
+
 function options(overrides: Partial<CompareChromeOptions> = {}): CompareChromeOptions {
 	return {
 		snapshot: { fields: { label: 'Level 5', taken: '2026-11-20T19:00' }, basename: 'Mira - Level 5' },
@@ -39,57 +49,34 @@ function options(overrides: Partial<CompareChromeOptions> = {}): CompareChromeOp
 		onSwitch: noop,
 		onSlotLost: noop,
 		strip: [],
-		stripOpen: false,
-		kinds: new Set(['changed']),
+		places: () => [],
 		onPrevious: noop,
 		onNext: noop,
+		onStepTo: noop,
 		onToggleHide: noop,
 		onBack: noop,
-		onToggleStrip: noop,
 		...overrides,
 	};
 }
 
-function draw(strip: string[]): HTMLElement {
+function draw(strip: string[], overrides: Partial<CompareChromeOptions> = {}): HTMLElement {
 	const root = document.body.createDiv();
-	drawCompareChrome(root, options({ strip }));
+	drawCompareChrome(root, options({ strip, ...overrides }));
 	return root;
 }
 
-describe('the count', () => {
-	it('counts until the reader steps, then says where they are', () => {
-		expect(countWords({ total: 9, step: null, hidden: false }).wide).toBe('9 differences');
-		expect(countWords({ total: 1, step: null, hidden: false }).wide).toBe('1 difference');
-		expect(countWords({ total: 0, step: null, hidden: false }).wide).toBe('No differences');
-		expect(countWords({ total: 9, step: 2, hidden: false })).toEqual({
-			wide: '3 of 9',
-			narrow: '3/9',
-			spoken: 'Difference 3 of 9',
-		});
-		expect(countWords({ total: 9, step: 2, hidden: true }).wide).toBe('Marks hidden');
-	});
-});
+/** The chrome drawn with `total` places and `strip`, its count written as the session writes it. */
+function drawn(total: number, strip: string[] = [], overrides: Partial<CompareChromeOptions> = {}) {
+	const root = document.body.createDiv();
+	const places = placesOf(...Array.from({ length: total }, (_, at): [string, string] => [`Place ${at + 1}`, 'Changed']));
+	const chrome = drawCompareChrome(root, options({ strip, places: () => places, ...overrides }));
+	chrome.setCount({ total, step: null, hidden: false });
+	chrome.setHidden(false);
+	const changes = root.querySelector<HTMLButtonElement>('.sheetsmith-compare-changes') as HTMLButtonElement;
+	return { root, chrome, changes, places };
+}
 
-describe('the strip', () => {
-	it('shows three entries and +2 more, which shows five and reads Show fewer', () => {
-		const root = draw(['a', 'b', 'c', 'd', 'e']);
-		const shown = (): number =>
-			Array.from(root.querySelectorAll<HTMLElement>('.sheetsmith-compare-strip li')).filter((li) => !li.hidden).length;
-		const more = root.querySelector<HTMLElement>('.sheetsmith-compare-strip-more');
-		expect(shown()).toBe(3);
-		expect(more?.textContent).toBe('+2 more');
-		expect(more?.getAttribute('aria-expanded')).toBe('false');
-		more?.click();
-		expect(shown()).toBe(5);
-		expect(more?.textContent).toBe('Show fewer');
-		expect(more?.getAttribute('aria-expanded')).toBe('true');
-	});
-
-	it('draws nothing where nothing changed, and no button under the cap', () => {
-		expect(draw([]).querySelector('.sheetsmith-compare-strip')).toBeNull();
-		expect(draw(['a', 'b']).querySelector('.sheetsmith-compare-strip-more')).toBeNull();
-	});
-
+describe('the footer', () => {
 	it('draws Back to now twice, at the controls line end and at the banner heading line end, each leaving', () => {
 		let left = 0;
 		const root = document.body.createDiv();
@@ -107,18 +94,99 @@ describe('the strip', () => {
 		expect(left).toBe(2);
 	});
 
-	it('reads the meta line date · Comparing, and keeps the controls in order', () => {
+	it('heads the panel with the chip, then the name, then the date alone', () => {
 		const root = draw([]);
-		expect(root.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('November 20, 2026, 7:00 PM · Comparing');
+		const banner = root.querySelector('.sheetsmith-snapshot-banner');
+		expect(banner?.firstElementChild?.classList.contains('sheetsmith-snapshot-chip')).toBe(true);
+		expect(banner?.querySelector('.sheetsmith-snapshot-chip-words')?.textContent).toMatch(/^Snapshot · .+ ago$/);
+		expect(root.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('November 20, 2026, 7:00 PM');
+	});
+
+	it('gives the chip the date too, for a phone, with Snapshot in a span of its own', () => {
+		/*
+		 * A phone draws the chip and the date on one line and hides the meta
+		 * (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-12):
+		 * the stylesheet decides what shows, so here both are drawn, the
+		 * chip's date after its words and the kind a span the phone drops from
+		 * sight.
+		 */
+		const root = draw([]);
+		const chip = root.querySelector('.sheetsmith-snapshot-chip');
+		expect(chip?.querySelector('.sheetsmith-snapshot-chip-kind')?.textContent).toBe('Snapshot · ');
+		const date = chip?.querySelector('.sheetsmith-snapshot-chip-date');
+		expect(date?.previousElementSibling?.classList.contains('sheetsmith-snapshot-chip-words')).toBe(true);
+		expect(date?.textContent).toBe(' · November 20, 2026, 7:00 PM');
+		// The chip stays outside the switch's press target.
+		expect(chip?.closest('.sheetsmith-snapshot-switch')).toBeNull();
+	});
+
+	it('keeps the controls in order: Changes, Previous, Next, the modes, Back to now', () => {
+		const root = draw([]);
 		const controls = root.querySelector('.sheetsmith-compare-controls');
 		expect(controls?.parentElement).toBe(root);
-		expect(controls?.lastElementChild?.textContent).toBe('Back to now');
-		// Previous, the count, Next, Hide marks, Back to now: the screen's order
-		// at every width, so reading order is the screen's with no `order`.
-		const named = Array.from(controls?.children ?? []).map(
-			(el) => el.getAttribute('aria-label') ?? (el.classList.contains('sheetsmith-compare-count') ? 'count' : el.textContent),
+		const named = Array.from(controls?.children ?? []).map((el) =>
+			el.classList.contains('sheetsmith-compare-changes-slot')
+				? 'Changes'
+				: el.getAttribute('role') === 'radiogroup'
+					? 'modes'
+					: (el.getAttribute('aria-label') ?? el.textContent),
 		);
-		expect(named).toEqual(['Previous difference', 'count', 'Next difference', 'Hide marks', 'Back to now']);
+		expect(named).toEqual(['Changes', 'Previous change', 'Next change', 'modes', 'Back to now']);
+		// Left and right arrows, not chevrons: the chevron is Changes' sign for a list.
+		const icons = ['Previous change', 'Next change'].map((name) => controls?.querySelector<HTMLElement>(`[aria-label="${name}"]`)?.dataset.icon);
+		expect(icons).toEqual(['arrow-left', 'arrow-right']);
+	});
+
+	it('draws no key, no strip and no Hide marks', () => {
+		const root = draw(['a', 'b', 'c', 'd', 'e']);
+		for (const gone of ['key', 'strip', 'hide', 'count']) {
+			expect(root.querySelector(`.sheetsmith-compare-${gone}`)).toBeNull();
+		}
+		expect(Array.from(root.children).map((child) => child.className.split(' ')[0])).toEqual([
+			'sheetsmith-snapshot-banner',
+			'sheetsmith-compare-controls',
+		]);
+	});
+});
+
+describe('Marked | Clean', () => {
+	function modes(chrome: CompareChrome, root: HTMLElement) {
+		const group = root.querySelector('[role="radiogroup"]') as HTMLElement;
+		const radios = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+		return { group, radios, chrome };
+	}
+
+	it('is a radio group named Marks, two radios in one name, Marked checked', () => {
+		const { root, chrome } = drawn(10);
+		const { group, radios } = modes(chrome, root);
+		const name = root.querySelector(`#${group.getAttribute('aria-labelledby') ?? ''}`);
+		expect(name?.textContent).toBe('Marks');
+		expect(radios).toHaveLength(2);
+		expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
+		expect(radios.map((radio) => radio.closest('label')?.querySelector('.sheetsmith-compare-mode-word')?.textContent)).toEqual(['Marked', 'Clean']);
+		expect(radios.map((radio) => radio.checked)).toEqual([true, false]);
+		for (const mode of Array.from(group.querySelectorAll('.sheetsmith-compare-mode'))) {
+			expect(mode.hasAttribute('aria-label')).toBe(false);
+			expect(mode.hasAttribute('aria-pressed')).toBe(false);
+			expect(mode.hasAttribute('title')).toBe(false);
+		}
+	});
+
+	it('checks Clean on setHidden(true)', () => {
+		const { root, chrome } = drawn(10);
+		chrome.setHidden(true);
+		expect(modes(chrome, root).radios.map((radio) => radio.checked)).toEqual([false, true]);
+	});
+
+	it('calls the toggle once on a change to the other mode, and nothing on the checked one', () => {
+		let flips = 0;
+		const { root, chrome } = drawn(10, [], { onToggleHide: () => (flips += 1) });
+		const [marked, clean] = modes(chrome, root).radios;
+		marked?.dispatchEvent(new Event('change'));
+		expect(flips).toBe(0);
+		if (clean !== undefined) clean.checked = true;
+		clean?.dispatchEvent(new Event('change'));
+		expect(flips).toBe(1);
 	});
 });
 
@@ -196,11 +264,10 @@ describe('the banner and its switch', () => {
 		expect(root.querySelector('select')).toBe(select);
 		expect(select.value).toBe(SESSION_12.path);
 		expect(document.activeElement).toBe(select);
-		expect(root.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('December 8, 2026, 8:00 PM · Comparing');
+		expect(root.querySelector('.sheetsmith-snapshot-meta')?.textContent).toBe('December 8, 2026, 8:00 PM');
 		expect(Array.from(root.children).map((child) => child.className.split(' ')[0])).toEqual([
 			'sheetsmith-snapshot-banner',
 			'sheetsmith-compare-controls',
-			'sheetsmith-compare-key',
 		]);
 	});
 

@@ -101,6 +101,29 @@ describe('the panel a control opens', () => {
 		expect(document.activeElement).toBe(el);
 	});
 
+	it('spends the Escape that closes it, so nothing after it hears the key', () => {
+		/*
+		 * A listener further along — compare's own Escape, which leaves compare —
+		 * would otherwise read the key that closed the panel as a second
+		 * instruction. This is the module's half; each caller's own door is
+		 * asserted in its own test file through `test/escape.ts`'s
+		 * `escapeHeardAfter`, which names the callers.
+		 */
+		const el = anchor();
+		const panel = showAnchoredPanel(el, 'One', 'a', {});
+		const [first] = fill(panel.body);
+		focusFirstControl(panel);
+		const heard = vi.fn();
+		document.addEventListener('keydown', heard);
+		window.addEventListener('keydown', heard);
+		first?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		document.removeEventListener('keydown', heard);
+		window.removeEventListener('keydown', heard);
+		expect(document.querySelector('.sheetsmith-panel')).toBeNull();
+		expect(document.activeElement).toBe(el);
+		expect(heard).not.toHaveBeenCalled();
+	});
+
 	it('cycles Tab within itself, in both directions', () => {
 		/*
 		 * **Owed rather than inherited.** The panel is appended to `document.body`,

@@ -249,12 +249,14 @@ export class SnapshotView extends FileView {
 	}
 
 	/**
-	 * The banner: the label at a component label's rank, then *December 7,
-	 * 2026, 2:32 PM · Read-only · Snapshot of [[Aramil]]*, muted, and a polite
-	 * live region the freeze speaks through (`snapshot-banner.ts`, which the
-	 * sheet's compare shares). It draws what the frontmatter has: the label
-	 * falls back to the filename and a missing time is left out. Returns the
-	 * live region.
+	 * The banner: a *Snapshot · 21 days ago · Read-only* chip, the label at the
+	 * note title's rank, then *December 7, 2026, 2:32 PM · Snapshot of
+	 * [[Aramil]]*, muted, and a polite live region the freeze speaks through
+	 * (`snapshot-banner.ts`, which the sheet's compare shares;
+	 * `docs/features/snapshot-banner.md` § The heading). It draws what the
+	 * frontmatter has: the label falls back to the filename, a missing time is
+	 * left out, and with no character the meta is the date alone, since the
+	 * chip already says *Snapshot*. Returns the live region.
 	 */
 	private drawBanner(
 		root: HTMLElement,
@@ -262,12 +264,12 @@ export class SnapshotView extends FileView {
 		fields: ReturnType<typeof readSnapshotFields>,
 		link: LinkContext,
 	): HTMLElement {
-		// **The moment first, then what it is, then whose**: the date a reader
-		// came for, *Read-only*, and the character's link last.
-		const parts: BannerPart[] = ['Read-only'];
+		// **The moment first, then whose**: the date a reader came for, and the
+		// character's link last. *Read-only* is the chip's.
+		const meta: BannerPart[] = [];
 		const character = fields.character;
 		if (character !== undefined && character !== '') {
-			parts.push((into) => {
+			meta.push((into) => {
 				into.appendText('Snapshot of ');
 				// The sheet's own inline link, so it opens, previews on hover and
 				// paints unresolved as a cell's link does. Not the markdown pass,
@@ -278,9 +280,7 @@ export class SnapshotView extends FileView {
 					into.appendText(' (note not found)');
 				}
 			});
-		} else {
-			parts.push('Snapshot');
 		}
-		return drawSnapshotBanner(root, { fields, basename: file.basename }, parts).live;
+		return drawSnapshotBanner(root, { fields, basename: file.basename }, { chip: ['Read-only'], meta }).live;
 	}
 }

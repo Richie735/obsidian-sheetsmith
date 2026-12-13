@@ -38,6 +38,7 @@ import { installExecCommand } from '../test/exec-command';
 import { beforeinput } from '../test/beforeinput';
 import { hoverClip, setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
+import { escapeHeardAfter } from '../test/escape';
 
 /*
  * Record set, and with it `parse/records.ts`.
@@ -2657,6 +2658,13 @@ describe('adding and deleting a record', () => {
 });
 
 describe('what a record set publishes', () => {
+	/*
+	 * A computed field's press opens the shared popover, whose capture keydown
+	 * spends any Escape; left open, it passed every later Escape test in this
+	 * file whether or not the code under test stopped the key (§10).
+	 */
+	afterEach(() => closePopover());
+
 	it('publishes no names at all', () => {
 		// `<id>.<name>` is a fixed-row mechanism: every record here is the
 		// character's, so there is nothing a formula could be written against.
@@ -2867,6 +2875,19 @@ describe('the modifiers a record pushes', () => {
 		expect(
 			recordSet.scopeModifiers?.(readData(BODY, plain), plain),
 		).toBeUndefined();
+	});
+
+	it('spends the Escape that closes its modifier form, so nothing after it hears the key', () => {
+		// The shared panel's Escape stop, through this component's own door
+		// (`ui/anchored-panel.ts`, `docs/features/snapshot-banner.md`).
+		const outcome = escapeHeardAfter(() => {
+			const el = render({}, BODY, { modifiers: modifierContext() });
+			const glyph = records(el)[0]?.querySelector(
+				'.sheetsmith-record-modifier',
+			) as HTMLButtonElement;
+			glyph.click();
+		});
+		expect(outcome).toEqual({ opened: true, closed: true, heard: false });
 	});
 
 	it('refuses a note reference in a committed modifier part', () => {

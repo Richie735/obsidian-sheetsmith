@@ -845,11 +845,14 @@
    **One mark for every menu on a sheet, by selector list**: a record's select
    and a Table's or a Roster's cell select wear the same chevron, drawn by these
    same declarations, so a reader learns one sign for "this opens a list"
-   (`docs/UI.md` §9). Where it sits is each menu's own, and follows this rule. */
+   (`docs/UI.md` §9). So does a compare's **Changes**, a disclosure button's,
+   pointing down, after its words. Where it sits is each menu's own, and
+   follows this rule. */
 .sheetsmith-card-dropdown::after,
 .sheetsmith-view .sheetsmith-record-menu::after,
 .sheetsmith-view .sheetsmith-table-menu::after,
-.sheetsmith-view .sheetsmith-snapshot-switch::after {
+.sheetsmith-view .sheetsmith-snapshot-switch::after,
+.sheetsmith-view .sheetsmith-compare-changes::after {
 	/* Named here because each placement below centres on them: a placement that
 	   restated 0.34em or the lift as its own number would decentre the moment
 	   this rule was retuned. On the mark itself, not `body`, so not a knob (§3 of
@@ -1404,7 +1407,8 @@
 .sheetsmith-card-dropdown::after,
 .sheetsmith-view .sheetsmith-record-menu::after,
 .sheetsmith-view .sheetsmith-table-menu::after,
-.sheetsmith-view .sheetsmith-snapshot-switch::after {
+.sheetsmith-view .sheetsmith-snapshot-switch::after,
+.sheetsmith-view .sheetsmith-compare-changes::after {
 		border-color: var(--text-normal);
 	}
 
@@ -4111,15 +4115,158 @@ body {
 }
 
 /* A snapshot's banner (`docs/features/character-snapshots.md` § The snapshot
-   view), where a sheet's trigger bar sits. **A heading, not a warning**: no
-   fill, no border and no colour of its own (`docs/UI.md` §1), the label at a
-   component label's rank and the line under it muted. Held to the width the
-   grid under it holds, so a snippet that caps the sheet caps its banner with
-   it, and wrapping on a phone rather than clipping: a label is the reader's
-   own words and a character's name can be long. */
+   view, `docs/features/snapshot-banner.md`), where a sheet's trigger bar sits.
+   **A panel, not a warning**: a `--background-secondary` fill inside a 1px
+   `--background-modifier-border` edge at `--radius-m`, with no colour of its
+   own and never the accent (`docs/UI.md` §1, §9). Held to the width the grid
+   under it holds, so a snippet that caps the sheet caps its banner with it. A
+   *Snapshot · 21 days ago* chip, the label at the note title's rank, wrapping
+   on a phone rather than clipping in the snapshot view (a label is the
+   reader's own words and a character's name can be long), and a muted date
+   line under it. In the snapshot view the banner is the whole panel; in a
+   compare it is the panel's upper part, and the controls line paints the
+   footer (below). */
 .sheetsmith-snapshot-banner {
+	box-sizing: border-box;
 	max-width: var(--sheetsmith-sheet-max-width, none);
 	margin: 0 auto var(--size-4-3);
+	padding: var(--size-4-3) var(--size-4-4);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+}
+
+/* ---------------------------------------------------------------------------
+   **A compare's panel, three rows at every width** (`docs/features/
+   snapshot-banner.md` § Owner amendment, 2026-12-13, which retires the
+   one-row and two-row wrap of 2026-12-12): the name and its chevron, with the
+   chip at the panel's top-right corner; the date under the name; the
+   controls line. The view stacks its children as any sheet does; the banner
+   is the panel's upper part and the controls line, a direct child of the
+   scroller so it sticks for the whole sheet, its footer.
+
+   The space under the panel is the grid's, not the line's, so a stuck line
+   carries no margin with it. */
+.sheetsmith-view.sheetsmith-comparing > .sheetsmith-grid {
+	margin-top: var(--size-4-3);
+}
+
+/* **The banner is the panel's top**: a grid of the heading, taking the room
+   and allowed to shrink, and the chip at its own width at the top-right
+   corner of the content box, so the chip's corner is the panel's content
+   corner. The date is the heading's second row, inside the switch, so name,
+   date and chevron stay one press; where there is no switch, the plain
+   label's date sits in the same place, the banner's own second row. No edge,
+   corners or margin at its foot, where the controls line's `::before` carries
+   on the panel, and `--size-2-3` under it, which with the line's own
+   `--size-2-3` puts 12px between the date and the footer's controls. Above
+   the controls line in paint order, so a stuck line passes under it while it
+   scrolls away. The chip comes first in the DOM, so it is read first. */
+.sheetsmith-view.sheetsmith-comparing > .sheetsmith-snapshot-banner {
+	position: relative;
+	z-index: 4;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	column-gap: var(--size-4-3);
+	margin-bottom: 0;
+	padding-bottom: var(--size-2-3);
+	border-bottom-style: none;
+	border-end-start-radius: 0;
+	border-end-end-radius: 0;
+}
+
+.sheetsmith-comparing > .sheetsmith-snapshot-banner > .sheetsmith-snapshot-chip {
+	grid-row: 1;
+	grid-column: 2;
+	justify-self: end;
+	margin-bottom: 0;
+}
+
+/* **One column on desktop** (owner, design re-check N1): Back to now is on
+   the pinned line there, so the heading's second column was empty and its gap
+   8px of dead room before the chip. The phone puts the column back, where
+   Back to now sits beside the name (below). */
+.sheetsmith-comparing > .sheetsmith-snapshot-banner > .sheetsmith-snapshot-heading {
+	grid-row: 1;
+	grid-column: 1;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+
+/* A plain label in a compare, where there is no other snapshot to switch to
+   and so no switch: one line, the label cut rather than wrapped. */
+.sheetsmith-comparing > .sheetsmith-snapshot-banner .sheetsmith-snapshot-label {
+	overflow: hidden;
+	overflow-wrap: normal;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sheetsmith-comparing > .sheetsmith-snapshot-banner > .sheetsmith-snapshot-meta {
+	grid-row: 2;
+	grid-column: 1;
+	white-space: nowrap;
+}
+
+/* **The chip says what this is and how old.** Its own fill, the page's, lifts
+   it off the panel; plain text, read before the heading, and outside the
+   switch's press target. One line at every width for any age moment writes in
+   English. A compare's chip carries the date as well, drawn only on a phone
+   (§ Phone width, below), where the date leaves the heading. */
+.sheetsmith-snapshot-chip {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	width: fit-content;
+	max-width: 100%;
+	margin-bottom: var(--size-4-2);
+	padding: var(--size-2-1) var(--size-2-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.sheetsmith-snapshot-chip-icon {
+	display: flex;
+	flex: none;
+}
+
+.sheetsmith-view .sheetsmith-snapshot-chip-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.sheetsmith-snapshot-chip-words {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Its ` · ` held, `pre` as a flex item's must be, and the chip's gap taken
+   back, so it reads on from the age as one phrase. */
+.sheetsmith-snapshot-chip-date {
+	display: none;
+	flex: none;
+	margin-inline-start: calc(-1 * var(--size-2-2));
+	white-space: pre;
+}
+
+/* **The name at the note title's rank** (`docs/features/snapshot-banner.md`,
+   owner point 2), on the plain label and on the switch's block alike: the
+   app's own inline title size, weight and line height, in the normal text
+   colour, with no transform and no tracking. */
+.sheetsmith-snapshot-title {
+	min-width: 0;
+	color: var(--text-normal);
+	font-size: var(--inline-title-size);
+	font-weight: var(--inline-title-weight);
+	line-height: var(--inline-title-line-height, 1.2);
+	letter-spacing: normal;
+	text-transform: none;
 }
 
 .sheetsmith-snapshot-banner .sheetsmith-snapshot-label {
@@ -4147,14 +4294,16 @@ body {
 
 /* **The compare banner's switch is the whole heading block**
    (`docs/features/snapshot-switcher.md` § Amendment: the whole heading opens
-   the switch): the name's face and the sheet's one chevron on the first row,
-   the banner's meta line, adopted, on the second. The select is stretched
-   over all of it, transparent, and what is drawn over it takes no pointer, so
-   a press anywhere on the heading is a press on the select.
+   the switch): the name's face and the sheet's one chevron on its first row,
+   the banner's meta line, adopted, the date, on its second
+   (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13). The
+   select is stretched over all of it,
+   transparent, and what is drawn over it takes no pointer, so a press
+   anywhere on the heading is a press on the select.
 
-   The wrapper carries `.sheetsmith-component-label` for the name's rank; its
-   `overflow: hidden` is put back to visible, or the ring would be cut off.
-   **As wide as its wider line** and never past its column, so the hover fill
+   The wrapper carries `.sheetsmith-snapshot-title` for the name's rank, and
+   its overflow is visible, or the ring would be cut off.
+   **As wide as its line** and never past its column, so the hover fill
    and the ring do not run across an empty banner. **Its text starts where the
    plain heading's does**: the fill and the ring sit a hover row's padding off
    the text, Obsidian's own file list's 4px over 8px, and that padding is
@@ -4164,18 +4313,27 @@ body {
 .sheetsmith-snapshot-heading > .sheetsmith-snapshot-switch {
 	position: relative;
 	display: grid;
-	/* The name's column as wide as the name and no wider, the chevron's the
-	   rest: a flexible track, so the date line spanning both widens the
-	   chevron's column and never the name's. The chevron sits at its start,
-	   beside the name, and a long name gives way to it. */
-	grid-template-columns: minmax(0, max-content) 1fr;
+	/* The name's column as wide as the name and no wider, then the
+	   chevron's, its own width; the date under them. The name is what gives
+	   way; the chevron never does. **The third track is the date's**: the
+	   date spans every column, and a spanning item's minimum goes to the
+	   tracks with an intrinsic minimum, which without it was the chevron's
+	   alone. So the chevron's column took the date's whole width, and a cut
+	   name was cut about 170px short of its room (design re-check N1, the
+	   narrow desktop shot). A flexible track with a fixed `0` minimum takes
+	   only what the date needs past the name and the chevron, and nothing when
+	   the block is held to its column. */
+	grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
 	align-items: center;
 	justify-self: start;
 	/* A card's gap between the name and the chevron. */
 	gap: 0 var(--size-2-2);
 	width: fit-content;
 	min-width: 0;
-	max-width: 100%;
+	/* Its column and the padding its start margin hands back: the margin is
+	   negative, so its share of the column is that much less than its box,
+	   and a plain 100% cut a name that fitted by just that much. */
+	max-width: calc(100% + var(--size-4-2));
 	margin-block: calc(-1 * var(--size-2-2));
 	margin-inline-start: calc(-1 * var(--size-4-2));
 	padding: var(--size-2-2) var(--size-4-2);
@@ -4186,12 +4344,19 @@ body {
    than the shared `relative`, so the select, absolute, is stretched over the
    whole block and not just its stack; the face stays in the stack's flow, so
    the stack is as wide as the name. Not `display: contents`, which Obsidian's
-   plugin review reports (`styles.test.ts`). */
+   plugin review reports (`styles.test.ts`).
+
+   **Capped where the name's "…" ends** when the name is cut: the engine
+   leaves up to a glyph of empty box after the "…", so `view/switch-fit.ts`
+   measures its end and writes it here, and the chevron follows the ink rather
+   than the box. Unset where the name fits, which is the column's own width. */
 .sheetsmith-snapshot-switch > .sheetsmith-select-stack {
 	position: static;
 	grid-row: 1;
 	grid-column: 1;
+	align-self: baseline;
 	min-width: 0;
+	max-width: var(--sheetsmith-switch-name-width, none);
 }
 
 /* **The select under the whole block.** Obsidian's bare `select` rule set off,
@@ -4250,26 +4415,25 @@ body {
 	font-weight: inherit;
 	letter-spacing: inherit;
 	text-transform: inherit;
-	line-height: normal;
+	line-height: inherit;
 	color: inherit;
 	text-align: start;
 }
 
-/* **The date line in its own clothes**, not the label's it would inherit. The
-   four declarations mirror the inherited half of `.sheetsmith-component-label`
-   (its weight, letter-spacing, transform and wrapping; its size and colour the
-   meta's own rule already sets), so a change there is a change here. The rank
-   stays on the whole block rather than the name row alone because the chevron
-   is the block's `::after` and is sized in its `em`: moved to the name, the
-   block would need the label's size restated for the chevron, which is the
-   same duplication the other way round. */
+/* **The date in its own clothes**, not the title's it would inherit: it
+   resets what the title rank sets on the block, its weight and line height
+   (its size and colour the meta's own rule already sets), so a change there is
+   a change here. The rank stays on the whole block rather than the name row
+   alone so the face inherits it, as the plain label's text does. **Under the
+   name**, across both columns, at the meta's own small gap, and whole: it
+   never wraps. */
 .sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta {
 	grid-row: 2;
 	grid-column: 1 / -1;
+	justify-self: start;
 	font-weight: var(--font-normal);
-	letter-spacing: normal;
-	text-transform: none;
-	white-space: normal;
+	line-height: var(--line-height-normal);
+	white-space: nowrap;
 }
 
 /* The chevron beside the name, as a Card's is, inside the select's box.
@@ -4419,15 +4583,19 @@ body {
 
 /* ---------------------------------------------------------------------------
    A snapshot compare's chrome (`docs/features/snapshot-compare.md` § The
-   banner): four siblings before the grid, where a live sheet's trigger bar
-   sits. The banner is the snapshot view's; the rest is below. None of it is
-   frozen, so none of it is undimmed: a disabled **Previous** looks disabled. */
+   banner, `docs/features/snapshot-banner.md`): two siblings before the grid,
+   where a live sheet's trigger bar sits, drawn as one panel. The banner is the
+   snapshot view's, its top; the controls line below is its footer. None of it
+   is frozen, so none of it is undimmed: a disabled **Previous** looks
+   disabled. */
 
-/* **The controls line sticks** to the top of the view, its scroller, on the
-   view's own background, so **Next** and **Back to now** stay under the hand
-   on a long sheet. A direct child of the view for that reason: sticky never
-   leaves its containing block. Previous, the count, Next, Hide marks, Back to
-   now, in the DOM as on screen at every width, so no `order` is needed.
+/* **The controls line sticks** to the top of the view, its scroller, so
+   **Next** and **Back to now** stay under the hand on a long sheet. A direct
+   child of the view for that reason: sticky never leaves its containing block.
+   **Changes**, **Previous**, **Next** at its start, **Marked | Clean** and
+   **Back to now** at its end, in the DOM as on screen at every width, so no
+   `order` is needed (`docs/features/snapshot-banner.md` § Owner amendment,
+   2026-12-13).
 
    **Flush with the scroller's visible top, not its content edge.** Chrome
    sticks a `top: 0` line inside the scroller's block-start padding, so the
@@ -4437,11 +4605,16 @@ body {
    outweighs `.sheetsmith-view`'s, so the line takes that token back. Before any
    scroll it sits where it flows, under the banner, so nothing jumps.
 
-   **Opaque across the whole scroller**: the line spans the view's width on
-   its background, and the sheet's width cap is its inline padding instead of
-   its width, so its controls still sit over the sheet and nothing scrolls past
-   visibly beside them. Where there is no cap the padding is invalid and falls
-   to 0, which is the full width the line then wants. */
+   **The line's own box is the page-coloured strip; the panel is its
+   `::before`.** The line spans the view's whole width on `--background-primary`
+   and keeps the sheet's width cap in its inline padding, so stuck at the top
+   it is a strip of the page across the scroller: nothing of the sheet scrolls
+   past beside the panel or shows through its rounded corners. The panel's
+   footer is the `::before`, at the cap's inset and the banner's width, so the
+   seam between the two cannot be seen; its content starts the panel's own
+   `--size-4-4` further in, under the name. Without a cap the fallback makes
+   the inset 0, the full width the banner then has too. Its block padding
+   makes it 44px, its controls' 30px and the padding, at rest and stuck. */
 .sheetsmith-compare-controls {
 	position: sticky;
 	top: calc(-1 * var(--size-4-3));
@@ -4452,107 +4625,342 @@ body {
 	flex-wrap: nowrap;
 	align-items: center;
 	gap: var(--size-4-2);
-	margin: 0 0 var(--size-4-2);
-	padding-block: var(--size-4-1);
-	padding-inline: max(0px, calc((100% - var(--sheetsmith-sheet-max-width)) / 2));
+	margin: 0;
+	padding-block: var(--size-2-3) var(--size-4-2);
+	padding-inline: calc(max(0px, calc((100% - var(--sheetsmith-sheet-max-width, 100%)) / 2)) + var(--size-4-4));
 	background-color: var(--background-primary);
-	/* The lower rule, drawn only while stuck (`.is-stuck`, below), declared at
-	   rest as transparent so sticking changes a colour and never a size. */
-	box-shadow: inset 0 -1px 0 transparent;
 }
 
-/* **A stuck line has a lower edge** (design wave): without one it cut the cards
-   passing under it mid-glyph. An inset shadow, so the line keeps its height;
-   `markStuck` (`view/compare-chrome.ts`) sets the class on scroll. */
-.sheetsmith-compare-controls.is-stuck {
-	box-shadow: inset 0 -1px 0 var(--background-modifier-border);
+/* **The footer's paint**: the panel's fill, its side and lower edges and its
+   lower corners, behind the controls and taking no pointer, at the cap's
+   inset. */
+.sheetsmith-compare-controls::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset-block: 0;
+	inset-inline: max(0px, calc((100% - var(--sheetsmith-sheet-max-width, 100%)) / 2));
+	box-sizing: border-box;
+	border: 1px solid var(--background-modifier-border);
+	border-top-style: none;
+	border-end-start-radius: var(--radius-m);
+	border-end-end-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	pointer-events: none;
 }
 
-/* **Previous, the count and Next stay together** at the line's start, the count
-   between its steps; Hide marks and Back to now go to the line's end. */
-.sheetsmith-compare-hide {
-	margin-inline-start: auto;
+/* **Stuck, the line is a card of its own** (owner amendment, 2026-12-13): the
+   banner has scrolled away above it, so its paint closes the panel at the
+   top as well, the top edge and the top corners added to the sides, foot and
+   lower corners it has at rest. The panel's radius, border, fill and side
+   insets, never a flat band; the line's own page-coloured box behind it is the
+   strip that keeps the sheet out of the corners and the gutters. Paint only,
+   on an absolute box, so sticking moves nothing and the line stays 44px;
+   `markStuck` (`view/compare-chrome.ts`) sets the class on scroll. In forced
+   colors the edge is a real border, which the mode repaints. */
+.sheetsmith-compare-controls.is-stuck::before {
+	border-top-style: solid;
+	border-start-start-radius: var(--radius-m);
+	border-start-end-radius: var(--radius-m);
 }
 
-.sheetsmith-compare-count {
+/* **Every control keeps its size**: the count never truncates, and what gives
+   way is the *· layout changed* suffix alone (below). */
+.sheetsmith-compare-controls > * {
+	flex: none;
+}
+
+/* **The Changes slot holds the line's place, and the button fills it**
+   (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13, the
+   count): the button and two hidden copies of it share one cell, the copies
+   reading the count's two forms at 999, *999 changes* and *999 of 999*,
+   suffix and chevron included (`view/compare-changes.ts`). The slot is as
+   wide as the wider for any compare up to 999 changes, and the button
+   stretches across it, its words at its start and its chevron at its end, so
+   no gap opens between it and the arrows after it, and neither a step nor a
+   pick moves them. The slot, not the button, is what gives way at a narrow
+   desktop, by the suffix, the copies with it. */
+.sheetsmith-view.sheetsmith-comparing .sheetsmith-compare-changes-slot {
+	display: grid;
 	flex: 0 1 auto;
+	grid-template-columns: minmax(0, max-content);
+	align-items: center;
 	min-width: 0;
-	overflow: hidden;
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-	font-variant-numeric: tabular-nums;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-.sheetsmith-compare-count-narrow,
-.sheetsmith-compare-hide-icon {
+.sheetsmith-compare-changes-slot > .sheetsmith-compare-changes {
+	grid-area: 1 / 1;
+	justify-self: stretch;
+	max-width: 100%;
+}
+
+/* The room the reserve leaves, between the words and the chevron: a spacer
+   after the words that takes what the button has to spare, so the chevron
+   keeps its own gap after the words and sits at the button's end. */
+.sheetsmith-view .sheetsmith-compare-changes::before {
+	content: '';
+	flex: 1 1 0;
+	order: 1;
+}
+
+.sheetsmith-view .sheetsmith-compare-changes::after {
+	order: 2;
+}
+
+.sheetsmith-view .sheetsmith-compare-changes-reserve {
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/* **No changes, as text** (design wave, D3): drawn in the button's cell, at
+   its inset, so it sits where the button's words would and the slot, which
+   the copies size, keeps the same reserved width. The button gives way by `hidden`, which
+   its own `display` would otherwise outweigh. */
+.sheetsmith-view .sheetsmith-compare-changes[hidden] {
 	display: none;
 }
 
-/* **Pressed is drawn as the app draws an active toggle**, the words kept the
-   same in both states and `aria-pressed` saying which. */
-.sheetsmith-compare-hide[aria-pressed='true'] {
-	background-color: var(--background-modifier-active-hover);
-	color: var(--text-accent);
-}
-
-/* The one-line key under the controls, unseen while marks are hidden, with its
-   line kept (the marks-hidden rule further down). */
-.sheetsmith-compare-key {
-	max-width: var(--sheetsmith-sheet-max-width, none);
-	margin: 0 auto var(--size-4-2);
+.sheetsmith-compare-changes-plain {
+	grid-area: 1 / 1;
+	justify-self: start;
+	padding-inline: var(--size-4-3);
 	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
-/* **Hide marks moves nothing but the struck records** (owner): the key keeps
-   its line, unseen and out of the accessibility tree, so the strip and the
-   sheet under it stay where they were. `display: none` here once lifted the
-   sheet about 12px each time marks were hidden. */
-.sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-key {
-	visibility: hidden;
+/* **Changes**, an app button at the field height, its count in tabular
+   figures, the sheet's one chevron after its words. Allowed to shrink only by
+   its suffix. */
+.sheetsmith-view .sheetsmith-compare-changes {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	min-width: 0;
+	height: var(--input-height);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
-/* **The Layout changed since strip**: a list, each line wrapping, three shown
-   and the rest behind **+N more**. A heading, not a warning, like the banner. */
-.sheetsmith-compare-strip {
-	max-width: var(--sheetsmith-sheet-max-width, none);
-	margin: 0 auto var(--size-4-3);
+/* **The count never truncates.** */
+.sheetsmith-compare-changes-count {
+	flex: none;
+}
+
+/* What gives way first, to nothing, before anything else on the line does.
+   `pre`, because it is a flex item: a block's line drops the space it starts
+   with, and the real app drew *10 changes· layout changed*. Its one line never
+   wraps either way. */
+.sheetsmith-compare-changes-suffix {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: pre;
+}
+
+.sheetsmith-view .sheetsmith-compare-changes::after {
+	flex: none;
+	align-self: center;
+	margin-block-start: var(--sheetsmith-chevron-lift);
+	margin-inline-start: calc(var(--size-2-2) + var(--sheetsmith-chevron-size) * 0.2071);
+}
+
+/* **Marked | Clean**, two modes on a track (`docs/features/snapshot-banner.md`
+   § Marked | Clean): a native radio group, the radio visually hidden and the
+   face after it drawn, so the face's states read the radio's own `:checked`
+   and `:focus-visible` through `+`. The checked mode is raised by the page's
+   fill and a 1px edge, never a shadow; focus is the same `outline` at 2px
+   accent, so one ring. Every state changes a colour or an outline only, so
+   no mode and no track ever changes size. */
+.sheetsmith-compare-modes {
+	display: flex;
+	align-items: stretch;
+	box-sizing: border-box;
+	/* Where the line's end group starts: the modes, then Back to now. */
+	margin-inline-start: auto;
+	height: var(--input-height);
+	padding: 2px;
+	border-radius: var(--radius-s);
+	background-color: var(--background-modifier-hover);
+}
+
+.sheetsmith-compare-mode {
+	position: relative;
+	display: flex;
+	cursor: pointer;
+}
+
+/* **The radio is real and never seen.** `.sheetsmith-sr-only` alone lost to
+   Obsidian's own `input[type=radio]` rule, which outweighs one class and draws
+   a checkbox-sized circle with its own position, size, margin and edge: the
+   real app showed a native circle beside each mode (vault check shots). So the
+   radio is hidden here at a weight above the app's, the whole of the hiding
+   restated, and its checked mark and focus shadow, both the app's, set off. The
+   face after it carries the state. */
+.sheetsmith-compare-mode > input.sheetsmith-compare-mode-radio {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	appearance: none;
+	background: none;
+	box-shadow: none;
+}
+
+.sheetsmith-compare-mode > input.sheetsmith-compare-mode-radio::after {
+	content: none;
+}
+
+.sheetsmith-compare-mode-face {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	padding: 0 var(--size-4-2);
+	border-radius: var(--radius-s);
 	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	outline: 1px solid transparent;
+	outline-offset: -1px;
+}
+
+.sheetsmith-compare-mode:hover > .sheetsmith-compare-mode-face {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compare-mode-radio:checked + .sheetsmith-compare-mode-face {
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	outline-color: var(--background-modifier-border);
+}
+
+.sheetsmith-compare-mode-radio:focus-visible + .sheetsmith-compare-mode-face {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 0;
+}
+
+.sheetsmith-compare-mode-icon {
+	display: none;
+}
+
+/* **One focus ring across the panel** (`docs/UI.md` §6): the app rings a
+   button and an icon button with a 3px grey shadow, the switch and the modes
+   with a 2px accent outline. Changes, the steppers and both Back to now
+   buttons take the modes' ring, the app's shadow off. */
+.sheetsmith-view .sheetsmith-compare-controls button:focus-visible,
+.sheetsmith-view .sheetsmith-compare-back-banner:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 0;
+	box-shadow: none;
+}
+
+/* **The Changes list** (`docs/features/snapshot-banner.md` § The Changes list),
+   in the shared anchored panel: every marked place, a row that steps to it,
+   then the layout's changes since the snapshot. Its own scroll, so a long
+   list never grows past the window. */
+.sheetsmith-compare-list {
+	max-width: min(360px, 100vw - 2 * var(--size-4-4));
+	max-height: min(60vh, 480px);
+	overflow-y: auto;
 	font-size: var(--font-ui-small);
 }
 
-.sheetsmith-compare-strip-heading {
+.sheetsmith-compare-list-lead {
+	padding: var(--size-2-2) var(--size-4-2);
+	color: var(--text-muted);
+}
+
+.sheetsmith-panel .sheetsmith-compare-list-places,
+.sheetsmith-panel .sheetsmith-compare-list-layout {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sheetsmith-panel .sheetsmith-compare-list-row.sheetsmith-compare-list-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-3);
+	width: 100%;
+	height: auto;
+	min-height: 32px;
+	padding: var(--size-2-2) var(--size-4-2);
+	border-radius: var(--radius-s);
+	background: none;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-size: inherit;
+	text-align: start;
+	/* The app's `button` is `nowrap`, which the name inherited: it could not
+	   wrap, overflowed its box, and ran into the category on a phone. */
+	white-space: normal;
+}
+
+.sheetsmith-panel .sheetsmith-compare-list-row:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.sheetsmith-compare-list-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compare-list-detail {
+	flex: none;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.sheetsmith-compare-list-heading {
+	margin-top: var(--size-4-2);
+	padding: 0 var(--size-4-2);
 	color: var(--text-normal);
 	font-weight: var(--font-semibold);
 }
 
-.sheetsmith-compare-strip-list {
-	margin: var(--size-2-1) 0 0;
-	padding-inline-start: var(--size-4-5);
+.sheetsmith-panel .sheetsmith-compare-list-layout {
+	padding: var(--size-2-1) var(--size-4-2) var(--size-2-2);
+	color: var(--text-muted);
 	overflow-wrap: anywhere;
 }
 
-.sheetsmith-compare-strip-more {
-	height: auto;
-	/* The strip's own step, the one between its heading and its list. */
-	margin-top: var(--size-2-1);
-	border: none;
-	font-size: var(--font-ui-small);
-	cursor: pointer;
-}
+/* **Forced colors** (`docs/features/snapshot-banner.md` § Forced colors): the
+   panel's and the chip's edges are real borders, which the mode repaints. The
+   checked mode keeps its state by shape, a 2px edge, and the ring is the
+   system's. A stuck line's card is drawn with real borders too, so it needs
+   nothing here. */
+@media (forced-colors: active) {
+	/* The unchecked mode's transparent outline is one the mode repaints in
+	   CanvasText, which drew a ring round both modes; it has none here, so the
+	   checked mode's edge and the focus ring are the only rings. */
+	.sheetsmith-compare-mode-radio:not(:checked):not(:focus-visible) + .sheetsmith-compare-mode-face {
+		outline-style: none;
+	}
 
-/* **A text control, past the app's button rules.** `button:not(.clickable-icon)`
-   (0,1,1) outweighed the single class, so the third run drew *+2 more* as a
-   filled grey button in `--text-color` whose fill met the list above it. The
-   fill, shadow and colour go here, at (0,3,0), with the padding, which the
-   tablet rule's `.is-tablet button:not(.clickable-icon)` (0,2,1) would set. */
-.sheetsmith-view .sheetsmith-compare-strip-more.sheetsmith-compare-strip-more {
-	padding: 0;
-	background: none;
-	box-shadow: none;
-	color: var(--text-accent);
+	.sheetsmith-compare-mode-radio:checked + .sheetsmith-compare-mode-face {
+		outline: 2px solid CanvasText;
+		outline-offset: -2px;
+	}
+
+	.sheetsmith-compare-mode-radio:focus-visible + .sheetsmith-compare-mode-face {
+		outline-color: Highlight;
+	}
+
+	.sheetsmith-view .sheetsmith-compare-controls button:focus-visible,
+	.sheetsmith-view .sheetsmith-compare-back-banner:focus-visible {
+		outline-color: Highlight;
+	}
+
 }
 
 /* **The history action carries the accent while comparing**, and its name
@@ -4561,23 +4969,95 @@ body {
 	color: var(--interactive-accent);
 }
 
-/* **Phone width** (§ Phone width): the line keeps one row of 44px targets,
-   **Previous**, the count, **Next** and **Hide marks** as an `eye-off` icon
-   still named by its words. **Back to now**, with its words, is the banner's,
-   at the end of the label's line. The count drops to *3/9*, its spoken text
-   unchanged. */
+/* **Phone width** (`docs/features/snapshot-banner.md` § Phone width, and
+   § Owner amendment, 2026-12-12): the panel full width, `--size-4-2` in from
+   its edges, in three rows. The chip and the date share the first, the chip
+   reading its icon, the age and the date; the heading line is the second, the
+   name ellipsising beside **Back to now**, which moves there so the pinned
+   line, the third, keeps one row of 44px targets: **Changes** reading its count alone (the suffix still in its name),
+   **Previous**, **Next**, and the two modes as icons, their words still the
+   names. The line's gaps are `--size-2-2` at this width, always: CSS cannot
+   ask whether a row overflows, so the narrow gap is the one the regime gets,
+   and the count never truncates. */
 @container sheetsmith-sheet (max-width: 480px) {
-	.sheetsmith-compare-controls {
+	.sheetsmith-snapshot-banner {
+		padding-inline: var(--size-4-2);
+	}
+
+	/* The chip's row over the heading's, the chip at the start: the phone's
+	   three rows are the chip with the date, the name with Back to now, and
+	   the controls line. */
+	.sheetsmith-view.sheetsmith-comparing > .sheetsmith-snapshot-banner {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
 		gap: var(--size-4-2);
 	}
 
-	.sheetsmith-compare-count {
-		text-align: center;
+	.sheetsmith-comparing > .sheetsmith-snapshot-banner > .sheetsmith-snapshot-chip {
+		align-self: flex-start;
 	}
 
-	/* Out of sight, still read: `.sheetsmith-sr-only`'s declarations. */
-	.sheetsmith-compare-count-wide,
-	.sheetsmith-compare-hide-text {
+	/* The heading's Back to now column, which desktop drops. */
+	.sheetsmith-comparing > .sheetsmith-snapshot-banner > .sheetsmith-snapshot-heading {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	/* **The date moves into the chip**, and the chip drops its *Snapshot ·*
+	   from sight, still read (with the modes' words, below): the history
+	   glyph says it, and the row it leaves is the room. The meta line, the
+	   date's other place, goes, so the date is drawn and read once. */
+	.sheetsmith-comparing .sheetsmith-snapshot-chip-date {
+		display: block;
+	}
+
+	.sheetsmith-comparing .sheetsmith-snapshot-meta {
+		display: none;
+	}
+
+	/* **The line is its targets' height, 44px, as at every width**: no
+	   padding above or below, so the row of 44px targets is the line. */
+	.sheetsmith-compare-controls {
+		gap: var(--size-2-2);
+		padding-block: 0;
+		padding-inline: calc(max(0px, calc((100% - var(--sheetsmith-sheet-max-width, 100%)) / 2)) + var(--size-4-2));
+	}
+
+	.sheetsmith-compare-controls > button {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.sheetsmith-view .sheetsmith-compare-changes {
+		height: 44px;
+	}
+
+	.sheetsmith-compare-changes-suffix {
+		display: none;
+	}
+
+	/* The segments are the targets: the track draws no frame around them,
+	   so the two modes are 44px tall and the track is too. */
+	.sheetsmith-compare-modes {
+		height: auto;
+		padding: 0;
+	}
+
+	.sheetsmith-compare-mode-face {
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0;
+	}
+
+	.sheetsmith-compare-mode-icon {
+		display: flex;
+	}
+
+	/* Out of sight, still read: `.sheetsmith-sr-only`'s declarations. The
+	   chip's *Snapshot ·* too (above). */
+	.sheetsmith-compare-mode-word,
+	.sheetsmith-comparing .sheetsmith-snapshot-chip-kind {
 		position: absolute;
 		inset-block-start: 0;
 		inset-inline-start: 0;
@@ -4591,19 +5071,12 @@ body {
 		border: 0;
 	}
 
-	.sheetsmith-compare-count-narrow,
-	.sheetsmith-compare-hide-icon {
-		display: inline-flex;
-	}
-
-	.sheetsmith-compare-controls > button {
-		min-width: 44px;
+	.sheetsmith-panel .sheetsmith-compare-list-row.sheetsmith-compare-list-row {
 		min-height: 44px;
 	}
 
 	/* **Back to now moves to the banner's heading line**, beside the label, so
-	   the sticky line keeps one row: Previous, the count, Next and Hide marks,
-	   which goes to the line's end. The label truncates with an ellipsis so the
+	   the sticky line keeps one row. The label truncates with an ellipsis so the
 	   button stays on its line however long the label is. */
 	.sheetsmith-compare-back-line {
 		display: none;
@@ -12793,7 +13266,7 @@ a.sheetsmith-notice-action {
 /* **While marks show, a changed box is the accent**, over a form's colour on
    a box that is both, and the snapshot's own form tints step aside, so the
    tint means only "changed". The number keeps its modified underline, which
-   is the push's. Hide marks flips the class and shows the forms as they were. */
+   is the push's. Choosing Clean flips the class and shows the forms as they were. */
 .sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-compare-changed {
 	--sheetsmith-tint: var(--interactive-accent);
 }
@@ -12820,7 +13293,7 @@ a.sheetsmith-notice-action {
 	--sheetsmith-tag-gap: 0px;
 }
 
-/* **Hide marks**: no compare tint and no compare tag. */
+/* **Clean**: no compare tint and no compare tag. */
 .sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-changed:not(.sheetsmith-in-play) {
 	background-image: none;
 	outline: none;
@@ -12836,7 +13309,7 @@ a.sheetsmith-notice-action {
    summary line and in the body's field block alike, muted as an added
    component's placeholder is; its body prose is neither. `--text-muted` on the
    record's surface measures at least 4.5:1 in both themes (the vault check
-   measures it). Gone under Hide marks. */
+   measures it). Gone under Clean. */
 /* The value, never the field's label: a strike on the field itself reaches its
    label too, since a field's children are flex items and a line-through
    propagates into them where a `none` on the label cannot undo it. So the
@@ -12858,12 +13331,12 @@ a.sheetsmith-notice-action {
 
 /* **Removed since**: a record only the snapshot has is drawn as it was, with
    no rule of its own. Its *Now removed* tag is the changed box's tag
-   (`.sheetsmith-compare-mark`), so it hides with the others under Hide marks. */
+   (`.sheetsmith-compare-mark`), so it hides with the others under Clean. */
 
 /* **Added since**: a component's placeholder and a part only today's layout
    has share one rule, muted text and a dashed outline that survives forced
    colors, so "added since" reads the same at both levels. Kept in place but
-   unseen under Hide marks, so the grid and a Card set's columns do not move. */
+   unseen under Clean, so the grid and a Card set's columns do not move. */
 .sheetsmith-view .sheetsmith-compare-layout-added {
 	outline: 1px dashed var(--background-modifier-border-hover);
 	outline-offset: -1px;

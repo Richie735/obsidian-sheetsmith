@@ -6,6 +6,7 @@ import { App, MarkdownView, TFile, WorkspaceLeaf } from '../test/obsidian-stub';
 import { LAYOUT_FOLDER } from '../test/plugin';
 import { loadPlugin } from '../test/plugin-shell';
 import { openView, showFile } from '../test/workspace';
+import { closeAnchoredPanel } from '../ui/anchored-panel';
 import { SheetView } from './sheet-view';
 import { VIEW_TYPE_SNAPSHOT } from './snapshot-view-type';
 
@@ -140,6 +141,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	closeAnchoredPanel();
 	document.body.replaceChildren();
 });
 
@@ -163,6 +165,20 @@ const live = (view: SheetView): string =>
 const escape = (view: SheetView): boolean =>
 	(view.scope as unknown as { press(modifiers: string[], key: string): boolean }).press([], 'Escape');
 
+const shown = (view: SheetView): string =>
+	root(view).querySelector('.sheetsmith-compare-changes-count')?.textContent ?? '';
+
+/** Choose a mode, as the platform reports a radio chosen. */
+function choose(view: SheetView, mode: 'Marked' | 'Clean'): HTMLInputElement {
+	const radio = Array.from(root(view).querySelectorAll<HTMLInputElement>('.sheetsmith-compare-mode-radio')).find(
+		(one) => one.closest('label')?.querySelector('.sheetsmith-compare-mode-word')?.textContent === mode,
+	);
+	if (radio === undefined) throw new Error(`expected a ${mode} mode`);
+	radio.checked = true;
+	radio.dispatchEvent(new Event('change'));
+	return radio;
+}
+
 /** Open the window from the sheet and press the row labelled `label`. */
 async function compare(view: SheetView, label = 'Level 5'): Promise<void> {
 	view.openSnapshots('list');
@@ -182,20 +198,16 @@ describe('entering compare', () => {
 		expect(modal()).toBeNull();
 		expect(root(view).classList.contains('sheetsmith-comparing')).toBe(true);
 		expect(root(view).querySelector('.sheetsmith-snapshot-label')?.textContent).toBe('Level 5');
-		expect(root(view).querySelector('.sheetsmith-snapshot-meta')?.textContent).toMatch(/· Comparing$/);
+		// The date alone: the chip and the panel say what it is.
+		expect(root(view).querySelector('.sheetsmith-snapshot-meta')?.textContent).not.toContain('·');
+		expect(root(view).querySelector('.sheetsmith-snapshot-chip-words')?.textContent).toMatch(/^Snapshot · .+ ago$/);
 		expect(root(view).querySelector('.sheetsmith-triggers')).toBeNull();
-		// Four siblings before the grid, each a direct child of the view's content.
+		// Two siblings before the grid, each a direct child of the view's content.
 		const children = Array.from(root(view).children).map((child) => child.className.split(' ')[0]);
-		expect(children.slice(0, 5)).toEqual([
-			'sheetsmith-snapshot-banner',
-			'sheetsmith-compare-controls',
-			'sheetsmith-compare-key',
-			'sheetsmith-compare-strip',
-			'sheetsmith-grid',
-		]);
+		expect(children.slice(0, 3)).toEqual(['sheetsmith-snapshot-banner', 'sheetsmith-compare-controls', 'sheetsmith-grid']);
 		// Level, Hit points, and the struck and faint records: four places.
-		expect(root(view).querySelector('.sheetsmith-compare-count')?.textContent).toContain('4 differences');
-		expect(live(view)).toBe('Comparing with Level 5: 4 differences.');
+		expect(shown(view)).toBe('4 changes');
+		expect(live(view)).toBe('Comparing with Level 5: 4 changes.');
 		const tag = cell(view, 'level')?.querySelector<HTMLElement>('.sheetsmith-compare-mark');
 		expect(tag?.textContent).toBe('Now 7');
 		expect(tag?.getAttribute('aria-label')).toBe('Level: now 7');
@@ -240,8 +252,10 @@ describe('entering compare', () => {
 
 		expect(cell(view, 'inspiration')?.textContent).toContain('Added since this snapshot');
 		expect(cell(view, 'inspiration')?.querySelector('.sheetsmith-compare-layout-added')).not.toBeNull();
-		const lines = Array.from(root(view).querySelectorAll('.sheetsmith-compare-strip li')).map((li) => li.textContent);
+		root(view).querySelector<HTMLElement>('.sheetsmith-compare-changes')?.click();
+		const lines = Array.from(document.querySelectorAll('.sheetsmith-compare-list-layout li')).map((li) => li.textContent);
 		expect(lines).toEqual(['Armor class: formula changed', 'Speed: removed', 'Functions changed']);
+		closeAnchoredPanel();
 	});
 
 	it('offers the note itself as a secondary row action', async () => {
@@ -308,7 +322,7 @@ describe('read-only, and the save guard', () => {
 			'Comparing with a snapshot, so nothing on the sheet changes. Select Back to now to edit.',
 		);
 		// The chrome is not frozen.
-		for (const button of Array.from(root(view).querySelectorAll('.sheetsmith-compare-controls button, .sheetsmith-compare-strip button'))) {
+		for (const button of Array.from(root(view).querySelectorAll('.sheetsmith-compare-controls button, .sheetsmith-compare-controls input'))) {
 			if (button.classList.contains('sheetsmith-compare-step')) continue;
 			expect(button.getAttribute('aria-disabled')).toBeNull();
 		}
@@ -613,9 +627,13 @@ describe('the marks on the sheet', () => {
 		expect(removed?.querySelector(':scope > .sheetsmith-compare-mark')).toBeNull();
 		expect(tag?.getAttribute('aria-label')).toMatch(/: now removed$/);
 		expect(removed?.classList.contains('sheetsmith-compare-changed')).toBe(false);
-		expect(root(view).querySelector('.sheetsmith-compare-key')?.textContent).toBe(
-			'Tinted: different now · Struck: not in this snapshot · Now removed: no longer on the sheet',
-		);
+		// No key: the Changes list says each one's kind in words.
+		expect(root(view).querySelector('.sheetsmith-compare-key')).toBeNull();
+		root(view).querySelector<HTMLElement>('.sheetsmith-compare-changes')?.click();
+		const details = Array.from(document.querySelectorAll('.sheetsmith-compare-list-detail')).map((el) => el.textContent);
+		expect(details).toContain('Not in this snapshot');
+		expect(details).toContain('Now removed');
+		closeAnchoredPanel();
 	});
 
 	it("opens a derived number's current value on a press, without the read-only sentence", async () => {
@@ -631,11 +649,11 @@ describe('the marks on the sheet', () => {
 	it('steps through the places, opening the tab that holds one, and wraps', async () => {
 		const view = await sheet();
 		await compare(view);
-		const next = root(view).querySelector<HTMLElement>('[aria-label="Next difference"]');
+		const next = root(view).querySelector<HTMLElement>('[aria-label="Next change"]');
 		next?.click();
-		expect(root(view).querySelector('.sheetsmith-compare-count')?.textContent).toContain('1 of 4');
+		expect(shown(view)).toBe('1 of 4');
 		// Said politely through the banner's live region, not only drawn.
-		expect(live(view)).toBe('Difference 1 of 4');
+		expect(live(view)).toBe('Change 1 of 4');
 		expect(document.activeElement?.closest('[data-sheetsmith-component="level"]')).not.toBeNull();
 		next?.click();
 		next?.click();
@@ -644,10 +662,10 @@ describe('the marks on the sheet', () => {
 		expect(panel?.hasAttribute('inert')).toBe(false);
 		next?.click();
 		next?.click();
-		expect(root(view).querySelector('.sheetsmith-compare-count')?.textContent).toContain('1 of 4');
+		expect(shown(view)).toBe('1 of 4');
 	});
 
-	it("picks the compare tags' text again on a theme change and on each Hide marks toggle", async () => {
+	it("picks the compare tags' text again on a theme change and on each flip of the mode", async () => {
 		const view = await sheet();
 		await compare(view);
 		const read = vi.spyOn(window, 'getComputedStyle');
@@ -657,10 +675,10 @@ describe('the marks on the sheet', () => {
 		app.switchTheme(true);
 		const afterTheme = tagReads();
 		expect(afterTheme).toBeGreaterThan(0);
-		root(view).querySelector<HTMLElement>('.sheetsmith-compare-hide')?.click();
+		choose(view, 'Clean');
 		const afterHide = tagReads();
 		expect(afterHide).toBeGreaterThan(afterTheme);
-		root(view).querySelector<HTMLElement>('.sheetsmith-compare-hide')?.click();
+		choose(view, 'Marked');
 		expect(tagReads()).toBeGreaterThan(afterHide);
 		read.mockRestore();
 	});
@@ -669,20 +687,21 @@ describe('the marks on the sheet', () => {
 		const view = await sheet();
 		await compare(view);
 		const grid = root(view).querySelector('.sheetsmith-grid');
-		const hide = root(view).querySelector<HTMLElement>('.sheetsmith-compare-hide');
-		hide?.click();
+		const clean = choose(view, 'Clean');
 		expect(root(view).classList.contains('sheetsmith-marks-hidden')).toBe(true);
-		expect(hide?.getAttribute('aria-pressed')).toBe('true');
-		expect(root(view).querySelector('.sheetsmith-compare-count')?.textContent).toContain('Marks hidden');
-		expect(root(view).querySelector('[aria-label="Next difference"]')?.getAttribute('aria-disabled')).toBe('true');
-		hide?.click();
+		expect(clean.checked).toBe(true);
+		// The count keeps its words; the region says what the flip did.
+		expect(shown(view)).toBe('4 changes');
+		expect(live(view)).toBe('Marks hidden');
+		expect(root(view).querySelector('[aria-label="Next change"]')?.getAttribute('aria-disabled')).toBe('true');
+		choose(view, 'Marked');
 		expect(root(view).classList.contains('sheetsmith-marks-hidden')).toBe(false);
 		expect(root(view).querySelector('.sheetsmith-grid')).toBe(grid);
 	});
 });
 
 describe('no differences', () => {
-	it('reads No differences against a snapshot of now, with the stepping disabled', async () => {
+	it('reads No changes as plain text against a snapshot of now, with the stepping disabled and no list', async () => {
 		const file = fileAt(CHARACTER);
 		const source = { file, flushSave: async () => undefined, getViewData: () => NOW };
 		const taken = await takeSnapshot(plugin, source as never, 'Session 12', new Date(2026, 11, 1, 19, 0));
@@ -690,8 +709,11 @@ describe('no differences', () => {
 		const view = await sheet();
 		await compare(view, 'Session 12');
 
-		expect(root(view).querySelector('.sheetsmith-compare-count')?.textContent).toContain('No differences');
+		const plain = root(view).querySelector<HTMLElement>('.sheetsmith-compare-changes-plain');
+		expect(plain?.hidden).toBe(false);
+		expect(plain?.textContent).toBe('No changes');
+		expect(root(view).querySelector<HTMLElement>('.sheetsmith-compare-changes:not(.sheetsmith-compare-changes-reserve)')?.hidden).toBe(true);
 		expect(root(view).querySelector('.sheetsmith-compare-key')).toBeNull();
-		expect(root(view).querySelector('[aria-label="Previous difference"]')?.getAttribute('aria-disabled')).toBe('true');
+		expect(root(view).querySelector('[aria-label="Previous change"]')?.getAttribute('aria-disabled')).toBe('true');
 	});
 });

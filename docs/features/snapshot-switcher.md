@@ -120,7 +120,8 @@ reset it has today.
   today. That is simpler, but a reader on the Features tab is thrown back to
   the first tab on every pick.*
 - **The strip collapses** (`stripOpen` false), since its lines are the new
-  snapshot's.
+  snapshot's. *No longer applies* (`docs/features/snapshot-banner.md`): there
+  is no strip state, and the Changes list is drawn afresh at each open.
 
 #### The window's switch follows the same rule (owner decision)
 

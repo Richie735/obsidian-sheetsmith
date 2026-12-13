@@ -36,6 +36,7 @@ import type { TFile } from 'obsidian';
 import type { FoundSnapshot } from '../snapshot-scan';
 import { monthOf, readableTime } from '../snapshot-time';
 import { drawSelectFace } from '../ui/select-face';
+import { fitSwitchName } from './switch-fit';
 
 /** The class on the switch's wrapper, the heading block: the label's rank, the chevron, the meta. */
 export const SWITCH_CLASS = 'sheetsmith-snapshot-switch';
@@ -118,7 +119,7 @@ export function drawSnapshotSwitch(
 	onPick: (file: TFile) => void,
 	meta?: HTMLElement,
 ): SnapshotSwitch {
-	const element = into.createDiv(`sheetsmith-component-label ${SWITCH_CLASS}`);
+	const element = into.createDiv(`sheetsmith-snapshot-title ${SWITCH_CLASS}`);
 	const id = `sheetsmith-snapshot-switch-${++drawn}`;
 	element.createEl('label', { cls: 'sheetsmith-sr-only', text: 'Compare with', attr: { for: id } });
 	const select = element.createEl('select', { cls: SWITCH_SELECT_CLASS });
@@ -151,9 +152,13 @@ export function drawSnapshotSwitch(
 		}
 		select.value = chosen.path;
 		refresh();
+		fitSwitchName(element);
 	};
 
 	select.addEventListener('change', () => {
+		// The face rewrites itself in a microtask queued before this one
+		// (`ui/select-face.ts`), so the refit measures the picked name.
+		queueMicrotask(() => fitSwitchName(element));
 		const file = files.get(select.value);
 		if (file !== undefined) onPick(file);
 	});

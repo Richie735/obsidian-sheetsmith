@@ -13,6 +13,7 @@ import {
 	SettingDefinition,
 	TextFileView,
 	TFile,
+	moment,
 	normalizePath,
 } from './obsidian-stub';
 import { openView } from './workspace';
@@ -1502,5 +1503,50 @@ describe.each([
 
 		bus.trigger('x');
 		expect(heard).toEqual(['first', 'second']);
+	});
+});
+
+describe("moment's fromNow", () => {
+	/*
+	 * Each threshold either side, with what moment 2.29.4 itself says there:
+	 * the chip's age is read through this double, so a stub that drifted from
+	 * the library would pass a banner test the app fails.
+	 */
+	const S = 1000;
+	const M = 60 * S;
+	const H = 60 * M;
+	const D = 24 * H;
+	const ago = (span: number): string => moment(new Date(Date.now() - span)).fromNow();
+
+	it.each([
+		[44 * S, 'a few seconds ago'],
+		[45 * S, 'a minute ago'],
+		[89 * S, 'a minute ago'],
+		[90 * S, '2 minutes ago'],
+		[44 * M, '44 minutes ago'],
+		[45 * M, 'an hour ago'],
+		[89 * M, 'an hour ago'],
+		[90 * M, '2 hours ago'],
+		[21 * H, '21 hours ago'],
+		[22 * H, 'a day ago'],
+		[35 * H, 'a day ago'],
+		[36 * H, '2 days ago'],
+		[25 * D, '25 days ago'],
+		[26 * D, 'a month ago'],
+		[45 * D, 'a month ago'],
+	])('reads %i ms ago as %s', (span, words) => {
+		expect(ago(span)).toBe(words);
+	});
+
+	it('reads months and years away from their edges, which moment moves by the calendar', () => {
+		expect(ago(60 * D)).toBe('2 months ago');
+		expect(ago(200 * D)).toBe('7 months ago');
+		expect(ago(400 * D)).toBe('a year ago');
+		expect(ago(1096 * D)).toBe('3 years ago');
+	});
+
+	it('reads a time ahead of the clock as in …', () => {
+		expect(moment(new Date(Date.now() + 10 * S)).fromNow()).toBe('in a few seconds');
+		expect(moment(new Date(Date.now() + 3 * D)).fromNow()).toBe('in 3 days');
 	});
 });

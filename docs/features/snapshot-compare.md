@@ -468,6 +468,8 @@ format's reading.
 
 ### The **Layout changed since** strip
 
+*Superseded in part by `docs/features/snapshot-banner.md`*: the strip is no longer drawn under the banner, and its cap, **+N more** and **Show fewer** are gone; its lines are the Changes list's layout section. The content rules below still hold, as the source.
+
 Under the banner, drawn only where the plan lists something. It holds one line
 per entry, in today's grid reading order, and removed entries in the frozen
 layout's order after them:
@@ -515,6 +517,8 @@ view-only. At every width the strip is a list (`ul`), and each entry is one
 line that wraps.
 
 ### The banner
+
+*Superseded in part by `docs/features/snapshot-banner.md`*: the banner is a panel with a chip and the name at the note title's rank, the meta is the date alone, the key and **Hide marks** are gone (**Marked | Clean** in its place), the count is the **Changes** button and its list, and the steppers are named *Previous change* and *Next change*.
 
 **The snapshot view's banner shape** (`SnapshotView.drawBanner`), because that
 view already settled how this plugin says "you are looking at the past".
@@ -581,6 +585,10 @@ sheet.
   one thing Hide marks takes out of the flow.
 - The polite live region, as the snapshot view has it.
 
+*Superseded in part by `docs/features/snapshot-banner.md` § Owner amendment,
+2026-12-13*: stuck, the line draws no lower rule; it is a card of its own, the
+panel's fill, edges and radius, on a strip of the page's background.
+
 **The controls line is sticky** at the top of `contentEl`, on the view's
 background, so **Next** and **Back to now** stay under the reader's hand on a
 long sheet. **It sits flush with the scroller's visible top** (sixth run).
@@ -619,6 +627,8 @@ anywhere. Compare's handler also checks that no anchored panel is open, as a
 backstop.
 
 ### Phone width
+
+*Superseded in part by `docs/features/snapshot-banner.md`*: the footer's phone row is **Changes**, **Previous**, **Next** and the two modes as icons, and the count no longer drops to *3/9*. **Back to now** on the heading line stands.
 
 Where the view is narrower than the controls need (a container query on
 `contentEl`, at the sheet's narrow regime, `docs/UI.md` §4), the parts that

@@ -20,7 +20,7 @@
 import { HEADLINE_CLASS, refitHeadline } from '../ui/headline-fit';
 
 /** The constructor a window offers, where it offers one. */
-type ObserverConstructor = new (callback: ResizeObserverCallback) => ResizeObserver;
+export type ObserverConstructor = new (callback: ResizeObserverCallback) => ResizeObserver;
 
 /** The pass one view owns. */
 export interface HeadlineFit {

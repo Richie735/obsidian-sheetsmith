@@ -272,11 +272,16 @@ export const Platform = { isMobile: false, isMacOS: false };
  * `December 7, 2026`, `ll` is `Dec 7, 2026`, `LT` is `2:32 PM`, `MMMM` is
  * `December` and `YYYY` is `2026`. A format string other than those tokens
  * joined by literal text is not modelled.
+ *
+ * `fromNow()` reads moment's own en-US relative time, with its default
+ * thresholds: *a few seconds ago*, *a minute ago*, *21 days ago*, *a month
+ * ago*, *2 years ago*, and *in …* for a time ahead of the clock.
  */
 export function moment(input?: Date | string, _format?: string): {
 	isValid(): boolean;
 	format(format: string): string;
 	toDate(): Date;
+	fromNow(): string;
 } {
 	let date: Date;
 	if (input === undefined) date = new Date();
@@ -290,6 +295,7 @@ export function moment(input?: Date | string, _format?: string): {
 	return {
 		isValid: () => !Number.isNaN(date.getTime()),
 		toDate: () => date,
+		fromNow: () => relativeTime(Date.now() - date.getTime()),
 		format: (format: string) =>
 			format
 				.replace(/MMMM/g, () => date.toLocaleDateString('en-US', { month: 'long' }))
@@ -298,6 +304,36 @@ export function moment(input?: Date | string, _format?: string): {
 				.replace(/ll/g, () => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
 				.replace(/LT/g, () => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })),
 	};
+}
+
+/**
+ * moment's en-US `fromNow()` for a span in milliseconds, past positive.
+ * Exact up to days, checked against moment 2.29.4 at each threshold
+ * (`obsidian-stub.test.ts`). Past that moment counts calendar months, so its
+ * month and year edges move with the date; these are its documented table's,
+ * and a test asserts nothing within a few days of them.
+ */
+function relativeTime(span: number): string {
+	const ahead = span < 0;
+	const seconds = Math.round(Math.abs(span) / 1000);
+	const minutes = Math.round(seconds / 60);
+	const hours = Math.round(minutes / 60);
+	const days = Math.round(hours / 24);
+	const months = Math.round(days / 30.4);
+	const years = Math.round(days / 365);
+	const words =
+		seconds < 45 ? 'a few seconds'
+		: seconds < 90 ? 'a minute'
+		: minutes < 45 ? `${minutes} minutes`
+		: minutes < 90 ? 'an hour'
+		: hours < 22 ? `${hours} hours`
+		: hours < 36 ? 'a day'
+		: days < 26 ? `${days} days`
+		: days <= 45 ? 'a month'
+		: days < 320 ? `${Math.max(2, months)} months`
+		: days < 548 ? 'a year'
+		: `${Math.max(2, years)} years`;
+	return ahead ? `in ${words}` : `${words} ago`;
 }
 
 /**
@@ -469,8 +505,23 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11' }],
 	],
 	'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
+	// A compare's **Previous change** and **Next change**, left and right
+	// (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13).
+	'arrow-left': [
+		['path', { d: 'm12 19-7-7 7-7' }],
+		['path', { d: 'M19 12H5' }],
+	],
+	'arrow-right': [
+		['path', { d: 'M5 12h14' }],
+		['path', { d: 'm12 5 7 7-7 7' }],
+	],
 	// Snapshot compare's (`docs/features/snapshot-compare.md`): the snapshots
-	// window's row action that opens the note, and **Hide marks** at phone width.
+	// window's row action that opens the note, and the two modes, **Marked** and
+	// **Clean**, at phone width (`docs/features/snapshot-banner.md`).
+	highlighter: [
+		['path', { d: 'm9 11-6 6v3h9l3-3' }],
+		['path', { d: 'm22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4' }],
+	],
 	'external-link': [
 		['path', { d: 'M15 3h6v6' }],
 		['path', { d: 'M10 14 21 3' }],

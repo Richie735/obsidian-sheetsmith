@@ -28,6 +28,7 @@ import { closeAnchoredPanel, showAnchoredPanel } from '../ui/anchored-panel';
 import { sampleOf } from '../test/sample';
 import { hoverClip, setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
+import { escapeHeardAfter } from '../test/escape';
 
 /** The slot lookup of one walk, which is what these cases ask about. */
 const slotsOf = (...args: Parameters<typeof buildModifierTables>) => buildModifierTables(...args).slots;
@@ -5058,6 +5059,15 @@ describe('table renders a modifier cell', () => {
 		expect(button.getAttribute('aria-expanded')).toBe('true');
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 		expect(button.getAttribute('aria-expanded')).toBe('false');
+	});
+
+	it('spends the Escape that closes its form, so nothing after it hears the key', () => {
+		// The shared panel's Escape stop, through this component's own door
+		// (`ui/anchored-panel.ts`, `docs/features/snapshot-banner.md`).
+		const outcome = escapeHeardAfter(() => {
+			drawn('Plate armour', { modifiers: withOutcome() }).button.click();
+		});
+		expect(outcome).toEqual({ opened: true, closed: true, heard: false });
 	});
 
 	it('closes on a second press of the glyph that opened it', () => {
