@@ -18,7 +18,7 @@ The note holds the character's sections as they were, and at its end, under **La
 
 ## Open one
 
-Select the notice's **Open** once it is taken, or the arrow button on its row in the snapshots window, or open the note from the file explorer. From the notice or the snapshots window it opens in a new tab; from the file explorer it opens like any other note. It is drawn like a sheet, with a line across the top naming it, when it was taken, **Read-only**, and the character it was taken of.
+Select the notice's **Open** once it is taken, or the arrow button on its row in the snapshots window, or open the note from the file explorer. From the notice or the snapshots window it opens in a new tab; from the file explorer it opens like any other note. It is drawn like a sheet, with a panel across the top that says it is a **Read-only** snapshot and how long ago it was taken, then its name, the date, and the character it was taken of.
 
 Nothing on a snapshot can be changed. You can select a field's text and copy it, which is also how to read the whole of a value too long for its field. Buttons that only change values are hidden or do nothing. Tabs and records still open, so you can read every part of it, and its links still go where they went. Select the character's name to go back to the live sheet. To see the note's text, select **Open as Markdown**.
 
@@ -28,13 +28,13 @@ On the live sheet, open the snapshots window and select a snapshot: the sheet sh
 
 - A value that is different now is tinted, with a tag such as **Now 7**. Select the tag to see the current value. Select a number the sheet works out to see what it is now.
 - A record added since is struck through and muted, and one deleted since is tagged **Now removed**.
-- A part of the layout added since is drawn empty and dimmed. A line under the banner names what changed in the layout and cannot be drawn: a formula that changed, a component removed, settings shown as they were.
+- A part of the layout added since is drawn empty and dimmed. What changed in the layout and cannot be drawn, such as a formula that changed, a component removed, or settings shown as they were, is listed under **Changes**.
 
 Only the values you enter are marked. Change Level and only Level is marked, while the numbers that come from it show their old values unmarked.
 
-The line across the top counts the differences. Select **Next difference** and **Previous difference** to step through them, which opens a tab or a record when one is closed. Select **Hide marks** to see the sheet exactly as it looked, including a form that was in play.
+The panel at the top counts the changes. Select **Changes** to list every one, and select a row to go to it. Select **Next change** and **Previous change** to step through them, which opens a tab or a record when one is closed. Choose **Clean** to see the sheet exactly as it looked, including a form that was in play, and **Marked** to show the marks again.
 
-To compare with another snapshot, select the snapshot's name or its date at the top of the sheet and choose one from the list. The sheet stays in compare, and keeps **Hide marks** and the open tab as they were.
+To compare with another snapshot, select the snapshot's name at the top of the sheet and choose one from the list. The sheet stays in compare, and keeps **Clean** or **Marked** and the open tab as they were.
 
 Nothing on the sheet can be changed while it compares. Select **Back to now**, the **Snapshots** button in the header, or press Escape to return to the live sheet, untouched. To open the snapshot as its own note instead, select the arrow button on its row.
 

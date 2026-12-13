@@ -859,6 +859,25 @@ loops: the fit check reads widths and sets a class that changes no box, and the
 measure script holds that toggling it moves nothing
 (`docs/features/headline-narrow-cell.md`).
 
+**The exception: the sheet view owns two, kept separate** (owner ruling,
+2026-12-13) [checked: `view/switch-fit.test.ts`, `compare-session.test.ts`].
+Beside the headline fit, `view/switch-fit.ts` watches a compare's view and
+ends the banner switch's name column at the name's ellipsis
+(`docs/features/snapshot-banner.md` § Phone width, item 3), so the chevron
+follows the ink rather than the box. **A layout-only fix could not hold, and
+that is the reason a second watcher exists**: Chrome cuts a name by whole
+letters, leaving up to a glyph of empty box after the "…", so a column sized
+by layout alone put the chevron 9.7 to 21.8px from the ink at the 26px title,
+and the flex form of the same 4.5 to 21.8px. Only a measurement of where the
+ellipsis ends, written as a width, closes that gap, and a width depends on
+the room, so it is redone on every resize. **It observes the view**, a
+scroller whose size the width it writes does not change, never the banner or
+the switch, so its callback cannot loop. The sheet view makes it on the first
+compare draw and disconnects it wherever it disconnects `headlineFit`. **Two
+jobs keep two observers rather than one shared**: each callback knows its own
+targets, and neither learns the other exists. A third watcher needs its own
+argument of this kind, not this one's.
+
 ### The paint closure
 
 A component with state holds a local `paint()` that redraws everything derived

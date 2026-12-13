@@ -504,7 +504,12 @@ comment names `history` as the tab icon too. The no-camera guard test in
 `sheetsmith-snapshot`, so every rule in
 `docs/UI.md` §2 holds:
 
-1. **The banner** (`.sheetsmith-snapshot-banner`), where a sheet's trigger bar
+1. *Superseded in part by `docs/features/snapshot-banner.md`*: the banner is a
+   panel, *Read-only* moves to a *Snapshot · <age> · Read-only* chip, the label
+   is at the note title's rank, and the meta is the date · *Snapshot of*
+   the link.
+
+   **The banner** (`.sheetsmith-snapshot-banner`), where a sheet's trigger bar
    sits. **Its order is the snapshot's label first, then the date, then
    *Read-only*** (owner, 2026-12-09). The first line is the label, at the
    component label's rank. The second is muted and `--font-ui-small`, and it

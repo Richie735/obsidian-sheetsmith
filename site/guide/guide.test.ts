@@ -41,6 +41,9 @@ describe("a guide page's steps", () => {
 		expect(snapshots).toContain(`Run **${TEXT.showSnapshots}**`);
 		expect(snapshots).toContain(`**More options → ${TEXT.deleteSnapshot}**`);
 		expect(snapshots).toContain(`select **${TEXT.openAsMarkdown}**`);
+		expect(snapshots).toContain(`Select **${TEXT.changes}** to list every one`);
+		expect(snapshots).toContain(`Choose **${TEXT.cleanMode}** to see the sheet exactly as it looked`);
+		expect(snapshots).toContain(`**${TEXT.markedMode}** to show the marks again`);
 	});
 
 	it('leave the pasting sentence to the generated block', () => {
