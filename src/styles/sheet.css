@@ -4478,6 +4478,19 @@ body {
 	.sheetsmith-view .sheetsmith-snapshot-switch-select:focus-visible {
 		outline-color: Highlight;
 	}
+
+	/* **The list does not opt out with its select** (issue 6).
+	   `forced-color-adjust` and the transparent text both inherit, so the
+	   open list was drawn in nothing on Windows and Linux. It goes back to the
+	   mode, and its text and fill are keywords, as this select's colours are:
+	   a fill the mode does not force has to name the system's own text. */
+	.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option,
+	.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced optgroup {
+		forced-color-adjust: auto;
+		color: CanvasText;
+		-webkit-text-fill-color: CanvasText;
+		background-color: Canvas;
+	}
 }
 
 /* The banner's **Back to now** is the phone's (§ Phone width, below); at full

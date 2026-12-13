@@ -543,7 +543,9 @@ sheet.
   (the name's face and the date line): the mode would bring its own text back
   and paint it over the date, so it opts out and stays transparent. Its
   colours are keywords only, `transparent` for its text and fill and
-  `Highlight` for its ring, and its evidence is the vault shot
+  `Highlight` for its ring. Its open list does not opt out with it: the
+  property inherits, so the options take `auto` back and name `CanvasText`
+  on `Canvas` (issue 6, read in the same check below). Its evidence is the vault shot
   `…compare-switch-forced-colors.png` from `npm run vault:check --
   snapshot-compare`, since the harness draws no compare
   (`docs/features/snapshot-switcher.md`). **A prose field hidden under its rendered layer is not a

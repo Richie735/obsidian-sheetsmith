@@ -7274,3 +7274,122 @@ describe('a round track is one radius, read by every box in a segment\'s shape',
 		);
 	});
 });
+
+describe("a select's hidden text never reaches its open list (issue 6)", () => {
+	/*
+	 * A select whose own text is hidden under a face (`ui/select-face.ts`) is
+	 * made `color: transparent` and `-webkit-text-fill-color: transparent`, and
+	 * both properties inherit: every `<option>` and `<optgroup>` under it took
+	 * the transparent text too. Chromium draws the open list from those styles
+	 * on Windows and Linux, so every faced select's list read 1:1, in both
+	 * themes and in ITS Theme (the harness read 6526 options at 1:1 before the
+	 * fix; `vault-check/checks/dropdown-contrast.mjs` reads it in the app).
+	 *
+	 * So a rule that makes a select's text transparent must be covered by a
+	 * rule giving that select's options and group labels their text back, in
+	 * the same mode:
+	 *
+	 * - outside forced colors, an opaque `color`, the fill following it and an
+	 *   opaque background chosen beside it;
+	 * - under forced colors, where the select opted out (the compare banner's
+	 *   switch), `forced-color-adjust: auto`, since that inherits too, and a
+	 *   fill naming a colour, since the mode forces `color` and not the fill,
+	 *   and `currentcolor` there resolves against the colour before it was
+	 *   forced (measured in Chromium).
+	 *
+	 * A rule covers a select chain when it names `<chain> option` and
+	 * `<chain> optgroup`, and the transparent selector ends in that chain.
+	 */
+	const FORCED = '@media (forced-colors: active)';
+	const TRANSPARENT_TEXT = /^(?:color|-webkit-text-fill-color): transparent$/;
+
+	/** Whether a selector's subject, its last compound, is a `select` element. */
+	const subjectIsSelect = (selector: string): boolean =>
+		/^select(?![\w-])/.test(selector.split(/\s*[\s>+~]\s*/).pop() ?? '');
+
+	const givesBack = (rule: Rule, forced: boolean): boolean => {
+		const said = declarations(rule.body);
+		const has = (pattern: RegExp): boolean => said.some((one) => pattern.test(one));
+		return forced
+			? has(/^forced-color-adjust: auto$/) &&
+					has(/^color: (?!transparent)/) &&
+					has(/^-webkit-text-fill-color: (?!transparent|currentcolor)/)
+			: has(/^color: (?!transparent)/) &&
+					has(/^-webkit-text-fill-color: currentcolor$/) &&
+					has(/^background-color: (?!transparent)/);
+	};
+
+	/** The selectors hiding a select's text in `text`, in the mode given, that nothing in that mode gives back. */
+	function uncovered(text: string, forced: boolean): string[] {
+		const all = rules(text).filter((rule) => rule.context.includes(FORCED) === forced);
+		const hiding = all
+			.filter((rule) => declarations(rule.body).some((one) => TRANSPARENT_TEXT.test(one)))
+			.flatMap((rule) => selectorList(rule.selector))
+			.filter(subjectIsSelect);
+		const lists = all.filter((rule) => givesBack(rule, forced)).map((rule) => selectorList(rule.selector));
+		return hiding.filter(
+			(selector) =>
+				!lists.some((list) =>
+					list.some((one) => {
+						if (!one.endsWith(' option')) return false;
+						const chain = one.slice(0, -' option'.length);
+						return selector.endsWith(chain) && list.includes(`${chain} optgroup`);
+					}),
+				),
+		);
+	}
+
+	const HIDDEN = '.a > select.b { color: transparent; -webkit-text-fill-color: transparent; }\n';
+	const BACK =
+		'.a > select.b option, .a > select.b optgroup { color: red; ' +
+		'-webkit-text-fill-color: currentcolor; background-color: white; }';
+	const forcedOf = (css: string): string => `${FORCED} { ${css} }`;
+
+	it('would notice a hidden select whose list is not given its text back', () => {
+		expect(uncovered(HIDDEN, false)).toEqual(['.a > select.b']);
+		// Colour alone is not enough: the fill and the background too.
+		expect(uncovered(`${HIDDEN}.a > select.b option, .a > select.b optgroup { color: red; }`, false)).toEqual(['.a > select.b']);
+		expect(uncovered(`${HIDDEN}${BACK}`, false)).toEqual([]);
+		// A heavier selector on the same chain is covered by the same list rule.
+		expect(uncovered(`.v .w > ${HIDDEN}${BACK}`, false)).toEqual([]);
+		// A rule in the other mode does not cover it.
+		expect(uncovered(`${HIDDEN}${forcedOf(BACK)}`, false)).toEqual(['.a > select.b']);
+		// A transparent field that is not a select is not this rule's.
+		expect(uncovered('.v .sheetsmith-x-input:not(:focus) { color: transparent; }', false)).toEqual([]);
+	});
+
+	it('would notice a select opting out of forced colors whose list follows it', () => {
+		expect(uncovered(forcedOf(`${HIDDEN}${BACK}`), true)).toEqual(['.a > select.b']);
+		const keywords =
+			'.a > select.b option, .a > select.b optgroup { forced-color-adjust: auto; color: CanvasText; ' +
+			'-webkit-text-fill-color: CanvasText; background-color: Canvas; }';
+		expect(uncovered(forcedOf(`${HIDDEN}${keywords}`), true)).toEqual([]);
+	});
+
+	it('finds every hidden select in styles.css covered, in both modes', () => {
+		expect(uncovered(CSS_WITHOUT_COMMENTS, false)).toEqual([]);
+		expect(uncovered(CSS_WITHOUT_COMMENTS, true)).toEqual([]);
+	});
+
+	it('finds the faced selects hidden in both modes, so the guard has something to hold', () => {
+		const hiding = (forced: boolean): string[] =>
+			rules(CSS_WITHOUT_COMMENTS)
+				.filter((rule) => rule.context.includes(FORCED) === forced)
+				.filter((rule) => declarations(rule.body).some((one) => TRANSPARENT_TEXT.test(one)))
+				.flatMap((rule) => selectorList(rule.selector))
+				.filter(subjectIsSelect);
+		expect(hiding(false)).toContain('.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced');
+		expect(hiding(true)).toContain(
+			'.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced',
+		);
+	});
+
+	it('leaves the forced-colors list of every other faced select to the mode', () => {
+		// Outside forced colors only: under the mode the list inherits the
+		// select's own reverted text, as it did before the fix.
+		const lists = rules(CSS_WITHOUT_COMMENTS).filter((rule) =>
+			selectorList(rule.selector).includes('.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option'),
+		);
+		expect(lists.map((rule) => rule.context)).toEqual([['@media (forced-colors: none)']]);
+	});
+});
