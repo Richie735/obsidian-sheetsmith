@@ -14780,8 +14780,11 @@ a.sheetsmith-notice-action {
    looking at". Its name and its field values are struck and muted, on the
    summary line and in the body's field block alike, muted as an added
    component's placeholder is; its body prose is neither. `--text-muted` on the
-   record's surface measures at least 4.5:1 in both themes (the vault check
-   measures it). Gone under Clean. */
+   record's surface measures at least 4.5:1 in Obsidian's default theme, light
+   and dark, and in ITS Theme dark (`npm run vault:check -- snapshot-compare`).
+   ITS Theme light is the exception: the theme's own muted reads 4.23:1 there,
+   held as a named exception in that check (`docs/BACKLOG.md`, a theme's
+   `--text-muted` under 4.5:1). Gone under Clean. */
 /* The value, never the field's label: a strike on the field itself reaches its
    label too, since a field's children are flex items and a line-through
    propagates into them where a `none` on the label cannot undo it. So the

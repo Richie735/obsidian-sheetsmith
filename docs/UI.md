@@ -747,7 +747,17 @@ sheet.
   dark on a card (`--background-secondary`), 2.20 and 2.74 on a table or a
   placed box (`--background-primary-alt`), and 2.30 and 2.97 on
   `--background-primary`; `--text-muted` is 6.19 / 7.03, 6.41 / 7.50 and
-  6.69 / 8.13 on the same three. So a gloss, a secondary column, a step name, an
+  6.69 / 8.13 on the same three. **In ITS Theme light muted text is at or
+  under the bar**, measured in Obsidian's default theme and ITS Theme, light
+  and dark (`npm run vault:check -- snapshot-compare`, 2026-12-13, the theme
+  matrix of `docs/features/vault-check.md`): the compare panel's muted date and
+  its chip read 4.54:1, and struck record text, the theme's own `--text-muted`
+  on a record, reads **4.23:1**, under it. That one is a named exception in the
+  check, held to the theme's muted and no lower, and the open question of
+  guaranteeing the contrast or trusting the theme is `docs/BACKLOG.md`'s row on
+  a theme's `--text-muted` under 4.5:1. Every other muted reading the check
+  takes clears 4.5 in all four combinations, so a palette change that drops
+  one under it fails that check rather than passing unseen. So a gloss, a secondary column, a step name, an
   unresolved `?`, a drained value and a glyph control at rest are all muted, and
   a rank below the value is carried by size, tracking, case and weight rather
   than by a third grey. **Faint is kept for a placeholder or a disabled control
@@ -1928,7 +1938,9 @@ Run `npm run harness`. Check each of these, because none is visible in code.
 
 **The sheet:**
 
-- both themes, light and dark
+- both themes, light and dark; in the real app, `npm run vault:check` shoots
+  and reads colour in Obsidian's default theme and ITS Theme, each light and
+  dark (`docs/features/vault-check.md` § The theme matrix)
 - narrow container: does the grid actually collapse, and does anything overflow
 - a component at 1, 2 and 3 grid columns wide: does it fill its placement
 - numbers mid-step: do they jitter, or hold on tabular figures

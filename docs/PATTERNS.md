@@ -370,10 +370,14 @@ cdp/               one Chrome DevTools Protocol session over a WebSocket,
                    feature, fixture or vault
 vault-check/       the runner that checks a feature in the real Obsidian, and
                    one check script per feature under checks/, named for its
-                   feature doc's slug. It touches only the vault that
+                   feature doc's slug; a check for work with no feature doc
+                   (a bug) is named for what it asserts, as
+                   dropdown-contrast is. It touches only the vault that
                    SHEETSMITH_TEST_VAULT names, and only through its guard:
                    refuse, back up, restore, verify. It knows no component,
-                   and finds one by what every component carries
+                   and finds one by what every component carries. A helper
+                   two checks share (a click, a key press, a wait) lives in
+                   vault-check/drive.mjs, so a check does not grow its own
 site/              the user documentation, built by VitePress and published to
                    GitHub Pages from a published release. Each component page's
                    samples live under samples/, its settings tables and code
