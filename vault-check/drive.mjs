@@ -224,6 +224,74 @@ async function clickRect(ctx, rect) {
 	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
 }
 
+/** How long `clickAt` waits for its target to settle and come out on top. */
+export const CLICK_BOUND_MS = 10000;
+
+/**
+ * A real left click at the centre of the element an expression yields: the
+ * one every check presses with where a reader would.
+ *
+ * **Pressed only once it has stopped moving, and only where it is the
+ * element on top.** A modal scales in and a notice slides in, so a rect read
+ * mid-animation puts the press beside its target; and a press on a modal's
+ * backdrop closes that modal, which reads afterwards as a door that never
+ * opened. Two reads 50ms apart must agree, and the point must hit the
+ * element or something inside it; what covers it otherwise is the diagnosis.
+ */
+export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+	let rect = null;
+	try {
+		rect = await until(
+			() =>
+				ctx.evaluate(`new Promise((resolve) => {
+					const el = ${elementExpr};
+					if (!el) return resolve({ missing: true });
+					el.scrollIntoView({ block: 'center', inline: 'nearest' });
+					const a = el.getBoundingClientRect();
+					// A timer, not a frame: a hidden window draws no frames, and a
+					// probe waiting on one never answers.
+					setTimeout(() => {
+						const b = el.getBoundingClientRect();
+						if (a.x !== b.x || a.y !== b.y || a.width !== b.width || b.width === 0) return resolve(null);
+						const x = b.x + b.width / 2;
+						const y = b.y + b.height / 2;
+						const top = document.elementFromPoint(x, y);
+						// **A notice over the target is put away, as a reader would
+						// close it.** An earlier check's notice stays up to 12s and
+						// sits over the header actions; the next poll presses again.
+						const notice = top?.closest('.notice');
+						if (notice && !notice.contains(el)) {
+							const text = notice.textContent;
+							notice.remove();
+							return resolve({ covered: 'div.notice (removed, retrying)', removed: text });
+						}
+						if (top !== el && !el.contains(top)) {
+							const name = top ? top.tagName.toLowerCase() + (top.className ? '.' + String(top.className).trim().split(/\\s+/).join('.') : '') : 'nothing';
+							return resolve({ covered: name });
+						}
+						resolve({ x, y });
+					}, 50);
+				})`).then((seen) => {
+					// Every notice put away is said, with what was being pressed;
+					// the runner's own lines say which check it was.
+					if (seen?.removed !== undefined) ctx.log(`notice removed over ${what}: ${JSON.stringify(seen.removed)}`);
+					return seen === null || seen.covered ? ((rect = seen), null) : seen;
+				}),
+			bound,
+			'',
+		);
+	} catch {
+		if (rect?.covered) throw new Error(`${what} is covered by ${rect.covered} for ${bound}ms.`);
+		if (await ctx.evaluate('document.hidden')) throw new Error(`${what} did not settle: the Obsidian window is hidden, so nothing draws.`);
+		throw new Error(`${what} did not settle.`);
+	}
+	if (rect.missing) throw new Error(`No ${what}.`);
+	const { x, y } = rect;
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+}
+
 /**
  * Focus a control in place with a real click at the centre of its rect: a
  * pointer press, which is what a reader does and what the app's own capture

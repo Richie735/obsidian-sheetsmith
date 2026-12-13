@@ -8,7 +8,7 @@
  * (`Input.dispatchMouseEvent`, `Input.insertText`), read back from the app's
  * DOM or from the file on disk, but for **More options**, which macOS draws as
  * a native menu (`paneMenu` says how that door is driven instead). The modal is
- * photographed, with two rows, in the light and the dark theme, by the
+ * photographed, with two rows, in every combination of the theme matrix, by the
  * header-action check through `ctx.shotOf`, since `ctx.shot` finds only a
  * component on the runner's own sheet: those are the evidence for how the
  * window looks, and the harness's are a development aid.
@@ -61,7 +61,8 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { noteBytes, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { clickAt, noteBytes, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note the runner opens, as a vault path. */
 /** The character's name, so the window reads *Snapshots / Corwin*. */
@@ -106,70 +107,6 @@ const SHEET = 'window.__sheetsmithVaultCheck.leaf';
 
 /** How long a view may take to open and draw. */
 const OPEN_BOUND_MS = 10000;
-
-/**
- * A real left click at the centre of the element an expression yields.
- *
- * **Pressed only once it has stopped moving, and only where it is the
- * element on top.** A modal scales in and a notice slides in, so a rect read
- * mid-animation puts the press beside its target; and a press on a modal's
- * backdrop closes that modal, which reads afterwards as a door that never
- * opened. Two reads 50ms apart must agree, and the point must hit the
- * element or something inside it; what covers it otherwise is the diagnosis.
- */
-async function clickAt(ctx, elementExpr, what) {
-	let rect = null;
-	try {
-		rect = await until(
-			() =>
-				ctx.evaluate(`new Promise((resolve) => {
-					const el = ${elementExpr};
-					if (!el) return resolve({ missing: true });
-					el.scrollIntoView({ block: 'center', inline: 'nearest' });
-					const a = el.getBoundingClientRect();
-					// A timer, not a frame: a hidden window draws no frames, and a
-					// probe waiting on one never answers.
-					setTimeout(() => {
-						const b = el.getBoundingClientRect();
-						if (a.x !== b.x || a.y !== b.y || a.width !== b.width || b.width === 0) return resolve(null);
-						const x = b.x + b.width / 2;
-						const y = b.y + b.height / 2;
-						const top = document.elementFromPoint(x, y);
-						// **A notice over the target is put away, as a reader would
-						// close it.** An earlier check's notice stays up to 12s and
-						// sits over the header actions; the next poll presses again.
-						const notice = top?.closest('.notice');
-						if (notice && !notice.contains(el)) {
-							const text = notice.textContent;
-							notice.remove();
-							return resolve({ covered: 'div.notice (removed, retrying)', removed: text });
-						}
-						if (top !== el && !el.contains(top)) {
-							const name = top ? top.tagName.toLowerCase() + (top.className ? '.' + String(top.className).trim().split(/\\s+/).join('.') : '') : 'nothing';
-							return resolve({ covered: name });
-						}
-						resolve({ x, y });
-					}, 50);
-				})`).then((seen) => {
-					// Every notice put away is said, with what was being pressed;
-					// the runner's own lines say which check it was.
-					if (seen?.removed !== undefined) ctx.log(`notice removed over ${what}: ${JSON.stringify(seen.removed)}`);
-					return seen === null || seen.covered ? ((rect = seen), null) : seen;
-				}),
-			OPEN_BOUND_MS,
-			'',
-		);
-	} catch {
-		if (rect?.covered) throw new Error(`${what} is covered by ${rect.covered} for ${OPEN_BOUND_MS}ms.`);
-		if (await ctx.evaluate('document.hidden')) throw new Error(`${what} did not settle: the Obsidian window is hidden, so nothing draws.`);
-		throw new Error(`${what} did not settle.`);
-	}
-	if (rect.missing) throw new Error(`No ${what}.`);
-	const { x, y } = rect;
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-}
 
 /** Press Enter, as the keyboard does. */
 async function enter(ctx) {
@@ -343,23 +280,6 @@ const banner = (ctx) =>
 		};
 	})()`);
 
-/**
- * Run `each(theme)` under the light theme and then the dark one, by the body's
- * class, which writes nothing, and put the theme back (as `shootModal` does).
- */
-async function withThemes(ctx, each) {
-	const was = await ctx.evaluate(`document.body.hasClass('theme-dark') ? 'theme-dark' : 'theme-light'`);
-	try {
-		for (const theme of ['light', 'dark']) {
-			await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass('theme-${theme}'); return true; })()`);
-			await wait(300);
-			await each(theme);
-		}
-	} finally {
-		await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass(${JSON.stringify(was)}); return true; })()`);
-	}
-}
-
 /** The Hit points pool's ceiling as drawn. */
 const drawnMax = (ctx) => ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-pool-max')?.textContent ?? null`);
 
@@ -493,36 +413,24 @@ async function thenAlways(body, after) {
 }
 
 /**
- * Photograph the open modal in both themes, `modal-light` and `modal-dark`, and
- * leave the theme as the owner set it.
- *
- * **By the body's theme class, never the appearance setting.** The app's
- * palette keys on `theme-light` and `theme-dark` on `body`, so swapping the
- * class repaints the window and writes nothing; `vault.setConfig('theme', …)`
- * would rewrite `.obsidian/appearance.json`, which is the owner's and part of
- * what the restore checks. The class the window had is put back in `finally`,
- * whatever failed.
+ * Photograph the open modal in every combination of the theme matrix,
+ * `modal-default-light` to `modal-its-dark`, and leave the window as the owner
+ * set it (`theme-matrix.mjs`, which applies a theme without writing
+ * `.obsidian/appearance.json`, the owner's and part of what the restore checks).
  */
 async function shootModal(ctx) {
-	const was = await ctx.evaluate(`document.body.hasClass('theme-dark') ? 'theme-dark' : 'theme-light'`);
-	try {
-		for (const theme of ['light', 'dark']) {
-			await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass('theme-${theme}'); return true; })()`);
-			await wait(300);
-			const file = await ctx.shotOf(MODAL, `modal-${theme}`);
-			if (file === null) throw new Error(`No snapshots modal to photograph in the ${theme} theme.`);
-			ctx.log(`shot ${file}`);
-			// What a dimmed row would differ in, read for each row as drawn.
-			const rows = await ctx.evaluate(`[...${MODAL}.querySelectorAll('.sheetsmith-snapshots-row')].map((row) => {
-				const label = row.querySelector('.sheetsmith-snapshots-row-label');
-				const open = row.querySelector('.sheetsmith-snapshots-open');
-				return label.textContent + ': colour ' + getComputedStyle(label).color + ', opacity ' + getComputedStyle(row).opacity + '/' + getComputedStyle(open).opacity + ', fill ' + getComputedStyle(open).backgroundColor + ', height ' + open.getBoundingClientRect().height;
-			})`);
-			for (const row of rows) ctx.log(`${theme} ${row}`);
-		}
-	} finally {
-		await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass(${JSON.stringify(was)}); return true; })()`);
-	}
+	await withThemeMatrix(ctx, async (combo) => {
+		const file = await ctx.shotOf(MODAL, shotName('modal', combo));
+		if (file === null) throw new Error(`No snapshots modal to photograph in ${combo.name}.`);
+		ctx.log(`shot ${file}`);
+		// What a dimmed row would differ in, read for each row as drawn.
+		const rows = await ctx.evaluate(`[...${MODAL}.querySelectorAll('.sheetsmith-snapshots-row')].map((row) => {
+			const label = row.querySelector('.sheetsmith-snapshots-row-label');
+			const open = row.querySelector('.sheetsmith-snapshots-open');
+			return label.textContent + ': colour ' + getComputedStyle(label).color + ', opacity ' + getComputedStyle(row).opacity + '/' + getComputedStyle(open).opacity + ', fill ' + getComputedStyle(open).backgroundColor + ', height ' + open.getBoundingClientRect().height;
+		})`);
+		for (const row of rows) ctx.log(`${combo.name} ${row}`);
+	});
 }
 
 /** Wait until the index has read `path` as one of the character's snapshots. */
@@ -634,7 +542,7 @@ export const checks = [
 		},
 	},
 	{
-		name: "the snapshot view's banner is a panel: at rest and scrolled at 1280 and on a narrow desktop, in both themes and under forced colors",
+		name: "the snapshot view's banner is a panel: at rest and scrolled at 1280 and on a narrow desktop, in every theme combination and under forced colors",
 		async run(ctx) {
 			// Shots for the design review (`docs/features/snapshot-banner.md`
 			// § Vault check), with what they show read back: the panel's edge
@@ -657,13 +565,13 @@ export const checks = [
 				ctx.expect(JSON.stringify(read.sides), JSON.stringify(['solid', 'solid', 'solid', 'solid']), `${name}: the panel has its edge on all four sides`);
 				ctx.expect(read.position === 'sticky', false, `${name}: the banner is not sticky`);
 				ctx.expect(read.chipFirst, true, `${name}: the chip leads the panel`);
-				await withThemes(ctx, async (theme) => {
-					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-${name}-${theme}`)}`);
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, shotName(`snapshot-banner-${name}`, combo))}`);
 				});
 				await ctx.evaluate(`(() => { const root = ${ROOT}; root.scrollTop = root.scrollHeight; return true; })()`);
 				await wait(300);
-				await withThemes(ctx, async (theme) => {
-					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-${name}-scrolled-${theme}`)}`);
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, shotName(`snapshot-banner-${name}-scrolled`, combo))}`);
 				});
 			};
 			try {
@@ -704,7 +612,7 @@ export const checks = [
 		},
 	},
 	{
-		name: "the snapshot view's banner at 380px under mobile emulation, at rest and scrolled, in both themes",
+		name: "the snapshot view's banner at 380px under mobile emulation, at rest and scrolled, in every theme combination",
 		async run(ctx) {
 			// **Under the app's own emulation, not the viewport alone**: 380px
 			// without Obsidian's mobile layout is a page Obsidian never draws on
@@ -739,13 +647,13 @@ export const checks = [
 				ctx.expect(JSON.stringify(read.sides), JSON.stringify(['solid', 'solid', 'solid', 'solid']), '380: the panel has its edge on all four sides');
 				ctx.expect(read.position === 'sticky', false, '380: the banner is not sticky');
 				ctx.expect(read.chipFirst, true, '380: the chip leads the panel');
-				await withThemes(ctx, async (theme) => {
-					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-380-${theme}`)}`);
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, shotName(`snapshot-banner-380`, combo))}`);
 				});
 				await ctx.evaluate(`(() => { const root = ${ROOT}; root.scrollTop = root.scrollHeight; return true; })()`);
 				await wait(300);
-				await withThemes(ctx, async (theme) => {
-					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-380-scrolled-${theme}`)}`);
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, shotName(`snapshot-banner-380-scrolled`, combo))}`);
 				});
 			} catch (thrown) {
 				failure = thrown;
@@ -954,7 +862,7 @@ export const checks = [
 					['November 2026'],
 					'both under their month’s heading',
 				);
-				// The window as the app draws it, two rows, in both themes: the
+				// The window as the app draws it, two rows, in every theme combination: the
 				// evidence for how a row looks, which the harness is not.
 				await shootModal(ctx);
 				ctx.expect(

@@ -104,7 +104,9 @@
 
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { noteBytes, paneState, restorePane, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { clickAt, noteBytes, paneState, restorePane, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { dropdownsIn, PAGE_HELPERS, readColour, shortfalls } from '../contrast.mjs';
+import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 import { sha256 } from '../vault-guard.mjs';
 
 /** The character's name, from which every path is derived. */
@@ -589,8 +591,15 @@ async function expectStuckPaint(ctx, where) {
 		Object.entries(paint.points).filter(([key, at]) => at !== null && key !== 'aboveLine' && (rounded || key.startsWith('gutter'))),
 	);
 	const colours = await pixelsAt(ctx, paint.clip, read, { scale: paint.dpr });
-	const rgbOf = (text) => (text.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-	const page = rgbOf(paint.page);
+	// The computed colours, read by the shared parser. Compared with pixels,
+	// not measured for contrast, so nothing is composited: each is a surface
+	// or a border the theme paints opaque.
+	const rgbOf = (text, what) => {
+		const read = readColour(text);
+		if (read === null) throw new Error(`${where}: the ${what} colour does not read (${text})`);
+		return read.slice(0, 3);
+	};
+	const page = rgbOf(paint.page, 'page');
 	for (const [key, rgb] of Object.entries(colours)) {
 		const off = rgb === null ? null : Math.max(...rgb.map((c, i) => Math.abs(c - page[i])));
 		ctx.expect(off !== null && off <= 3, true, `${where}: the pixel at ${key} is the page's colour (${rgb} against ${page})`);
@@ -602,8 +611,8 @@ async function expectStuckPaint(ctx, where) {
 	// of the pixels around each point, the one nearest the border colour is
 	// nearer it than to the panel's fill or the page.
 	ctx.expect(paint.lineTop >= paint.scrollerTop - 0.5, true, `${where}: the line's top is inside the scroller (${paint.lineTop} against the scroller's content top ${paint.scrollerTop})`);
-	const border = rgbOf(paint.border);
-	const fill = rgbOf(paint.fill);
+	const border = rgbOf(paint.border, 'border');
+	const fill = rgbOf(paint.fill, 'fill');
 	const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 	const around = await pixelsAt(ctx, paint.clip, paint.edge, { scale: paint.dpr, around: 1 });
 	const edgeReads = {};
@@ -722,46 +731,6 @@ async function pointerOff(ctx) {
 	if (at === null) return;
 	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
 	await until(() => ctx.evaluate(`document.querySelector('.tooltip') === null`), OPEN_BOUND_MS, 'A tooltip stayed open after the pointer moved off.');
-}
-
-/**
- * A real left click at the centre of what `elementExpr` yields, once it has
- * stopped moving and is the element on top (`character-snapshots.mjs`, whose
- * reasons hold here: a modal scales in, a notice slides over the header).
- */
-async function clickAt(ctx, elementExpr, what) {
-	let seen = null;
-	try {
-		seen = await until(
-			() =>
-				ctx.evaluate(`new Promise((resolve) => {
-					const el = ${elementExpr};
-					if (!el) return resolve(null);
-					el.scrollIntoView({ block: 'center', inline: 'nearest' });
-					const a = el.getBoundingClientRect();
-					setTimeout(() => {
-						const b = el.getBoundingClientRect();
-						if (a.x !== b.x || a.y !== b.y || b.width === 0) return resolve(null);
-						const x = b.x + b.width / 2;
-						const y = b.y + b.height / 2;
-						const top = document.elementFromPoint(x, y);
-						const notice = top?.closest('.notice');
-						if (notice && !notice.contains(el)) { notice.remove(); return resolve(null); }
-						if (top !== el && !el.contains(top)) return resolve(null);
-						resolve({ x, y });
-					}, 50);
-				})`),
-			OPEN_BOUND_MS,
-			'',
-		);
-	} catch {
-		if (await ctx.evaluate('document.hidden')) throw new Error(`${what}: the Obsidian window is hidden, so nothing draws.`);
-		throw new Error(`${what} could not be pressed.`);
-	}
-	const { x, y } = seen;
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
 }
 
 /** Press a key, as the keyboard does. */
@@ -1314,72 +1283,55 @@ async function backToNow(ctx) {
 	await until(async () => !(await comparing(ctx)), OPEN_BOUND_MS, 'Back to now did not leave compare.');
 }
 
-/**
- * Run `each(theme)` under the light theme and then the dark one, by the body's
- * class, which writes nothing, and put the theme back (`character-snapshots.mjs`,
- * `shootModal`).
- */
-async function withThemes(ctx, each) {
-	const was = await ctx.evaluate(`document.body.hasClass('theme-dark') ? 'theme-dark' : 'theme-light'`);
-	try {
-		for (const theme of ['light', 'dark']) {
-			await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass('theme-${theme}'); return true; })()`);
-			await wait(300);
-			await each(theme);
-		}
-	} finally {
-		await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass(${JSON.stringify(was)}); return true; })()`);
-	}
-}
-
-/** Photograph the sheet's visible pane in both themes. */
+/** Photograph the sheet's visible pane in every combination of the theme matrix. */
 async function shootThemes(ctx, name) {
-	await withThemes(ctx, async (theme) => {
-		ctx.log(`shot ${await ctx.shotOf(ROOT, `${name}-${theme}`)}`);
+	await withThemeMatrix(ctx, async (combo) => {
+		ctx.log(`shot ${await ctx.shotOf(ROOT, shotName(name, combo))}`);
 	});
 }
 
-/** The contrast of an element's text on the first opaque surface under it, both read off computed styles. */
+/**
+ * The contrast of an element's text on the surface under it, off computed
+ * styles: the text over the element's background and every one beneath it,
+ * flattened down to the first opaque one (`groundOf`, `contrast.mjs`). A tag's
+ * text is read the same way, on its own fill over its box, the box's 12% tint
+ * counted where the box is an ancestor. Null where any colour or background
+ * image in it does not read.
+ */
 const contrastOf = (ctx, elementExpr) =>
 	ctx.evaluate(`(() => {
+		${PAGE_HELPERS}
 		const el = ${elementExpr};
 		if (!el) return null;
-		const rgb = (text) => (text.match(/[\\d.]+/g) ?? []).map(Number);
-		const lum = ([r, g, b]) => [r, g, b].map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-		let ground = null;
-		for (let at = el; at && ground === null; at = at.parentElement) {
-			const paint = rgb(getComputedStyle(at).backgroundColor);
-			if (paint.length >= 3 && (paint[3] ?? 1) >= 1) ground = paint;
-		}
-		const fore = rgb(getComputedStyle(el).color);
-		if (ground === null) return null;
-		const [a, b] = [lum(fore), lum(ground)].sort((x, y) => y - x);
-		return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+		const ground = groundOf(el);
+		const fore = readColour(getComputedStyle(el).color);
+		return ground === null || fore === null ? null : contrastRatio(fore, ground);
 	})()`);
 
 /**
- * The contrast of a tag's text on its own fill, laid over the first opaque
- * surface under the tag's box: the ground `pickTagText` judges by, short of the
- * box's tint layer, which is a 12% wash and moves the number by little.
+ * **The theme's own `--text-muted` on an element's ground**, for a named
+ * exception (`docs/BACKLOG.md`, a theme's `--text-muted` under 4.5:1): the
+ * element's text colour, the variable as the element resolves it, computed to
+ * a colour on a throwaway probe on the body and removed at once, and both
+ * ratios on the element's ground. Null where the element is missing or a
+ * colour does not read.
  */
-const tagContrastOf = (ctx, tagExpr) =>
+const mutedOf = (ctx, elementExpr) =>
 	ctx.evaluate(`(() => {
-		const tag = ${tagExpr};
-		if (!tag) return null;
-		const rgb = (text) => (text.match(/[\\d.]+/g) ?? []).map(Number);
-		const lum = ([r, g, b]) => [r, g, b].map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-		let ground = null;
-		for (let at = tag.parentElement; at && ground === null; at = at.parentElement) {
-			const paint = rgb(getComputedStyle(at).backgroundColor);
-			if (paint.length >= 3 && (paint[3] ?? 1) >= 1) ground = paint;
-		}
-		if (ground === null) return null;
-		const fill = rgb(getComputedStyle(tag).backgroundColor);
-		const alpha = fill[3] ?? 1;
-		const under = [0, 1, 2].map((i) => fill[i] * alpha + ground[i] * (1 - alpha));
-		const fore = rgb(getComputedStyle(tag).color);
-		const [a, b] = [lum(fore), lum(under)].sort((x, y) => y - x);
-		return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+		${PAGE_HELPERS}
+		const el = ${elementExpr};
+		if (!el) return null;
+		const token = getComputedStyle(el).getPropertyValue('--text-muted').trim();
+		const probe = document.body.createDiv();
+		probe.style.color = token;
+		const muted = getComputedStyle(probe).color;
+		probe.remove();
+		const color = getComputedStyle(el).color;
+		const ground = groundOf(el);
+		const fore = readColour(color);
+		const theirs = readColour(muted);
+		if (token === '' || ground === null || fore === null || theirs === null) return null;
+		return { token, color, muted, ratio: contrastRatio(fore, ground), mutedRatio: contrastRatio(theirs, ground) };
 	})()`);
 
 export const checks = [
@@ -1412,17 +1364,17 @@ export const checks = [
 			ctx.expect(paint.edge && paint.footEdge, true, 'the banner and the footer have a 1px --background-modifier-border edge');
 			ctx.expect(paint.radius, true, 'the banner is --radius-m at its top');
 			ctx.expect(paint.footFillIsPanel, true, "the footer's fill is the panel's own computed fill");
-			// **No native radio is drawn**, in either theme: each mode's radio is
+			// **No native radio is drawn**, in any theme combination: each mode's radio is
 			// a 1px clipped box, and the face beside it carries the state.
-			await withThemes(ctx, async (theme) => {
+			await withThemeMatrix(ctx, async (combo) => {
 				const radios = await ctx.evaluate(`[...${ROOT}.querySelectorAll('.sheetsmith-compare-mode-radio')].map((radio) => {
 					const r = radio.getBoundingClientRect();
 					const s = getComputedStyle(radio);
 					return { width: r.width, height: r.height, clipped: s.clip !== 'auto', appearance: s.appearance };
 				})`);
-				ctx.log(`${theme}: the mode radios ${JSON.stringify(radios)}`);
-				ctx.expect(radios.length, 2, `${theme}: two mode radios`);
-				ctx.expect(radios.every((one) => one.width <= 1 && one.height <= 1 && one.clipped && one.appearance === 'none'), true, `${theme}: no native radio circle is drawn`);
+				ctx.log(`${combo.name}: the mode radios ${JSON.stringify(radios)}`);
+				ctx.expect(radios.length, 2, `${combo.name}: two mode radios`);
+				ctx.expect(radios.every((one) => one.width <= 1 && one.height <= 1 && one.clipped && one.appearance === 'none'), true, `${combo.name}: no native radio circle is drawn`);
 			});
 			// **One box**: the footer's edges are the banner's, and its controls
 			// run from the panel's content start to its content end.
@@ -1748,18 +1700,43 @@ export const checks = [
 			})`);
 			ctx.log(`record edges ${JSON.stringify(edges)}`);
 			ctx.expect(new Set(edges).size, 1, 'a marked record and an unmarked one have the same box edges');
-			await withThemes(ctx, async (theme) => {
+			/*
+			 * Every combination's readings first, then the assertions, so one
+			 * shortfall never hides the rest. **ITS Theme light is a named
+			 * exception** (`docs/BACKLOG.md`, a theme's `--text-muted` under
+			 * 4.5:1): there the theme's own muted reads 4.23:1 on a record, so
+			 * the struck text must be exactly that colour and read no lower,
+			 * which still fails a further drop or a change in what is painted.
+			 */
+			const STRUCK_EXCEPTION = { combo: 'its-light', floor: 4.23 };
+			const struckName = `(() => { const name = ${cellOf('Class features')}.querySelector('.sheetsmith-compare-struck .sheetsmith-record-name'); return name?.querySelector('input') ?? name; })()`;
+			const readings = [];
+			await withThemeMatrix(ctx, async (combo) => {
 				// The struck name's own text: muted as a placeholder is, on the record's surface.
-				const struck = await contrastOf(ctx, `(() => { const name = ${cellOf('Class features')}.querySelector('.sheetsmith-compare-struck .sheetsmith-record-name'); return name?.querySelector('input') ?? name; })()`);
-				ctx.log(`struck record text ${struck}:1 (${theme})`);
-				ctx.expect(struck !== null && struck >= 4.5, true, `muted struck text measures at least 4.5:1 in the ${theme} theme (${struck})`);
-				const tag = await tagContrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-mark')`);
-				ctx.log(`record tag text ${tag}:1 (${theme})`);
-				const gone = await tagContrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-removed .sheetsmith-compare-mark')`);
-				ctx.log(`Now removed tag text ${gone}:1 (${theme})`);
-				ctx.expect(gone !== null && gone >= 4.5, true, `the Now removed tag measures at least 4.5:1 on its fill in the ${theme} theme (${gone})`);
-				ctx.expect(tag !== null && tag >= 4.5, true, `a record's tag measures at least 4.5:1 on its fill in the ${theme} theme (${tag})`);
+				const struck = await contrastOf(ctx, struckName);
+				const muted = await mutedOf(ctx, struckName);
+				const tag = await contrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-mark')`);
+				const gone = await contrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-removed .sheetsmith-compare-mark')`);
+				ctx.log(`struck record text ${struck}:1, record tag text ${tag}:1, Now removed tag text ${gone}:1 (${combo.name}); muted ${JSON.stringify(muted)}`);
+				readings.push({ combo: combo.name, struck, muted, tag, gone });
 			});
+			ctx.expect(readings.length, 4, 'every theme combination was read');
+			const missed = [];
+			const hold = (ok, what) => {
+				if (!ok) missed.push(what);
+			};
+			for (const { combo, struck, muted, tag, gone } of readings) {
+				if (combo === STRUCK_EXCEPTION.combo) {
+					hold(muted !== null && muted.color === muted.muted, `${combo} (named exception): the struck text is the theme's own --text-muted (${JSON.stringify(muted)})`);
+					hold(muted !== null && struck === muted.mutedRatio, `${combo} (named exception): the struck text reads what the theme's muted reads on that ground (${struck} against ${muted?.mutedRatio})`);
+					hold(struck !== null && struck >= STRUCK_EXCEPTION.floor, `${combo} (named exception): the struck text reads no lower than ${STRUCK_EXCEPTION.floor}:1 (${struck})`);
+				} else {
+					hold(struck !== null && struck >= 4.5, `muted struck text measures at least 4.5:1 in ${combo} (${struck})`);
+				}
+				hold(gone !== null && gone >= 4.5, `the Now removed tag measures at least 4.5:1 on its fill in ${combo} (${gone})`);
+				hold(tag !== null && tag >= 4.5, `a record's tag measures at least 4.5:1 on its fill in ${combo} (${tag})`);
+			}
+			ctx.expect(missed, [], 'struck text and record tags in every theme combination');
 			// Every record, Second wind through Indomitable, and both tags. The
 			// Record set's placed box scrolls its records inside the Book's three
 			// rows, so no one frame of the page holds all seven: the box is shot at
@@ -1793,14 +1770,23 @@ export const checks = [
 		},
 	},
 	{
-		name: "a tag reads at least 4.5:1 on its fill in both themes, and forced colors keeps every mark's shape",
+		name: "a tag reads at least 4.5:1 on its fill in every theme combination, and forced colors keeps every mark's shape",
 		async run(ctx) {
 			await enterCompare(ctx);
-			await withThemes(ctx, async (theme) => {
-				const tag = await tagContrastOf(ctx, `${cellOf('Level')}.querySelector('.sheetsmith-compare-mark')`);
-				ctx.log(`Level tag text ${tag}:1 (${theme})`);
-				ctx.expect(tag !== null && tag >= 4.5, true, `Level's tag measures at least 4.5:1 on its fill in the ${theme} theme (${tag})`);
+			const level = `${cellOf('Level')}.querySelector('.sheetsmith-compare-mark')`;
+			// Every combination read first, then asserted, so one shortfall never hides the rest.
+			const levels = [];
+			await withThemeMatrix(ctx, async (combo) => {
+				const tag = await contrastOf(ctx, level);
+				ctx.log(`Level tag text ${tag}:1 (${combo.name})`);
+				levels.push({ combo: combo.name, tag });
 			});
+			ctx.expect(levels.length, 4, 'every theme combination was read');
+			ctx.expect(
+				levels.filter(({ tag }) => tag === null || tag < 4.5).map(({ combo, tag }) => `${combo} ${tag}`),
+				[],
+				"Level's tag measures at least 4.5:1 on its fill in every theme combination",
+			);
 			// The struck and removed records are in the Features tab: open it first.
 			for (let press = 0; press < 10; press++) {
 				if (await ctx.evaluate(`document.activeElement?.closest('.sheetsmith-record') != null`)) break;
@@ -2158,6 +2144,15 @@ export const checks = [
 				ctx.expect(forced.faceShown, true, 'the name face is kept');
 				ctx.expect(forced.face === forced.canvasText && forced.face !== clear, true, `the name face is the system CanvasText (${forced.face})`);
 				ctx.expect(forced.date === forced.canvasText && forced.date !== clear, true, `the date line is the system CanvasText (${forced.date})`);
+				// **The open list takes the mode's colours**, though the select
+				// opts out: `forced-color-adjust` inherits, so the list is put back
+				// to `auto` (`shared.css`, issue 6). Read off computed styles, since
+				// macOS draws the list as a native menu.
+				const list = (await ctx.evaluate(dropdownsIn(`${SWITCH}.closest('.sheetsmith-snapshot-switch')`))) ?? [];
+				const items = list.flatMap((one) => one.items);
+				ctx.log(`forced colors: the switch's list ${items.map((item) => `${item.kind} ${item.ratio}:1 ${item.color} on ${item.background}`).join('; ')}`);
+				ctx.expect(items.length > 0, true, "the switch's list holds options");
+				ctx.expect(shortfalls(list, 'forced colors').filter((line) => !line.includes('closed face')), [], "every entry in the switch's list reads at least 4.5:1 under forced colors");
 				ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-switch-forced-colors')}`);
 			} finally {
 				await ctx.send('Emulation.setEmulatedMedia', { features: [] });
@@ -2479,12 +2474,12 @@ export const checks = [
 				// At rest, scrolled back to the top: the stuck shot is above.
 				await shootThemes(ctx, 'compare-phone');
 				let headingShot = null;
-				await withThemes(ctx, async (theme) => {
-					headingShot = await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-snapshot-heading')`, `compare-phone-heading-${theme}`, {
+				await withThemeMatrix(ctx, async (combo) => {
+					headingShot = await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-snapshot-heading')`, shotName('compare-phone-heading', combo), {
 						label: `${ROOT}.querySelector('.sheetsmith-snapshot-heading .sheetsmith-snapshot-switch')`,
 						back: `${ROOT}.querySelector('.sheetsmith-compare-back-banner')`,
 					});
-					ctx.log(`shot ${headingShot?.file ?? null} (${theme})`);
+					ctx.log(`shot ${headingShot?.file ?? null} (${combo.name})`);
 				});
 				const header = await ctx.evaluate(`(() => {
 					const header = ${SHEET}.view.containerEl.querySelector('.view-header');
@@ -2515,8 +2510,8 @@ export const checks = [
 				ctx.log(`380 list rows: ${JSON.stringify(collisions)}`);
 				ctx.expect(collisions.length > 0, true, '380: the Changes list has rows');
 				ctx.expect(JSON.stringify(collisions.filter((row) => row.hits > 0 || row.overflow).map((row) => row.name)), '[]', "380: no row's name overflows or meets its category");
-				await withThemes(ctx, async (theme) => {
-					ctx.log(`shot ${(await ctx.frameShotOf(LIST, `compare-phone-list-open-${theme}`, { list: LIST }))?.file ?? null}`);
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot ${(await ctx.frameShotOf(LIST, shotName('compare-phone-list-open', combo), { list: LIST }))?.file ?? null}`);
 				});
 				await escape(ctx);
 				await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'Escape did not close the Changes list.');
@@ -2590,9 +2585,9 @@ export const checks = [
 			const abilities = listed.rows.findIndex((row) => row.name?.startsWith('Abilities · '));
 			ctx.expect(abilities >= 0, true, 'an Abilities row is listed');
 			await openChanges(ctx);
-			await withThemes(ctx, async (theme) => {
-				const shot = await ctx.frameShotOf(LIST, `compare-list-open-${theme}`, { list: LIST });
-				ctx.log(`shot ${shot?.file ?? null} (${theme})`);
+			await withThemeMatrix(ctx, async (combo) => {
+				const shot = await ctx.frameShotOf(LIST, shotName('compare-list-open', combo), { list: LIST });
+				ctx.log(`shot ${shot?.file ?? null} (${combo.name})`);
 			});
 			await clickAt(ctx, `${LIST}.querySelectorAll('.sheetsmith-compare-list-row')[${abilities}]`, listed.rows[abilities].name);
 			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'A row press did not close the list.');
@@ -2710,8 +2705,8 @@ export const checks = [
 						`${ring.name}, reached by Tab, draws a 2px solid accent ring and no focus shadow (${ring.outline} ${ring.width} ${ring.color}, accent ${ring.accent}, shadow ${ring.shadow})`,
 					);
 					if (ring.name === 'Next change') {
-						await withThemes(ctx, async (theme) => {
-							ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, `compare-focus-arrow-${theme}`, {}))?.file ?? null}`);
+						await withThemeMatrix(ctx, async (combo) => {
+							ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, shotName('compare-focus-arrow', combo), {}))?.file ?? null}`);
 						});
 					}
 				}
@@ -2758,8 +2753,8 @@ export const checks = [
 					markedRing = await ctx.evaluate(modeRing('Marked'));
 					ctx.log(`Marked's ring by Tab: ${JSON.stringify(markedRing)}`);
 					ctx.expect(markedRing?.focused && markedRing.visible && markedRing.outline === 'solid' && markedRing.width === '2px', true, 'Marked, reached by Tab, draws its 2px ring');
-					await withThemes(ctx, async (theme) => {
-						ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, `compare-focus-marked-${theme}`, {}))?.file ?? null}`);
+					await withThemeMatrix(ctx, async (combo) => {
+						ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, shotName('compare-focus-marked', combo), {}))?.file ?? null}`);
 					});
 				}
 			}
@@ -2789,8 +2784,8 @@ export const checks = [
 				JSON.stringify([markedRing?.outline, markedRing?.width, markedRing?.color]),
 				"Clean's ring is Marked's: the same style, width and colour",
 			);
-			await withThemes(ctx, async (theme) => {
-				ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, `compare-focus-clean-${theme}`, {}))?.file ?? null}`);
+			await withThemeMatrix(ctx, async (combo) => {
+				ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, shotName('compare-focus-clean', combo), {}))?.file ?? null}`);
 			});
 			await chooseMode(ctx, 'Marked');
 			await read('Marked again');
@@ -3110,15 +3105,22 @@ export const checks = [
 		},
 	},
 	{
-		name: "the panel's muted text reads at least 4.5:1 on the panel and on the chip, in both themes",
+		name: "the panel's muted text reads at least 4.5:1 on the panel and on the chip, and the switch closed and open, in every theme combination",
 		async run(ctx) {
 			await enterCompare(ctx);
-			await withThemes(ctx, async (theme) => {
+			await withThemeMatrix(ctx, async (combo) => {
 				const date = await contrastOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-meta-date')`);
 				const chip = await contrastOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-chip-words')`);
-				ctx.log(`${theme}: the date ${date}:1 on the panel, the chip ${chip}:1 on its fill`);
-				ctx.expect(date !== null && date >= 4.5, true, `--text-muted on the panel reaches 4.5:1 in the ${theme} theme (${date})`);
-				ctx.expect(chip !== null && chip >= 4.5, true, `--text-muted on the chip reaches 4.5:1 in the ${theme} theme (${chip})`);
+				ctx.log(`${combo.name}: the date ${date}:1 on the panel, the chip ${chip}:1 on its fill`);
+				ctx.expect(date !== null && date >= 4.5, true, `--text-muted on the panel reaches 4.5:1 in ${combo.name} (${date})`);
+				ctx.expect(chip !== null && chip >= 4.5, true, `--text-muted on the chip reaches 4.5:1 in ${combo.name} (${chip})`);
+				// The switch's closed name and its open list (issue 6), read off
+				// computed styles: macOS draws the list as a native menu.
+				const list = (await ctx.evaluate(dropdownsIn(`${SWITCH}.closest('.sheetsmith-snapshot-switch')`))) ?? [];
+				const items = list.flatMap((one) => one.items);
+				ctx.log(`${combo.name}: the switch's face ${list.map((one) => one.closed).join(', ')}:1, its list ${Math.min(...items.map((item) => item.ratio))}:1 at the lowest of ${items.length}`);
+				ctx.expect(items.length > 0, true, `${combo.name}: the switch's list holds options`);
+				ctx.expect(shortfalls(list, combo.name), [], `${combo.name}: the switch reads at least 4.5:1 closed and open`);
 			});
 		},
 	},
