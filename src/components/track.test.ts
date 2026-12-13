@@ -29,6 +29,7 @@ import { closeAnchoredPanel } from '../ui/anchored-panel';
 import { closePopover, LONG_PRESS } from '../ui/popover';
 import { armedName, STOOD_DOWN } from '../interaction/arm-to-confirm';
 import { hold, pressDown, release } from '../test/pointer';
+import { escapeHeardAfter } from '../test/escape';
 
 const config: TrackConfig = {
 	id: 'exhaustion',
@@ -1291,6 +1292,18 @@ describe('a row whose length the character owns', () => {
 		).toHaveLength(0);
 		expect(el.querySelectorAll('.sheetsmith-track-row-name')).toHaveLength(0);
 		expect(openPicker(el, 'Add to').map(lineLabel)).toEqual(['d10', 'd6']);
+	});
+
+	it('spends the Escape that closes its picker, so nothing after it hears the key', () => {
+		// The shared panel's Escape stop, through this component's own door
+		// (`ui/anchored-panel.ts`, `docs/features/snapshot-banner.md`).
+		const el = document.createElement('div');
+		document.body.appendChild(el);
+		const outcome = escapeHeardAfter(() => {
+			track.render(el, diceRows, { values: {} }, context);
+			openPicker(el, 'Add to');
+		});
+		expect(outcome).toEqual({ opened: true, closed: true, heard: false });
 	});
 
 	it('draws a row in full, with an empty length field, once its entry exists at all', () => {
