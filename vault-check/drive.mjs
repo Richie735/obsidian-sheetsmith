@@ -597,3 +597,52 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 	writeFileSync(file, Buffer.from(data, 'base64'));
 	return file;
 }
+
+/** How long the app may take to come back from a reload into or out of mobile emulation. */
+export const RELOAD_BOUND_MS = 45000;
+
+/**
+ * Switch the app's mobile emulation and wait until it answers again. Shared by
+ * the compare check's phone step and the snapshot view's 380 shot, which an
+ * owner ruling holds to the app's own emulation (2026-12-10).
+ *
+ * **`app.emulateMobile` reloads the app**, and while it does the CLI's
+ * `dev:cdp` is not registered, so every call fails with *Command "dev:cdp" not
+ * found*. A marker on `window` tells the reload from the moment before it: the
+ * wait ends once `dev:cdp` answers, the marker is gone, the workspace's layout
+ * is ready and Sheetsmith is loaded. Should the app ever switch without
+ * reloading, the wait still ends at the bound if the app is already in the
+ * wanted mode, and says so; otherwise it fails with what it last saw.
+ */
+export async function setMobileEmulation(ctx, on) {
+	await ctx.evaluate(`(() => { window.__sheetsmithBeforeEmulation = true; app.emulateMobile(${on}); return true; })()`);
+	const started = Date.now();
+	let last = 'no answer yet';
+	while (Date.now() - started < RELOAD_BOUND_MS) {
+		await wait(500);
+		try {
+			const state = await ctx.evaluate(`({
+				reloaded: window.__sheetsmithBeforeEmulation === undefined,
+				ready: app.workspace?.layoutReady === true && app.plugins?.plugins?.sheetsmith !== undefined,
+				mobile: app.isMobile === true,
+			})`);
+			last = JSON.stringify(state);
+			if (state.reloaded && state.ready) {
+				ctx.log(`mobile emulation ${on ? 'on' : 'off'}: the app answered again after ${Date.now() - started}ms`);
+				return;
+			}
+		} catch (thrown) {
+			last = thrown.message;
+		}
+	}
+	const settled = await ctx
+		.evaluate(`app.workspace?.layoutReady === true && app.plugins?.plugins?.sheetsmith !== undefined && app.isMobile === ${on}`)
+		.catch(() => false);
+	if (settled) {
+		ctx.log(`mobile emulation ${on ? 'on' : 'off'}: no reload seen in ${RELOAD_BOUND_MS}ms, and the app is in the wanted mode`);
+		return;
+	}
+	throw new Error(
+		`Switching mobile emulation ${on ? 'on' : 'off'}: the app did not answer dev:cdp with Sheetsmith loaded within ${RELOAD_BOUND_MS / 1000}s (last: ${last}).`,
+	);
+}

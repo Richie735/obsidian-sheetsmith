@@ -61,7 +61,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { noteBytes, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { noteBytes, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
 
 /** The note the runner opens, as a vault path. */
 /** The character's name, so the window reads *Snapshots / Corwin*. */
@@ -291,6 +291,35 @@ async function openSnapshot(ctx, path) {
 	);
 }
 
+/**
+ * Take back the snapshot leaf a reload of the app restored, under a new id and
+ * with the window's handle gone, rather than open a second beside it; open one
+ * where none was restored. For mobile emulation, which reloads the app.
+ */
+async function adoptSnapshot(ctx, path) {
+	const adopted = await ctx.evaluate(`(async () => {
+		let found = null;
+		app.workspace.iterateAllLeaves((leaf) => {
+			const state = leaf.getViewState();
+			if (found === null && state?.type === 'sheetsmith-snapshot' && state?.state?.file === ${JSON.stringify(path)}) found = leaf;
+		});
+		if (found === null) return false;
+		await found.loadIfDeferred?.();
+		app.workspace.setActiveLeaf(found, { focus: true });
+		${HANDLE} = { leaf: found };
+		return true;
+	})()`);
+	if (!adopted) {
+		await openSnapshot(ctx, path);
+		return;
+	}
+	await until(
+		() => ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-snapshot-banner') !== null`),
+		OPEN_BOUND_MS,
+		`The restored ${path} did not draw its banner.`,
+	);
+}
+
 /** Close the leaf `openSnapshot` opened, if it is still open. */
 const closeSnapshot = (ctx) =>
 	ctx.evaluate(`(() => {
@@ -308,10 +337,28 @@ const banner = (ctx) =>
 		const root = ${ROOT};
 		return {
 			label: root.querySelector('.sheetsmith-snapshot-label')?.textContent ?? null,
+			chip: root.querySelector('.sheetsmith-snapshot-chip-words')?.textContent ?? null,
 			meta: root.querySelector('.sheetsmith-snapshot-meta')?.textContent ?? null,
 			live: root.querySelector('.sheetsmith-snapshot-banner [aria-live]')?.textContent ?? null,
 		};
 	})()`);
+
+/**
+ * Run `each(theme)` under the light theme and then the dark one, by the body's
+ * class, which writes nothing, and put the theme back (as `shootModal` does).
+ */
+async function withThemes(ctx, each) {
+	const was = await ctx.evaluate(`document.body.hasClass('theme-dark') ? 'theme-dark' : 'theme-light'`);
+	try {
+		for (const theme of ['light', 'dark']) {
+			await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass('theme-${theme}'); return true; })()`);
+			await wait(300);
+			await each(theme);
+		}
+	} finally {
+		await ctx.evaluate(`(() => { document.body.removeClass('theme-light', 'theme-dark'); document.body.addClass(${JSON.stringify(was)}); return true; })()`);
+	}
+}
 
 /** The Hit points pool's ceiling as drawn. */
 const drawnMax = (ctx) => ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-pool-max')?.textContent ?? null`);
@@ -568,9 +615,12 @@ export const checks = [
 				await openSnapshot(ctx, LEVEL_3);
 				const said = await banner(ctx);
 				ctx.expect(said.label, 'Level 3', 'the banner label');
-				// The date, then Read-only, then whose: the character's link last.
+				// The chip says Read-only; the date line is the date, then whose,
+				// the character's link last (`docs/features/snapshot-banner.md`).
+				ctx.expect(/^Snapshot · .+ · Read-only$/.test(said.chip ?? ''), true, `the chip says Snapshot, its age and Read-only (${said.chip})`);
 				ctx.expect(said.meta?.startsWith('November 2, 2026'), true, `the banner opens on the date (${said.meta})`);
-				ctx.expect(said.meta?.includes(' · Read-only · '), true, `the banner says Read-only (${said.meta})`);
+				ctx.expect(said.meta?.includes('Read-only'), false, `the date line does not say Read-only (${said.meta})`);
+				ctx.expect(/^November 2, 2026, [^·]+ · Snapshot of /.test(said.meta ?? ''), true, `the date line reads the date · Snapshot of (${said.meta})`);
 				ctx.expect(said.meta?.endsWith(`Snapshot of ${NAME}`), true, `the banner ends on the character (${said.meta})`);
 				ctx.expect(await drawnMax(ctx), '17', 'the max under the frozen formula, level * 5 + con');
 				ctx.expect(
@@ -581,6 +631,140 @@ export const checks = [
 			} finally {
 				await closeSnapshot(ctx);
 			}
+		},
+	},
+	{
+		name: "the snapshot view's banner is a panel: at rest and scrolled at 1280 and on a narrow desktop, in both themes and under forced colors",
+		async run(ctx) {
+			// Shots for the design review (`docs/features/snapshot-banner.md`
+			// § Vault check), with what they show read back: the panel's edge
+			// on all four sides, and not sticky, so scrolled it is gone.
+			const at = async (width, name) => {
+				await ctx.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 0, mobile: false });
+				await wait(500);
+				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
+				await wait(200);
+				const read = await ctx.evaluate(`(() => {
+					const banner = ${ROOT}.querySelector('.sheetsmith-snapshot-banner');
+					const s = getComputedStyle(banner);
+					return {
+						sides: [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle],
+						position: s.position,
+						chipFirst: banner.firstElementChild?.classList.contains('sheetsmith-snapshot-chip') ?? false,
+					};
+				})()`);
+				ctx.log(`${name}: ${JSON.stringify(read)}`);
+				ctx.expect(JSON.stringify(read.sides), JSON.stringify(['solid', 'solid', 'solid', 'solid']), `${name}: the panel has its edge on all four sides`);
+				ctx.expect(read.position === 'sticky', false, `${name}: the banner is not sticky`);
+				ctx.expect(read.chipFirst, true, `${name}: the chip leads the panel`);
+				await withThemes(ctx, async (theme) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-${name}-${theme}`)}`);
+				});
+				await ctx.evaluate(`(() => { const root = ${ROOT}; root.scrollTop = root.scrollHeight; return true; })()`);
+				await wait(300);
+				await withThemes(ctx, async (theme) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-${name}-scrolled-${theme}`)}`);
+				});
+			};
+			try {
+				await openSnapshot(ctx, LEVEL_3);
+				await at(1280, '1280');
+				// A narrow desktop sheet, by its container, as the compare check sets it.
+				const inner = () =>
+					ctx.evaluate(`(() => { const root = ${ROOT}; const s = getComputedStyle(root); return Math.round(root.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); })()`);
+				const wide = await inner();
+				await at(520 + (1280 - wide), 'narrow');
+				const narrow = await inner();
+				ctx.log(`the sheet container: ${wide}px at 1280, ${narrow}px on the narrow desktop`);
+				ctx.expect(narrow >= 500 && narrow <= 560, true, `the narrow desktop sheet measures 500 to 560px (${narrow})`);
+				await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 700, deviceScaleFactor: 0, mobile: false });
+				await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+				await wait(400);
+				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
+				const forced = await ctx.evaluate(`(() => {
+					const probe = document.body.createDiv();
+					probe.style.color = 'CanvasText';
+					const canvasText = getComputedStyle(probe).color;
+					probe.remove();
+					const banner = getComputedStyle(${ROOT}.querySelector('.sheetsmith-snapshot-banner'));
+					const chip = getComputedStyle(${ROOT}.querySelector('.sheetsmith-snapshot-chip'));
+					return { forced: matchMedia('(forced-colors: active)').matches, canvasText, banner: banner.borderTopColor, chip: chip.borderTopColor, bannerStyle: banner.borderTopStyle, chipStyle: chip.borderTopStyle };
+				})()`);
+				ctx.log(`forced colors: ${JSON.stringify(forced)}`);
+				ctx.expect(forced.forced, true, 'forced colors is emulated');
+				ctx.expect(forced.bannerStyle === 'solid' && forced.banner === forced.canvasText, true, "the panel's edge is drawn in CanvasText");
+				ctx.expect(forced.chipStyle === 'solid' && forced.chip === forced.canvasText, true, "the chip's edge is drawn in CanvasText");
+				ctx.log(`shot ${await ctx.shotOf(ROOT, 'snapshot-banner-forced-colors')}`);
+			} finally {
+				await ctx.send('Emulation.setEmulatedMedia', { features: [] }).catch(() => undefined);
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+				await closeSnapshot(ctx);
+			}
+		},
+	},
+	{
+		name: "the snapshot view's banner at 380px under mobile emulation, at rest and scrolled, in both themes",
+		async run(ctx) {
+			// **Under the app's own emulation, not the viewport alone**: 380px
+			// without Obsidian's mobile layout is a page Obsidian never draws on
+			// a phone (owner, 2026-12-10, in the compare check's phone step).
+			const reachable = await ctx.evaluate(`typeof app.emulateMobile === 'function'`);
+			if (!reachable) throw new Error('app.emulateMobile is not reachable on this app, so the phone width cannot be shot.');
+			let switched = false;
+			let failure = null;
+			try {
+				switched = true;
+				await setMobileEmulation(ctx, true);
+				await ctx.send('Emulation.setDeviceMetricsOverride', { width: 380, height: 800, deviceScaleFactor: 3, mobile: true });
+				await wait(500);
+				// The reload dropped the runner's handle and this one's: adopt the
+				// restored tabs rather than open second ones.
+				if (!(await ctx.evaluate(`window.__sheetsmithVaultCheck !== undefined`))) await ctx.open();
+				await adoptSnapshot(ctx, LEVEL_3);
+				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
+				await wait(300);
+				const read = await ctx.evaluate(`(() => {
+					const banner = ${ROOT}.querySelector('.sheetsmith-snapshot-banner');
+					const s = getComputedStyle(banner);
+					return {
+						mobile: app.isMobile === true,
+						sides: [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle],
+						position: s.position,
+						chipFirst: banner.firstElementChild?.classList.contains('sheetsmith-snapshot-chip') ?? false,
+					};
+				})()`);
+				ctx.log(`380: ${JSON.stringify(read)}`);
+				ctx.expect(read.mobile, true, '380: the app is in its mobile layout');
+				ctx.expect(JSON.stringify(read.sides), JSON.stringify(['solid', 'solid', 'solid', 'solid']), '380: the panel has its edge on all four sides');
+				ctx.expect(read.position === 'sticky', false, '380: the banner is not sticky');
+				ctx.expect(read.chipFirst, true, '380: the chip leads the panel');
+				await withThemes(ctx, async (theme) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-380-${theme}`)}`);
+				});
+				await ctx.evaluate(`(() => { const root = ${ROOT}; root.scrollTop = root.scrollHeight; return true; })()`);
+				await wait(300);
+				await withThemes(ctx, async (theme) => {
+					ctx.log(`shot ${await ctx.shotOf(ROOT, `snapshot-banner-380-scrolled-${theme}`)}`);
+				});
+			} catch (thrown) {
+				failure = thrown;
+			}
+			// Always back out of the emulation, shot or not, and close the
+			// snapshot the reload restored, so the next check starts clean.
+			try {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				if (switched) {
+					await setMobileEmulation(ctx, false);
+					await ctx.open();
+					await adoptSnapshot(ctx, LEVEL_3);
+				}
+				await closeSnapshot(ctx);
+			} catch (thrown) {
+				if (failure === null) failure = thrown;
+				else ctx.log(`and leaving the emulation failed too: ${thrown.message}`);
+			}
+			if (failure !== null) throw failure;
 		},
 	},
 	{

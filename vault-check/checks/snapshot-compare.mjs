@@ -12,6 +12,28 @@
  * outside-render shots (§ No harness compare), so the shots here are the
  * design review's evidence.
  *
+ * **The banner as a panel** (`docs/features/snapshot-banner.md` § Vault
+ * check): the chip and the date alone, the footer's Changes, Previous, Next,
+ * Marked | Clean and Back to now, the Changes list (its rows, a row's step,
+ * its layout section and Escape), Back to now in the stuck line, no state
+ * moving the sheet, a narrow desktop sheet measured by its container, the
+ * stuck footer's paint, the panel's contrast, and forced colors. Its shots are
+ * the design review's: at rest, stuck, the list open, Clean and each mode
+ * focused at 1280; at rest and stuck on a narrow desktop; at rest, stuck, the
+ * list open, Clean and a long label at 380; Session 12 at rest at both; and
+ * forced colors at 1280 and 380.
+ *
+ * **The panel's three rows** (the same spec's § Owner amendment, 2026-12-13,
+ * which retires the 2026-12-12 one row and two): the name and chip, the date
+ * under the name, and the controls line, whose count and arrows sit at its
+ * start and modes and Back to now at its end. The chip's top-right corner is
+ * the panel's content box's; the line is one row at 1280 with the left
+ * sidebar open and on a 700px sheet, 44px at rest and stuck at every width,
+ * and stuck a card of its own on a strip of the page, nothing of the sheet
+ * showing beside it or through its corners; a step and Clean move nothing.
+ * Shots: at rest and stuck at 1280 with the sidebar open, and on a 700px
+ * sheet.
+ *
  * **Switching snapshots** (`docs/features/snapshot-switcher.md` § Vault check)
  * has two steps of its own and re-measures the phone step, where the heading
  * line now holds the switch. **The banner's switch is not pressed with real
@@ -32,12 +54,14 @@
  * last, to show the stretched select does not reach it.
  *
  * **What a run changes, and how it goes back.** Nothing a compare does writes.
- * The checks that write do so deliberately and on their own: step 7 writes
- * Mira's Level through `vault.modify`, step 12 trashes the snapshot through
- * `fileManager.trashFile`, step 13 renames *Inventory* in today's layout, and
- * step 14 makes Hit points' `max` read `mod.self` in today's layout and puts
- * Bear in play on Mira's note with a typed push at `hp.max`, so a live form tag
- * lands on a Pool. The
+ * The checks that write do so deliberately and on their own, each named by
+ * what it is about: the outside change writes Mira's Level through
+ * `vault.modify`; the phone step and the narrow desktop step write a long label
+ * into the Level 5 snapshot; the deleted-snapshot step trashes it through
+ * `fileManager.trashFile`; the layout save renames *Inventory* in today's
+ * layout; and the live Pool step makes Hit points' `max` read `mod.self` in
+ * today's layout and puts Bear in play on Mira's note with a typed push at
+ * `hp.max`, so a live form tag lands on a Pool. The
  * runner restores every fixture after each check, and the `.trash/` copy a vault
  * set to **Move to Obsidian trash** would keep is declared in `created`.
  *
@@ -80,7 +104,7 @@
 
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { noteBytes, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { noteBytes, paneState, restorePane, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
 import { sha256 } from '../vault-guard.mjs';
 
 /** The character's name, from which every path is derived. */
@@ -353,7 +377,9 @@ async function stickyReading(ctx, where) {
 			probe.style.setProperty('color', 'var(--background-modifier-border)');
 			check.border = getComputedStyle(probe).color;
 			probe.remove();
-			check.rest = { shadow: getComputedStyle(check.line).boxShadow, height: check.line.getBoundingClientRect().height, stuck: check.line.classList.contains('is-stuck') };
+			const card = (line) => { const b = getComputedStyle(line, '::before'); return { top: b.borderTopStyle, radii: [b.borderTopLeftRadius, b.borderTopRightRadius, b.borderBottomRightRadius, b.borderBottomLeftRadius] }; };
+			check.card = card;
+			check.rest = { ...card(check.line), shadow: getComputedStyle(check.line).boxShadow, height: check.line.getBoundingClientRect().height, stuck: check.line.classList.contains('is-stuck') };
 			const atTop = check.scroller === document.scrollingElement ? 0 : check.scroller.getBoundingClientRect().top + check.scroller.clientTop;
 			check.room = {
 				viewport: window.innerHeight,
@@ -372,7 +398,7 @@ async function stickyReading(ctx, where) {
 	}
 	await wait(400);
 	const reading = await ctx.evaluate(`(() => {
-		const { line, scroller, sticky, chain, names, border, rest, room } = window.__sheetsmithStickyCheck;
+		const { line, scroller, sticky, chain, names, border, rest, room, card } = window.__sheetsmithStickyCheck;
 		delete window.__sheetsmithStickyCheck;
 		const page = scroller === document.scrollingElement;
 		const box = scroller.getBoundingClientRect();
@@ -392,7 +418,7 @@ async function stickyReading(ctx, where) {
 			border,
 			rest,
 			room,
-			stuckEdge: { shadow: getComputedStyle(line).boxShadow, height: r.height, stuck: line.classList.contains('is-stuck') },
+			stuckEdge: { ...card(line), shadow: getComputedStyle(line).boxShadow, height: r.height, stuck: line.classList.contains('is-stuck') },
 		};
 	})()`);
 	const { room } = reading;
@@ -402,15 +428,271 @@ async function stickyReading(ctx, where) {
 	}
 	ctx.log(`${where}: scroller ${reading.scroller} (scrollTop ${reading.scrollTop}), sticky container ${reading.sticky}${reading.same ? '' : ' (not the scroller)'}; line top ${reading.lineTop} against the visible top ${reading.visibleTop}${reading.covered ? ', covered at its centre' : ''}`);
 	ctx.log(`${where}: chain ${reading.chain.join(' > ')}`);
-	ctx.log(`${where}: lower edge at rest ${JSON.stringify(reading.rest)}, stuck ${JSON.stringify(reading.stuckEdge)}, border colour ${reading.border}`);
-	// The stuck line's lower rule: the border colour, 1px, only while stuck,
-	// and the line the same height either way.
+	ctx.log(`${where}: the card at rest ${JSON.stringify(reading.rest)}, stuck ${JSON.stringify(reading.stuckEdge)}, border colour ${reading.border}`);
+	// **At rest the line is the panel's footer, stuck it is a card of its
+	// own** (docs/features/snapshot-banner.md § Owner amendment, 2026-12-13):
+	// no top edge and square top corners under the banner, the top edge and
+	// all four corners once stuck, the line 44px either way and no shadow
+	// drawn on it in either.
 	ctx.expect(reading.rest.stuck, false, `${where}: the line is not stuck at the top of the scroll`);
-	ctx.expect(reading.rest.shadow.includes(reading.border), false, `${where}: no lower rule at rest (${reading.rest.shadow})`);
+	ctx.expect(reading.rest.top, 'none', `${where}: at rest the footer has no top edge, the banner above it`);
+	ctx.expect(reading.rest.radii[0] === '0px' && reading.rest.radii[1] === '0px', true, `${where}: at rest the footer's top corners are square (${reading.rest.radii})`);
 	ctx.expect(reading.stuckEdge.stuck, true, `${where}: the line is stuck at the foot`);
-	ctx.expect(reading.stuckEdge.shadow.includes(reading.border) && /0px -1px 0px/.test(reading.stuckEdge.shadow) && reading.stuckEdge.shadow.includes('inset'), true, `${where}: a 1px lower rule in the border colour while stuck (${reading.stuckEdge.shadow})`);
-	ctx.expect(Math.abs(reading.stuckEdge.height - reading.rest.height) < 0.5, true, `${where}: the line keeps its height when it sticks (${reading.rest.height} and ${reading.stuckEdge.height})`);
+	ctx.expect(reading.stuckEdge.top, 'solid', `${where}: stuck, the card draws its top edge`);
+	ctx.expect(reading.stuckEdge.radii.every((r) => r !== '0px' && r === reading.stuckEdge.radii[0]), true, `${where}: stuck, the card rounds all four corners alike (${reading.stuckEdge.radii})`);
+	ctx.expect(reading.rest.shadow === 'none' && reading.stuckEdge.shadow === 'none', true, `${where}: no shadow on the line at rest or stuck (${reading.rest.shadow}, ${reading.stuckEdge.shadow})`);
+	ctx.expect(Math.abs(reading.rest.height - 44) <= 0.5, true, `${where}: the line is 44px at rest (${reading.rest.height}px)`);
+	ctx.expect(Math.abs(reading.stuckEdge.height - 44) <= 0.5, true, `${where}: the line is 44px stuck (${reading.stuckEdge.height}px)`);
 	return { scrolls: true, ...reading };
+}
+
+/** Scroll the sheet to its foot and wait for the line to stick. */
+async function stuckAtFoot(ctx) {
+	await ctx.evaluate(`(() => { const root = ${ROOT}; root.scrollTop = root.scrollHeight; return true; })()`);
+	await until(
+		() => ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-compare-controls')?.classList.contains('is-stuck') ?? false`),
+		OPEN_BOUND_MS,
+		'The controls line did not stick at the foot of the sheet.',
+	);
+	await wait(300);
+}
+
+/**
+ * **A stuck line is a card, and nothing of the sheet shows past it**
+ * (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13). Its
+ * `::before` keeps the panel's fill, all four edges in the border colour, the
+ * banner's corner radius, and the banner's side insets; the line's own box
+ * behind it is a strip of `--background-primary`, opaque, across the whole
+ * scroller. Then the gutters beside the card and its four corners are hit
+ * tested, each a point just outside the card's paint but inside the line: the
+ * point lands on the line, never in the grid, and the line's own fill there is
+ * the page's. Read where the line is already stuck.
+ */
+async function expectStuckPaint(ctx, where) {
+	const paint = await ctx.evaluate(`(() => {
+		const root = ${ROOT};
+		const line = root.querySelector(':scope > .sheetsmith-compare-controls');
+		const banner = root.querySelector(':scope > .sheetsmith-snapshot-banner');
+		const grid = root.querySelector(':scope > .sheetsmith-grid');
+		const before = getComputedStyle(line, '::before');
+		const own = getComputedStyle(line);
+		const probe = document.body.createDiv();
+		probe.style.setProperty('color', 'var(--background-modifier-border)');
+		probe.style.setProperty('background-color', 'var(--background-primary)');
+		const border = getComputedStyle(probe).color;
+		const page = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		const round = (n) => Math.round(n * 10) / 10;
+		const l = line.getBoundingClientRect();
+		const v = root.getBoundingClientRect();
+		const card = { left: l.left + parseFloat(before.left), right: l.right - parseFloat(before.right), top: l.top + parseFloat(before.top), bottom: l.bottom - parseFloat(before.bottom) };
+		// The banner is scrolled away, so its insets are read off its box,
+		// which keeps its place in the flow.
+		const b = banner.getBoundingClientRect();
+		const radius = parseFloat(before.borderTopLeftRadius) || 0;
+		// Points just outside the card's paint: the two gutters at the line's
+		// middle, then each corner's outermost pixel, half a pixel in from both
+		// edges, which a rounded corner leaves unpainted (its arc passes over
+		// 0.29 of the radius in, at 45 degrees). The right-hand corners sit a
+		// pixel further in (owner ruling), since the card's right edge is
+		// fractional and a point at its last half pixel fell past it. A gutter
+		// of no width (no cap) has nothing to read, and says so; nor do corners
+		// a theme squares.
+		const mid = (card.top + card.bottom) / 2;
+		const cut = 0.5;
+		const cutEnd = 1.5;
+		const points = {
+			gutterLeft: card.left - v.left - root.clientLeft > 2 ? [card.left - 2, mid] : null,
+			gutterRight: v.right - card.right > 2 + (root.offsetWidth - root.clientWidth - root.clientLeft) ? [card.right + 2, mid] : null,
+			topLeft: [card.left + cut, card.top + cut],
+			topRight: [card.right - cutEnd, card.top + cut],
+			bottomLeft: [card.left + cut, card.bottom - cut],
+			bottomRight: [card.right - cutEnd, card.bottom - cut],
+			aboveLine: [(card.left + card.right) / 2, l.top + 1],
+		};
+		// **The top edge, drawn inside the scroller**: a point on the top
+		// border's row at the card's middle, and one on each top corner's arc
+		// at 45 degrees, half a pixel inside its outer edge.
+		// The border's point is the first along the row, past the left arc,
+		// where nothing of the line's own controls lies over the border.
+		const arc = radius - (radius - 0.5) / Math.SQRT2;
+		let bare = (card.left + card.right) / 2;
+		for (let x = card.left + radius + 1; x < card.right - radius - 1; x += 2) {
+			if (document.elementFromPoint(x, card.top + 0.5) === line) { bare = x; break; }
+		}
+		const edge = {
+			topBorder: [bare, card.top + 0.5],
+			arcLeft: [card.left + arc, card.top + arc],
+			arcRight: [card.right - arc, card.top + arc],
+		};
+		const hits = {};
+		for (const [key, at] of Object.entries(points)) {
+			if (at === null) { hits[key] = null; continue; }
+			const hit = document.elementFromPoint(at[0], at[1]);
+			hits[key] = {
+				line: hit !== null && line.contains(hit),
+				grid: hit !== null && grid !== null && grid.contains(hit),
+				at: hit ? hit.tagName.toLowerCase() + '.' + [...hit.classList].join('.') : null,
+			};
+		}
+		return {
+			clip: { x: Math.max(0, Math.floor(l.left) - 4), y: Math.max(0, Math.floor(l.top) - 2), width: Math.ceil(l.width) + 8, height: Math.ceil(l.height) + 4 },
+			dpr: window.devicePixelRatio || 1,
+			points,
+			edge,
+			scrollerTop: round(v.top + root.clientTop),
+			lineTop: round(l.top),
+			radius,
+			stuck: line.classList.contains('is-stuck'),
+			fill: before.backgroundColor,
+			panel: getComputedStyle(banner).backgroundColor,
+			edges: [before.borderTopStyle, before.borderRightStyle, before.borderBottomStyle, before.borderLeftStyle],
+			widths: [before.borderTopWidth, before.borderRightWidth, before.borderBottomWidth, before.borderLeftWidth],
+			colours: [before.borderTopColor, before.borderRightColor, before.borderBottomColor, before.borderLeftColor],
+			radii: [before.borderTopLeftRadius, before.borderTopRightRadius, before.borderBottomRightRadius, before.borderBottomLeftRadius],
+			bannerRadius: getComputedStyle(banner).borderTopLeftRadius,
+			sides: { card: [round(card.left), round(card.right)], banner: [round(b.left), round(b.right)] },
+			flush: [round(l.top), round(v.top + root.clientTop)],
+			strip: own.backgroundColor,
+			page,
+			border,
+			hits,
+		};
+	})()`);
+	ctx.log(`${where}: stuck card ${JSON.stringify(paint)}`);
+	ctx.expect(paint.stuck, true, `${where}: the line is stuck`);
+	ctx.expect(paint.fill, paint.panel, `${where}: the stuck card keeps the panel's fill`);
+	ctx.expect(JSON.stringify(paint.edges), JSON.stringify(['solid', 'solid', 'solid', 'solid']), `${where}: the stuck card draws all four edges`);
+	ctx.expect(paint.widths.every((w) => w === '1px') && paint.colours.every((c) => c === paint.border), true, `${where}: each edge is 1px in the border colour (${paint.widths}, ${paint.colours})`);
+	ctx.expect(paint.radii.every((r) => r === paint.bannerRadius), true, `${where}: the stuck card has the panel's corner radius on all four corners (${paint.radii} against ${paint.bannerRadius})`);
+	ctx.expect(
+		Math.abs(paint.sides.card[0] - paint.sides.banner[0]) <= 1 && Math.abs(paint.sides.card[1] - paint.sides.banner[1]) <= 1,
+		true,
+		`${where}: the stuck card has the panel's side insets (${paint.sides.card} against ${paint.sides.banner})`,
+	);
+	ctx.expect(Math.abs(paint.flush[0] - paint.flush[1]) <= 1, true, `${where}: the stuck line is flush with the scroller's top (${paint.flush})`);
+	ctx.expect(paint.strip, paint.page, `${where}: the strip behind the card is the page's background, opaque (${paint.strip})`);
+	for (const [key, hit] of Object.entries(paint.hits)) {
+		if (hit === null) {
+			ctx.log(`${where}: ${key}: no gutter at this width, nothing to read`);
+			continue;
+		}
+		// The owner's words: never on the sheet; the view's own padding or
+		// the line are both the page.
+		ctx.expect(!hit.grid, true, `${where}: ${key} does not land on the sheet (${hit.at})`);
+	}
+	// **The pixels say the same**: photographed, each of those points is the
+	// page's colour, within a step of rounding, never the sheet's ink or the
+	// card's fill. Corners only where the theme rounds them.
+	const rounded = paint.radius >= 2;
+	const read = Object.fromEntries(
+		Object.entries(paint.points).filter(([key, at]) => at !== null && key !== 'aboveLine' && (rounded || key.startsWith('gutter'))),
+	);
+	const colours = await pixelsAt(ctx, paint.clip, read, { scale: paint.dpr });
+	const rgbOf = (text) => (text.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+	const page = rgbOf(paint.page);
+	for (const [key, rgb] of Object.entries(colours)) {
+		const off = rgb === null ? null : Math.max(...rgb.map((c, i) => Math.abs(c - page[i])));
+		ctx.expect(off !== null && off <= 3, true, `${where}: the pixel at ${key} is the page's colour (${rgb} against ${page})`);
+	}
+	// **The top border and both top corners are drawn, not clipped by the
+	// scroller's top** (owner ruling): the line's top at or below the
+	// scroller's content top, and, photographed at the display's own scale,
+	// the top border's row and each corner's arc reading the border colour:
+	// of the pixels around each point, the one nearest the border colour is
+	// nearer it than to the panel's fill or the page.
+	ctx.expect(paint.lineTop >= paint.scrollerTop - 0.5, true, `${where}: the line's top is inside the scroller (${paint.lineTop} against the scroller's content top ${paint.scrollerTop})`);
+	const border = rgbOf(paint.border);
+	const fill = rgbOf(paint.fill);
+	const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+	const around = await pixelsAt(ctx, paint.clip, paint.edge, { scale: paint.dpr, around: 1 });
+	const edgeReads = {};
+	for (const [key, list] of Object.entries(around)) {
+		const near = list === null ? null : list.reduce((best, rgb) => (best === null || distance(rgb, border) < distance(best, border) ? rgb : best), null);
+		edgeReads[key] = near === null ? null : { rgb: near, toBorder: Math.round(distance(near, border) * 10) / 10, toFill: Math.round(distance(near, fill) * 10) / 10, toPage: Math.round(distance(near, page) * 10) / 10 };
+	}
+	ctx.log(`${where}: TOP EDGE line top ${paint.lineTop}, scroller content top ${paint.scrollerTop}, dpr ${paint.dpr}, border ${border}, fill ${fill}, page ${page}: ${JSON.stringify(edgeReads)}`);
+	for (const [key, one] of Object.entries(edgeReads)) {
+		ctx.expect(
+			one !== null && one.toBorder < one.toFill && one.toBorder < one.toPage,
+			true,
+			`${where}: the ${key} pixel reads the border colour, drawn rather than clipped (${JSON.stringify(one)})`,
+		);
+	}
+}
+
+/**
+ * Photograph `clip` at `scale` image pixels per CSS pixel and read the colour
+ * at each of `points`, viewport CSS px keyed by name: `[r, g, b]`, or null
+ * where a point falls outside the clip. With `around`, each point reads the
+ * list of pixels within that many image pixels of it instead.
+ */
+async function pixelsAt(ctx, clip, points, { scale: wanted = 1, around = null } = {}) {
+	const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: wanted } });
+	return ctx.evaluate(`(async () => {
+		const image = new Image();
+		image.src = 'data:image/png;base64,${data}';
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = image.width;
+		canvas.height = image.height;
+		const g = canvas.getContext('2d');
+		g.drawImage(image, 0, 0);
+		const pixels = g.getImageData(0, 0, image.width, image.height).data;
+		const scale = image.width / ${clip.width};
+		const out = {};
+		for (const [key, at] of Object.entries(${JSON.stringify(points)})) {
+			const x = Math.floor((at[0] - ${clip.x}) * scale);
+			const y = Math.floor((at[1] - ${clip.y}) * scale);
+			if (x < 0 || y < 0 || x >= image.width || y >= image.height) { out[key] = null; continue; }
+			const at1 = (px, py) => { const i = (py * image.width + px) * 4; return [pixels[i], pixels[i + 1], pixels[i + 2]]; };
+			const reach = ${around === null ? 'null' : Number(around)};
+			if (reach === null) { out[key] = at1(x, y); continue; }
+			const list = [];
+			for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+				const px = x + dx;
+				const py = y + dy;
+				if (px >= 0 && py >= 0 && px < image.width && py < image.height) list.push(at1(px, py));
+			}
+			out[key] = list;
+		}
+		return out;
+	})()`);
+}
+
+/** The banner under forced colors: the edges drawn, and the modes' outlines. */
+const forcedBanner = (ctx) =>
+	ctx.evaluate(`(() => {
+		const root = ${ROOT};
+		const probe = document.body.createDiv();
+		probe.style.color = 'CanvasText';
+		const canvasText = getComputedStyle(probe).color;
+		probe.remove();
+		const banner = getComputedStyle(root.querySelector('.sheetsmith-snapshot-banner'));
+		const chip = getComputedStyle(root.querySelector('.sheetsmith-snapshot-chip'));
+		const face = (word) => getComputedStyle([...root.querySelectorAll('.sheetsmith-compare-mode')].find((mode) => mode.querySelector('.sheetsmith-compare-mode-word')?.textContent === word).querySelector('.sheetsmith-compare-mode-face'));
+		const checked = root.querySelector('.sheetsmith-compare-mode-radio:checked')?.closest('label')?.querySelector('.sheetsmith-compare-mode-word')?.textContent;
+		const on = face(checked);
+		const off = face(checked === 'Marked' ? 'Clean' : 'Marked');
+		return {
+			forced: matchMedia('(forced-colors: active)').matches,
+			canvasText,
+			banner: [banner.borderTopStyle, banner.borderTopWidth, banner.borderTopColor],
+			chip: [chip.borderTopStyle, chip.borderTopWidth, chip.borderTopColor],
+			checked: [on.outlineStyle, on.outlineWidth, on.outlineColor],
+			unchecked: [off.outlineStyle, off.outlineColor],
+		};
+	})()`);
+
+/** What forced colors must keep of the banner. */
+function expectForcedBanner(ctx, forced, where) {
+	ctx.expect(forced.forced, true, `${where}: forced colors is emulated`);
+	ctx.expect(forced.banner[0] === 'solid' && forced.banner[1] === '1px' && forced.banner[2] === forced.canvasText, true, `${where}: the panel's edge is drawn (${forced.banner.join(' ')})`);
+	ctx.expect(forced.chip[0] === 'solid' && forced.chip[1] === '1px' && forced.chip[2] === forced.canvasText, true, `${where}: the chip's edge is drawn (${forced.chip.join(' ')})`);
+	ctx.expect(forced.checked[0] === 'solid' && forced.checked[1] === '2px' && forced.checked[2] === forced.canvasText, true, `${where}: the checked mode's outline is 2px CanvasText (${forced.checked.join(' ')})`);
+	// The mode repaints any outline colour, a transparent one included, so the
+	// unchecked mode has no outline at all there: one ring, the checked edge.
+	ctx.expect(forced.unchecked[0], 'none', `${where}: the unchecked mode draws no outline (${forced.unchecked.join(' ')})`);
 }
 
 /** The open snapshots window. */
@@ -424,6 +706,23 @@ const OPEN_BOUND_MS = 10000;
 /** An expression yielding the cell holding the component labelled `label`. */
 const cellOf = (label) =>
 	`[...${ROOT}.querySelectorAll('[data-sheetsmith-component]')].find((cell) => [...cell.querySelectorAll('.sheetsmith-component-label, .sheetsmith-card-set-label, .sheetsmith-table-label')].some((el) => el.textContent === ${JSON.stringify(label)}))`;
+
+/**
+ * The pointer moved onto the compare's chip, which draws no hover state, and
+ * left there long enough for a tooltip it was over elsewhere to close: a shot
+ * after a click on the app's own chrome caught its tooltip (design wave, D5).
+ */
+async function pointerOff(ctx) {
+	const at = await ctx.evaluate(`(() => {
+		const chip = ${ROOT}.querySelector('.sheetsmith-snapshot-chip');
+		if (!chip) return null;
+		const r = chip.getBoundingClientRect();
+		return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+	})()`);
+	if (at === null) return;
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+	await until(() => ctx.evaluate(`document.querySelector('.tooltip') === null`), OPEN_BOUND_MS, 'A tooltip stayed open after the pointer moved off.');
+}
 
 /**
  * A real left click at the centre of what `elementExpr` yields, once it has
@@ -508,7 +807,12 @@ async function paneMenu(ctx, title) {
 /** Whether the sheet is comparing. */
 const comparing = (ctx) => ctx.evaluate(`${ROOT}.classList.contains('sheetsmith-comparing')`);
 
-/** What the compare's chrome says. */
+/**
+ * What the compare's chrome says: the label, the chip's words, the date line,
+ * the Changes button's count, the live region, and which mode is checked
+ * (`docs/features/snapshot-banner.md`). The layout's changes are in the
+ * Changes list, read by `changesList`.
+ */
 const chrome = (ctx) =>
 	ctx.evaluate(`(() => {
 		const root = ${ROOT};
@@ -517,12 +821,317 @@ const chrome = (ctx) =>
 		const select = root.querySelector('.sheetsmith-snapshot-switch-select');
 		return {
 			label: select ? (select.options[select.selectedIndex]?.text ?? null) : (root.querySelector('.sheetsmith-snapshot-label')?.textContent ?? null),
+			chip: root.querySelector('.sheetsmith-snapshot-chip-words')?.textContent ?? null,
 			meta: root.querySelector('.sheetsmith-snapshot-meta')?.textContent ?? null,
-			count: root.querySelector('.sheetsmith-compare-count-wide')?.textContent ?? null,
+			// The words on screen: *No changes* as text where there is nothing
+			// to list (design wave, D3), the button's count otherwise.
+			count: (() => {
+				const plain = root.querySelector('.sheetsmith-compare-changes-plain:not([hidden])');
+				return plain ? plain.textContent : (root.querySelector('.sheetsmith-compare-changes:not([hidden]) .sheetsmith-compare-changes-count')?.textContent ?? null);
+			})(),
 			live: root.querySelector('.sheetsmith-snapshot-banner [aria-live]')?.textContent ?? null,
-			strip: [...root.querySelectorAll('.sheetsmith-compare-strip li')].filter((li) => !li.hidden).map((li) => li.textContent),
-			more: root.querySelector('.sheetsmith-compare-strip-more')?.textContent ?? null,
+			mode: root.querySelector('.sheetsmith-compare-mode-radio:checked')?.closest('label')?.querySelector('.sheetsmith-compare-mode-word')?.textContent ?? null,
 		};
+	})()`);
+
+/** The footer's **Changes** button. */
+const CHANGES = `${ROOT}.querySelector('.sheetsmith-compare-changes')`;
+
+/** The controls line's first tab stop: Changes, or Previous where *No changes* is text. */
+const FIRST_STOP = `${ROOT}.querySelector('.sheetsmith-compare-controls').querySelector('button:not([hidden]):not([tabindex="-1"])')`;
+
+/**
+ * **No changes is text, not a button** (design wave, D3): no button drawn, no
+ * chevron, no popup, no tab stop, and the words read in the line's order.
+ */
+const PLAIN_COUNT = `(() => {
+	const root = ${ROOT};
+	const plain = root.querySelector('.sheetsmith-compare-changes-plain');
+	const button = root.querySelector('.sheetsmith-compare-changes:not(.sheetsmith-compare-changes-reserve)');
+	const line = root.querySelector('.sheetsmith-compare-controls');
+	const stops = [...line.querySelectorAll('button, [tabindex]')].filter((el) => el.tabIndex >= 0 && getComputedStyle(el).display !== 'none' && !el.closest('[inert]'));
+	return {
+		text: plain && getComputedStyle(plain).display !== 'none' ? plain.textContent : null,
+		tag: plain?.tagName ?? null,
+		buttonShown: button !== null && getComputedStyle(button).display !== 'none',
+		popup: plain?.hasAttribute('aria-haspopup') ?? null,
+		chevron: plain ? getComputedStyle(plain, '::after').content : null,
+		firstStop: stops[0]?.getAttribute('aria-label') ?? stops[0]?.className ?? null,
+		order: [...line.querySelectorAll('.sheetsmith-compare-changes-plain:not([hidden]), button.sheetsmith-compare-step')].map((el) => el.getAttribute('aria-label') ?? el.textContent),
+	};
+})()`;
+
+/**
+ * Write `n` into Changes as a total of that many reads: the button's count
+ * and the slot's two hidden copies, which hold its place, so a width check
+ * sees what a real total of `n` draws.
+ */
+const countAt = (n) => `(() => {
+	const button = ${CHANGES};
+	button.querySelector('.sheetsmith-compare-changes-count').textContent = '${n} changes';
+	const [wide, step] = button.closest('.sheetsmith-compare-changes-slot').querySelectorAll('.sheetsmith-compare-changes-reserve .sheetsmith-compare-changes-count');
+	wide.textContent = '${n} changes';
+	step.textContent = '${n} of ${n}';
+	return true;
+})()`;
+
+/** The open Changes list, or null. */
+const LIST = `document.querySelector('.sheetsmith-panel .sheetsmith-compare-list')`;
+
+/** A mode's radio, by its word: *Marked* or *Clean*. */
+const modeOf = (word) =>
+	`[...${ROOT}.querySelectorAll('.sheetsmith-compare-mode')].find((mode) => mode.querySelector('.sheetsmith-compare-mode-word')?.textContent === ${JSON.stringify(word)})`;
+
+/**
+ * A mode's focus ring as drawn: its radio focused and `:focus-visible`, and
+ * the face's outline, which is the ring.
+ */
+const modeRing = (word) => `(() => {
+	const mode = ${modeOf(word)};
+	const input = mode?.querySelector('input');
+	const face = mode?.querySelector('.sheetsmith-compare-mode-face');
+	if (!input || !face) return null;
+	const s = getComputedStyle(face);
+	return {
+		focused: document.activeElement === input,
+		visible: input.matches(':focus-visible'),
+		checked: input.checked,
+		outline: s.outlineStyle,
+		width: s.outlineWidth,
+		color: s.outlineColor,
+	};
+})()`;
+
+/** Choose a mode by a real press on its label, and wait for its radio to be checked. */
+async function chooseMode(ctx, word) {
+	await clickAt(ctx, `${modeOf(word)}?.querySelector('.sheetsmith-compare-mode-face')`, `the ${word} mode`);
+	await until(() => ctx.evaluate(`${modeOf(word)}?.querySelector('input')?.checked === true`), OPEN_BOUND_MS, `${word} was not checked after a press.`);
+	await wait(300);
+}
+
+/** Open the Changes list by a real press, and wait for it. */
+async function openChanges(ctx) {
+	await clickAt(ctx, CHANGES, 'Changes');
+	await until(() => ctx.evaluate(`${LIST} !== null`), OPEN_BOUND_MS, 'The Changes list did not open.');
+	await wait(200);
+}
+
+/**
+ * The Changes list as drawn: each row's name and detail, the layout section's
+ * heading and lines. Opened by a press and closed by Escape, which leaves the
+ * sheet comparing, unless `keep` holds it open.
+ */
+async function changesList(ctx, { keep = false } = {}) {
+	await openChanges(ctx);
+	const read = await ctx.evaluate(`(() => {
+		const list = ${LIST};
+		return {
+			rows: [...list.querySelectorAll('.sheetsmith-compare-list-row')].map((row) => ({
+				name: row.querySelector('.sheetsmith-compare-list-name')?.textContent ?? null,
+				detail: row.querySelector('.sheetsmith-compare-list-detail')?.textContent ?? null,
+				disabled: row.getAttribute('aria-disabled') === 'true',
+			})),
+			lead: list.querySelector('.sheetsmith-compare-list-lead')?.textContent ?? null,
+			heading: list.querySelector('.sheetsmith-compare-list-heading')?.textContent ?? null,
+			layout: [...list.querySelectorAll('.sheetsmith-compare-list-layout li')].map((li) => li.textContent),
+		};
+	})()`);
+	if (!keep) {
+		await escape(ctx);
+		await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'Escape did not close the Changes list.');
+		await wait(200);
+	}
+	return read;
+}
+
+/**
+ * The footer as drawn: its controls in DOM order and in screen order, each
+ * named (*Changes*, the steppers' names, *modes*, *Back to now*), and the
+ * space between neighbours on screen.
+ */
+const footer = (ctx) =>
+	ctx.evaluate(`(() => {
+		const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
+		const name = (el) =>
+			el.classList.contains('sheetsmith-compare-changes-slot')
+				? 'Changes'
+				: el.getAttribute('role') === 'radiogroup'
+					? 'modes'
+					: (el.getAttribute('aria-label') ?? el.textContent);
+		const shown = [...line.children].filter((el) => getComputedStyle(el).display !== 'none');
+		const screen = [...shown].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+		return {
+			gap: parseFloat(getComputedStyle(line).columnGap) || 0,
+			order: shown.map(name),
+			screen: screen.map(name),
+			spaces: screen.slice(1).map((el, at) => Math.round((el.getBoundingClientRect().left - screen[at].getBoundingClientRect().right) * 10) / 10),
+			tops: shown.map((el) => Math.round(el.getBoundingClientRect().top)),
+			bottoms: shown.map((el) => Math.round(el.getBoundingClientRect().bottom)),
+		};
+	})()`);
+
+/**
+ * **The controls line as drawn** (`docs/features/snapshot-banner.md` § Owner
+ * amendment, 2026-12-13): *Changes*, *Previous*, *Next*, the modes and *Back to
+ * now*, in that order on screen as in the DOM; one row; the arrows a gap after
+ * the count's button and each other, never more than 8px; the modes a gap
+ * before Back to now, which is last. What lies between *Next* and the modes is
+ * the line's free room, and is not held.
+ */
+function expectControlsLine(ctx, group, where) {
+	ctx.expect(JSON.stringify(group.order), JSON.stringify(['Changes', 'Previous change', 'Next change', 'modes', 'Back to now']), `${where}: the controls in order`);
+	ctx.expect(JSON.stringify(group.order), JSON.stringify(group.screen), `${where}: reading order is screen order on the controls line`);
+	const [toPrevious, toNext, toModes, toBack] = group.spaces;
+	ctx.expect(toPrevious >= 0 && toPrevious <= Math.min(8, group.gap + 1), true, `${where}: Previous sits within 8px of the count's button (${toPrevious}px, gap ${group.gap})`);
+	ctx.expect(toNext >= 0 && toNext <= Math.min(8, group.gap + 1), true, `${where}: Next sits within 8px of Previous (${toNext}px)`);
+	ctx.expect(toModes >= group.gap - 1, true, `${where}: the modes sit apart from the arrows, at the end (${toModes}px)`);
+	ctx.expect(toBack >= 0 && toBack <= group.gap + 1, true, `${where}: Back to now sits a gap after the modes (${toBack}px)`);
+	const top = Math.max(...group.tops);
+	const bottom = Math.min(...group.bottoms);
+	ctx.expect(bottom > top, true, `${where}: the controls line is one row (${group.tops} to ${group.bottoms})`);
+}
+
+/**
+ * **The panel's three rows as drawn** (`docs/features/snapshot-banner.md` §
+ * Owner amendment, 2026-12-13), read at rest, the scroller at its top: the
+ * chip's top-right corner on the panel's content box's, the name on the
+ * chip's row, the date under the name and starting where it does, the
+ * controls line 44px, one row, its count and arrows at its start and the
+ * modes and Back to now at its end. Returns the reading, the sheet's width
+ * with it.
+ */
+async function expectPanelLayout(ctx, where) {
+	const at = await ctx.evaluate(`(() => {
+		const root = ${ROOT};
+		root.scrollTop = 0;
+		const banner = root.querySelector(':scope > .sheetsmith-snapshot-banner');
+		const line = root.querySelector(':scope > .sheetsmith-compare-controls');
+		const chip = banner?.querySelector('.sheetsmith-snapshot-chip');
+		const name = banner?.querySelector('.sheetsmith-snapshot-switch .sheetsmith-select-face') ?? banner?.querySelector('.sheetsmith-snapshot-label');
+		const date = banner?.querySelector('.sheetsmith-snapshot-meta');
+		if (!banner || !line || !chip || !name || !date) return null;
+		const round = (n) => Math.round(n * 10) / 10;
+		const s = getComputedStyle(banner);
+		const b = banner.getBoundingClientRect();
+		const c = chip.getBoundingClientRect();
+		const n = name.getBoundingClientRect();
+		const d = date.getBoundingClientRect();
+		const v = getComputedStyle(root);
+		return {
+			sheet: Math.round(root.clientWidth - parseFloat(v.paddingLeft) - parseFloat(v.paddingRight)),
+			content: [round(b.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop)), round(b.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight))],
+			chip: [round(c.top), round(c.right), round(c.bottom)],
+			name: [round(n.left), round(n.top), round(n.bottom)],
+			date: [round(d.left), round(d.top)],
+			line: round(line.getBoundingClientRect().height),
+		};
+	})()`);
+	ctx.log(`${where}: the panel ${JSON.stringify(at)}`);
+	ctx.expect(at !== null, true, `${where}: the banner, its chip, name and date, and the controls line are drawn`);
+	if (at === null) return null;
+	ctx.expect(
+		Math.abs(at.chip[0] - at.content[0]) <= 1 && Math.abs(at.chip[1] - at.content[1]) <= 1,
+		true,
+		`${where}: the chip's top-right corner is the panel's content box's (${at.chip[0]}, ${at.chip[1]} against ${at.content[0]}, ${at.content[1]})`,
+	);
+	ctx.expect(at.name[1] < at.chip[2], true, `${where}: the name shares the chip's row (name top ${at.name[1]}, chip bottom ${at.chip[2]})`);
+	ctx.expect(at.date[1] >= at.name[2] - 0.5, true, `${where}: the date sits under the name (${at.date[1]} against the name's foot ${at.name[2]})`);
+	ctx.expect(Math.abs(at.date[0] - at.name[0]) <= 1.5, true, `${where}: the date starts where the name does (${at.date[0]} against ${at.name[0]})`);
+	ctx.expect(Math.abs(at.line - 44) <= 0.5, true, `${where}: the controls line is 44px at rest (${at.line}px)`);
+	const group = await footer(ctx);
+	ctx.log(`${where}: the controls ${JSON.stringify(group)}`);
+	expectControlsLine(ctx, group, where);
+	return at;
+}
+
+/**
+ * **The panel's rows** (`docs/features/snapshot-banner.md` § Owner amendment,
+ * 2026-12-12): how many horizontal bands the chip, the heading line, the date
+ * where it is drawn apart, and the controls line take, two of them one band
+ * where their vertical extents overlap, and the panel's height as a multiple
+ * of the controls line's, which is the row the amendment measures in: a ratio,
+ * not a pixel count, so a theme's sizes do not move it. Read at rest, the
+ * scroller at its top. Also the sheet's width, the container's content box.
+ */
+const PANEL_ROWS = `(() => {
+	const root = ${ROOT};
+	root.scrollTop = 0;
+	const banner = root.querySelector(':scope > .sheetsmith-snapshot-banner');
+	const line = root.querySelector(':scope > .sheetsmith-compare-controls');
+	if (!banner || !line) return null;
+	const drawn = (el) => el !== null && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+	const parts = [
+		banner.querySelector('.sheetsmith-snapshot-chip'),
+		banner.querySelector('.sheetsmith-snapshot-heading'),
+		banner.querySelector(':scope > .sheetsmith-snapshot-meta'),
+		line,
+	].filter(drawn);
+	const bands = [];
+	for (const el of parts) {
+		const r = el.getBoundingClientRect();
+		const hit = bands.find((band) => r.top < band[1] - 0.5 && r.bottom > band[0] + 0.5);
+		if (hit) {
+			hit[0] = Math.min(hit[0], r.top);
+			hit[1] = Math.max(hit[1], r.bottom);
+		} else bands.push([r.top, r.bottom]);
+	}
+	const b = banner.getBoundingClientRect();
+	const l = line.getBoundingClientRect();
+	const s = getComputedStyle(root);
+	return {
+		rows: bands.length,
+		ratio: Math.round(((Math.max(b.bottom, l.bottom) - Math.min(b.top, l.top)) / l.height) * 100) / 100,
+		panel: Math.round(Math.max(b.bottom, l.bottom) - Math.min(b.top, l.top)),
+		line: Math.round(l.height),
+		sheet: Math.round(root.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)),
+	};
+})()`;
+
+/**
+ * The panel's paint against the tokens it names: the banner's computed fill and
+ * edge beside a probe painted with `--background-secondary` and
+ * `--background-modifier-border`, so the comparison is the theme's own.
+ */
+const panelPaint = (ctx) =>
+	ctx.evaluate(`(() => {
+		const banner = ${ROOT}.querySelector('.sheetsmith-snapshot-banner');
+		const probe = banner.parentElement.createDiv();
+		probe.style.cssText = 'position:absolute;visibility:hidden;background-color:var(--background-secondary);border:1px solid var(--background-modifier-border);border-radius:var(--radius-m)';
+		const want = getComputedStyle(probe);
+		const have = getComputedStyle(banner);
+		const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
+		const foot = getComputedStyle(line, '::before');
+		const read = {
+			fill: have.backgroundColor === want.backgroundColor,
+			edge: have.borderTopColor === want.borderTopColor && have.borderTopWidth === '1px',
+			radius: have.borderTopLeftRadius === want.borderTopLeftRadius,
+			footFill: foot.backgroundColor === want.backgroundColor,
+			footEdge: foot.borderBottomColor === want.borderBottomColor && foot.borderBottomWidth === '1px',
+			footFillIsPanel: foot.backgroundColor === have.backgroundColor,
+		};
+		// **The footer's paint closes the panel as one box.** The ::before has no
+		// rect of its own, so its edges are the line's less its computed insets;
+		// a collapsed paint (its insets auto, 2px of side borders) reads as
+		// edges far from the banner's. The first control starts where the
+		// banner's own content does, the panel's inline padding in, and the
+		// last ends where it ends.
+		const b = banner.getBoundingClientRect();
+		const l = line.getBoundingClientRect();
+		const shown = [...line.children].filter((el) => getComputedStyle(el).display !== 'none');
+		const first = shown[0];
+		const last = shown.at(-1);
+		const round = (n) => Math.round(n * 10) / 10;
+		read.edges = {
+			panel: [round(b.left), round(b.right)],
+			foot: [round(l.left + parseFloat(foot.left)), round(l.right - parseFloat(foot.right))],
+			panelContent: round(b.left + banner.clientLeft + parseFloat(have.paddingLeft)),
+			panelContentEnd: round(b.right - parseFloat(have.borderRightWidth) - parseFloat(have.paddingRight)),
+			firstControl: first ? round(first.getBoundingClientRect().left) : null,
+			lastControl: last ? round(last.getBoundingClientRect().right) : null,
+		};
+
+		probe.remove();
+		return read;
 	})()`);
 
 /** The banner's switch, the select in the label's place. */
@@ -559,6 +1168,49 @@ const HEADING_BLOCK = `(() => {
 		face: f,
 		meta: rect(meta),
 		chevron: after.content === 'none' || size === 0 ? null : { left: centreX - painted / 2, right: centreX + painted / 2, top: centreY - painted / 2, bottom: centreY + painted / 2, x: centreX, y: centreY },
+	};
+})()`;
+
+/**
+ * **The chevron's gap from the name's ink**, the name as the engine cuts it
+ * (`docs/features/snapshot-banner.md` § Phone width, item 3). Read per
+ * character, never by one Range over the face's text: a Range reports the
+ * whole untruncated name (897px against a 248px box, measured). The ink ends
+ * after the last character whose end leaves room for the "…" in the face's
+ * box, plus the "…"; where the name is not cut, after its last character. The
+ * "…" is measured in the face's own font, inside it, and removed at once.
+ * Also returns the width `view/switch-fit.ts` set, or '' where it set none.
+ */
+const NAME_INK_GAP = `(() => {
+	const block = ${HEADING_BLOCK};
+	const face = ${SWITCH}?.closest('.sheetsmith-snapshot-switch')?.querySelector('.sheetsmith-select-face') ?? null;
+	const text = face?.firstChild ?? null;
+	if (!block?.chevron || !face || !text || text.nodeType !== 3) return null;
+	const s = getComputedStyle(face);
+	const left = face.getBoundingClientRect().left + face.clientLeft + parseFloat(s.paddingLeft);
+	const right = left + face.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+	const truncated = face.scrollWidth > face.clientWidth;
+	const probe = document.createElement('span');
+	probe.textContent = '\u2026';
+	face.appendChild(probe);
+	const ellipsis = probe.getBoundingClientRect().width;
+	probe.remove();
+	let ink = left;
+	const range = document.createRange();
+	for (let at = 0; at < text.length; at++) {
+		range.setStart(text, at);
+		range.setEnd(text, at + 1);
+		const end = range.getBoundingClientRect().right;
+		if (end <= right - (truncated ? ellipsis : 0) + 0.5) ink = end;
+		else break;
+	}
+	if (truncated) ink += ellipsis;
+	return {
+		truncated,
+		ink: Math.round(ink * 10) / 10,
+		chevron: Math.round(block.chevron.left * 10) / 10,
+		gap: Math.round((block.chevron.left - ink) * 10) / 10,
+		fitted: ${SWITCH}.closest('.sheetsmith-snapshot-switch').style.getPropertyValue('--sheetsmith-switch-name-width'),
 	};
 })()`;
 
@@ -730,53 +1382,6 @@ const tagContrastOf = (ctx, tagExpr) =>
 		return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
 	})()`);
 
-/** How long the app may take to come back from a reload into or out of mobile emulation. */
-const RELOAD_BOUND_MS = 45000;
-
-/**
- * Switch the app's mobile emulation and wait until it answers again.
- *
- * **`app.emulateMobile` reloads the app**, and while it does the CLI's
- * `dev:cdp` is not registered, so every call fails with *Command "dev:cdp" not
- * found*. A marker on `window` tells the reload from the moment before it: the
- * wait ends once `dev:cdp` answers, the marker is gone, the workspace's layout
- * is ready and Sheetsmith is loaded. Should the app ever switch without
- * reloading, the wait still ends at the bound if the app is already in the
- * wanted mode, and says so; otherwise it fails with what it last saw.
- */
-async function setMobileEmulation(ctx, on) {
-	await ctx.evaluate(`(() => { window.__sheetsmithBeforeEmulation = true; app.emulateMobile(${on}); return true; })()`);
-	const started = Date.now();
-	let last = 'no answer yet';
-	while (Date.now() - started < RELOAD_BOUND_MS) {
-		await wait(500);
-		try {
-			const state = await ctx.evaluate(`({
-				reloaded: window.__sheetsmithBeforeEmulation === undefined,
-				ready: app.workspace?.layoutReady === true && app.plugins?.plugins?.sheetsmith !== undefined,
-				mobile: app.isMobile === true,
-			})`);
-			last = JSON.stringify(state);
-			if (state.reloaded && state.ready) {
-				ctx.log(`mobile emulation ${on ? 'on' : 'off'}: the app answered again after ${Date.now() - started}ms`);
-				return;
-			}
-		} catch (thrown) {
-			last = thrown.message;
-		}
-	}
-	const settled = await ctx
-		.evaluate(`app.workspace?.layoutReady === true && app.plugins?.plugins?.sheetsmith !== undefined && app.isMobile === ${on}`)
-		.catch(() => false);
-	if (settled) {
-		ctx.log(`mobile emulation ${on ? 'on' : 'off'}: no reload seen in ${RELOAD_BOUND_MS}ms, and the app is in the wanted mode`);
-		return;
-	}
-	throw new Error(
-		`Switching mobile emulation ${on ? 'on' : 'off'}: the app did not answer dev:cdp with Sheetsmith loaded within ${RELOAD_BOUND_MS / 1000}s (last: ${last}).`,
-	);
-}
-
 export const checks = [
 	{
 		name: 'a window row enters compare: the banner, Level tagged Now 7, and the accent history icon',
@@ -785,8 +1390,58 @@ export const checks = [
 			ctx.expect(await ctx.evaluate(`${MODAL} === null`), true, 'the window closed');
 			const said = await chrome(ctx);
 			ctx.expect(said.label, 'Level 5', 'the banner label');
-			ctx.expect(said.meta, 'November 20, 2026, 7:00 PM · Comparing', 'the meta line');
-			ctx.expect(said.count, '10 differences', 'the count');
+			// The date alone: the chip and the panel say it is a snapshot.
+			ctx.expect(said.meta, 'November 20, 2026, 7:00 PM', 'the meta line');
+			ctx.expect(/^Snapshot · .+ ago$/.test(said.chip ?? ''), true, `the chip reads Snapshot · … ago (${said.chip})`);
+			ctx.expect(said.count, '10 changes', 'the count');
+			// **A space each side of the dot**, as drawn: the suffix's rendered
+			// text after the count's, and its leading space given a width.
+			const words = await ctx.evaluate(`(() => {
+				const button = ${CHANGES};
+				const suffix = button.querySelector('.sheetsmith-compare-changes-suffix');
+				const range = document.createRange();
+				range.setStart(suffix.firstChild, 0);
+				range.setEnd(suffix.firstChild, 1);
+				return { text: button.querySelector('.sheetsmith-compare-changes-count').innerText + suffix.innerText, space: Math.round(range.getBoundingClientRect().width * 10) / 10 };
+			})()`);
+			ctx.expect(words.text, '10 changes · layout changed', 'Changes reads 10 changes · layout changed');
+			ctx.expect(words.space > 0, true, `the space before the dot is drawn (${words.space}px)`);
+			const paint = await panelPaint(ctx);
+			ctx.log(`panel paint: ${JSON.stringify(paint)}`);
+			ctx.expect(paint.fill && paint.footFill, true, "the banner and the footer are --background-secondary");
+			ctx.expect(paint.edge && paint.footEdge, true, 'the banner and the footer have a 1px --background-modifier-border edge');
+			ctx.expect(paint.radius, true, 'the banner is --radius-m at its top');
+			ctx.expect(paint.footFillIsPanel, true, "the footer's fill is the panel's own computed fill");
+			// **No native radio is drawn**, in either theme: each mode's radio is
+			// a 1px clipped box, and the face beside it carries the state.
+			await withThemes(ctx, async (theme) => {
+				const radios = await ctx.evaluate(`[...${ROOT}.querySelectorAll('.sheetsmith-compare-mode-radio')].map((radio) => {
+					const r = radio.getBoundingClientRect();
+					const s = getComputedStyle(radio);
+					return { width: r.width, height: r.height, clipped: s.clip !== 'auto', appearance: s.appearance };
+				})`);
+				ctx.log(`${theme}: the mode radios ${JSON.stringify(radios)}`);
+				ctx.expect(radios.length, 2, `${theme}: two mode radios`);
+				ctx.expect(radios.every((one) => one.width <= 1 && one.height <= 1 && one.clipped && one.appearance === 'none'), true, `${theme}: no native radio circle is drawn`);
+			});
+			// **One box**: the footer's edges are the banner's, and its controls
+			// run from the panel's content start to its content end.
+			const { panel, foot, panelContent, panelContentEnd, firstControl, lastControl } = paint.edges;
+			ctx.expect(
+				Math.abs(panel[0] - foot[0]) <= 1 && Math.abs(panel[1] - foot[1]) <= 1,
+				true,
+				`the footer's left and right edges line up with the panel's (${foot.join('–')} against ${panel.join('–')})`,
+			);
+			ctx.expect(
+				firstControl !== null && Math.abs(firstControl - panelContent) <= 1,
+				true,
+				`the first control starts where the panel's content does (${firstControl} against ${panelContent})`,
+			);
+			ctx.expect(
+				lastControl !== null && Math.abs(lastControl - panelContentEnd) <= 1,
+				true,
+				`Back to now ends where the panel's content does (${lastControl} against ${panelContentEnd})`,
+			);
 			ctx.expect(
 				await ctx.evaluate(`(() => { const h = ${HISTORY}; return h.classList.contains('is-active') && h.getAttribute('aria-label'); })()`),
 				'Back to now',
@@ -824,19 +1479,11 @@ export const checks = [
 				ctx.expect(shot?.inside?.tag ?? null, true, `${label}'s shot holds its tag`);
 			}
 			await shootThemes(ctx, 'compare');
-			// Desktop: Previous, the count and Next stand together, a gap apart.
-			const group = await ctx.evaluate(`(() => {
-				const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
-				const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
-				const p = line.querySelector('[aria-label="Previous difference"]').getBoundingClientRect();
-				const c = line.querySelector('.sheetsmith-compare-count').getBoundingClientRect();
-				const n = line.querySelector('[aria-label="Next difference"]').getBoundingClientRect();
-				const order = [...line.children].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.getAttribute('aria-label') ?? el.className.split(' ')[0]);
-				return { gap, before: Math.round((c.left - p.right) * 10) / 10, after: Math.round((n.left - c.right) * 10) / 10, order, screen: [...line.children].filter((el) => getComputedStyle(el).display !== 'none').sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((el) => el.getAttribute('aria-label') ?? el.className.split(' ')[0]) };
-			})()`);
+			// Desktop: the count and the arrows at the line's start, the modes
+			// and Back to now at its end.
+			const group = await footer(ctx);
 			ctx.log(`desktop controls: ${JSON.stringify(group)}`);
-			ctx.expect(group.before <= group.gap + 1 && group.after <= group.gap + 1, true, `the count sits a gap from Previous and from Next (${group.before} and ${group.after}, gap ${group.gap})`);
-			ctx.expect(group.order, group.screen, 'reading order is screen order on the controls line');
+			expectControlsLine(ctx, group, 'desktop');
 			// Desktop: the controls line stays at the top of the real scroller,
 			// in a viewport of a fixed height, so a taller window cannot take the
 			// scroll room away (vault run 8: 945/912 left 33px, under the line's
@@ -894,7 +1541,7 @@ export const checks = [
 		},
 	},
 	{
-		name: 'the layout changed since: the old formula, the frozen Track, the strip, and the added parts dimmed',
+		name: 'the layout changed since: the old formula, the frozen Track, the Changes list, and the added parts dimmed',
 		async run(ctx) {
 			await enterCompare(ctx);
 			ctx.expect(
@@ -914,18 +1561,16 @@ export const checks = [
 				JSON.stringify(['1st', '2nd']),
 				'Spell slots draws its frozen rows, 1st and 2nd, with no 3rd',
 			);
-			const said = await chrome(ctx);
+			// The strip's five lines, now the Changes list's layout section, uncapped.
+			const listed = await changesList(ctx);
+			ctx.log(`layout section: ${JSON.stringify(listed.layout)}`);
+			ctx.expect(listed.heading, 'Layout changed since this snapshot', 'the layout section heading');
 			ctx.expect(
-				JSON.stringify(said.strip),
-				JSON.stringify(['Armor class: formula changed', 'Spell slots: settings changed, shown as they were', 'Speed: removed']),
-				'the strip shows three entries',
+				JSON.stringify(listed.layout),
+				JSON.stringify(['Armor class: formula changed', 'Spell slots: settings changed, shown as they were', 'Speed: removed', 'Notes: removed', 'Functions changed']),
+				'the layout section lists the five lines, in order, uncapped',
 			);
-			ctx.expect(said.more, '+2 more', 'and +2 more');
-			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-strip-more')`, '+2 more');
-			const open = await chrome(ctx);
-			ctx.expect(open.strip.length, 5, 'five entries');
-			ctx.expect(open.strip.slice(3).join(' | '), 'Notes: removed | Functions changed', 'the two more');
-			ctx.expect(open.more, 'Show fewer', 'Show fewer');
+			const open = { strip: listed.layout };
 			for (const label of ['Inspiration', 'Notes']) {
 				ctx.expect(
 					await ctx.evaluate(`${cellOf(label)}?.querySelector('.sheetsmith-compare-placeholder.sheetsmith-compare-layout-added')?.textContent ?? null`),
@@ -988,11 +1633,12 @@ export const checks = [
 			let focused = null;
 			let presses = 0;
 			while (presses < 10) {
-				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next difference"]')`, 'Next difference');
+				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
 				presses += 1;
 				await wait(300);
 				focused = await where();
 				ctx.log(`Next ${presses}: ${JSON.stringify(focused)}`);
+				ctx.expect((await chrome(ctx)).count, `${presses} of 10`, `Changes reads ${presses} of 10`);
 				if (focused.record !== null) break;
 			}
 			ctx.expect(focused?.record !== null, true, 'a record is focused');
@@ -1158,7 +1804,7 @@ export const checks = [
 			// The struck and removed records are in the Features tab: open it first.
 			for (let press = 0; press < 10; press++) {
 				if (await ctx.evaluate(`document.activeElement?.closest('.sheetsmith-record') != null`)) break;
-				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next difference"]')`, 'Next difference');
+				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
 				await wait(200);
 			}
 			await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
@@ -1198,30 +1844,30 @@ export const checks = [
 		},
 	},
 	{
-		name: 'Hide marks shows the snapshot as it was, Bear tint included, and turning it off hides the form again',
+		name: 'Clean shows the snapshot as it was, Bear tint included, and Marked hides the form again',
 		async run(ctx) {
 			await enterCompare(ctx);
-			// Where Level and the strip heading sit in the sheet's own scroll,
+			// Where Level and the panel's foot sit in the sheet's own scroll,
 			// so a scroll a press makes does not read as a move.
 			const tops = () =>
 				ctx.evaluate(`(() => {
 					const root = ${ROOT};
 					const at = (el) => el ? Math.round((el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop) * 10) / 10 : null;
-					return { level: at(${cellOf('Level')}), strip: at(root.querySelector('.sheetsmith-compare-strip-heading')) };
+					const line = root.querySelector('.sheetsmith-compare-controls');
+					const foot = line ? Math.round((line.getBoundingClientRect().bottom - root.getBoundingClientRect().top + root.scrollTop) * 10) / 10 : null;
+					return { level: at(${cellOf('Level')}), panel: foot };
 				})()`);
 			const shown = await tops();
-			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-hide')`, 'Hide marks');
-			await wait(300);
-			ctx.expect((await chrome(ctx)).count, 'Marks hidden', 'the count reads Marks hidden');
+			await chooseMode(ctx, 'Clean');
+			const said = await chrome(ctx);
+			ctx.expect(said.mode, 'Clean', 'Clean is checked');
+			ctx.expect(said.count, '10 changes', 'the count still reads 10 changes');
+			ctx.expect(said.live, 'Marks hidden', 'the region says Marks hidden');
 			const hidden = await tops();
-			ctx.log(`Level and strip heading tops: shown ${JSON.stringify(shown)}, hidden ${JSON.stringify(hidden)}`);
-			ctx.expect(shown.level !== null && shown.strip !== null, true, 'Level and the strip heading are drawn');
-			ctx.expect(Math.abs(hidden.level - shown.level) <= 1 && Math.abs(hidden.strip - shown.strip) <= 1, true, 'Hide marks moves neither Level nor the strip heading');
-			ctx.expect(
-				await ctx.evaluate(`getComputedStyle(${ROOT}.querySelector('.sheetsmith-compare-key')).visibility`),
-				'hidden',
-				'the key keeps its line, unseen',
-			);
+			ctx.log(`Level and panel foot: shown ${JSON.stringify(shown)}, hidden ${JSON.stringify(hidden)}`);
+			ctx.expect(shown.level !== null && shown.panel !== null, true, "Level and the panel's foot are drawn");
+			ctx.expect(Math.abs(hidden.level - shown.level) <= 1 && Math.abs(hidden.panel - shown.panel) <= 1, true, "Clean moves neither Level nor the panel's foot");
+			ctx.expect(await ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-compare-key') === null`), true, 'no key exists');
 			ctx.expect(
 				await ctx.evaluate(`[...${ROOT}.querySelectorAll('.sheetsmith-compare-struck')].every((el) => getComputedStyle(el).display === 'none')`),
 				true,
@@ -1242,12 +1888,12 @@ export const checks = [
 				'Bear',
 				'Initiative shows Bear’s tag',
 			);
-			ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-marks-hidden')}`);
-			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-hide')`, 'Hide marks again');
-			await wait(300);
+			await shootThemes(ctx, 'compare-marks-hidden');
+			await chooseMode(ctx, 'Marked');
 			const again = await tops();
-			ctx.log(`Level and strip heading tops with marks back: ${JSON.stringify(again)}`);
-			ctx.expect(Math.abs(again.level - shown.level) <= 1 && Math.abs(again.strip - shown.strip) <= 1, true, 'turning Hide marks off moves neither');
+			ctx.log(`Level and panel foot with marks back: ${JSON.stringify(again)}`);
+			ctx.expect(Math.abs(again.level - shown.level) <= 1 && Math.abs(again.panel - shown.panel) <= 1, true, 'choosing Marked again moves neither');
+			ctx.expect((await chrome(ctx)).live, 'Marks shown', 'the region says Marks shown');
 			ctx.expect(
 				await ctx.evaluate(`(() => { const tag = ${cellOf('Initiative')}?.querySelector('.sheetsmith-in-play-mark[aria-hidden="true"]'); return tag === null || getComputedStyle(tag).display === 'none'; })()`),
 				true,
@@ -1388,7 +2034,13 @@ export const checks = [
 			// line into static text nodes is its own.
 			const spoken = dateNodes.filter((node) => !node.ignored).map((node) => node.name ?? '').join('');
 			ctx.expect(spoken.includes(dateText), true, `the date "${dateText}" is static text in the accessibility tree, not ignored (read "${spoken}")`);
-			ctx.expect(spoken.includes('Comparing'), true, `the Comparing part is static text in the accessibility tree, not ignored (read "${spoken}")`);
+			// *Comparing* left the date line (`docs/features/snapshot-banner.md`):
+			// what says it is a snapshot is the chip, read before the select and
+			// outside it, as static text.
+			const chipNodes = await axOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-chip')`, { role: 'StaticText' });
+			const chipSpoken = chipNodes.filter((node) => !node.ignored).map((node) => node.name ?? '').join('');
+			ctx.expect(chipSpoken.startsWith('Snapshot'), true, `the chip is static text in the accessibility tree, not ignored (read "${chipSpoken}")`);
+			ctx.expect(await ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-snapshot-chip')?.closest('.sheetsmith-snapshot-switch') ?? null`), null, "the chip is outside the switch's press target");
 			ctx.expect(selectNode?.name ?? null, 'Compare with', "the select's accessible name is Compare with");
 			ctx.expect(selectNode?.value ?? null, 'Level 5', "the select's value is the snapshot's name");
 			ctx.expect((selectNode?.description ?? '').includes(dateText), false, "the select takes no description from the date line");
@@ -1397,7 +2049,7 @@ export const checks = [
 			await pickSnapshot(ctx, 'Session 12');
 			const said = await chrome(ctx);
 			ctx.expect(said.label, 'Session 12', 'the label reads Session 12');
-			ctx.expect(said.count, 'No differences', 'the count reads No differences');
+			ctx.expect(said.count, 'No changes', 'the count reads No changes');
 			ctx.expect(await ctx.evaluate(`${ROOT}.querySelectorAll('.sheetsmith-compare-changed').length`), 0, 'no changed mark is left');
 			const after12 = await ctx.evaluate(same);
 			ctx.expect(after12.chosen, 'Session 12', 'the selected option is Session 12');
@@ -1414,9 +2066,11 @@ export const checks = [
 			ctx.log(`block at rest on Level 5 ${boxText(rest.wrapper)}, on Session 12 ${boxText(rest12?.wrapper ?? null)}`);
 			// The ring is `:focus-visible`'s, which Chromium withholds from a
 			// focus a script set after mouse presses. So the shot's focus comes
-			// by keyboard: Shift+Tab back from Previous, the next stop after the
-			// select, which is focusable while disabled (`aria-disabled`).
-			await ctx.evaluate(`(() => { ${ROOT}.querySelector('[aria-label="Previous difference"]').focus(); return true; })()`);
+			// by keyboard: Shift+Tab back from the line's first tab stop, the next
+			// one after the select. On Session 12 that is Previous, focusable
+			// while disabled (`aria-disabled`), since *No changes* is text there
+			// and takes no focus (design wave, D3).
+			await ctx.evaluate(`(() => { ${FIRST_STOP}.focus(); return true; })()`);
 			const shiftTab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 };
 			await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...shiftTab });
 			await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...shiftTab });
@@ -1441,7 +2095,7 @@ export const checks = [
 					block: ${HEADING_BLOCK},
 				};
 			})()`);
-			ctx.expect(ring.same, true, `Shift+Tab from Previous focuses the banner's tagged snapshot select (focused: ${ring.focused})`);
+			ctx.expect(ring.same, true, `Shift+Tab from Changes focuses the banner's tagged snapshot select (focused: ${ring.focused})`);
 			ctx.expect(ring.visible, true, 'the select is :focus-visible');
 			ctx.expect(ring.outline, 'solid', 'the focused select draws its own outline ring');
 			ctx.expect(ring.wrapperOutline, 'none', 'the wrapper draws no second ring');
@@ -1474,6 +2128,14 @@ export const checks = [
 					return {
 						forced: matchMedia('(forced-colors: active)').matches,
 						focused: document.activeElement === select && select.matches(':focus-visible'),
+						// Apart, so a blurred or hidden window, which keeps the
+						// select as the active element but withdraws
+						// :focus-visible, reads apart from a focus the app moved.
+						active: document.activeElement === select,
+						activeIs: document.activeElement?.className ?? null,
+						visible: select.matches(':focus-visible'),
+						windowFocus: document.hasFocus(),
+						hidden: document.hidden,
 						highlight: probe('Highlight'),
 						canvasText: probe('CanvasText'),
 						outline: s.outlineStyle,
@@ -1487,6 +2149,8 @@ export const checks = [
 				})()`);
 				ctx.log(`forced colors: ${JSON.stringify(forced)}`);
 				const clear = 'rgba(0, 0, 0, 0)';
+				ctx.expect(forced.hidden === false && forced.windowFocus === true, true, `the window is shown and focused for the forced-colors reading (hidden ${forced.hidden}, focus ${forced.windowFocus})`);
+				ctx.expect(forced.active, true, `the select is still the active element under forced colors (active: ${forced.activeIs})`);
 				ctx.expect(forced.forced && forced.focused, true, 'forced colors is emulated, the select still focus-visible');
 				ctx.expect(forced.outline, 'solid', 'the select keeps its ring');
 				ctx.expect(forced.outlineColor, forced.highlight, "the select's ring is the system Highlight");
@@ -1505,7 +2169,7 @@ export const checks = [
 				'Now 7',
 				'Level is tagged Now 7 again',
 			);
-			ctx.expect((await chrome(ctx)).count, '10 differences', 'the count reads 10 differences');
+			ctx.expect((await chrome(ctx)).count, '10 changes', 'the count reads 10 changes');
 			const after5 = await ctx.evaluate(same);
 			ctx.expect(after5.tagged && after5.focused, true, 'the tagged select is still the focused element');
 			await backToNow(ctx);
@@ -1516,19 +2180,18 @@ export const checks = [
 		},
 	},
 	{
-		name: "a switch from the window keeps Hide marks and the open Features tab, as the banner's does",
+		name: "a switch from the window keeps Clean and the open Features tab, as the banner's does",
 		async run(ctx) {
 			await enterCompare(ctx);
-			// Next before Hide marks, since a hidden compare has no step to take.
+			// Next before Clean, since a hidden compare has no step to take.
 			for (let press = 0; press < 12; press++) {
 				if (await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') === 'true'`)) break;
-				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next difference"]')`, 'Next difference');
+				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
 				await wait(200);
 			}
 			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'Next opened the Features tab');
-			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-hide')`, 'Hide marks');
-			await wait(300);
-			ctx.expect((await chrome(ctx)).count, 'Marks hidden', 'the count reads Marks hidden');
+			await chooseMode(ctx, 'Clean');
+			ctx.expect((await chrome(ctx)).mode, 'Clean', 'Clean is checked');
 			// The history action is Back to now while comparing, so the window
 			// opens from More options.
 			await paneMenu(ctx, 'Snapshots');
@@ -1544,13 +2207,13 @@ export const checks = [
 				'Pressing the Session 12 row did not compare with it.',
 			);
 			await wait(300);
-			ctx.expect(await ctx.evaluate(`${ROOT}.querySelector('.sheetsmith-compare-hide')?.getAttribute('aria-pressed') ?? null`), 'true', 'Hide marks is still pressed');
-			ctx.expect((await chrome(ctx)).count, 'Marks hidden', 'the count still reads Marks hidden');
+			ctx.expect((await chrome(ctx)).mode, 'Clean', 'Clean is still checked');
+			ctx.expect(await ctx.evaluate(`${ROOT}.classList.contains('sheetsmith-marks-hidden')`), true, 'the marks are still hidden');
 			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab is still the active one');
 		},
 	},
 	{
-		name: 'at 380px under mobile emulation the controls line and the label line each fit one row, Back to now beside a truncated label',
+		name: 'at 380px under mobile emulation the panel is three rows, the chip with the date, the label line with Back to now beside a truncated label, and the controls line',
 		async run(ctx) {
 			const reachable = await ctx.evaluate(`typeof app.emulateMobile === 'function'`);
 			// No viewport-only stand-in: 380px without the app's mobile layout
@@ -1595,7 +2258,9 @@ export const checks = [
 							const name = el.getAttribute('aria-label') ?? el.className.split(' ')[0];
 							return name + ' ' + Math.round(rects[at].width) + 'px wide, offsetTop ' + el.offsetTop + ', ' + Math.round(rects[at].height) + 'px tall';
 						}),
-						small: [...line.querySelectorAll('button')].filter((el) => getComputedStyle(el).display !== 'none').filter((el) => { const r = el.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((el) => el.getAttribute('aria-label') ?? el.textContent),
+						small: [...line.querySelectorAll('button:not(.sheetsmith-compare-changes-reserve), .sheetsmith-compare-mode-face')].filter((el) => getComputedStyle(el).display !== 'none').filter((el) => { const r = el.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((el) => el.getAttribute('aria-label') ?? el.textContent),
+						order: drawn.map((el) => el.classList.contains('sheetsmith-compare-changes-slot') ? 'Changes' : el.getAttribute('role') === 'radiogroup' ? 'modes' : (el.getAttribute('aria-label') ?? el.textContent)),
+
 						parent: line.parentElement === ${ROOT},
 					};
 				})()`);
@@ -1604,6 +2269,94 @@ export const checks = [
 				ctx.expect(line.scroll <= line.client, true, 'the controls line does not overflow');
 				ctx.expect(line.rows, 1, 'the controls line is one row');
 				ctx.expect(JSON.stringify(line.small), '[]', 'every target on the controls line is at least 44px');
+				ctx.expect(JSON.stringify(line.order), JSON.stringify(['Changes', 'Previous change', 'Next change', 'modes']), 'Changes, Previous, Next and the two modes, with no Back to now');
+				// **The two modes at 380: icons, named by their words, 44px each**
+				// (docs/features/snapshot-banner.md § Marked | Clean, "A phone shows
+				// the icons"). The names as the app's Chromium computes them.
+				const radios = await axOf(ctx, `${ROOT}.querySelector('.sheetsmith-compare-modes')`, { role: 'radio' });
+				ctx.log(`380 modes: ${JSON.stringify(radios)}`);
+				ctx.expect(JSON.stringify(radios.filter((node) => !node.ignored).map((node) => node.name)), JSON.stringify(['Marked', 'Clean']), '380: the modes are named Marked and Clean');
+				const modes = await ctx.evaluate(`[...${ROOT}.querySelectorAll('.sheetsmith-compare-mode')].map((mode) => {
+					const r = mode.querySelector('.sheetsmith-compare-mode-face').getBoundingClientRect();
+					const icon = mode.querySelector('.sheetsmith-compare-mode-icon');
+					return { width: Math.round(r.width), height: Math.round(r.height), icon: getComputedStyle(icon).display !== 'none' };
+				})`);
+				ctx.log(`380 mode targets: ${JSON.stringify(modes)}`);
+				ctx.expect(modes.length === 2 && modes.every((one) => one.width >= 44 && one.height >= 44), true, '380: each mode is a 44px target');
+				ctx.expect(modes.every((one) => one.icon), true, '380: each mode shows its icon');
+				// **The count never truncates**: its words as drawn, and at three digits.
+				const COUNT = `(() => {
+					const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
+					const count = line.querySelector('.sheetsmith-compare-changes-count');
+					const rects = [...line.children].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.getBoundingClientRect());
+					return {
+						text: count.textContent ?? null,
+						clipped: count.scrollWidth > count.clientWidth,
+						overflow: line.scrollWidth > line.clientWidth,
+						rows: Math.min(...rects.map((r) => r.bottom)) - Math.max(...rects.map((r) => r.top)) > 0 ? 1 : 2,
+					};
+				})()`;
+				const ten = await ctx.evaluate(COUNT);
+				ctx.log(`the count at 380: ${JSON.stringify(ten)}`);
+				ctx.expect(ten.text, '10 changes', 'Changes reads 10 changes');
+				ctx.expect(ten.clipped, false, 'the count is not clipped');
+				await ctx.evaluate(countAt(999));
+				await wait(200);
+				const many = await ctx.evaluate(COUNT);
+				ctx.log(`the count at 380, three digits: ${JSON.stringify(many)}`);
+				ctx.expect(many.rows, 1, 'with 999 changes the line is still one row');
+				ctx.expect(many.overflow, false, 'with 999 changes the line does not overflow');
+				ctx.expect(many.clipped, false, 'with 999 changes the count is not clipped');
+				await ctx.evaluate(countAt(10));
+				// **Three rows** (docs/features/snapshot-banner.md § Owner
+				// amendment, 2026-12-12): the chip with the date, the name with
+				// Back to now, the controls line. Was four, the date a row of its
+				// own under the name.
+				const rows = await ctx.evaluate(PANEL_ROWS);
+				ctx.log(`the panel at 380: ${JSON.stringify(rows)}`);
+				ctx.expect(rows?.rows ?? null, 3, '380: the panel is three rows');
+				// The line is its targets' 44px, as at every desktop width, so the
+				// two banner rows above it read as more lines of it than at 62px.
+				ctx.expect(rows !== null && Math.abs(rows.line - 44) <= 0.5, true, `380: the line is 44px, its targets' height (${rows?.line}px)`);
+				ctx.expect(rows !== null && rows.ratio > 2 && rows.ratio < 3.6, true, `380: the panel is two to three and a half controls lines tall (${rows?.ratio})`);
+				// **The chip carries the date, one line box**: the history glyph,
+				// the age and the date, *Snapshot ·* out of sight and still read;
+				// the meta line, the date's other place, not drawn. And the chevron
+				// close after the name's ellipsis, measured from the ink
+				// (NAME_INK_GAP), which view/switch-fit.ts ends the column at.
+				const lines = await ctx.evaluate(`(() => {
+					const root = ${ROOT};
+					const chip = root.querySelector('.sheetsmith-snapshot-chip');
+					const date = chip.querySelector('.sheetsmith-snapshot-chip-date');
+					const kind = chip.querySelector('.sheetsmith-snapshot-chip-kind');
+					const meta = root.querySelector('.sheetsmith-snapshot-meta');
+					const tops = [...new Set([...chip.querySelectorAll('.sheetsmith-snapshot-chip-words, .sheetsmith-snapshot-chip-date')].flatMap((el) => [...el.getClientRects()].map((r) => Math.round(r.top + r.height / 2))))];
+					return {
+						chip: tops.length,
+						chipClipped: chip.scrollWidth > chip.clientWidth,
+						seen: chip.innerText.replace(kind?.innerText ?? '', '').replace(/\\s+/g, ' ').trim(),
+						dateDrawn: !!date && getComputedStyle(date).display !== 'none',
+						kindHidden: !!kind && kind.getBoundingClientRect().width <= 1,
+						metaDrawn: getComputedStyle(meta).display !== 'none',
+						name: ${NAME_INK_GAP},
+					};
+				})()`);
+				ctx.log(`the chip, the date and the chevron at 380: ${JSON.stringify(lines)}`);
+				ctx.expect(lines.chip, 1, 'the chip and its date are one line box');
+				ctx.expect(lines.chipClipped, false, 'the chip is not clipped');
+				ctx.expect(lines.dateDrawn && !lines.metaDrawn, true, 'the date is drawn in the chip and the meta line is not');
+				ctx.expect(lines.kindHidden, true, 'the chip drops Snapshot from sight');
+				ctx.expect(/ ago · .+ \d{4}, .+M$/.test(lines.seen), true, `the chip reads the age, then the date (${lines.seen})`);
+				// Read once, as ordinary text: the chip's words and its date, the
+				// meta line out of the tree.
+				const chipText = await axOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-banner')`, { role: 'StaticText' });
+				const heard = chipText.filter((node) => !node.ignored).map((node) => node.name).join('');
+				ctx.log(`380 banner text: ${JSON.stringify(heard)}`);
+				ctx.expect((heard.match(/November 20, 2026/g) ?? []).length, 1, '380: the date is read once');
+				ctx.expect(heard.includes('Snapshot'), true, '380: Snapshot is still read');
+				ctx.expect(lines.name?.truncated ?? null, true, 'the long name is cut at 380');
+				ctx.expect(lines.name?.fitted !== '' && lines.name?.fitted !== undefined, true, `the name column is fitted to its ellipsis (${lines.name?.fitted})`);
+				ctx.expect(lines.name !== null && lines.name.gap <= 8, true, `the chevron is at most 8px after the name's ink (${lines.name?.gap}px)`);
 				// Mira has two snapshots, so the label's place holds the switch's
 				// block: its name face is what truncates, its name row is the line
 				// Back to now sits on, and its date line wraps only between parts, never before a dot
@@ -1612,25 +2365,10 @@ export const checks = [
 					const heading = ${ROOT}.querySelector('.sheetsmith-snapshot-heading');
 					const select = heading.querySelector('.sheetsmith-snapshot-switch-select');
 					const face = heading.querySelector('.sheetsmith-snapshot-switch .sheetsmith-select-face');
-					const meta = heading.querySelector('.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta');
-					const parts = meta ? [...meta.querySelectorAll(':scope > .sheetsmith-snapshot-meta-part')] : [];
 					const back = heading.querySelector('.sheetsmith-compare-back-banner');
-					if (!select || !face || !back || !meta || parts.length < 2) return null;
-					// Each part's line or lines, one line being one top: an engine
-					// hands back a rect per text node, so a count of rects is not
-					// a line count. The parts as laid out, line by line, each
-					// line's parts in reading order.
-					const tops = (el) => [...new Set([...el.getClientRects()].map((r) => Math.round(r.top)))];
-					const laid = parts.map((el) => ({ text: el.textContent ?? '', tops: tops(el), left: el.getClientRects()[0]?.left ?? 0, width: [...el.getClientRects()].reduce((sum, r) => sum + r.width, 0) }));
-					const lineTops = [...new Set(laid.flatMap((one) => one.tops))].sort((x, y) => x - y);
-					const starts = lineTops.map((top) => laid.filter((one) => one.tops[0] === top).sort((x, y) => x.left - y.left)[0]?.text ?? '');
-					// What the line would take on one row: its parts and the spaces
-					// between them, a space measured in the line's own font.
-					const probe = document.body.createSpan({ text: ' ' });
-					probe.style.cssText = 'position: fixed; visibility: hidden; white-space: pre; font: ' + getComputedStyle(meta).font;
-					const space = probe.getBoundingClientRect().width;
-					probe.remove();
-					const natural = laid.reduce((sum, one) => sum + one.width, 0) + space * (laid.length - 1);
+					// The date is the chip's at this width (above), so the heading
+					// line is the name and Back to now alone.
+					if (!select || !face || !back) return null;
 					const box = heading.getBoundingClientRect();
 					const style = getComputedStyle(heading);
 					const s = select.getBoundingClientRect();
@@ -1651,17 +2389,12 @@ export const checks = [
 						labelWants: face.scrollWidth,
 						backHit: hit === back || back.contains(hit),
 						hitAt: hit ? hit.tagName + '.' + [...hit.classList].join('.') : null,
-						parts: laid.map((one) => one.text),
-						partLines: laid.map((one) => one.tops.length),
-						lines: lineTops.length,
-						starts,
-						natural: Math.round(natural * 10) / 10,
-						room: Math.round(meta.clientWidth * 10) / 10,
+						rowHeight: Math.round(heading.getBoundingClientRect().height),
 						exposed: [...${ROOT}.querySelectorAll('.sheetsmith-compare-back')].filter((el) => getComputedStyle(el).display !== 'none').length,
 					};
 				})()`);
-				ctx.expect(heading !== null, true, "the heading line holds the switch's block, its name face, its date line and Back to now");
-				ctx.log(`label line ${heading.width}px: the name ${heading.faceSize.join('x')} shows ${heading.labelShown}px of ${heading.labelWants}px; the select ends ${heading.gap}px before Back to now ${heading.backSize.join('x')}, which ends at ${heading.backEnd}, the content box at ${heading.end}; centres ${heading.centres}px apart; the date line ${JSON.stringify(heading.parts)} on ${heading.lines} line(s) starting ${JSON.stringify(heading.starts)}, ${heading.natural}px on one row in ${heading.room}px; a hit at Back to now lands on ${heading.hitAt}`);
+				ctx.expect(heading !== null, true, "the heading line holds the switch's block, its name face and Back to now");
+				ctx.log(`label line ${heading.width}px, ${heading.rowHeight}px tall: the name ${heading.faceSize.join('x')} shows ${heading.labelShown}px of ${heading.labelWants}px; the select ends ${heading.gap}px before Back to now ${heading.backSize.join('x')}, which ends at ${heading.backEnd}, the content box at ${heading.end}; centres ${heading.centres}px apart; a hit at Back to now lands on ${heading.hitAt}`);
 				ctx.expect(heading.backHit, true, "a hit at Back to now's centre is Back to now, not the select");
 				ctx.expect(heading.gap >= 0, true, "the select's box ends before Back to now");
 				ctx.expect(heading.centres <= 1, true, 'the name and Back to now share one row, their centres within 1px');
@@ -1669,12 +2402,11 @@ export const checks = [
 				ctx.expect(heading.truncated, true, "the switch's name face truncates the long label with an ellipsis");
 				ctx.expect(heading.faceSize[1] >= 44, true, 'the name row is at least 44px tall');
 				ctx.expect(heading.backSize[0] >= 44 && heading.backSize[1] >= 44, true, 'Back to now is at least 44px');
-				// **The date line breaks only between parts, never before a dot**,
-				// and stays on one row where it fits there.
-				ctx.expect(heading.partLines.every((n) => n === 1), true, `each part of the date line holds to one line (${JSON.stringify(heading.partLines)})`);
-				ctx.expect(heading.starts.filter((text) => text.trimStart().startsWith('·')), [], 'no line of the date line begins with a dot');
-				ctx.expect(heading.natural > heading.room + 0.5 || heading.lines === 1, true, `the date line is one row where it fits (${heading.natural}px in ${heading.room}px, ${heading.lines} line(s))`);
+				// **The heading line is one row**: no date under the name now, so
+				// it is the 44px name row and no taller.
+				ctx.expect(heading.rowHeight <= heading.backSize[1] + 1, true, `the heading line is one row, Back to now's height (${heading.rowHeight}px)`);
 				ctx.expect(heading.exposed, 1, 'one Back to now is drawn');
+
 				// **A read field shows no edit box, focused or not.** Each read-only
 				// field's painted chrome (its fill, its shadow, and each border
 				// side wider than 0) is read at rest, then Rations' Qty is pressed,
@@ -1735,12 +2467,17 @@ export const checks = [
 					ctx.expect(sticky.scrollTop > 0, true, 'the scroller moved');
 					ctx.expect(Math.abs(sticky.lineTop - sticky.visibleTop) <= 1, true, `after scrolling to the foot the line's top is the scroller's visible top (${sticky.lineTop} against ${sticky.visibleTop})`);
 					ctx.expect(sticky.covered, false, 'nothing covers the line');
+					ctx.expect(Math.abs(sticky.rest.height - 44) <= 0.5, true, `380: the line at rest is 44px (${sticky.rest.height}px)`);
+					ctx.expect(Math.abs(sticky.stuckEdge.height - 44) <= 0.5, true, `380: the stuck line is 44px (${sticky.stuckEdge.height}px)`);
+					await expectStuckPaint(ctx, 'phone');
+					await shootThemes(ctx, 'compare-phone-stuck');
 				}
-				ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-phone')}`);
 				// The label line at the top of the scroll, framed clear of the
 				// app's header: the truncated label and Back to now beside it.
 				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
 				await wait(300);
+				// At rest, scrolled back to the top: the stuck shot is above.
+				await shootThemes(ctx, 'compare-phone');
 				let headingShot = null;
 				await withThemes(ctx, async (theme) => {
 					headingShot = await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-snapshot-heading')`, `compare-phone-heading-${theme}`, {
@@ -1759,6 +2496,46 @@ export const checks = [
 				ctx.expect(headingShot?.inside ?? null, { label: true, back: true }, 'the heading shot holds the label and Back to now');
 				ctx.expect(header.truncated, true, 'the label is truncated in the heading shot');
 				ctx.expect(!header.shown || header.bottom === null || header.bottom <= headingShot.clip.y + 0.5, true, "the heading shot is clear of the app's header");
+				// The design review's phone shots: the list open, Clean chosen,
+				// forced colors, and Session 12 at rest.
+				await openChanges(ctx);
+				// **No row's name runs into its category** (design wave, D1): the
+				// app's `button` is `nowrap`, which once kept a long name on one
+				// line, over the category beside it. Read per text run, since a
+				// wrapped name is several boxes.
+				const collisions = await ctx.evaluate(`[...${LIST}.querySelectorAll('.sheetsmith-compare-list-row')].map((row) => {
+					const name = row.querySelector('.sheetsmith-compare-list-name');
+					const detail = row.querySelector('.sheetsmith-compare-list-detail');
+					const d = detail.getBoundingClientRect();
+					const range = document.createRange();
+					range.selectNodeContents(name);
+					const hits = [...range.getClientRects()].filter((r) => r.width > 0 && r.right > d.left + 0.5 && r.left < d.right - 0.5 && r.bottom > d.top + 0.5 && r.top < d.bottom - 0.5);
+					return { name: name.textContent, lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight || '16')) || 1, overflow: name.scrollWidth > name.clientWidth + 0.5, hits: hits.length };
+				})`);
+				ctx.log(`380 list rows: ${JSON.stringify(collisions)}`);
+				ctx.expect(collisions.length > 0, true, '380: the Changes list has rows');
+				ctx.expect(JSON.stringify(collisions.filter((row) => row.hits > 0 || row.overflow).map((row) => row.name)), '[]', "380: no row's name overflows or meets its category");
+				await withThemes(ctx, async (theme) => {
+					ctx.log(`shot ${(await ctx.frameShotOf(LIST, `compare-phone-list-open-${theme}`, { list: LIST }))?.file ?? null}`);
+				});
+				await escape(ctx);
+				await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'Escape did not close the Changes list.');
+				await chooseMode(ctx, 'Clean');
+				await shootThemes(ctx, 'compare-phone-clean');
+				await chooseMode(ctx, 'Marked');
+				await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+				try {
+					await wait(300);
+					const forced = await forcedBanner(ctx);
+					ctx.log(`forced colors at 380: ${JSON.stringify(forced)}`);
+					expectForcedBanner(ctx, forced, '380');
+					ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-banner-forced-colors-phone')}`);
+				} finally {
+					await ctx.send('Emulation.setEmulatedMedia', { features: [] });
+				}
+				await pickSnapshot(ctx, 'Session 12');
+				ctx.expect((await chrome(ctx)).count, 'No changes', 'Session 12 reads No changes at 380');
+				await shootThemes(ctx, 'compare-phone-session-12');
 				// Last, since it ends the compare: a real press on Back to now is
 				// Back to now's, not the select's stretched under the heading.
 				await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-back-banner')`, 'Back to now on the heading line');
@@ -1784,14 +2561,639 @@ export const checks = [
 		},
 	},
 	{
+		name: "the Changes list names every marked place in the sheet's words, and a row steps to it",
+		async run(ctx) {
+			await enterCompare(ctx);
+			const listed = await changesList(ctx);
+			ctx.log(`Changes list rows: ${JSON.stringify(listed.rows)}`);
+			ctx.expect(listed.rows.length, 10, 'ten rows, one per marked place');
+			// By value: the runner's expect compares JSON, in which key order counts.
+			const [first] = listed.rows;
+			ctx.expect([first?.name, first?.detail, first?.disabled], ['Level', 'Changed · now 7', false], 'the first row is Level, Changed · now 7');
+			// Each row's words against the sheet's own: a changed place's tag,
+			// a struck record's hidden words, a removed one's tag.
+			const marks = await ctx.evaluate(`(() => {
+				const root = ${ROOT};
+				return {
+					changed: root.querySelectorAll('.sheetsmith-compare-changed').length,
+					struck: root.querySelectorAll('.sheetsmith-compare-struck').length,
+					removed: root.querySelectorAll('.sheetsmith-compare-removed').length,
+				};
+			})()`);
+			const count = (test) => listed.rows.filter((row) => test(row.detail ?? '')).length;
+			ctx.log(`the sheet's marks ${JSON.stringify(marks)}`);
+			ctx.expect(count((detail) => detail.startsWith('Changed')), marks.changed, 'as many Changed rows as changed boxes');
+			ctx.expect(count((detail) => detail === 'Not in this snapshot'), marks.struck, 'as many Not in this snapshot rows as struck records');
+			ctx.expect(count((detail) => detail === 'Now removed'), marks.removed, 'as many Now removed rows as removed records');
+			ctx.expect(listed.rows.some((row) => row.name === 'Class features · Tough' && row.detail === 'Now removed'), true, 'Class features · Tough reads Now removed');
+			// A press on the Abilities row: the list closes, the card is focused.
+			const abilities = listed.rows.findIndex((row) => row.name?.startsWith('Abilities · '));
+			ctx.expect(abilities >= 0, true, 'an Abilities row is listed');
+			await openChanges(ctx);
+			await withThemes(ctx, async (theme) => {
+				const shot = await ctx.frameShotOf(LIST, `compare-list-open-${theme}`, { list: LIST });
+				ctx.log(`shot ${shot?.file ?? null} (${theme})`);
+			});
+			await clickAt(ctx, `${LIST}.querySelectorAll('.sheetsmith-compare-list-row')[${abilities}]`, listed.rows[abilities].name);
+			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'A row press did not close the list.');
+			await wait(300);
+			ctx.expect(await ctx.evaluate(`document.activeElement?.closest('[data-sheetsmith-component]')?.isSameNode(${cellOf('Abilities')}) ?? false`), true, "the Abilities card's place is focused");
+			ctx.expect((await chrome(ctx)).count, `${abilities + 1} of 10`, `Changes reads ${abilities + 1} of 10`);
+			ctx.expect((await chrome(ctx)).live, `Change ${abilities + 1} of 10`, `the region says Change ${abilities + 1} of 10`);
+			// A press on a Class features row opens the Features tab and focuses the record.
+			const feature = listed.rows.findIndex((row) => row.name?.startsWith('Class features · '));
+			await openChanges(ctx);
+			await clickAt(ctx, `${LIST}.querySelectorAll('.sheetsmith-compare-list-row')[${feature}]`, listed.rows[feature].name);
+			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'A row press did not close the list.');
+			await wait(300);
+			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab opened');
+			ctx.expect(await ctx.evaluate(`document.activeElement?.closest('.sheetsmith-record') != null && ${ROOT}.contains(document.activeElement)`), true, 'a record is focused');
+		},
+	},
+	{
+		name: 'one Escape closes the Changes list and the sheet stays comparing; a second leaves',
+		async run(ctx) {
+			await enterCompare(ctx);
+			await openChanges(ctx);
+			await escape(ctx);
+			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'Escape did not close the Changes list.');
+			await wait(300);
+			ctx.expect(await ctx.evaluate(`document.activeElement === ${CHANGES}`), true, 'focus is on Changes');
+			ctx.expect(await comparing(ctx), true, 'the sheet is still comparing');
+			await escape(ctx);
+			await until(async () => !(await comparing(ctx)), OPEN_BOUND_MS, 'A second Escape did not leave compare.');
+		},
+	},
+	{
+		name: 'Back to now in the stuck line at 1280 takes its own press and leaves, the note byte-identical',
+		async run(ctx) {
+			const before = sha256(noteBytes(ctx, note));
+			await enterCompare(ctx);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				await stuckAtFoot(ctx);
+				const back = await ctx.evaluate(`(() => {
+					const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
+					const back = line.querySelector('.sheetsmith-compare-back-line');
+					const l = line.getBoundingClientRect();
+					const b = back.getBoundingClientRect();
+					const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+					return {
+						stuck: line.classList.contains('is-stuck'),
+						shown: getComputedStyle(back).display !== 'none',
+						inside: b.top >= l.top - 0.5 && b.bottom <= l.bottom + 0.5,
+						hit: hit === back || back.contains(hit),
+						last: [...line.children].filter((el) => getComputedStyle(el).display !== 'none').at(-1) === back,
+					};
+				})()`);
+				ctx.log(`Back to now in the stuck line: ${JSON.stringify(back)}`);
+				ctx.expect(back.stuck, true, 'the line is stuck');
+				ctx.expect(back.shown && back.inside && back.last, true, 'Back to now is drawn last inside the stuck line');
+				ctx.expect(back.hit, true, 'a hit at its centre lands on it');
+				await shootThemes(ctx, 'compare-stuck');
+				await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-back-line')`, 'Back to now in the stuck line');
+				await until(async () => !(await comparing(ctx)), OPEN_BOUND_MS, 'Back to now in the stuck line did not leave compare.');
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+			ctx.expect(sha256(await settle(ctx, note)), before, 'the note is byte-identical');
+		},
+	},
+	{
+		name: 'by keyboard at 1280, Previous, Next and Back to now each draw the 2px accent ring',
+		async run(ctx) {
+			// **The line's own ring** (design wave D2, docs/UI.md §6; design
+			// re-check N2): a 2px solid `--interactive-accent` outline at the
+			// box, Obsidian's focus shadow off, on each control reached by Tab
+			// from the switch, so each is `:focus-visible`.
+			await enterCompare(ctx);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; ${SWITCH}.focus(); return true; })()`);
+				const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+				const RING = `(() => {
+					const el = document.activeElement;
+					const line = ${ROOT}.querySelector(':scope > .sheetsmith-compare-controls');
+					const probe = document.body.createDiv();
+					probe.style.setProperty('color', 'var(--interactive-accent)');
+					const accent = getComputedStyle(probe).color;
+					probe.remove();
+					const s = el ? getComputedStyle(el) : null;
+					return {
+						name: el?.getAttribute('aria-label') ?? el?.textContent?.trim() ?? null,
+						inLine: el !== null && line.contains(el),
+						visible: el?.matches(':focus-visible') ?? false,
+						outline: s?.outlineStyle ?? null,
+						width: s?.outlineWidth ?? null,
+						color: s?.outlineColor ?? null,
+						offset: s?.outlineOffset ?? null,
+						shadow: s?.boxShadow ?? null,
+						accent,
+					};
+				})()`;
+				const want = { 'Previous change': 'previous', 'Next change': 'next', 'Back to now': 'back' };
+				const seen = {};
+				for (let press = 0; press < 8 && Object.keys(seen).length < 3; press++) {
+					await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...tab });
+					await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...tab });
+					await wait(150);
+					const ring = await ctx.evaluate(RING);
+					if (ring.name === null || !(ring.name in want) || !ring.inLine) continue;
+					seen[ring.name] = ring;
+					ctx.log(`${ring.name}'s ring by Tab: ${JSON.stringify(ring)}`);
+					ctx.expect(
+						ring.visible && ring.outline === 'solid' && ring.width === '2px' && ring.color === ring.accent && ring.shadow === 'none',
+						true,
+						`${ring.name}, reached by Tab, draws a 2px solid accent ring and no focus shadow (${ring.outline} ${ring.width} ${ring.color}, accent ${ring.accent}, shadow ${ring.shadow})`,
+					);
+					if (ring.name === 'Next change') {
+						await withThemes(ctx, async (theme) => {
+							ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, `compare-focus-arrow-${theme}`, {}))?.file ?? null}`);
+						});
+					}
+				}
+				for (const name of Object.keys(want)) ctx.expect(name in seen, true, `Tab from the switch reaches ${name} in the line`);
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
+		name: "no state moves the sheet: hover, focus, steps, Clean and the list leave Level where it was",
+		async run(ctx) {
+			await enterCompare(ctx);
+			const level = () =>
+				ctx.evaluate(`(() => {
+					const root = ${ROOT};
+					return Math.round((${cellOf('Level')}.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop) * 10) / 10;
+				})()`);
+			const previous = () => ctx.evaluate(`Math.round(${ROOT}.querySelector('[aria-label="Previous change"]').getBoundingClientRect().left * 10) / 10`);
+			const rest = await level();
+			const moves = [];
+			/** Marked's ring, reached by Tab, which Clean's is held to. */
+			let markedRing = null;
+			const read = async (what) => {
+				const at = await level();
+				moves.push(`${what} ${Math.round((at - rest) * 10) / 10}`);
+				ctx.expect(Math.abs(at - rest) <= 1, true, `${what} leaves Level within 1px of rest (${at} against ${rest})`);
+			};
+			const select = await ctx.evaluate(`(() => { const r = ${SWITCH}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+			await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: select.x, y: select.y });
+			await wait(200);
+			await read('hover over the switch');
+			await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+			// Focus by keyboard, so each control draws its :focus-visible ring.
+			await ctx.evaluate(`(() => { ${SWITCH}.focus(); return true; })()`);
+			const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+			for (const what of ['Changes', 'Previous', 'Next', 'the modes', 'Back to now']) {
+				await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...tab });
+				await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...tab });
+				await wait(150);
+				await read(`focus on ${what}`);
+				if (what === 'the modes') {
+					markedRing = await ctx.evaluate(modeRing('Marked'));
+					ctx.log(`Marked's ring by Tab: ${JSON.stringify(markedRing)}`);
+					ctx.expect(markedRing?.focused && markedRing.visible && markedRing.outline === 'solid' && markedRing.width === '2px', true, 'Marked, reached by Tab, draws its 2px ring');
+					await withThemes(ctx, async (theme) => {
+						ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, `compare-focus-marked-${theme}`, {}))?.file ?? null}`);
+					});
+				}
+			}
+			const left = await previous();
+			await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
+			await wait(300);
+			ctx.expect(await previous(), left, "Previous's left edge is the same after the first step");
+			await read('a first step');
+			await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
+			await wait(300);
+			await read('a later step');
+			// **Clean by arrow key from Marked**, so its ring is the keyboard's
+			// (design wave, D4): focused by a script after the pointer pressed
+			// Next, a radio draws no :focus-visible, and the shot showed none.
+			await ctx.evaluate(`(() => { ${modeOf('Marked')}.querySelector('input').focus(); return true; })()`);
+			const right = { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 };
+			await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...right });
+			await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...right });
+			await until(() => ctx.evaluate(`${modeOf('Clean')}?.querySelector('input')?.checked === true`), OPEN_BOUND_MS, 'ArrowRight from Marked did not choose Clean.');
+			await wait(300);
+			await read('Clean');
+			const cleanRing = await ctx.evaluate(modeRing('Clean'));
+			ctx.log(`Clean's ring by arrow key: ${JSON.stringify(cleanRing)}`);
+			ctx.expect(cleanRing?.checked && cleanRing.focused && cleanRing.visible, true, 'Clean, reached by arrow key, is checked, focused and :focus-visible');
+			ctx.expect(
+				JSON.stringify([cleanRing?.outline, cleanRing?.width, cleanRing?.color]),
+				JSON.stringify([markedRing?.outline, markedRing?.width, markedRing?.color]),
+				"Clean's ring is Marked's: the same style, width and colour",
+			);
+			await withThemes(ctx, async (theme) => {
+				ctx.log(`shot ${(await ctx.frameShotOf(`${ROOT}.querySelector('.sheetsmith-compare-controls')`, `compare-focus-clean-${theme}`, {}))?.file ?? null}`);
+			});
+			await chooseMode(ctx, 'Marked');
+			await read('Marked again');
+			await openChanges(ctx);
+			await read('the list open');
+			await escape(ctx);
+			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'Escape did not close the Changes list.');
+			await wait(200);
+			await read('the list closed');
+			ctx.log(`Level against rest: ${moves.join('; ')}`);
+		},
+	},
+	{
+		name: 'a narrow desktop sheet of about 520px keeps the footer one row, the count whole, and Back to now last',
+		async run(ctx) {
+			// A long label, so the name has to give way: written into the Level 5
+			// snapshot, a fixture the runner puts back after the check.
+			await ctx.evaluate(`(async () => {
+				const file = app.vault.getFileByPath(${JSON.stringify(LEVEL_5)});
+				const text = await app.vault.read(file);
+				await app.vault.modify(file, text.replace(/^sheet-snapshot-label: .*$/m, 'sheet-snapshot-label: ' + ${JSON.stringify(LONG_LABEL)}));
+				return true;
+			})()`);
+			await enterCompare(ctx, LONG_LABEL);
+			// The view is the `sheetsmith-sheet` container: its content box is
+			// the inline size the phone query reads.
+			const containerWidth = () =>
+				ctx.evaluate(`(() => { const root = ${ROOT}; const s = getComputedStyle(root); return Math.round(root.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); })()`);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				const wide = await containerWidth();
+				// The window is set so the sheet, not the window, is the target.
+				const target = 520;
+				await ctx.send('Emulation.setDeviceMetricsOverride', { width: target + (1280 - wide), height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+				await wait(500);
+				const narrow = await containerWidth();
+				ctx.log(`the sheet container: ${wide}px at 1280, ${narrow}px at ${target + (1280 - wide)}`);
+				ctx.expect(narrow >= 500 && narrow <= 560, true, `the sheet container measures 500 to 560px (${narrow})`);
+				const read = () =>
+					ctx.evaluate(`(() => {
+						const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
+						const drawn = [...line.children].filter((el) => getComputedStyle(el).display !== 'none');
+						const rects = drawn.map((el) => el.getBoundingClientRect());
+						const count = line.querySelector('.sheetsmith-compare-changes-count');
+						const face = ${ROOT}.querySelector('.sheetsmith-snapshot-switch .sheetsmith-select-face');
+						const suffix = line.querySelector('.sheetsmith-compare-changes-suffix');
+						return {
+							rows: Math.min(...rects.map((r) => r.bottom)) - Math.max(...rects.map((r) => r.top)) > 0 ? 1 : 2,
+							overflow: line.scrollWidth > line.clientWidth,
+							clipped: count.scrollWidth > count.clientWidth,
+							last: drawn.at(-1)?.classList.contains('sheetsmith-compare-back-line') ?? false,
+							ellipsis: face ? face.scrollWidth > face.clientWidth : null,
+							suffixDrawn: !!suffix && !suffix.hidden && getComputedStyle(suffix).display !== 'none',
+							suffix: suffix ? Math.round(suffix.getBoundingClientRect().width * 10) / 10 : null,
+							suffixCut: suffix ? suffix.scrollWidth > suffix.clientWidth : null,
+						};
+					})()`);
+				const at = await read();
+				ctx.log(`narrow desktop: ${JSON.stringify(at)}`);
+				ctx.expect(at.rows, 1, 'the footer is one row');
+				ctx.expect(at.overflow, false, 'the footer does not overflow');
+				ctx.expect(at.clipped, false, 'the count is not clipped');
+				ctx.expect(at.last, true, 'Back to now ends the line');
+				ctx.expect(at.ellipsis, true, 'the name ellipsises');
+				// **Cut only where the room runs out** (design re-check N1): the
+				// name's fitted width, its ink's end, and the room from the
+				// chevron to the chip. What may lie between them is fixed, read
+				// off the stylesheet: the switch's end padding (the ring's room
+				// after the chevron) and the banner's gap before the chip, plus
+				// 6px of rounding and the rotated mark's overhang (owner: 4px
+				// was an estimate, and a run read 0.6px past it). The heading
+				// has one column on desktop (owner), so no gap of its own.
+				const name = await ctx.evaluate(NAME_INK_GAP);
+				const room = await ctx.evaluate(`(() => {
+					const root = ${ROOT};
+					const banner = root.querySelector(':scope > .sheetsmith-snapshot-banner');
+					const heading = banner.querySelector('.sheetsmith-snapshot-heading');
+					const wrapper = banner.querySelector('.sheetsmith-snapshot-switch');
+					const block = ${HEADING_BLOCK};
+					const chip = banner.querySelector('.sheetsmith-snapshot-chip').getBoundingClientRect();
+					const round = (n) => Math.round(n * 10) / 10;
+					const px = (v) => parseFloat(v) || 0;
+					return {
+						chevronRight: block?.chevron ? round(block.chevron.right) : null,
+						chipLeft: round(chip.left),
+						space: block?.chevron ? round(chip.left - block.chevron.right) : null,
+						bannerGap: px(getComputedStyle(banner).columnGap),
+						headingColumns: getComputedStyle(heading).gridTemplateColumns,
+						switchEnd: px(getComputedStyle(wrapper).paddingRight),
+						columns: getComputedStyle(wrapper).gridTemplateColumns,
+					};
+				})()`);
+				ctx.log(`narrow desktop: the cut name ${JSON.stringify(name)}; the room to the chip ${JSON.stringify(room)}`);
+				ctx.expect(name?.truncated ?? null, true, 'narrow desktop: the long name is cut');
+				ctx.expect(typeof name?.fitted === 'string' && name.fitted !== '', true, `narrow desktop: the name's column is fitted (${name?.fitted})`);
+				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `narrow desktop: the chevron is at most 8px after the name's ink (${name?.gap}px, ink ends at ${name?.ink})`);
+				const allowed = room.bannerGap + room.switchEnd + 6;
+				ctx.expect(
+					room.space !== null && room.space >= 0 && room.space <= allowed,
+					true,
+					`narrow desktop: the name is cut only where it would overrun the chip: ${room.space}px from the chevron to the chip, at most ${allowed}px (the banner's ${room.bannerGap}px gap, the switch's ${room.switchEnd}px end padding, and 6px; the heading's columns ${room.headingColumns})`,
+				);
+				// Level 5's layout changed since, so the suffix is drawn here.
+				ctx.expect(at.suffixDrawn, true, 'the layout changed suffix is drawn at narrow desktop');
+				await shootThemes(ctx, 'compare-narrow');
+				await ctx.evaluate(countAt(999));
+
+				await wait(200);
+				const many = await read();
+				ctx.log(`narrow desktop, three digits: ${JSON.stringify(many)}`);
+				ctx.expect(many.rows === 1 && !many.overflow && !many.clipped, true, 'with 999 changes the footer is still one row, whole');
+				// **The suffix is what gave way** (docs/features/snapshot-banner.md
+				// § Vault check, Narrow desktop): narrower than at two digits, or
+				// already given way to nothing and cut.
+				ctx.expect(
+					many.suffix !== null && at.suffix !== null && (many.suffix < at.suffix || (many.suffix === 0 && many.suffixCut)),
+					true,
+					`the suffix gave way to the third digit (${at.suffix}px, then ${many.suffix}px)`,
+				);
+				await stuckAtFoot(ctx);
+				const stuckLine = await ctx.evaluate(`Math.round(${ROOT}.querySelector(':scope > .sheetsmith-compare-controls').getBoundingClientRect().height * 10) / 10`);
+				ctx.expect(Math.abs(stuckLine - 44) <= 0.5, true, `narrow desktop: the stuck line is 44px (${stuckLine}px)`);
+				await expectStuckPaint(ctx, 'narrow desktop');
+				await shootThemes(ctx, 'compare-narrow-stuck');
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
+		name: 'at 1280 a short name is whole and the chevron sits right after it, with no fitted width',
+		async run(ctx) {
+			await enterCompare(ctx);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				const name = await ctx.evaluate(NAME_INK_GAP);
+				ctx.log(`the short name at 1280: ${JSON.stringify(name)}`);
+				ctx.expect(name?.truncated ?? null, false, 'Level 5 is whole at 1280');
+				ctx.expect(name?.fitted ?? null, '', 'no width is fitted where the name is whole');
+				// The column gap and the chevron's overhang, 6px by the stylesheet;
+				// the same bound as the phone's, so one rule holds at both widths.
+				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `the chevron is at most 8px after the name (${name?.gap}px)`);
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
+		name: 'the panel is three rows: the chip at its top-right corner, the date under the name, and one controls line at 1280 with the sidebar open and on a 700px sheet, 44px at rest and stuck, a step or a pick moving no arrow',
+
+		async run(ctx) {
+			// **Three rows at every desktop width** (docs/features/snapshot-banner.md
+			// § Owner amendment, 2026-12-13). The owner's width first: 1280 with
+			// the left sidebar open, opened if the runner left it closed and put
+			// back after.
+			await enterCompare(ctx);
+			const left = await paneState(ctx);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await ctx.evaluate(`(() => { if (app.workspace.leftSplit.collapsed) app.workspace.leftSplit.expand(); return true; })()`);
+				await wait(600);
+				const wide = await expectPanelLayout(ctx, '1280, the sidebar open');
+				await shootThemes(ctx, 'compare-panel');
+				// **A step and Clean move nothing**: every control's place and
+				// size across the line, and the banner's height, before and after.
+				const PLACES = `(() => {
+					const root = ${ROOT};
+					const line = root.querySelector(':scope > .sheetsmith-compare-controls');
+					const banner = root.querySelector(':scope > .sheetsmith-snapshot-banner');
+					const round = (n) => Math.round(n * 10) / 10;
+					return {
+						controls: [...line.children].map((el) => { const r = el.getBoundingClientRect(); return [round(r.left), round(r.width), round(r.height)]; }),
+						banner: round(banner.getBoundingClientRect().height),
+						line: round(line.getBoundingClientRect().height),
+					};
+				})()`;
+				const before = await ctx.evaluate(PLACES);
+				await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-step:not(.sheetsmith-compare-previous)')`, 'Next');
+				await until(async () => /^1 of /.test((await chrome(ctx)).count ?? ''), OPEN_BOUND_MS, 'Next did not step to the first change.');
+				await wait(300);
+				const stepped = await ctx.evaluate(PLACES);
+				ctx.log(`before a step ${JSON.stringify(before)}, after ${JSON.stringify(stepped)}`);
+				ctx.expect(JSON.stringify(stepped), JSON.stringify(before), '1280: a step moves no control and no row');
+				const phrase = await ctx.evaluate(`(() => {
+					const button = ${CHANGES};
+					const count = button.querySelector('.sheetsmith-compare-changes-count').getBoundingClientRect();
+					const suffix = button.querySelector('.sheetsmith-compare-changes-suffix');
+					return { text: button.querySelector('.sheetsmith-compare-changes-count').innerText + suffix.innerText, gap: Math.round((suffix.getBoundingClientRect().left - count.right) * 10) / 10 };
+				})()`);
+				ctx.log(`the count after a step: ${JSON.stringify(phrase)}`);
+				ctx.expect(phrase.text, '1 of 10 · layout changed', 'after a step Changes reads 1 of 10 · layout changed');
+				ctx.expect(Math.abs(phrase.gap) <= 0.5, true, `the suffix follows the count with no gap inside the button (${phrase.gap}px)`);
+				await chooseMode(ctx, 'Clean');
+				const clean = await ctx.evaluate(PLACES);
+				ctx.expect(JSON.stringify(clean), JSON.stringify(before), '1280: Clean moves no control and no row');
+				await chooseMode(ctx, 'Marked');
+				// **A pick moves no arrow either**: the count's reserve does not
+				// depend on the compare, so Session 12's plain *No changes* holds
+				// the same width as Level 5's *10 changes · layout changed*.
+				const ARROWS = `(() => {
+					const line = ${ROOT}.querySelector(':scope > .sheetsmith-compare-controls');
+					const round = (n) => Math.round(n * 10) / 10;
+					const at = (el) => { const r = el.getBoundingClientRect(); return [round(r.left), round(r.right)]; };
+					return {
+						slot: at(line.querySelector('.sheetsmith-compare-changes-slot')),
+						previous: at(line.querySelector('.sheetsmith-compare-previous')),
+						next: at(line.querySelector('.sheetsmith-compare-step:not(.sheetsmith-compare-previous)')),
+					};
+				})()`;
+				const onLevel5 = await ctx.evaluate(ARROWS);
+				await pickSnapshot(ctx, 'Session 12');
+				const onSession12 = await ctx.evaluate(ARROWS);
+				await pickSnapshot(ctx, 'Level 5');
+				const backOn5 = await ctx.evaluate(ARROWS);
+				ctx.log(`the arrows on Level 5 ${JSON.stringify(onLevel5)}, on Session 12 ${JSON.stringify(onSession12)}, on Level 5 again ${JSON.stringify(backOn5)}`);
+				ctx.expect(JSON.stringify(onSession12), JSON.stringify(onLevel5), '1280: picking Session 12, which has no changes, moves neither the count nor the arrows');
+				ctx.expect(JSON.stringify(backOn5), JSON.stringify(onLevel5), '1280: picking Level 5 again moves nothing');
+				// **Stuck, a card of its own on the page's strip**.
+				const sticky = await stickyReading(ctx, '1280, the sidebar open');
+				ctx.expect(sticky.scrolls, true, 'the sheet scrolls at 1280 with the sidebar open');
+				if (sticky.scrolls) {
+					ctx.expect(Math.abs(sticky.lineTop - sticky.visibleTop) <= 1, true, `1280: after scrolling to the foot the line's top is the scroller's visible top (${sticky.lineTop} against ${sticky.visibleTop})`);
+					ctx.expect(sticky.covered, false, '1280: nothing covers the line');
+					await expectStuckPaint(ctx, '1280, the sidebar open');
+					const pressed = await ctx.evaluate(`(() => {
+						const line = ${ROOT}.querySelector(':scope > .sheetsmith-compare-controls');
+						const banner = ${ROOT}.querySelector(':scope > .sheetsmith-snapshot-banner');
+						return banner.getBoundingClientRect().bottom <= line.getBoundingClientRect().top + 0.5;
+					})()`);
+					ctx.expect(pressed, true, '1280: the banner has scrolled away above the stuck line');
+					await shootThemes(ctx, 'compare-panel-stuck');
+					// **A tinted card under the stuck card's corners**, for the
+					// owner's eye: Level's card (tagged *Now 7*), or failing it the
+					// first marked box whose fill is the accent tint, scrolled so
+					// its top passes 12px under the line's foot.
+					const over = await ctx.evaluate(`(() => {
+						const root = ${ROOT};
+						const line = root.querySelector(':scope > .sheetsmith-compare-controls');
+						const probe = document.body.createDiv();
+						probe.style.setProperty('color', 'var(--interactive-accent)');
+						const accent = getComputedStyle(probe).color;
+						probe.remove();
+						const tintOf = (el) => {
+							const p = el.createDiv();
+							p.style.setProperty('color', 'var(--sheetsmith-tint)');
+							const colour = getComputedStyle(p).color;
+							p.remove();
+							return colour;
+						};
+						const tinted = (el) => el.getBoundingClientRect().height > 0 && /linear-gradient/.test(getComputedStyle(el).backgroundImage) && tintOf(el) === accent;
+						const level = ${cellOf('Level')}?.querySelector('.sheetsmith-compare-changed') ?? null;
+						const chosen = level && tinted(level) ? level : [...root.querySelectorAll('.sheetsmith-grid .sheetsmith-compare-changed')].find(tinted) ?? null;
+						if (chosen === null) return null;
+						root.scrollTop += chosen.getBoundingClientRect().top - (line.getBoundingClientRect().bottom - 12);
+						return {
+							box: chosen.tagName.toLowerCase() + '.' + [...chosen.classList].join('.'),
+							level: chosen === level,
+							fill: getComputedStyle(chosen).backgroundImage,
+							tint: tintOf(chosen),
+							accent,
+						};
+					})()`);
+					ctx.log(`the tinted box scrolled under the stuck line: ${JSON.stringify(over)}`);
+					ctx.expect(over !== null, true, 'a marked box filled with the accent tint is drawn to scroll under the stuck line');
+					ctx.expect(over !== null && /linear-gradient/.test(over.fill) && over.tint === over.accent, true, `the chosen box's fill is the accent tint (${over?.fill}; tint ${over?.tint} against the accent ${over?.accent})`);
+					await until(
+						() => ctx.evaluate(`${ROOT}.querySelector(':scope > .sheetsmith-compare-controls')?.classList.contains('is-stuck') ?? false`),
+						OPEN_BOUND_MS,
+						'The controls line was not stuck over the marked box.',
+					);
+					await wait(300);
+					await shootThemes(ctx, 'compare-stuck-over-mark');
+				}
+				// **The same on a 700px sheet**: the window narrowed by what the
+				// sheet must lose, the sidebar still open.
+				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
+				const target = 700;
+				await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280 - ((wide?.sheet ?? target) - target), height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+				await wait(600);
+				const medium = await expectPanelLayout(ctx, '700');
+				ctx.expect(medium !== null && Math.abs(medium.sheet - target) <= 20, true, `the sheet measures about ${target}px (${medium?.sheet})`);
+				await shootThemes(ctx, 'compare-panel-700');
+				const stuck700 = await stickyReading(ctx, '700');
+				ctx.expect(stuck700.scrolls, true, 'the sheet scrolls at 700');
+				if (stuck700.scrolls) {
+					ctx.expect(Math.abs(stuck700.lineTop - stuck700.visibleTop) <= 1, true, `700: the stuck line is flush with the scroller's visible top (${stuck700.lineTop} against ${stuck700.visibleTop})`);
+					await expectStuckPaint(ctx, '700');
+				}
+				await ctx.evaluate(`(() => { ${ROOT}.scrollTop = 0; return true; })()`);
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await restorePane(ctx, left).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
+		name: 'a stuck line at 1280 is flush with the top, a card with the panel fill, edges, radius and insets, on a strip of the page',
+
+		async run(ctx) {
+			await enterCompare(ctx);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				const sticky = await stickyReading(ctx, 'desktop 1280');
+				ctx.expect(sticky.scrolls, true, 'the sheet scrolls');
+				if (sticky.scrolls) ctx.expect(Math.abs(sticky.lineTop - sticky.visibleTop) <= 1, true, `the line's top is the scroller's visible top (${sticky.lineTop} against ${sticky.visibleTop})`);
+				await expectStuckPaint(ctx, 'desktop 1280');
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
+		name: "the panel's muted text reads at least 4.5:1 on the panel and on the chip, in both themes",
+		async run(ctx) {
+			await enterCompare(ctx);
+			await withThemes(ctx, async (theme) => {
+				const date = await contrastOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-meta-date')`);
+				const chip = await contrastOf(ctx, `${ROOT}.querySelector('.sheetsmith-snapshot-chip-words')`);
+				ctx.log(`${theme}: the date ${date}:1 on the panel, the chip ${chip}:1 on its fill`);
+				ctx.expect(date !== null && date >= 4.5, true, `--text-muted on the panel reaches 4.5:1 in the ${theme} theme (${date})`);
+				ctx.expect(chip !== null && chip >= 4.5, true, `--text-muted on the chip reaches 4.5:1 in the ${theme} theme (${chip})`);
+			});
+		},
+	},
+	{
+		name: 'forced colors keep the panel, the chip, the checked mode and the stuck edge',
+		async run(ctx) {
+			await enterCompare(ctx);
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+			try {
+				await wait(400);
+				const forced = await forcedBanner(ctx);
+				ctx.log(`forced colors at 1280: ${JSON.stringify(forced)}`);
+				expectForcedBanner(ctx, forced, '1280');
+				ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-banner-forced-colors')}`);
+				await stuckAtFoot(ctx);
+				const edge = await ctx.evaluate(`(() => {
+					const line = ${ROOT}.querySelector('.sheetsmith-compare-controls');
+					const before = getComputedStyle(line, '::before');
+					const probe = document.body.createDiv();
+					probe.style.backgroundColor = 'CanvasText';
+					const canvasText = getComputedStyle(probe).backgroundColor;
+					probe.remove();
+					return {
+						stuck: line.classList.contains('is-stuck'),
+						styles: [before.borderTopStyle, before.borderRightStyle, before.borderBottomStyle, before.borderLeftStyle],
+						widths: [before.borderTopWidth, before.borderRightWidth, before.borderBottomWidth, before.borderLeftWidth],
+						colours: [before.borderTopColor, before.borderRightColor, before.borderBottomColor, before.borderLeftColor],
+						canvasText,
+					};
+				})()`);
+				ctx.log(`the stuck edge in forced colors: ${JSON.stringify(edge)}`);
+				// The card's edges are real borders, which forced colors repaint
+				// in CanvasText: no stand-in edge is needed.
+				ctx.expect(
+					edge.stuck && edge.styles.every((one) => one === 'solid') && edge.widths.every((one) => one === '1px') && edge.colours.every((one) => one === edge.canvasText),
+					true,
+					'a stuck line draws its card in 1px CanvasText edges on all four sides',
+				);
+				ctx.log(`shot ${await ctx.shotOf(ROOT, 'compare-banner-forced-colors-stuck')}`);
+			} finally {
+				await ctx.send('Emulation.setEmulatedMedia', { features: [] });
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
+		name: 'Session 12 at rest at 1280 reads No changes in the panel',
+		async run(ctx) {
+			await enterCompare(ctx, 'Session 12');
+			await ctx.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: DESKTOP_STICKY_HEIGHT, deviceScaleFactor: 0, mobile: false });
+			try {
+				await wait(400);
+				ctx.expect((await chrome(ctx)).count, 'No changes', 'the count');
+				// The pointer off anything with a tooltip: it was last on the
+				// file explorer, whose tooltip the shots once caught (design wave,
+				// D5). The chip draws no hover state.
+				await pointerOff(ctx);
+				await shootThemes(ctx, 'compare-session-12');
+			} finally {
+				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+				await wait(400);
+			}
+		},
+	},
+	{
 		name: 'leaving by Back to now, Esc and the history icon puts the sheet back to now with the note byte-identical',
 		async run(ctx) {
 			const before = sha256(noteBytes(ctx, note));
 			await enterCompare(ctx);
-			await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next difference"]')`, 'Next difference');
-			await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next difference"]')`, 'Next difference');
-			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-hide')`, 'Hide marks');
-			await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-hide')`, 'Hide marks');
+			await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
+			await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
+			await chooseMode(ctx, 'Clean');
+			await chooseMode(ctx, 'Marked');
 			await backToNow(ctx);
 			ctx.expect(await ctx.evaluate(`${cellOf('Level')}?.querySelector('input')?.value ?? null`), '7', 'Level reads 7');
 			ctx.expect(await ctx.evaluate(`${HISTORY}.classList.contains('is-active')`), false, 'the history icon is plain');
@@ -1809,12 +3211,21 @@ export const checks = [
 		},
 	},
 	{
-		name: 'a snapshot of now reads No differences, with Previous and Next disabled',
+		name: 'a snapshot of now reads No changes as text, with Previous and Next disabled',
 		async run(ctx) {
 			await enterCompare(ctx, 'Session 12');
-			ctx.expect((await chrome(ctx)).count, 'No differences', 'the count');
+			ctx.expect((await chrome(ctx)).count, 'No changes', 'the count');
+			const plain = await ctx.evaluate(PLAIN_COUNT);
+			ctx.log(`No changes as text: ${JSON.stringify(plain)}`);
+			ctx.expect(plain.text, 'No changes', 'No changes is drawn as text');
+			ctx.expect(plain.tag, 'SPAN', 'No changes is not a button');
+			ctx.expect(plain.buttonShown, false, 'the Changes button is not drawn');
+			ctx.expect(plain.popup, false, 'No changes opens no popup');
+			ctx.expect(plain.chevron === 'none' || plain.chevron === 'normal', true, `No changes draws no chevron (${plain.chevron})`);
+			ctx.expect(plain.firstStop, 'Previous change', "the line's first tab stop is Previous, not No changes");
+			ctx.expect(JSON.stringify(plain.order), JSON.stringify(['No changes', 'Previous change', 'Next change']), 'No changes is read before Previous and Next');
 			ctx.expect(
-				await ctx.evaluate(`['Previous difference', 'Next difference'].map((name) => ${ROOT}.querySelector('[aria-label="' + name + '"]')?.getAttribute('aria-disabled')).join()`),
+				await ctx.evaluate(`['Previous change', 'Next change'].map((name) => ${ROOT}.querySelector('[aria-label="' + name + '"]')?.getAttribute('aria-disabled')).join()`),
 				'true,true',
 				'Previous and Next are disabled',
 			);
