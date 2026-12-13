@@ -14,6 +14,19 @@ transition, a gesture, or anything that moves.
 > this plugin is vanilla DOM inside a host app with no animation library. Vendored
 > into the repository on purpose, so a clone on another machine reviews by the same
 > standard (PATTERNS §1).
+>
+> Later additions, adapted the same way and under the same MIT terms, each
+> requiring its copyright notice to be kept:
+>
+> - **kylezantos/design-motion-principles** (`references/anti-checklist.md`,
+>   `references/motion-cookbook.md`), Copyright (c) 2026 Kyle Zantos: the
+>   patterns to flag on sight in §1, and exits lighter than entrances in §3.
+> - **Leonxlnx/taste-skill** (`assets/motion/motion.css`), Copyright (c) 2026
+>   Leonxlnx: hover out shorter than hover in in §3, the menu intent delay in §4,
+>   and press feedback under reduced motion in §8.
+> - **nextlevelbuilder/ui-ux-pro-max-skill** (`data/ux-guidelines.csv` row 119),
+>   Copyright (c) 2024 Next Level Builder: state never waits on a transition
+>   event, in §5.
 
 ---
 
@@ -39,6 +52,21 @@ one, on anything touched repeatedly.
 
 Motion also competes with the host. A sheet lives inside someone's notes; it
 should not behave more energetically than the app around it.
+
+### Patterns to flag on sight
+
+These are the habits generated interfaces fall into. A single deliberate use
+can be fine; the finding is the pattern repeated, so each row gives the count
+that makes it a finding.
+
+| Pattern | Finding when |
+| --- | --- |
+| A looping pulse, glow or breathing animation on a status mark or badge | Any instance. A state is shown by a static mark, never by something that keeps moving |
+| The same hover scale on different kinds of component | 3 or more component types share it with nothing to tell them apart |
+| A staggered entrance on a list, table or group of cards | Any instance on a sheet. A sheet re-renders on every change to its note, so a stagger plays again each time |
+| Overshoot or bounce on a utility control (select, popover, toggle, form) | Any instance. Overshoot reads as play, and these are tools |
+| An entrance animation on a heading, a label or body text | Any instance. Text appears at once |
+| The same fade-and-slide on every element that appears | 4 or more distinct components share identical values |
 
 ## 2. Easing
 
@@ -72,6 +100,13 @@ cubic-bezier(0.77, 0, 0.175, 1)     /* strong ease-in-out */
 longer where it is deliberately slow: judge those on whether the element still
 answers the press without a wait, not against this number.
 
+**Leaving is lighter than arriving.** An exit travels less and runs shorter than
+the entrance it mirrors, because the user's attention has already moved on: a
+popover that came in over 8px leaves over 4px or simply fades, and a hover that
+comes in over 150ms goes out over about 120ms. An exit as large as its entrance
+competes with whatever replaces it. The exception is an exit that is itself the
+news, such as a deletion the user should notice.
+
 ## 4. Physicality
 
 - **Never `scale(0)`.** Start at `0.9` to `0.97` with `opacity: 0`. Nothing real
@@ -80,6 +115,13 @@ answers the press without a wait, not against this number.
   A cell popover grows out of its cell. Centred modals are the exception.
 - **Press feedback** is `transform: scale(0.97)` with a 160ms `ease-out`. Subtle,
   between 0.95 and 0.98.
+- **Hover-opened menus and tooltips wait, then stop waiting.** The first one
+  waits about 150ms of hover before it opens, so a pointer crossing the sheet
+  does not set off every menu on its path. Once one is open, its neighbours
+  swap in at once, with no delay and no entrance. Set the duration and delay to
+  0 but keep the properties listed, so a panel already part-way through its fade
+  finishes instead of snapping. Native `title` tooltips are the host's and out
+  of scope; this governs anything the plugin draws itself.
 
 ## 5. Interruptibility
 
@@ -92,6 +134,14 @@ a transition.
 The same principle governs gestures: a value being animated has to be grabbable
 at any instant, and must continue from where it currently is rather than
 snapping to a start.
+
+**State never waits for the animation.** Set the final state (the stored value,
+`aria-pressed`, the class that says what is selected) at the moment of the
+input, and let the transition only show it. Code that sets state in a
+`transitionend` or `animationend` handler breaks when a second press interrupts
+the first: the event fires late, for the wrong value, or never, because a
+transition that is retargeted or removed may not fire it at all. Reduced motion
+and a `display: none` ancestor also skip the event entirely.
 
 ## 6. Performance
 
@@ -123,6 +173,15 @@ The vocabulary `src/interaction/` implements. Judge a new gesture against it.
 opacity and colour transitions that aid comprehension. Remove movement and
 position change. Every animated rule needs its companion block.
 
+**A press still has to show.** Removing the `scale(0.97)` must not remove the
+only sign that a press landed. Under `reduce`, swap the movement for a deeper
+tone, for example a fill mixed a quarter of the way towards the background with
+`color-mix`, so the control still answers the press without moving.
+
+Anything that moves for more than 5 seconds on its own needs a way to pause it
+(WCAG 2.2.2). A sheet should have nothing of the kind; if one appears, that is
+the first finding.
+
 Gate hover-triggered motion behind `@media (hover: hover) and (pointer: fine)`:
 touch fires a false hover on tap.
 
@@ -132,7 +191,8 @@ Being precise is the difference between a finding that can be acted on and one
 that cannot.
 
 **Entrances**: fade in, slide in, scale in, pop in (with overshoot), reveal.
-**Timing**: duration, delay, stagger, orchestration, interpolation, fill mode.
+**Timing**: duration, delay, intent delay, stagger, orchestration,
+interpolation, fill mode.
 **Transforms**: translate, scale, rotate, transform origin, origin-aware.
 **Between states**: crossfade, morph, layout animation, continuity transition,
 direction-aware transition, accordion.
