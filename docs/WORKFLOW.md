@@ -217,6 +217,13 @@ For anything visual, `npm run harness:calibrate` once per Obsidian version, then
 `npm run harness:shot` and **look at the PNGs**. A review that reads CSS instead
 of looking invents findings and misses real ones.
 
+**A vault check's shots and colour reads run in four combinations**: Obsidian's
+default theme and ITS Theme, each light and dark, through the one helper
+`vault-check/theme-matrix.mjs`, which applies a theme without writing the
+vault's config. A behaviour assertion that colour cannot change may run once.
+ITS Theme is there because TTRPG players use it widely, and issue 6 was found
+in it first (`docs/features/vault-check.md` § The theme matrix).
+
 ## Rules of thumb
 
 - A rule worth having is worth checking. Prose decays; `contract.test.ts` and

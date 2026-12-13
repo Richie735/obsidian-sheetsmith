@@ -31,7 +31,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { connectCli, parseOutput, runCli } from './obsidian-cli.mjs';
 import * as drive from './drive.mjs';
+import { SHOWN_BOUND_MS, waitForShown } from './focus-wait.mjs';
 import { describeLeaves, isWatched, surplusLeaves } from './leaves.mjs';
+import { readState } from './theme-matrix.mjs';
 import {
 	backupStore,
 	createdProblem,
@@ -131,6 +133,22 @@ async function checkIdentity(store) {
 			'A backup from a run that never restored is still in vault-check/out/backup. ' +
 				'Check the vault, then put it back with:\n  ' +
 				how.join('\n  '),
+		);
+	}
+
+	// **The window shown**, read through the run's own channel
+	// (`focus-wait.mjs`), before anything is touched. Focus is printed with
+	// each reading but never refused on: read from outside, it follows the
+	// last reload or input, not the owner's click.
+	print('Window: waiting for it to be shown (focus is logged, not required)');
+	const seen = await waitForShown({
+		read: () => cli.evaluate('({ hidden: document.hidden, focused: document.hasFocus() })'),
+		log: (line) => print(`  window ${line}`),
+	});
+	if (!seen.shown) {
+		await decline(
+			`The Obsidian window was not shown within ${SHOWN_BOUND_MS / 1000}s. ` +
+				'Bring it to the front and run again.',
 		);
 	}
 	return { vault, name, cli, debuggerWasAttached };
@@ -259,6 +277,13 @@ async function unwatchVault(evaluate) {
 	}
 }
 
+/** The window's theme as a line, from the theme matrix's own read (`readState`). */
+const windowTheme = async (evaluate) => {
+	const state = await readState({ evaluate });
+	const scheme = state.scheme === 'neither' ? 'neither' : `theme-${state.scheme}`;
+	return `loaded "${state.css || 'default'}", body ${scheme}, cssTheme config "${state.config || 'default'}"`;
+};
+
 /** A failed expectation, worded as what was read against what was expected. */
 function expect(actual, expected, what) {
 	const same = JSON.stringify(actual) === JSON.stringify(expected);
@@ -284,6 +309,7 @@ async function main() {
 	}
 	const { vault, name, cli, debuggerWasAttached } = identity;
 	print(`Vault: ${name}`);
+	print(`Theme at the start: ${await windowTheme(cli.evaluate)}`);
 
 	// The checks' context is gated: once a signal has started the restore, a
 	// check still in flight must not type into the app behind it, or it could
@@ -376,6 +402,7 @@ async function main() {
 			// is detached.
 			await drive.wait(drive.SETTLE_MS);
 			await attempt('reading the vault events', () => unwatchVault(direct.evaluate));
+			await attempt('reading the theme', async () => print(`Theme at the end: ${await windowTheme(direct.evaluate)}`));
 			if (!debuggerWasAttached) await attempt('detaching the debugger', () => direct.command('dev:debug', { off: true }));
 
 			print('');

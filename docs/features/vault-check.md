@@ -71,6 +71,11 @@ vault-check/
   vault-guard.mjs    the vault identity check, the backup, and the hash manifest
   drive.mjs          real input, finding a control, polling the note, pane width,
                      screenshots
+  theme-matrix.mjs   the four theme combinations every shot and colour read
+                     runs in, applied without writing the vault (below)
+  contrast.mjs       the colour reader every contrast check uses, off computed
+                     styles, and its dropdown application, closed and open
+  focus-wait.mjs     the preflight's wait for the window to be shown
   vault-guard.test.mjs
   obsidian-cli.test.mjs
   checks/
@@ -199,7 +204,23 @@ can run while the owner works.
    - `app.vault.adapter.basePath` does not realpath to the variable;
    - `.obsidian/plugins/sheetsmith` in that vault is not a symlink resolving to
      this repository;
-   - `vault-check/out/` holds a backup from a run that never restored.
+   - `vault-check/out/` holds a backup from a run that never restored;
+   - the app's window is not shown within 120s (`focus-wait.mjs`). Once the
+     vault is known to be the test vault, the runner reads `document.hidden`
+     and `document.hasFocus()` through `dev:cdp` every 2s and prints each
+     reading as a `window` line, but refuses only a hidden window. Focus is
+     logged and never refused on: `document.hasFocus()` read from outside the
+     window follows the last reload or input, not the owner's click (the
+     owner activated the window by hand and both `dev:cdp` and `obsidian
+     eval` still read it false), so a focus gate refused a window that was in
+     front. A check that needs focus asserts it where it matters, as
+     `snapshot-compare.mjs`'s forced-colors step does. `focus-wait.test.mjs`
+     holds the polling with a stand-in clock.
+
+   The runner also prints the window's theme before the first check and after
+   the restore (`Theme at the start:` and `Theme at the end:`): the theme the
+   app has loaded, the body's scheme class and the theme its config names, so
+   a run shows that the theme matrix put the window back.
 
    The symlink condition is what marks a dev vault, since a real vault installs
    the plugin as a copy. The leftover backup condition prints the command to put
@@ -382,6 +403,72 @@ Untrained.
 - When the restore fails, the run exits 3. The backup stays in
   `vault-check/out/backup/` and the next run is refused until it is dealt with.
   This is the one state that needs the owner, and the message says so.
+
+## The theme matrix
+
+Added for GitHub issue 6 (a dropdown's open list unreadable in light mode,
+reported in ITS Theme and reproduced in the default theme). Bug route, so no
+feature doc of its own; the rule and its mechanism live here.
+
+**The rule.** A check that takes a shot, or reads a colour or a contrast, runs
+it in four combinations: Obsidian's default theme and ITS Theme, each light and
+dark, named `default-light`, `default-dark`, `its-light` and `its-dark`. A
+behaviour assertion that colour cannot change may run once. ITS Theme joins the
+default because it is widely used by TTRPG players, which is who this plugin is
+for. `docs/WORKFLOW.md` § Gates carries the rule.
+
+**One helper, `theme-matrix.mjs`.** `withThemeMatrix(ctx, each)` calls
+`each(combo)` once per combination, theme by theme so ITS Theme's stylesheet is
+loaded once for both its schemes, and a shot is named
+`shotName(base, combo)`, the check's name then the combination's. It replaced
+the hand-rolled light and dark loops in `character-snapshots.mjs` and
+`snapshot-compare.mjs`; every shot those checks took in two schemes they now
+take in four, so their PNG names end in the combination's slug rather than
+`-light` or `-dark`. The enumeration, the names and the order of the switches,
+the restore after a throw included, are held by `theme-matrix.test.mjs`.
+
+**Switching a theme writes nothing.** Read in the app's own code (1.15.1):
+`app.customCss.setTheme(name)` writes `cssTheme` to `.obsidian/appearance.json`
+and then loads the theme, by setting `customCss.theme` and calling
+`customCss.loadTheme()`, which reads `.obsidian/themes/<name>/theme.css` and
+puts it in the app's theme `<style>` element. The helper does only the second
+half. The scheme is the body's `theme-light` or `theme-dark` class, as the
+checks always swapped it, and `css-change` is triggered after each switch as
+the app's own `updateTheme` does, so a view that re-picks a colour on that
+event (`pickTagText`) is read as a reader would see it. Each switch then
+asserts that the theme the app has is the one asked for, that its stylesheet is
+non-empty for ITS Theme and empty for the default, and that `cssTheme` still
+reads what it read before the matrix, which would catch a switch that
+persisted. The window's state is put back in a `finally`, reloading the found
+theme's stylesheet unless it is certainly the one loaded.
+
+**The vault guard covers this.** The manifest hashes every file in the vault
+but `.obsidian/workspace.json`, `.obsidian/workspace-mobile.json` and the
+plugin symlink, so `.obsidian/appearance.json` and the theme folders are in it:
+a matrix that wrote either would fail the verify with exit 3, naming the file.
+
+**The fixture.** ITS Theme 1.4.22 installed in `.obsidian/themes/ITS Theme/`
+and not selected, with the default theme active. The matrix refuses a
+combination, naming how to install it, where the theme is missing, rather than
+reading the default twice.
+
+**An open `<select>` list is read, not photographed** (`contrast.mjs`). On
+macOS the list is a native menu: a page capture does not hold it, and a real
+press opens it and blocks the run (`checks/snapshot-compare.mjs`). On Windows
+and Linux Chromium draws the list itself from each option's computed `color`,
+`-webkit-text-fill-color` and `background-color`, so those are read, and the
+ratio is computed with the text's alpha laid over its background, the select's
+and the window's `Canvas` in its colour scheme. A shot shows the closed face.
+So the list's contrast is proven on every platform as the colours the page
+hands the list, and its pixels on Windows and Linux only by reasoning.
+
+**Issue 6's check, `checks/dropdown-contrast.mjs`**, on `Characters/Harness
+populated.md`: every dropdown on the sheet, in the modifier form, and in the
+layout editor (as it opens, then with *Inventory* and *Heritage* chosen) reads
+at least 4.5:1 closed and open in all four combinations, each shot; and under
+forced colors no face is drawn, every option is left to the mode, and every
+reading holds. The compare banner's snapshot switch is read in
+`snapshot-compare.mjs`, in its panel contrast step and its forced-colors step.
 
 ## Config fields
 

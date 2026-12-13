@@ -1010,6 +1010,38 @@ body {
 	-webkit-text-fill-color: transparent;
 }
 
+/* **The open list keeps its text** (issue 6). An option and a group label
+   inherit `color` and `-webkit-text-fill-color` from their select, so the rule
+   above made every faced select's list transparent: on Windows and Linux,
+   where Chromium draws the list from these styles, it read 1:1 on its own
+   background in both themes. macOS draws a native menu instead. So the list
+   takes back the colours the app gives a dropdown's options, explicitly:
+   `--text-normal` on `--background-primary`, the background `app.css`'s
+   `.dropdown option` sets, here set for every faced select whether it carries
+   `dropdown` or not, so the text is never judged against a background the
+   plugin did not choose. A disabled option, the stray word a menu carries,
+   reads muted rather than the engine's own grey.
+
+   **Outside forced colors only**, so the mode is exactly as it was. The mode
+   forces `color` and not the fill, and a fill of `currentcolor` resolves
+   against the colour before it was forced: measured in Chromium, a light
+   theme's `--text-normal` fill on the mode's black. There the select's own
+   text is already back (below), and the list inherits it as before. Both
+   selectors written out rather than in `:is()`: the stylesheet's guards split
+   selector lists on commas. */
+@media (forced-colors: none) {
+	.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option,
+	.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced optgroup {
+		color: var(--text-normal);
+		-webkit-text-fill-color: currentcolor;
+		background-color: var(--background-primary);
+	}
+
+	.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option:disabled {
+		color: var(--text-muted);
+	}
+}
+
 /* **In forced colors the face goes and the select's own text returns**, the
    link layer's departure for its reason: the mode repaints `transparent` text,
    so the two would draw the value twice. Both properties are put back to the
@@ -5904,6 +5936,19 @@ body {
 
 	.sheetsmith-view .sheetsmith-snapshot-switch-select:focus-visible {
 		outline-color: Highlight;
+	}
+
+	/* **The list does not opt out with its select** (issue 6).
+	   `forced-color-adjust` and the transparent text both inherit, so the
+	   open list was drawn in nothing on Windows and Linux. It goes back to the
+	   mode, and its text and fill are keywords, as this select's colours are:
+	   a fill the mode does not force has to name the system's own text. */
+	.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option,
+	.sheetsmith-view .sheetsmith-snapshot-switch > .sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced optgroup {
+		forced-color-adjust: auto;
+		color: CanvasText;
+		-webkit-text-fill-color: CanvasText;
+		background-color: Canvas;
 	}
 }
 
@@ -14735,8 +14780,11 @@ a.sheetsmith-notice-action {
    looking at". Its name and its field values are struck and muted, on the
    summary line and in the body's field block alike, muted as an added
    component's placeholder is; its body prose is neither. `--text-muted` on the
-   record's surface measures at least 4.5:1 in both themes (the vault check
-   measures it). Gone under Clean. */
+   record's surface measures at least 4.5:1 in Obsidian's default theme, light
+   and dark, and in ITS Theme dark (`npm run vault:check -- snapshot-compare`).
+   ITS Theme light is the exception: the theme's own muted reads 4.23:1 there,
+   held as a named exception in that check (`docs/BACKLOG.md`, a theme's
+   `--text-muted` under 4.5:1). Gone under Clean. */
 /* The value, never the field's label: a strike on the field itself reaches its
    label too, since a field's children are flex items and a line-through
    propagates into them where a `none` on the label cannot undo it. So the

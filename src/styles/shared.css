@@ -783,6 +783,38 @@
 	-webkit-text-fill-color: transparent;
 }
 
+/* **The open list keeps its text** (issue 6). An option and a group label
+   inherit `color` and `-webkit-text-fill-color` from their select, so the rule
+   above made every faced select's list transparent: on Windows and Linux,
+   where Chromium draws the list from these styles, it read 1:1 on its own
+   background in both themes. macOS draws a native menu instead. So the list
+   takes back the colours the app gives a dropdown's options, explicitly:
+   `--text-normal` on `--background-primary`, the background `app.css`'s
+   `.dropdown option` sets, here set for every faced select whether it carries
+   `dropdown` or not, so the text is never judged against a background the
+   plugin did not choose. A disabled option, the stray word a menu carries,
+   reads muted rather than the engine's own grey.
+
+   **Outside forced colors only**, so the mode is exactly as it was. The mode
+   forces `color` and not the fill, and a fill of `currentcolor` resolves
+   against the colour before it was forced: measured in Chromium, a light
+   theme's `--text-normal` fill on the mode's black. There the select's own
+   text is already back (below), and the list inherits it as before. Both
+   selectors written out rather than in `:is()`: the stylesheet's guards split
+   selector lists on commas. */
+@media (forced-colors: none) {
+	.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option,
+	.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced optgroup {
+		color: var(--text-normal);
+		-webkit-text-fill-color: currentcolor;
+		background-color: var(--background-primary);
+	}
+
+	.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option:disabled {
+		color: var(--text-muted);
+	}
+}
+
 /* **In forced colors the face goes and the select's own text returns**, the
    link layer's departure for its reason: the mode repaints `transparent` text,
    so the two would draw the value twice. Both properties are put back to the
