@@ -50,10 +50,36 @@ export const COMPARE_REMOVED = 'sheetsmith-compare-removed';
 /** The longest current value a tag reads out; a longer one reads *Changed*. */
 const TAG_LIMIT = 8;
 
-/** One place the banner's **Previous** and **Next** step to. */
+/** One place the banner's **Previous**, **Next** and **Changes** list step to. */
 export interface ComparePlace {
 	element: HTMLElement;
 	kind: 'changed' | 'added' | 'removed';
+	/**
+	 * What the Changes list calls it: the component's label, or *label · part*
+	 * where the part has a name of its own that differs from the label
+	 * (`docs/features/snapshot-banner.md` § Where a place's name comes from).
+	 */
+	name: string;
+	/** What the sheet says about it, in the tag's own words. */
+	detail: string;
+}
+
+/** What a struck record's hidden words say, and what its list row says. */
+const NOT_IN_SNAPSHOT = 'Not in this snapshot';
+
+/**
+ * A changed place's category in words: *Changed · now 7* where the tag reads
+ * *Now 7*, and *Changed* where it reads *Changed*. Built from the tag's own
+ * words, so the list and the sheet cannot disagree.
+ */
+function changedDetail(now: string | null): string {
+	const tag = tagOf(now);
+	return tag.text === 'Changed' ? 'Changed' : `Changed · ${tag.spoken}`;
+}
+
+/** A place's name: the label, joined to its part's own name where that differs. */
+function placeName(label: string, part: string | null): string {
+	return part === null || part === label ? label : `${label} · ${part}`;
 }
 
 /** What the pass found on the sheet, for the banner and its key. */
@@ -89,20 +115,29 @@ export function applyCompareMarks(root: HTMLElement, compared: readonly Compared
 			seen.add(first);
 			if (mark.kind === 'added') {
 				first.classList.add(COMPARE_STRUCK);
-				say(nameOf([first]), 'Not in this snapshot');
-				places.push({ element: first, kind: 'added' });
+				// Read before the hidden words join the name, or they would be read as part of it.
+				const name = placeName(label, partLabel(first, mark.part));
+				say(nameOf([first]), NOT_IN_SNAPSHOT);
+				places.push({ element: first, kind: 'added', name, detail: NOT_IN_SNAPSHOT });
 				continue;
 			}
 			if (mark.kind === 'removed') {
 				// Drawn as it was, with the changed tag's look and no tint: the
 				// tag's name carries what a struck record's hidden words carry.
 				first.classList.add(COMPARE_REMOVED);
-				drawTag(rowOf(first), partLabel(first, mark.part) ?? label, REMOVED_TAG, true);
-				places.push({ element: first, kind: 'removed' });
+				const part = partLabel(first, mark.part);
+				drawTag(rowOf(first), part ?? label, REMOVED_TAG, true);
+				places.push({ element: first, kind: 'removed', name: placeName(label, part), detail: REMOVED_TAG.text });
 				continue;
 			}
-			paintChanged(first, mark, partLabel(first, mark.part) ?? label, mark.part === null);
-			places.push({ element: first, kind: 'changed' });
+			const part = partLabel(first, mark.part);
+			paintChanged(first, mark, part ?? label, mark.part === null);
+			places.push({
+				element: first,
+				kind: 'changed',
+				name: placeName(label, part),
+				detail: changedDetail(mark.now),
+			});
 		}
 	}
 	places.sort((left, right) =>
@@ -120,7 +155,7 @@ export function applyCompareMarks(root: HTMLElement, compared: readonly Compared
 function paintChanged(box: HTMLElement, mark: CompareMark, label: string, whole: boolean): void {
 	const host = whole ? placementTagHost(box) : box;
 	box.classList.add(COMPARE_BOX);
-	// A box a form is in already carries its form's colour, which Hide marks
+	// A box a form is in already carries its form's colour, which Clean
 	// shows; the stylesheet draws the accent over it while marks show.
 	if (!box.classList.contains(IN_PLAY_BOX)) box.setAttribute(TINT_ATTRIBUTE, 'accent');
 	drawTag(host, label, tagOf(mark.now));

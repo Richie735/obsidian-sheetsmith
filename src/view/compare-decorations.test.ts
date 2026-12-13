@@ -74,6 +74,7 @@ describe('a changed box', () => {
 		expect(tags[0]?.getAttribute('aria-label')).toBe('Level: now 7');
 		expect(tags[0]?.getAttribute('title')).toBe('Now: 7');
 		expect(places.map((place) => place.element)).toEqual([box]);
+		expect(places.map(({ name, detail }) => [name, detail])).toEqual([['Level', 'Changed · now 7']]);
 	});
 
 	it("marks a whole placement on its component's frame, never on the label above it", () => {
@@ -226,6 +227,7 @@ describe('parts', () => {
 		]);
 
 		expect(places.map((place) => place.element)).toEqual([dex]);
+		expect(places.map(({ name, detail }) => [name, detail])).toEqual([['Abilities · DEX', 'Changed · now 16']]);
 		expect(dex.querySelector(`.${COMPARE_MARK}`)?.getAttribute('aria-label')).toBe('DEX: now 16');
 		expect(root.querySelectorAll(`.${COMPARE_BOX}`)).toHaveLength(1);
 	});
@@ -242,6 +244,22 @@ describe('parts', () => {
 			' Added since this snapshot',
 		);
 		expect(places).toEqual([]);
+	});
+
+	it('names a place by its label alone where its part has no name, or the same one', () => {
+		const root = grid('hp', 'notes');
+		const same = part(root, 'hp', 'Hit points', 'Hit points');
+		const box = cellOf(root, 'notes').firstElementChild as HTMLElement;
+		box.setAttribute(COMPARE_PART_ATTRIBUTE, 'body');
+		const { places } = applyCompareMarks(root, [
+			{ id: 'hp', label: 'Hit points', marks: [{ part: 'Hit points', kind: 'changed', now: 'a long value now' }] },
+			{ id: 'notes', label: 'Notes', marks: [{ part: 'body', kind: 'changed', now: '' }] },
+		]);
+		expect(places.map((place) => place.element)).toEqual([same, box]);
+		expect(places.map(({ name, detail }) => [name, detail])).toEqual([
+			['Hit points', 'Changed'],
+			['Notes', 'Changed'],
+		]);
 	});
 
 	it('strikes added records and tags removed ones Now removed, in reading order', () => {
@@ -263,6 +281,12 @@ describe('parts', () => {
 		]);
 
 		expect(places.map((place) => place.element)).toEqual([first, tough, added]);
+		// What the Changes list calls each, in the sheet's own words.
+		expect(places.map(({ name, detail }) => [name, detail])).toEqual([
+			['Features · Second wind', 'Changed'],
+			['Features · Tough', 'Now removed'],
+			['Features · Indomitable', 'Not in this snapshot'],
+		]);
 		expect(added.classList.contains(COMPARE_STRUCK)).toBe(true);
 		expect(tough.classList.contains(COMPARE_REMOVED)).toBe(true);
 		expect(added.querySelector(`[${COMPARE_NAME_ATTRIBUTE}]`)?.textContent).toContain('Not in this snapshot');
