@@ -87,7 +87,15 @@ by fill strength, with no glyph or shape behind it; does text on a mixed fill
 clear 4.5:1 in *both* themes; does a derived size land under 10px; does
 `sheet-large-text` truncate more, reorder the hierarchy, or overflow; does a
 stacked control's gap stay wider than its hit target reaches; does tab order
-still walk the sheet in the order the eye does once it has reflowed.
+still walk the sheet in the order the eye does once it has reflowed; does a new
+gesture have a route that needs no drag; does focus stay visible with a pinned
+bar showing; does anything clip under text-spacing overrides.
+
+**What `reference/motion.md` adds**, when the change touches anything that
+moves: check its table of patterns to flag on sight first, since those are
+findings without further argument; then does state get set on the input rather
+than on `transitionend`; is each exit lighter than its entrance; does a press
+still show under reduced motion.
 
 **Settings.** Does a new config field read as a setting or as a form field
 dumped in a list; is its description a consequence or a restatement; do the
