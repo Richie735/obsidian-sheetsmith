@@ -45,6 +45,7 @@ import { PAGE_HELPERS } from '../contrast.mjs';
 import { clickAt, inComponent, noteBytes, press, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
 import { combinations, shotName, THEMES, withThemeMatrix } from '../theme-matrix.mjs';
 import { backToNow, enterCompare, SNAPSHOTS_MODAL } from '../compare-drive.mjs';
+import { apply, APPLY, confirmation, MODAL, REASON, stored, TRIGGERS, undo, UNDO } from '../trigger-drive.mjs';
 import { sha256 } from '../vault-guard.mjs';
 
 const NAME = 'Ilse';
@@ -70,8 +71,6 @@ const ROOT = `${SHEET}.view.containerEl`;
 const HANDLE = 'window.__sheetsmithTriggerCheck';
 const OPEN_BOUND_MS = 10000;
 
-const TRIGGERS = ['Long rest', 'Clear stress', 'Downtime', 'Unbound'];
-const REASON = 'Nothing on this sheet resets on Unbound.';
 /** The trigger list's description, as `editor/trigger-list-field.ts` writes it. */
 const DESCRIPTION =
 	'The named events this layout resets on, one per line. A sheet lists them, in this order, under Reset triggers in its header. A component binds to one in its own settings above.';
@@ -89,10 +88,6 @@ const actionShown = (ctx, root = ROOT) =>
 const MENU = `[...document.querySelectorAll('.menu')].find((menu) => menu.querySelector('.sheetsmith-trigger-reason') !== null)`;
 const itemOf = (name) =>
 	`[...(${MENU}?.querySelectorAll('.menu-item') ?? [])].find((item) => (item.querySelector('.sheetsmith-trigger-name')?.textContent ?? item.querySelector('.menu-item-title')?.textContent) === ${JSON.stringify(name)})`;
-
-const MODAL = `document.querySelector('.modal-container')`;
-const APPLY = `${MODAL}?.querySelector('.mod-warning')`;
-const UNDO = `[...document.querySelectorAll('.notice')].filter((el) => el.textContent.includes('applied.'))`;
 
 const modals = (ctx) => ctx.evaluate(`document.querySelectorAll('.modal-container').length`);
 
@@ -116,24 +111,6 @@ async function choose(ctx, name) {
 	await openMenu(ctx);
 	await clickAt(ctx, itemOf(name), `the menu's ${name}`);
 	return confirmation(ctx);
-}
-
-/** The open confirmation's text, once one is open. */
-const confirmation = (ctx) =>
-	until(() => ctx.evaluate(`${MODAL}?.textContent ?? null`), OPEN_BOUND_MS, 'No confirmation opened.');
-
-/** A fenced value in the note on disk, by section label and key. */
-function stored(ctx, label, key) {
-	const text = noteBytes(ctx, note).toString('utf8');
-	const section = text.split(`## ${label}\n`)[1]?.split('\n## ')[0] ?? '';
-	return section.match(new RegExp(`^${key}: (.*)$`, 'm'))?.[1] ?? null;
-}
-
-/** Press **Apply**, and wait for the note on disk to change. */
-async function apply(ctx) {
-	const before = noteBytes(ctx, note);
-	await clickAt(ctx, APPLY, 'Apply');
-	await until(() => !noteBytes(ctx, note).equals(before), WRITE_BOUND_MS, 'Apply wrote nothing.');
 }
 
 /** Open a file in a tab of its own, kept at `HANDLE`, and wait for `type`. */
@@ -456,8 +433,7 @@ export const checks = [
 			ctx.log(`confirmation: ${await ctx.shotOf(`${MODAL}?.querySelector('.modal')`, 'confirmation')}`);
 			await apply(ctx);
 			ctx.expect(stored(ctx, 'Hit points', 'current'), '10', 'Hit points reads 10');
-			await clickAt(ctx, `${UNDO}.at(-1)?.querySelector('a.sheetsmith-notice-action')`, 'Undo');
-			await until(() => noteBytes(ctx, note).equals(ctx.original), WRITE_BOUND_MS, 'Undo did not put the note back.');
+			await undo(ctx);
 			ctx.expect(stored(ctx, 'Hit points', 'current'), '4', 'Hit points reads 4 again');
 		},
 	},

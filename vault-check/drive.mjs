@@ -38,8 +38,12 @@ export const WRITE_BOUND_MS = 8000;
  */
 export const SETTLE_MS = 4000;
 
-/** How long a sheet may take to open and draw its components. */
-const OPEN_BOUND_MS = 10000;
+/**
+ * How long a sheet may take to open and draw its components, and the bound a
+ * check waits on a view, a menu or a modal to open. Exported so a check reads
+ * this one number; the older private copies are a `docs/BACKLOG.md` row.
+ */
+export const OPEN_BOUND_MS = 10000;
 
 /** How often a poll looks again. */
 const POLL_MS = 100;
