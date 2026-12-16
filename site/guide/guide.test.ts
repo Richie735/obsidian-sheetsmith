@@ -46,6 +46,15 @@ describe("a guide page's steps", () => {
 		expect(snapshots).toContain(`**${TEXT.markedMode}** to show the marks again`);
 	});
 
+	it('name the reset trigger doors in their own words', () => {
+		expect(page('recipes')).toContain(
+			`Where the header is hidden, **${TEXT.startResetTrigger}** in the command palette offers the same list.`,
+		);
+		expect(page('recipes')).toContain(
+			`a sheet offers its triggers from **${TEXT.resetTriggers}**, the flame-and-kindling icon in its header, and from **${TEXT.startResetTrigger}** in the command palette.`,
+		);
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);

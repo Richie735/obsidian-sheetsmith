@@ -38,8 +38,12 @@ export const WRITE_BOUND_MS = 8000;
  */
 export const SETTLE_MS = 4000;
 
-/** How long a sheet may take to open and draw its components. */
-const OPEN_BOUND_MS = 10000;
+/**
+ * How long a sheet may take to open and draw its components, and the bound a
+ * check waits on a view, a menu or a modal to open. Exported so a check reads
+ * this one number; the older private copies are a `docs/BACKLOG.md` row.
+ */
+export const OPEN_BOUND_MS = 10000;
 
 /** How often a poll looks again. */
 const POLL_MS = 100;
@@ -330,12 +334,27 @@ const KEYS = {
 	ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
 	ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
 	ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
+	p: { key: 'p', code: 'KeyP', windowsVirtualKeyCode: 80 },
 };
 
-/** Press and release one key: Enter, Escape, Tab, or an arrow. */
-export async function press(ctx, name) {
-	const key = KEYS[name];
-	if (key === undefined) throw new Error(`No key "${name}"; want one of ${Object.keys(KEYS).join(', ')}.`);
+/**
+ * CDP's modifier bit for the app's Mod: Meta on macOS, Control elsewhere, read
+ * off the runner's own platform. That is right only because the runner attaches
+ * to an Obsidian on this machine; a remote app on another platform would get
+ * the wrong chord.
+ */
+// Assumes Obsidian runs on the same machine as the runner.
+const MOD = process.platform === 'darwin' ? 4 : 2;
+
+/**
+ * Press and release one key: Enter, Escape, Tab, an arrow, or a letter a chord
+ * needs. `mod` holds the app's Mod down with it, for a chord such as Mod+P;
+ * without it the events are exactly the bare key's.
+ */
+export async function press(ctx, name, { mod = false } = {}) {
+	const bare = KEYS[name];
+	if (bare === undefined) throw new Error(`No key "${name}"; want one of ${Object.keys(KEYS).join(', ')}.`);
+	const key = mod ? { ...bare, modifiers: MOD } : bare;
 	await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
 	await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
 }

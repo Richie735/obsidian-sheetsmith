@@ -351,6 +351,9 @@ A command would be the cheap door if the owner later wants one, and it is under
 the app's own CSS is the authority on what it draws, and the evidence above is
 from it.
 
+Closed before 0.13.0 ships by the **Start a reset trigger** command
+(`docs/features/reset-triggers-command.md`).
+
 ### Pressing
 
 Every item's `onClick` calls `pressTrigger(name, prepared, env)` through the
@@ -801,8 +804,8 @@ the check needs (§ Vault check). One `refactor:` does come before the feat:
 - **A trigger that counts as well as resets, a round counter, turn-based
   triggers.** Deferred to the 0.14.0 DM screen.
 - **A door for a sheet with no header**, such as a command. The regression it
-  would answer is named under § Where the header has no room. The owner chose
-  one place; a command is the cheap addition if that changes.
+  would answer is named under § Where the header has no room. Built since as
+  the **Start a reset trigger** command (`docs/features/reset-triggers-command.md`).
 - **A fake view header on the layout editor's canvas.** The trigger list's
   description says where triggers appear.
 - **Propagating a trigger rename** to bindings. Already reported, unchanged.

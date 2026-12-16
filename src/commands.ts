@@ -10,6 +10,7 @@ import { toggleLayoutMode } from './view/layout-mode';
 import { drawnViewState, openAsSheet } from './view/open-as-sheet';
 import { SheetView } from './view/sheet-view';
 import { SnapshotView } from './view/snapshot-view';
+import { chooseTrigger } from './view/trigger-chooser';
 
 /**
  * How long the undo/redo confirmation stays on screen.
@@ -172,6 +173,28 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 				workspace.getActiveViewOfType(SheetView) ?? workspace.getActiveViewOfType(SnapshotView);
 			if (!view?.file) return false;
 			if (!checking) view.openAsMarkdown();
+			return true;
+		},
+	});
+
+	// The header's **Reset triggers** menu, through a second door: the palette
+	// does not depend on the header, so it reaches a sheet docked in a sidebar,
+	// in the phone's drawer, or with **Show tab title bar** off
+	// (`docs/features/reset-triggers-command.md`). Offered exactly where the
+	// action is shown, by the one predicate the view reads for both, and hidden
+	// elsewhere rather than answered with a sentence: the reader who wants it is
+	// looking at a sheet that has triggers. One command with a chooser rather
+	// than one per trigger, whose ids would be free text that comes and goes
+	// with the active sheet. The active sheet only, with no fallback to the
+	// last one focused: the confirmation does not name the character. No
+	// default hotkey and no id prefix, as **Undo layout edit** above records.
+	plugin.addCommand({
+		id: 'start-reset-trigger',
+		name: TEXT.startResetTrigger,
+		checkCallback: (checking) => {
+			const context = plugin.app.workspace.getActiveViewOfType(SheetView)?.offeredTriggers() ?? null;
+			if (context === null) return false;
+			if (!checking) chooseTrigger(plugin.app, context);
 			return true;
 		},
 	});

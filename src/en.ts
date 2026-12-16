@@ -51,6 +51,12 @@ export const TEXT = {
 	 */
 	resetTriggers: 'Reset triggers',
 	/**
+	 * The command that offers the same triggers where the app draws no header
+	 * (`docs/features/reset-triggers-command.md`): its name, and the
+	 * **Rest buttons** recipe that names it (`site/guide/recipes.md`).
+	 */
+	startResetTrigger: 'Start a reset trigger',
+	/**
 	 * Leaving a snapshot compare (`docs/features/snapshot-compare.md`): the
 	 * banner's button, the history action's name while comparing, the sheet's
 	 * pane menu entry, the blocked press's sentence and the guide page.

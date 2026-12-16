@@ -963,7 +963,27 @@ export class SheetView extends TextFileView {
 	 */
 	private showTriggers(context: TriggerContext | null): void {
 		this.triggers = context;
-		this.triggerAction.toggle(context !== null && context.declared.length > 0);
+		this.triggerAction.toggle(this.offersTriggers());
+	}
+
+	/**
+	 * The render on screen's triggers, where it offers any, for the
+	 * **Start a reset trigger** command (`docs/features/reset-triggers-command.md`
+	 * § Design 3); null wherever the header action is hidden. Its `press` is
+	 * this view's `pressTrigger`, so a choice from the command meets the same
+	 * one-confirmation guard as one from the menu.
+	 */
+	offeredTriggers(): TriggerContext | null {
+		return this.offersTriggers() ? this.triggers : null;
+	}
+
+	/**
+	 * Whether the render on screen offers a trigger: the one condition the
+	 * header action's visibility and the command's availability both read, so
+	 * the two cannot disagree.
+	 */
+	private offersTriggers(): boolean {
+		return this.triggers !== null && this.triggers.declared.length > 0;
 	}
 
 	/**
