@@ -3778,6 +3778,29 @@ describe('undo and redo', () => {
 			expect(await harness.raw()).toBe(before);
 		});
 
+		it('removes once when its Remove is confirmed twice in one task, as one step', async () => {
+			// The confirmation's once-guard (`ui/confirm-modal.ts`,
+			// `docs/features/placed-trigger-buttons.md`): the drop is a splice
+			// at an index, so a second run would take the zone after it too.
+			const three = briefed();
+			const forms0 = three.components[0] as unknown as { zones: unknown[] };
+			forms0.zones = [...forms0.zones, { key: 'notes' }];
+			harness = await open(three);
+			const before = await harness.raw();
+			control(harness, 'edit-forms').click();
+			await settle(harness.pane);
+			control(harness, 'forms-zone-scores-remove').click();
+			const remove = document.body.querySelector('.modal-container .mod-warning') as HTMLButtonElement;
+			remove.click();
+			remove.click();
+			await settle(harness.pane);
+			expect(document.body.querySelector('.modal-container')).toBeNull();
+			expect((await forms()).zones).toEqual([{ key: 'vitals' }, { key: 'notes' }]);
+
+			expect(await undo(harness)).toBe(true);
+			expect(await harness.raw()).toBe(before);
+		});
+
 		it('undoes adding a component', async () => {
 			harness = await open();
 			const before = await harness.raw();
