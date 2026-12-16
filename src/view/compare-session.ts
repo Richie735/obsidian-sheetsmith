@@ -273,7 +273,7 @@ export class SheetCompare {
 	 * The sheet in compare: today's layout draws, the snapshot's frozen layout
 	 * computes, and the note's own sheet computes beside it, never drawn, for
 	 * the popovers' *Now* (`docs/features/snapshot-compare.md` § What the sheet
-	 * draws). The chrome goes first, where the trigger bar would; the freeze
+	 * draws). The chrome goes first, above the grid; the freeze
 	 * covers the grid alone. Does nothing on the live sheet.
 	 */
 	draw({ note, layout, link, renderMarkdown, headlineFit, switchFit }: CompareDraw): void {

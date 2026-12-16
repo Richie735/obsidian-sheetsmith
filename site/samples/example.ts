@@ -19,8 +19,8 @@ export interface Example {
 	columns: number;
 	/**
 	 * The layout's reset triggers, where the example binds any. The layout block
-	 * prints them; the example draws no rest button, because the sheet view draws
-	 * the trigger bar and `src/standalone/` does not.
+	 * prints them; the example offers no rest, because the sheet view's header
+	 * offers them and `src/standalone/` draws no header.
 	 */
 	triggers?: string[];
 	/** The layout's function library, where the example needs one. */

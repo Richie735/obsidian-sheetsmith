@@ -33,7 +33,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SheetView } from './sheet-view';
-import { gestureCommit, note, settle, sheetOn } from '../test/sheet-on-note';
+import { chooseTrigger, gestureCommit, note, settle, sheetOn } from '../test/sheet-on-note';
 
 /** The error a cell drew in place of its component, or null. */
 const errorOf = (cell: HTMLElement): string | null =>
@@ -50,11 +50,7 @@ function commitField(input: HTMLInputElement | HTMLTextAreaElement, value: strin
 
 /** Press **Long rest**, confirm it, and let the render settle. */
 async function longRest(view: SheetView): Promise<void> {
-	const root = (view as unknown as { contentEl: HTMLElement }).contentEl;
-	const button = Array.from(root.querySelectorAll('button.sheetsmith-trigger')).find(
-		(one) => one.textContent === 'Long rest',
-	) as HTMLButtonElement;
-	button.click();
+	chooseTrigger(view, 'Long rest');
 	(document.body.querySelector('.modal-container .mod-warning') as HTMLButtonElement).click();
 	await settle();
 }
@@ -211,7 +207,7 @@ describe('refused: Rich text adopting a removed Card’s fenced section', () => 
 	});
 
 	it('leaves the section byte-identical through a reset trigger', async () => {
-		// Triggers already pass over a failed read (`renderTriggers`); pinned here
+		// Triggers already pass over a failed read (`boundTo`); pinned here
 		// for the guard's own case, beside a pool the rest does reset.
 		const source = note(['Armour class', CARD_BODY], ['Hit points', '```sheet\ncurrent: 4\n```\n']);
 		const { view } = await sheetOn(

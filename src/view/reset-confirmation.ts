@@ -22,14 +22,16 @@ type PlannedLines = Pick<PlannedComponent, 'config' | 'bindings'> & {
 /**
  * Ask before applying a planned trigger, listing what it will reset.
  *
- * `onApply` runs only on **Apply**; **Cancel** writes nothing, which is why the
- * plan is made before this opens rather than after.
+ * `onApply` runs only on **Apply**, and once however often it is pressed;
+ * **Cancel** writes nothing, which is why the plan is made before this opens
+ * rather than after. `onClosed` runs when the modal goes, by any route.
  */
 export function openResetConfirmation(
 	app: App,
 	name: string,
 	plan: { readonly components: readonly PlannedLines[] },
 	onApply: () => void,
+	onClosed?: () => void,
 ): void {
 	new ConfirmModal(
 		app,
@@ -37,6 +39,7 @@ export function openResetConfirmation(
 		`Apply ${name}`,
 		onApply,
 		plan.components.map((planned) => resetSummary(name, planned)),
+		onClosed,
 	).open();
 }
 

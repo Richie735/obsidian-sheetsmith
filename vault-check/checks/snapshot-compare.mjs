@@ -108,6 +108,7 @@ import { clickAt, noteBytes, paneState, restorePane, setMobileEmulation, settle,
 import { dropdownsIn, PAGE_HELPERS, readColour, shortfalls } from '../contrast.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 import { sha256 } from '../vault-guard.mjs';
+import { backToNow, comparing, enterCompare, HISTORY, SNAPSHOTS_MODAL } from '../compare-drive.mjs';
 
 /** The character's name, from which every path is derived. */
 const NAME = 'Mira';
@@ -704,10 +705,8 @@ function expectForcedBanner(ctx, forced, where) {
 	ctx.expect(forced.unchecked[0], 'none', `${where}: the unchecked mode draws no outline (${forced.unchecked.join(' ')})`);
 }
 
-/** The open snapshots window. */
-const MODAL = `document.querySelector('.sheetsmith-snapshots-modal')`;
-/** The sheet's history header action. */
-const HISTORY = `${SHEET}.view.containerEl.querySelector('.view-header .view-action[data-icon="history"], .view-header .view-action:has(.lucide-history)')`;
+/** The open snapshots window (`compare-drive.mjs`). */
+const MODAL = SNAPSHOTS_MODAL;
 
 /** How long a view may take to open and draw. */
 const OPEN_BOUND_MS = 10000;
@@ -772,9 +771,6 @@ async function paneMenu(ctx, title) {
 	if (!result.found) throw new Error(`More options offered no ${title}: ${JSON.stringify(result.titles)}.`);
 	return result.titles;
 }
-
-/** Whether the sheet is comparing. */
-const comparing = (ctx) => ctx.evaluate(`${ROOT}.classList.contains('sheetsmith-comparing')`);
 
 /**
  * What the compare's chrome says: the label, the chip's words, the date line,
@@ -1254,34 +1250,6 @@ async function pickSnapshot(ctx, label) {
 /** The Tab set tab named `name`, as an expression. */
 const tabOf = (name) =>
 	`[...${ROOT}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
-
-/** Open the window from the history action and press the row labelled `label`, then wait for compare. */
-async function enterCompare(ctx, label = 'Level 5') {
-	await ctx.evaluate(`app.workspace.setActiveLeaf(${SHEET}, { focus: true })`);
-	await clickAt(ctx, HISTORY, 'the history header action');
-	await until(() => ctx.evaluate(`${MODAL} !== null`), OPEN_BOUND_MS, 'The snapshots window did not open.');
-	await clickAt(
-		ctx,
-		`[...${MODAL}.querySelectorAll('.sheetsmith-snapshots-open')].find((open) => open.querySelector('.sheetsmith-snapshots-row-label')?.textContent === ${JSON.stringify(label)})`,
-		`the ${label} row`,
-	);
-	await until(() => comparing(ctx), OPEN_BOUND_MS, `Pressing ${label} did not put the sheet into compare.`);
-	// **The window is gone, not just closing.** It closes on the press but
-	// animates out, and its container lies over the sheet until it has: a hit
-	// test at 380px once landed on its `.modal-bg` beside Back to now.
-	await until(
-		() => ctx.evaluate(`document.querySelector('.modal-container') === null`),
-		OPEN_BOUND_MS,
-		`The snapshots window was still in the DOM ${OPEN_BOUND_MS / 1000}s after pressing ${label}.`,
-	);
-	await wait(300);
-}
-
-/** Leave by **Back to now** and wait for the live sheet. */
-async function backToNow(ctx) {
-	await clickAt(ctx, `${ROOT}.querySelector('.sheetsmith-compare-back-line')`, 'Back to now');
-	await until(async () => !(await comparing(ctx)), OPEN_BOUND_MS, 'Back to now did not leave compare.');
-}
 
 /** Photograph the sheet's visible pane in every combination of the theme matrix. */
 async function shootThemes(ctx, name) {

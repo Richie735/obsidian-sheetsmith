@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getComponent, listComponentTypes, paletteEntries } from '.';
 import { modifierFootnote, ROW_VALUE_NOTE } from '../editor/list-fields';
 import { RESETS_ON_DESC, TEMP_CLEAR_DESC } from '../editor/reset-field';
+import { TRIGGER_LIST_DESC } from '../editor/trigger-list-field';
 import type { ConfigFieldSpec } from '../types';
 
 /*
@@ -53,13 +54,15 @@ function helpTexts(): [string, string, number][] {
 	 * Editor sentences that sit beside the field help and read as part of it: the
 	 * note under a columns list with a modifier column, in each holder's words,
 	 * the line under a reset's **Also clear temporary points**, the line under
-	 * **Resets on**, and the note under a rows list's **Add row value**.
+	 * **Resets on**, the note under a rows list's **Add row value**, and the
+	 * line under the layout's trigger list.
 	 */
 	out.push(['editor: modifier column note (table)', modifierFootnote('column', 'row', 3), CEILING]);
 	out.push(['editor: modifier field note (record)', modifierFootnote('field', 'record', 3), CEILING]);
 	out.push(['editor: reset temporary points', TEMP_CLEAR_DESC, CEILING]);
 	out.push(['editor: resets on', RESETS_ON_DESC, CEILING]);
 	out.push(['editor: row value note (table)', ROW_VALUE_NOTE, CEILING]);
+	out.push(['editor: trigger list', TRIGGER_LIST_DESC, CEILING]);
 	return out;
 }
 

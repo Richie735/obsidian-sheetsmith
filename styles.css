@@ -337,6 +337,29 @@ body {
 	margin-top: var(--size-4-3);
 }
 
+/* The **Reset triggers** menu's unbound item (`view/trigger-menu.ts`,
+   `docs/features/placed-trigger-buttons.md` § The menu). A menu hangs off the
+   document body, so these are scoped to their own classes, not to the view.
+
+   **Both lines `--text-muted`, the reason quieter by size only.** The app paints
+   a disabled item `--text-faint`, right for a name that repeats an enabled one
+   elsewhere; here the reason is the one place a reader learns why the trigger
+   does nothing, so it is text read back and held to 4.5:1, which faint meets on
+   no surface (`docs/UI.md` § contrast). The name steps up with it so the reason
+   never reads louder than the name it explains. A plugin class rather than the
+   app's `is-disabled`, since the item stays selectable so the keyboard reaches
+   it; the name span is drawn only for an unbound trigger, a bound one's title
+   being its plain name. */
+.sheetsmith-trigger-name {
+	color: var(--text-muted);
+}
+
+.sheetsmith-trigger-reason {
+	display: block;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
 /* ------------------------------------------------------------------------ *
  * The anchored panel (`ui/anchored-panel.ts`).
  *
@@ -5563,18 +5586,8 @@ body {
 
 }
 
-/* Reset triggers (SPEC §6) — the one place a sheet performs an action rather
-   than holding values, so the buttons sit above the grid where they read as
-   the sheet's own controls rather than as part of any component. */
-.sheetsmith-triggers {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--size-2-2);
-	margin-bottom: var(--size-4-3);
-}
-
 /* A snapshot's banner (`docs/features/character-snapshots.md` § The snapshot
-   view, `docs/features/snapshot-banner.md`), where a sheet's trigger bar sits.
+   view, `docs/features/snapshot-banner.md`), above the grid.
    **A panel, not a warning**: a `--background-secondary` fill inside a 1px
    `--background-modifier-border` edge at `--radius-m`, with no colour of its
    own and never the accent (`docs/UI.md` §1, §9). Held to the width the grid
@@ -6056,8 +6069,8 @@ body {
 /* ---------------------------------------------------------------------------
    A snapshot compare's chrome (`docs/features/snapshot-compare.md` § The
    banner, `docs/features/snapshot-banner.md`): two siblings before the grid,
-   where a live sheet's trigger bar sits, drawn as one panel. The banner is the
-   snapshot view's, its top; the controls line below is its footer. None of it
+   drawn as one panel. The banner is the snapshot view's, its top; the
+   controls line below is its footer. None of it
    is frozen, so none of it is undimmed: a disabled **Previous** looks
    disabled. */
 
@@ -6577,39 +6590,6 @@ body {
 }
 
 
-.sheetsmith-trigger {
-	/* Padding: the tablet block at this file's foot. */
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
-	background-color: var(--background-primary);
-	color: var(--text-normal);
-	font-size: var(--font-ui-small);
-	cursor: pointer;
-	transition:
-		background-color 120ms ease,
-		border-color 120ms ease;
-}
-
-.sheetsmith-trigger:hover:not(:disabled) {
-	border-color: var(--interactive-accent);
-	background-color: var(--background-modifier-hover);
-}
-
-/* A declared trigger nothing binds to yet. Shown rather than hidden, so a
-   half-built layout does not read as a broken one.
-
-   **Faint on purpose, and one of the two places a sheet keeps it.** An inactive
-   control is exempt from WCAG 1.4.3's contrast, and this one carries its state
-   in three channels besides the colour: `disabled`, which is announced; an
-   `aria-label` and `title` saying nothing on this sheet resets on it; and no
-   hover answer. Faint is the app's own disabled reading. It measures 2.30:1
-   light and 2.97:1 dark on the button's own `--background-primary`
-   (`docs/features/text-faint-audit.md`, `styles.test.ts` holds the rule). */
-.sheetsmith-trigger:disabled {
-	color: var(--text-faint);
-	cursor: default;
-}
-
 /* The one action a notice carries — **Undo**, or **Copy layout**
    (`ui/undo-notice.ts`'s `offerAction`). Sits inside a Notice, which has its own
    colours to read against. Named for the markup rather than for undo, since the
@@ -6618,13 +6598,6 @@ a.sheetsmith-notice-action {
 	color: inherit;
 	cursor: pointer;
 	text-decoration: underline;
-}
-
-@media (prefers-reduced-motion: reduce) {
-.sheetsmith-trigger {
-		transition: none;
-	}
-
 }
 
 /* ---------------------------------------------------------------------------
@@ -12555,10 +12528,6 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-table-add-button.sheetsmith-table-add-button,
 .sheetsmith-view .sheetsmith-record-add.sheetsmith-record-add {
 	padding: var(--size-2-2);
-}
-
-.sheetsmith-view .sheetsmith-trigger.sheetsmith-trigger {
-	padding: var(--size-2-1) var(--size-4-2);
 }
 
 /* ---------------------------------------------------------------------------

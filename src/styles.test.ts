@@ -3098,11 +3098,16 @@ describe('faint text on a sheet is a placeholder or a disabled control', () => {
 	}
 
 	it('finds the faint rules it is meant to be checking', () => {
-		// Both kinds, so a parse that stopped reading bodies, or a stylesheet
+		// A placeholder, so a parse that stopped reading bodies, or a stylesheet
 		// that lost the file, cannot pass by finding nothing to object to.
+		//
+		// **No `:disabled` one any more.** The only disabled control on a sheet
+		// with faint text was the trigger bar's button, retired for the header's
+		// menu (`docs/features/placed-trigger-buttons.md`), whose disabled item
+		// is `--text-muted` in `shared.css`. That the rule lets a disabled control
+		// through is held by the planted cases below rather than by a rule here.
 		const found = faintRules(SHEET);
 		expect(found.some((list) => list.includes('::placeholder'))).toBe(true);
-		expect(found.some((list) => list.includes(':disabled'))).toBe(true);
 	});
 
 	it('keeps faint to placeholders and disabled controls, past the ones kept on purpose', () => {
@@ -4157,7 +4162,6 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-record-remove',
 		'sheetsmith-record-add',
 		'sheetsmith-tabset-tab',
-		'sheetsmith-trigger',
 		'sheetsmith-panel-line',
 		'sheetsmith-panel-add',
 		'sheetsmith-stat-block-revert',
@@ -7391,5 +7395,38 @@ describe("a select's hidden text never reaches its open list (issue 6)", () => {
 			selectorList(rule.selector).includes('.sheetsmith-select-stack > select.sheetsmith-select-faced.sheetsmith-select-faced option'),
 		);
 		expect(lists.map((rule) => rule.context)).toEqual([['@media (forced-colors: none)']]);
+	});
+});
+
+describe('the Reset triggers menu', () => {
+	/*
+	 * `docs/features/placed-trigger-buttons.md` § The menu: an unbound trigger's
+	 * name and its reason are both `--text-muted`, never the app's faint disabled
+	 * reading, since the reason is text read back; and the reason is a size
+	 * smaller, on a line of its own. On the plugin's own classes, since the item
+	 * is selectable and so never carries the app's `is-disabled`.
+	 */
+	const declared = (selector: string): string[] =>
+		rulesNaming(selector).flatMap((rule) => declarations(rule.body));
+
+	it('mutes the unbound name and the reason, and never fades either', () => {
+		for (const selector of ['.sheetsmith-trigger-name', '.sheetsmith-trigger-reason']) {
+			expect(declared(selector)).toContain('color: var(--text-muted)');
+			expect(declared(selector).some((one) => one.includes('--text-faint'))).toBe(false);
+		}
+	});
+
+	it('sets the reason a size smaller, on its own line, and hangs nothing off is-disabled', () => {
+		expect(declared('.sheetsmith-trigger-reason')).toEqual(
+			expect.arrayContaining(['display: block', 'font-size: var(--font-ui-smaller)']),
+		);
+		const names = rules(CSS_WITHOUT_COMMENTS).flatMap((rule) => selectorList(rule.selector));
+		expect(names.filter((one) => one.includes('sheetsmith-trigger') && one.includes('is-disabled'))).toEqual([]);
+		expect(names.filter((one) => one.includes('sheetsmith-trigger-separator'))).toEqual([]);
+	});
+
+	it('leaves no rule for the retired bar', () => {
+		const names = rules(CSS_WITHOUT_COMMENTS).flatMap((rule) => selectorList(rule.selector));
+		expect(names.filter((one) => /\.sheetsmith-trigger(s|-buttons)?(?![\w-])/.test(one))).toEqual([]);
 	});
 });

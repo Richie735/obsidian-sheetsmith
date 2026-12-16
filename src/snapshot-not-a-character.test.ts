@@ -8,7 +8,7 @@
  * A file of its own at `src/`, on `expression-context-coverage.test.ts`'s
  * argument: it guards paths in four modules and belongs to none of them. The
  * routing rows (auto-open, **Open as sheet**) and the snapshot view's own lack
- * of a trigger bar are `view/snapshot-view.test.ts`'s, which opens the views
+ * of a **Reset triggers** action are `view/snapshot-view.test.ts`'s, which opens the views
  * they route between; a `SheetView` handed a snapshot is here.
  */
 
@@ -24,7 +24,7 @@ import { countAdoptions } from './section-adoption';
 import { takeSnapshot } from './snapshots';
 import { App, TFile } from './test/obsidian-stub';
 import { fakePlugin, LAYOUT_FOLDER } from './test/plugin';
-import { settle } from './test/sheet-on-note';
+import { settle, triggerActionShown } from './test/sheet-on-note';
 import { openView } from './test/workspace';
 import { ComponentConfig } from './types';
 import { SheetView } from './view/sheet-view';
@@ -123,14 +123,14 @@ describe('a snapshot beside its character, on the same layout', () => {
 		// The control: the same sheet on the character draws the reset and
 		// writes the promoted value, so the absence below is the snapshot's.
 		const live = await sheetOn(CHARACTER);
-		expect(live.containerEl.querySelector('.sheetsmith-triggers')).not.toBeNull();
+		expect(triggerActionShown(live)).toBe(true);
 		expect(live.getViewData()).toContain('\nhp: 7\n');
 		const before = app.vault.rawContent(snapshot);
 
 		const refused = await sheetOn(snapshot);
 
 		expect(refused.containerEl.textContent).toContain('Note has no sheet-layout property in its frontmatter.');
-		expect(refused.containerEl.querySelector('.sheetsmith-triggers, .sheetsmith-trigger')).toBeNull();
+		expect(triggerActionShown(refused)).toBe(false);
 		expect(refused.getViewData()).toBe(before);
 		await refused.save();
 		expect(app.vault.rawContent(snapshot)).toBe(before);

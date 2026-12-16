@@ -249,7 +249,7 @@ function parsePosition(value: unknown, where: string): GridPosition {
  * on — the same category as `position`, so §5's rule that a wrong shape
  * refuses the file applies to it and not merely to `columns` and `functions`.
  * Without this the type's `action` would be a guarantee nothing enforced: a
- * binding arriving without one parses clean, and the trigger button silently
+ * binding arriving without one parses clean, and choosing its trigger silently
  * does nothing.
  *
  * One binding may be written on its own instead of a list of one, and that is

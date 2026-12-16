@@ -195,9 +195,12 @@ describe('the doors to the modal', () => {
 	it('marks every snapshot door with history, and no view draws a camera', async () => {
 		const only = await take('Level 3', new Date(2026, 2, 14, 19, 5));
 		const view = await sheet();
-		const actions = Array.from(view.containerEl.querySelectorAll('.view-action')).map((action) =>
-			action.getAttribute('aria-label'),
-		);
+		// The actions a reader sees: **Reset triggers** is added to every sheet and
+		// hidden on this one, whose layout declares no triggers
+		// (`docs/features/placed-trigger-buttons.md`).
+		const actions = Array.from(view.containerEl.querySelectorAll<HTMLElement>('.view-action'))
+			.filter((action) => action.style.display !== 'none')
+			.map((action) => action.getAttribute('aria-label'));
 		const menu = new Menu();
 		view.onPaneMenu(menu as never, 'more-options');
 		const snapshot = await openView(app, document.body, SnapshotView, plugin);

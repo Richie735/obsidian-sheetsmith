@@ -8,6 +8,7 @@ import { readableTime } from '../snapshot-time';
 import { appRenderedLink } from '../test/rendered-link';
 import { App, MarkdownView, TFile } from '../test/obsidian-stub';
 import { LAYOUT_FOLDER } from '../test/plugin';
+import { triggerAction } from '../test/sheet-on-note';
 import { loadPlugin, pressCommand } from '../test/plugin-shell';
 import { openView, showFile } from '../test/workspace';
 import { openAsSheet } from './open-as-sheet';
@@ -138,7 +139,7 @@ describe('what the snapshot view draws', () => {
 		expect(heading?.querySelector('select, .sheetsmith-snapshot-switch')).toBeNull();
 	});
 
-	it('draws the banner over the grid, and no trigger bar', async () => {
+	it('draws the banner over the grid, and no Reset triggers action', async () => {
 		const view = await snapshotOn();
 
 		const banner = root(view).querySelector('.sheetsmith-snapshot-banner');
@@ -158,7 +159,8 @@ describe('what the snapshot view draws', () => {
 		).toEqual([`${readableTime(new Date(2026, 11, 7, 14, 32)) ?? ''} ·`, 'Snapshot of Aramil']);
 		expect(root(view).firstElementChild).toBe(banner);
 		expect(root(view).querySelector('.sheetsmith-grid')).not.toBeNull();
-		expect(root(view).querySelector('.sheetsmith-triggers, .sheetsmith-trigger')).toBeNull();
+		// Never added: the snapshot view has a constructor of its own.
+		expect(triggerAction(view)).toBeNull();
 	});
 
 	it('reads its frozen layout, not the live one', async () => {

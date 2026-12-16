@@ -11,10 +11,10 @@
  * edit the markdown — and draws.
  *
  * **What it draws**, inside a root carrying `sheetsmith-view` so every rule
- * under that scope holds: the banner where a sheet's trigger bar sits, then the
+ * under that scope holds: the banner above the grid, then the
  * grid, drawn from the snapshot's body through its frozen layout by the sheet's
  * own draw (`sheet-draw.ts`) — never a copy — and then frozen
- * (`freeze-controls.ts`). **No trigger bar, no reset, no promoted-field write
+ * (`freeze-controls.ts`). **No Reset triggers action, no reset, no promoted-field write
  * and no `promote` callback**, so no modifier form can offer **Save to the
  * layout**. Forms that were in play are drawn in play, because that is what
  * the sheet showed. The frozen layout's fence is file syntax, never drawn.

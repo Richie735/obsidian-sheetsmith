@@ -11,10 +11,8 @@
  * **No new class and no new CSS.** The container is the notice
  * `.sheetsmith-notice` the view already draws for every other unrenderable
  * state, and the control is a bare `<button>` so it takes Obsidian's own
- * background, hover, hit target and focus ring. Not `.sheetsmith-trigger`,
- * which is the reset bar's vocabulary and would put a semantic class on a
- * control that triggers nothing, and not a class of its own, which is
- * `docs/UI.md` §9's lookalike.
+ * background, hover, hit target and focus ring. Not a class of its own,
+ * which is `docs/UI.md` §9's lookalike.
  */
 
 import { noLayoutsMessage } from '../layouts';
