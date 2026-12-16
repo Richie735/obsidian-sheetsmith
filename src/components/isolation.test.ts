@@ -308,15 +308,15 @@ function scan(
 	return { files, hits };
 }
 
-describe('the app\'s own menu is imported in one file in src', () => {
+describe('the app\'s own menu is imported in the files src names', () => {
 	/*
 	 * **The `Menu` import was gone from `src/` entirely, and it is back in exactly
-	 * one file**, which this is what says. The layout editor's tree opens the
-	 * app's own menu from each row (`docs/features/layout-editor-tree.md` §5), and
+	 * the files named here**; this test holds that list. The layout editor's tree
+	 * opens the app's own menu from each row (`docs/features/layout-editor-tree.md` §5), and
 	 * that is the job the menu is for: a list of commands, each a title, an icon
 	 * and a click, with nothing to fill in. What the paragraph below rules out is
-	 * a *form* in a menu, and the tree's is not one. So the scan names the one
-	 * file admitted rather than dropping the check: a second import is still a
+	 * a *form* in a menu, and the tree's is not one. So the scan names the files
+	 * admitted rather than dropping the check: a further import is still a
 	 * decision somebody has to make here, and the next floating form on a sheet
 	 * still goes red.
 	 *
@@ -333,7 +333,13 @@ describe('the app\'s own menu is imported in one file in src', () => {
 	 * purpose. This is the check that would go red if the next floating surface
 	 * reached for the menu again.
 	 */
-	it('imports Menu and MenuItem in no file under src but the tree\'s row moves', () => {
+	/*
+	 * **And the sheet's Reset triggers menu, a second admission.** The header
+	 * action opens a list of trigger names, each a title and a click
+	 * (`docs/features/placed-trigger-buttons.md` § The menu): the job the menu is
+	 * for, as the tree's is, and no form.
+	 */
+	it('imports Menu and MenuItem in no file under src but the tree\'s row moves and the trigger menu', () => {
 		// The import statement, never the word: `Menu` appears in prose in several
 		// headers arguing why it is *not* used, and a scan that matched those could
 		// never go green.
@@ -351,7 +357,7 @@ describe('the app\'s own menu is imported in one file in src', () => {
 		// a walk that read a subtree instead would fail here rather than reporting
 		// green over whatever it stopped reading.
 		expect(files).toBeGreaterThan(100);
-		expect(hits).toEqual(['tree-moves.ts']);
+		expect(hits).toEqual(['tree-moves.ts', 'trigger-menu.ts']);
 	});
 });
 

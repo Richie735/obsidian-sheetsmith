@@ -18,6 +18,7 @@ import { App, Notice, TextFileView } from '../test/obsidian-stub';
 import { fakePlugin, LAYOUT_FOLDER } from '../test/plugin';
 import { openView } from '../test/workspace';
 import { noticeLink } from '../test/notice';
+import { chooseTrigger } from '../test/sheet-on-note';
 
 /** A card whose stored value is promoted, and a table whose total is. */
 const COMPONENTS = [
@@ -416,11 +417,7 @@ describe('taking back a reset that moved a promoted value', () => {
 
 	/** Press the trigger, confirm the modal, and let the render settle. */
 	async function longRest(view: SheetView): Promise<void> {
-		const root = (view as unknown as { contentEl: HTMLElement }).contentEl;
-		const button = Array.from(
-			root.querySelectorAll('button.sheetsmith-trigger'),
-		).find((one) => one.textContent === 'Long rest') as HTMLButtonElement;
-		button.click();
+		chooseTrigger(view, 'Long rest');
 		const confirm = document.body.querySelector(
 			'.modal-container .mod-warning',
 		) as HTMLButtonElement;

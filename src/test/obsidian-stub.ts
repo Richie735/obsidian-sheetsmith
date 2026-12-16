@@ -227,6 +227,11 @@ export function installDomHelpers(): void {
 		if (visible) this.show();
 		else this.hide();
 	};
+	// The app's own (`enhance.js`): `show` or `hide`, so an inline `display`.
+	proto.toggle = function (this: HTMLElement, show: boolean): void {
+		if (show) this.show();
+		else this.hide();
+	};
 	proto.setText = function (this: HTMLElement, text: string): void {
 		this.textContent = text;
 	};
@@ -453,6 +458,13 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M10 9H8' }],
 		['path', { d: 'M16 13H8' }],
 		['path', { d: 'M16 17H8' }],
+	],
+	// The **Reset triggers** header action's (`docs/features/placed-trigger-buttons.md`).
+	// Lucide's shapes, as Obsidian 1.15.1's bundled registry carries them.
+	'flame-kindling': [
+		['path', { d: 'M12 2c1 3 2.5 3.5 3.5 4.5A5 5 0 0 1 17 10a5 5 0 1 1-10 0c0-.3 0-.6.1-.9a2 2 0 1 0 3.3-2C8 4.5 11 2 12 2Z' }],
+		['path', { d: 'm5 22 14-4' }],
+		['path', { d: 'm5 18 14 4' }],
 	],
 	// Character snapshots' (`docs/features/character-snapshots.md`): `history`
 	// is the one snapshot icon, the sheet's **Snapshots** action, either view's
@@ -816,6 +828,8 @@ export class Menu {
 	private readonly scroll: HTMLElement;
 	readonly items: MenuItem[] = [];
 	private hideCallbacks: (() => unknown)[] = [];
+	/** Whether `setUseNativeMenu` was called, and with what; null where never. */
+	useNativeMenu: boolean | null = null;
 
 	constructor() {
 		this.dom = document.createElement('div');
@@ -833,6 +847,18 @@ export class Menu {
 
 	addSeparator(): this {
 		this.scroll.createDiv('menu-separator');
+		return this;
+	}
+
+	/** The app's: `mod-no-icon` on the menu, which hides every item's icon slot. */
+	setNoIcon(): this {
+		this.dom.classList.add('mod-no-icon');
+		return this;
+	}
+
+	/** Recorded only: there is no operating system menu to draw here. */
+	setUseNativeMenu(useNativeMenu: boolean): this {
+		this.useNativeMenu = useNativeMenu;
 		return this;
 	}
 

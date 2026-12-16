@@ -435,8 +435,11 @@ list of commands with nothing to fill in — and it lives in
 wrapper. Nothing restricts `editor/` the way a component is restricted, so the
 argument that sent the modifier cell's import to `ui/` does not reach it, and a
 wrapper taking the item titles as arguments for one caller is the generalisation
-ahead of evidence §1 refuses. The scan names that one file rather than being
-dropped, so a second import is still a decision made there.
+ahead of evidence §1 refuses. The scan names the files rather than being
+dropped, so each further import is still a decision made there. The second is
+`view/trigger-menu.ts`, the sheet's **Reset triggers** menu, on the tree's
+argument: a list of trigger names, each a title and a click, with nothing to
+fill in.
 
 The allowlist has since gained no name. The sibling list is recorded in
 `eslint.config.mts`, each entry beside its argument, and driven through

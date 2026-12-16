@@ -239,6 +239,14 @@ describe('the visibility helpers', () => {
 		el.toggleVisibility(true);
 		expect(el.style.display).toBe('');
 	});
+
+	it('toggles both ways through `toggle`, which the trigger action is hidden with', () => {
+		const el = root();
+		el.toggle(false);
+		expect(el.style.display).toBe('none');
+		el.toggle(true);
+		expect(el.style.display).toBe('');
+	});
 });
 
 /*

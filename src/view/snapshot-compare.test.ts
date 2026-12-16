@@ -5,6 +5,7 @@ import { takeSnapshot } from '../snapshots';
 import { App, MarkdownView, TFile, WorkspaceLeaf } from '../test/obsidian-stub';
 import { LAYOUT_FOLDER } from '../test/plugin';
 import { loadPlugin } from '../test/plugin-shell';
+import { triggerActionShown } from '../test/sheet-on-note';
 import { openView, showFile } from '../test/workspace';
 import { closeAnchoredPanel } from '../ui/anchored-panel';
 import { SheetView } from './sheet-view';
@@ -201,7 +202,8 @@ describe('entering compare', () => {
 		// The date alone: the chip and the panel say what it is.
 		expect(root(view).querySelector('.sheetsmith-snapshot-meta')?.textContent).not.toContain('·');
 		expect(root(view).querySelector('.sheetsmith-snapshot-chip-words')?.textContent).toMatch(/^Snapshot · .+ ago$/);
-		expect(root(view).querySelector('.sheetsmith-triggers')).toBeNull();
+		// The layout declares *Long rest*, so the action was on screen before.
+		expect(triggerActionShown(view)).toBe(false);
 		// Two siblings before the grid, each a direct child of the view's content.
 		const children = Array.from(root(view).children).map((child) => child.className.split(' ')[0]);
 		expect(children.slice(0, 3)).toEqual(['sheetsmith-snapshot-banner', 'sheetsmith-compare-controls', 'sheetsmith-grid']);
@@ -516,11 +518,15 @@ describe('read-only, and the save guard', () => {
 describe('leaving compare', () => {
 	it('leaves by Back to now, the history icon and Esc, and keeps no compare in its state', async () => {
 		const view = await sheet();
+		expect(triggerActionShown(view)).toBe(true);
 		await compare(view);
+		expect(triggerActionShown(view)).toBe(false);
 		expect(JSON.stringify(view.getState())).not.toContain('ompar');
 		root(view).querySelector<HTMLElement>('.sheetsmith-compare-back')?.click();
 		await settle();
 		expect(root(view).classList.contains('sheetsmith-comparing')).toBe(false);
+		// **Reset triggers** comes back with the live sheet.
+		expect(triggerActionShown(view)).toBe(true);
 		expect(cell(view, 'level')?.querySelector('input')?.value).toBe('7');
 
 		await compare(view);

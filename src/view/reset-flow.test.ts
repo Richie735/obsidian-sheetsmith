@@ -143,7 +143,7 @@ Grew up in [[Neverwinter]].
 `;
 
 /**
- * Everything SheetView does between a trigger button and the new note text.
+ * Everything SheetView does between a chosen trigger and the new note text.
  * Kept in one function so the order — read, publish, resolve, write — is the
  * order the view does it in and can be compared against it.
  */
@@ -607,7 +607,7 @@ describe('a long rest against a pool on a tab nobody opened', () => {
  *
  * The case this file had no fixture for, and the reason it had quietly drifted
  * from `SheetView` (PATTERNS §11): the view filters `error === null` in
- * `renderTriggers` before handing anything to `applyTrigger`, and this mirror's
+ * `boundTo` before handing anything to `applyTrigger`, and this mirror's
  * write loop used to walk every prepared component instead. A mirror's
  * divergence is only ever visible on a case the mirror does not have, so the
  * fixture is the proof and not the fix.
@@ -762,7 +762,7 @@ describe('a long rest reaching two columns of one table', () => {
 		/*
 		 * The one behaviour change to an existing layout, and it is louder
 		 * rather than quieter. Table implemented no `applyReset` before this, so
-		 * `renderTriggers`' filter left such a component out of `bound` and a
+		 * `boundTo`'s filter left such a component out of `bound` and a
 		 * press reached nothing at all. Now it is bound, the confirmation lists
 		 * it, and the press reports what the binding does not say.
 		 */

@@ -151,6 +151,17 @@ describe('reading the field back', () => {
 });
 
 describe('what the field says about the list', () => {
+	it('says where a sheet offers the triggers, which is its header and not a bar', () => {
+		// `docs/features/placed-trigger-buttons.md` § Unbuilt: the buttons above
+		// the sheet are gone, and the description is the one place an author
+		// learns where the list ends up.
+		const { container } = render(layout(['Long rest']));
+		expect(container.textContent).toContain(
+			'A sheet lists them, in this order, under Reset triggers in its header.',
+		);
+		expect(container.textContent).not.toContain('button');
+	});
+
 	it('confirms how many names are usable, which is the only success signal', () => {
 		const { container } = render(layout(['Long rest', 'Short rest']));
 		expect(count(container)).toBe('2 triggers defined.');

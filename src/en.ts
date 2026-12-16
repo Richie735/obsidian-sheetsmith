@@ -45,6 +45,12 @@ export const TEXT = {
 	/** The snapshot view's pane menu entry, and the guide page that names it. */
 	deleteSnapshot: 'Delete snapshot',
 	/**
+	 * The sheet's header action whose menu lists the layout's reset triggers
+	 * (`docs/features/placed-trigger-buttons.md`), and the layout editor's
+	 * trigger list description, which tells an author where to find it.
+	 */
+	resetTriggers: 'Reset triggers',
+	/**
 	 * Leaving a snapshot compare (`docs/features/snapshot-compare.md`): the
 	 * banner's button, the history action's name while comparing, the sheet's
 	 * pane menu entry, the blocked press's sentence and the guide page.

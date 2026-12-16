@@ -72,3 +72,38 @@ export async function sheetOn(
 	await settle();
 	return { view, cell: view.containerEl };
 }
+
+/**
+ * The **Reset triggers** header action (`docs/features/placed-trigger-buttons.md`),
+ * or null where the view never added one.
+ */
+export function triggerAction(view: { containerEl: HTMLElement }): HTMLElement | null {
+	return view.containerEl.querySelector<HTMLElement>('.view-action[data-icon="flame-kindling"]');
+}
+
+/** Whether the action is on screen: added, and not hidden by an inline `display`. */
+export function triggerActionShown(view: { containerEl: HTMLElement }): boolean {
+	const action = triggerAction(view);
+	return action !== null && action.style.display !== 'none';
+}
+
+/** Open the action's menu, as a press on it does, and return its items. */
+export function openTriggerMenu(view: { containerEl: HTMLElement }): HTMLElement[] {
+	triggerAction(view)?.click();
+	return Array.from(document.body.querySelectorAll<HTMLElement>('.menu .menu-item'));
+}
+
+/** The open menu's item for `name`, matched on the trigger's name alone. */
+export function triggerItem(name: string): HTMLElement | undefined {
+	return Array.from(document.body.querySelectorAll<HTMLElement>('.menu .menu-item')).find((item) => {
+		const title = item.querySelector('.menu-item-title');
+		const own = title?.querySelector('.sheetsmith-trigger-name')?.textContent ?? title?.textContent;
+		return own === name;
+	});
+}
+
+/** Choose `name` from the header menu, which opens its confirmation. */
+export function chooseTrigger(view: { containerEl: HTMLElement }, name: string): void {
+	openTriggerMenu(view);
+	triggerItem(name)?.click();
+}

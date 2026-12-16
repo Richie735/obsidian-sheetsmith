@@ -110,6 +110,29 @@
 	margin-top: var(--size-4-3);
 }
 
+/* The **Reset triggers** menu's unbound item (`view/trigger-menu.ts`,
+   `docs/features/placed-trigger-buttons.md` § The menu). A menu hangs off the
+   document body, so these are scoped to their own classes, not to the view.
+
+   **Both lines `--text-muted`, the reason quieter by size only.** The app paints
+   a disabled item `--text-faint`, right for a name that repeats an enabled one
+   elsewhere; here the reason is the one place a reader learns why the trigger
+   does nothing, so it is text read back and held to 4.5:1, which faint meets on
+   no surface (`docs/UI.md` § contrast). The name steps up with it so the reason
+   never reads louder than the name it explains. A plugin class rather than the
+   app's `is-disabled`, since the item stays selectable so the keyboard reaches
+   it; the name span is drawn only for an unbound trigger, a bound one's title
+   being its plain name. */
+.sheetsmith-trigger-name {
+	color: var(--text-muted);
+}
+
+.sheetsmith-trigger-reason {
+	display: block;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
 /* ------------------------------------------------------------------------ *
  * The anchored panel (`ui/anchored-panel.ts`).
  *

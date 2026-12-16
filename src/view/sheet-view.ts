@@ -37,7 +37,6 @@ import {
 import { modifierTargetSource } from '../formula/modifier-targets';
 import { FormulaEnv } from '../formula/resolve';
 import { Layout } from '../parse/layout';
-import { parseTriggers } from '../parse/triggers';
 import {
 	ComponentConfig,
 	ComponentDefinition,
@@ -53,6 +52,8 @@ import { showAsMarkdown } from './open-as-markdown';
 import { openSnapshots } from '../snapshot-modal';
 import { renderMissingLayout } from './missing-layout';
 import { openResetConfirmation } from './reset-confirmation';
+import { TriggerContext, triggerContext } from './trigger-context';
+import { triggerMenu } from './trigger-menu';
 import { boundTo, planTrigger, TriggerPlan } from './reset-plan';
 import { attachTextSuggest, TextSuggest } from './text-suggest';
 import { attachFormulaSuggest, FormulaSuggest } from '../editor/formula-suggest';
@@ -196,6 +197,20 @@ export class SheetView extends TextFileView {
 	private compare: SheetCompare;
 	/** The `history` header action, which leaves a compare while one is on. */
 	private historyAction: HTMLElement;
+
+	/**
+	 * **Reset triggers**, the header action whose menu lists every declared
+	 * trigger (`docs/features/placed-trigger-buttons.md` § The header action).
+	 * Hidden by every render that cannot offer one; shown by a live render of a
+	 * layout declaring any.
+	 */
+	private triggerAction: HTMLElement;
+
+	/**
+	 * The latest live render's triggers and its press, which the menu is built
+	 * from at the press; null where the render on screen offers none.
+	 */
+	private triggers: TriggerContext | null = null;
 	/**
 	 * A polite live region outside the drawn content, which survives the redraw
 	 * leaving a compare, so the sentence saying why it left is still heard.
@@ -287,6 +302,16 @@ export class SheetView extends TextFileView {
 	 */
 	private undoExpectation: { text: string } | null = null;
 
+	/**
+	 * Whether a trigger's confirmation is open, so a press while it is does
+	 * nothing. **One press, one run** is the code's guarantee rather than the
+	 * modal overlay's: on touch a second tap can land before the overlay has
+	 * painted, and two confirmations for one trigger would plan twice and offer
+	 * two undos (`docs/features/placed-trigger-buttons.md`, Pressing). Cleared
+	 * when the modal goes, by **Apply**, **Cancel**, Escape or a press outside.
+	 */
+	private confirming = false;
+
 	constructor(leaf: WorkspaceLeaf, plugin: SheetsmithPlugin) {
 		super(leaf);
 		this.plugin = plugin;
@@ -303,6 +328,14 @@ export class SheetView extends TextFileView {
 			if (this.compare.active) void this.leaveCompare('history');
 			else this.openSnapshots('list');
 		});
+		// Added last, so it sits first. Hidden until a render knows the layout
+		// declares a trigger; `toggle` writes an inline `display`, which wins over
+		// `.clickable-icon`'s own where the `hidden` attribute would not.
+		this.triggerAction = this.addAction('flame-kindling', TEXT.resetTriggers, () =>
+			this.openTriggerMenu(),
+		);
+		this.triggerAction.setAttribute('aria-haspopup', 'menu');
+		this.triggerAction.toggle(false);
 		// Esc leaves a compare, registered on entering and removed on leaving
 		// (`enterCompare`), so the view answers it only where focus is in it.
 		this.scope = new Scope(this.app.scope);
@@ -345,8 +378,10 @@ export class SheetView extends TextFileView {
 	 */
 	onPaneMenu(menu: Menu, source: string): void {
 		super.onPaneMenu(menu, source);
-		// At the top of the pane section while comparing: a phone may show no
-		// header actions, so the way back has words here too.
+		// At the top of the pane section while comparing, so the way back has
+		// words here too: the history icon's name is a tooltip a finger cannot
+		// raise. A phone does show header actions (1.15.1's header lets the title
+		// give way, not an action), but only as icons.
 		if (this.compare.active) {
 			menu.addItem((item) =>
 				item
@@ -643,6 +678,7 @@ export class SheetView extends TextFileView {
 			note = parseCharacter(this.data);
 		} catch (error) {
 			root.empty();
+			this.showTriggers(null);
 			this.renderMessage(
 				error instanceof CharacterParseError
 					? error.message
@@ -680,6 +716,10 @@ export class SheetView extends TextFileView {
 		// which has nothing to draw with. Left before emptying, so the compare's
 		// banner goes with everything else.
 		if (!this.layoutReady) void this.leaveCompare('view', false);
+		// Nor a **Reset triggers** action, which has no list to open. Here rather
+		// than in the two branches below, whose shape `pick-layout-flow.test.ts`
+		// pins whole.
+		if (!this.layoutReady) this.showTriggers(null);
 		// **While comparing, everything but the compare's banner**, whose
 		// snapshot switch keeps focus and an open picker only by never being
 		// removed (`docs/features/snapshot-switcher.md` § The select is kept
@@ -721,20 +761,16 @@ export class SheetView extends TextFileView {
 			link.resolves(target),
 		);
 
-		// A compare draws instead of the live sheet: no trigger bar, no grant
+		// A compare draws instead of the live sheet: no trigger action, no grant
 		// bookkeeping and no promoted-field write, since nothing saves.
 		if (this.compare.active) {
+			this.showTriggers(null);
 			this.headlineFit ??= createHeadlineFit(resizeObserverOf(root));
 			this.switchFit ??= createSwitchFit(resizeObserverOf(root));
 			this.compare.draw({ note, layout, link, renderMarkdown, headlineFit: this.headlineFit, switchFit: this.switchFit });
 			restorePosture(root, posture);
 			return;
 		}
-
-		// Created before the grid so the buttons sit above it, filled in once
-		// the components have been read and the name table built — a reset
-		// resolves formulas, so it needs both.
-		const triggerBar = root.createDiv('sheetsmith-triggers');
 
 		// What a formula field on the sheet may name, built once per render by the
 		// assembly the layout editor uses, and read only when a popup answers.
@@ -802,7 +838,12 @@ export class SheetView extends TextFileView {
 		// SPEC §10: sections the layout does not map are left alone — they stay
 		// in the note untouched and simply do not render.
 
-		this.renderTriggers(triggerBar, layout, prepared, env);
+		// Once the components have been read and the name table built, since a
+		// reset resolves formulas and needs both. Every component on every tab
+		// is in `prepared`, so the menu reaches a tab nobody has opened.
+		this.showTriggers(
+			triggerContext(layout, prepared, (name) => this.pressTrigger(name, prepared, env)),
+		);
 
 		// After every component has drawn, so asking a buffer which grants are
 		// active never moves the modifier walk's first entry in this render.
@@ -917,57 +958,60 @@ export class SheetView extends TextFileView {
 	}
 
 	/**
-	 * One button per declared trigger (SPEC §6). This is the only place the
-	 * sheet performs an action rather than holding values.
+	 * Hold a render's triggers for the menu, and show the action only where
+	 * there is one to offer. Null hides it: no layout, a broken one, a compare.
 	 */
-	private renderTriggers(
-		bar: HTMLElement,
-		layout: Layout,
+	private showTriggers(context: TriggerContext | null): void {
+		this.triggers = context;
+		this.triggerAction.toggle(context !== null && context.declared.length > 0);
+	}
+
+	/**
+	 * The menu of the render on screen, under the action, from the element's
+	 * own rect rather than the pointer, so a keyboard activation, which has no
+	 * meaningful pointer position, opens it there too.
+	 *
+	 * **Placed as the app places More options beside it**: the icon's span as
+	 * `x` and `width`, `overlap`, and `left`, which 1.15.1's `showAtPosition`
+	 * reads as "end at the icon's right edge where there is room". The action
+	 * sits at the window's right edge, so a menu started at its left corner was
+	 * pushed left until it ended beside the icon, not under it.
+	 */
+	private openTriggerMenu(): void {
+		if (this.triggers === null) return;
+		const { left, bottom, width } = this.triggerAction.getBoundingClientRect();
+		triggerMenu(this.triggers).showAtPosition({ x: left, y: bottom, width, overlap: true, left: true });
+	}
+
+	/**
+	 * Plan a trigger against the render that drew its menu, and ask. The one
+	 * press: every item of the header menu calls it through the context.
+	 *
+	 * **Planned at the press, written at Apply.** The confirmation is drawn from
+	 * the plan and Apply writes exactly its edits, so a count a component
+	 * reports — "2 of 5" — and the records the press writes come from one
+	 * evaluation. A plan that fails is listed as not resetting while **Cancel**
+	 * is still available, which is the whole reason to plan before asking.
+	 */
+	private pressTrigger(
+		name: string,
 		prepared: readonly PreparedComponent[],
 		env: FormulaEnv,
 	): void {
-		const { names } = parseTriggers(layout);
-		if (names.length === 0) {
-			bar.remove();
-			return;
-		}
-
-		for (const name of names) {
-			const bound = boundTo(name, prepared);
-
-			const button = bar.createEl('button', {
-				text: name,
-				cls: 'sheetsmith-trigger',
-			});
-			button.type = 'button';
-
-			if (bound.length === 0) {
-				// Shown but inert: the layout declares this trigger, and hiding
-				// it would make a half-built layout look like a broken one.
-				button.disabled = true;
-				button.setAttribute(
-					'aria-label',
-					`${name}. Nothing on this sheet resets on it.`,
-				);
-				button.title = `Nothing on this sheet resets on ${name}.`;
-				continue;
-			}
-
-			button.addEventListener('click', () => {
-				/*
-				 * **Planned at the press, written at Apply.** The confirmation is
-				 * drawn from the plan and Apply writes exactly its edits, so a count
-				 * a component reports — "2 of 5" — and the records the press writes
-				 * come from one evaluation. A plan that fails is listed as not
-				 * resetting while **Cancel** is still available, which is the whole
-				 * reason to plan before asking.
-				 */
-				const plan = planTrigger(name, bound, env);
-				openResetConfirmation(this.app, name, plan, () =>
-					this.applyPlan(name, plan),
-				);
-			});
-		}
+		if (this.confirming) return;
+		const bound = boundTo(name, prepared);
+		if (bound.length === 0) return;
+		this.confirming = true;
+		const plan = planTrigger(name, bound, env);
+		openResetConfirmation(
+			this.app,
+			name,
+			plan,
+			() => this.applyPlan(name, plan),
+			() => {
+				this.confirming = false;
+			},
+		);
 	}
 
 	/**
