@@ -60,7 +60,7 @@ The Wolf is in play as the example starts, so Armor class is 13 and Speed is 40.
 
 A short rest and a long rest, and what each one restores.
 
-The layout declares its triggers under **Reset triggers**, and each component says in its own settings, under **Resets on**, which triggers restore it and to what. A component may answer several triggers, which is how a long rest can also cover what a short rest does. A Record set's binding can carry **Only where**, a condition that admits some records and not others.
+The layout declares its triggers under **Reset triggers**, and each component says in its own settings, under **Resets on**, which triggers restore it and to what. A component may answer several triggers, which is how a long rest can also cover what a short rest does. A Record set's binding can carry **Only where**, a condition that admits some records and not others. A sheet lists them, in this order, under **Reset triggers** in its header.
 
 <!--@include: ../.generated/guide/recipes/rests.layout.md-->
 
