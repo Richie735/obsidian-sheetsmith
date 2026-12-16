@@ -60,7 +60,7 @@ The Wolf is in play as the example starts, so Armor class is 13 and Speed is 40.
 
 A short rest and a long rest, and what each one restores.
 
-The layout declares its triggers under **Reset triggers**, and each component says in its own settings, under **Resets on**, which triggers restore it and to what. A component may answer several triggers, which is how a long rest can also cover what a short rest does. A Record set's binding can carry **Only where**, a condition that admits some records and not others. A sheet lists them, in this order, under **Reset triggers** in its header.
+The layout declares its triggers under **Reset triggers**, and each component says in its own settings, under **Resets on**, which triggers restore it and to what. A component may answer several triggers, which is how a long rest can also cover what a short rest does. A Record set's binding can carry **Only where**, a condition that admits some records and not others. A sheet lists them, in this order, under **Reset triggers** in its header. Where the header is hidden, **Start a reset trigger** in the command palette offers the same list.
 
 <!--@include: ../.generated/guide/recipes/rests.layout.md-->
 
@@ -76,7 +76,7 @@ The note as the recipe starts:
 
 <!--@include: ../.generated/guide/recipes/rests.after-long-rest.note.md-->
 
-In Obsidian the rest buttons sit at the top of the sheet. Each one asks before it applies, and can be undone afterwards. This page does not draw them, so it prints the notes instead, worked out by the plugin's own code.
+In Obsidian a sheet offers its triggers from **Reset triggers**, the flame-and-kindling icon in its header, and from **Start a reset trigger** in the command palette. Each one asks before it applies, and can be undone afterwards. This page does not draw them, so it prints the notes instead, worked out by the plugin's own code.
 
 ## Level history
 
