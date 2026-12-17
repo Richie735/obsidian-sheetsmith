@@ -4316,8 +4316,16 @@ body {
 	grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr);
 	align-items: center;
 	justify-self: start;
-	/* A card's gap between the name and the chevron. */
-	gap: 0 var(--size-2-2);
+	/* **No column gap**: a card's gap between the name and the chevron is
+	   the chevron's start margin (its rule, below). A grid's gap comes after
+	   every track but the last, so the one before the date's track stood
+	   after the chevron even where that track is 0px, which is wherever the
+	   date is narrower than the name or not drawn: 4px the name could not
+	   have, and a narrow desktop name cut a character early
+	   (`docs/features/snapshot-banner.md` § Phone width, the 380px note).
+	   Where the date is wider, its track takes the difference either way,
+	   so the block is the date's width as before. */
+	gap: 0;
 	width: fit-content;
 	min-width: 0;
 	/* Its column and the padding its start margin hands back: the margin is
@@ -4431,15 +4439,17 @@ body {
    Forms picker wears it): set in `--font-ui-small`, as the record and cell
    menus are, rather than in the label's smaller rank, where it read as a
    speck (owner). Size and lift stay the shared rule's, in that `em`. The
-   start margin is the rotated square's overhang past its box, so the column
-   gap is the room between the name and what is painted. */
+   start margin is a card's gap between the name and the chevron, carried
+   here rather than as the block's column gap (above), plus the rotated
+   square's overhang past its box, so the gap is the room between the name
+   and what is painted. */
 .sheetsmith-view .sheetsmith-snapshot-switch::after {
 	grid-row: 1;
 	grid-column: 2;
 	justify-self: start;
 	align-self: center;
 	margin-block-start: var(--sheetsmith-chevron-lift);
-	margin-inline-start: calc(var(--sheetsmith-chevron-size) * 0.2071);
+	margin-inline-start: calc(var(--size-2-2) + var(--sheetsmith-chevron-size) * 0.2071);
 	font-size: var(--font-ui-small);
 }
 

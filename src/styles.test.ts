@@ -5903,6 +5903,15 @@ describe("a snapshot compare's Back to now at phone width (docs/features/snapsho
 			// every column, gave its whole width to the chevron's `auto`
 			// track and a cut name stopped far short of the chip (N1).
 			expect(block?.body).toMatch(/grid-template-columns:\s*minmax\(0, max-content\) auto minmax\(0, 1fr\);/);
+			// **No column gap**: a grid's gap stands before the date's track
+			// even where that track is 0px, so the name lost 4px to it and a
+			// narrow desktop name was cut a character early. A card's gap
+			// before the chevron is the chevron's own start margin instead.
+			expect(declarations(block?.body ?? '')).toContain('gap: 0');
+			const chevron = all.find(
+				(rule) => rule.selector === '.sheetsmith-view .sheetsmith-snapshot-switch::after' && rule.context.length === 0 && /margin-inline-start/.test(rule.body),
+			);
+			expect(declarations(chevron?.body ?? '')).toContain('margin-inline-start: calc(var(--size-2-2) + var(--sheetsmith-chevron-size) * 0.2071)');
 			const meta = outside('.sheetsmith-snapshot-switch > .sheetsmith-snapshot-meta');
 			expect(declarations(meta?.body ?? '')).toEqual(expect.arrayContaining(['grid-row: 2', 'grid-column: 1 / -1', 'white-space: nowrap']));
 			// A plain label's date in the same place, the banner's own second row.
