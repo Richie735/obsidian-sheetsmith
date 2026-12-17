@@ -62,4 +62,4 @@ A snapshot does not carry `sheet-layout`, so it is never mistaken for a characte
 
 ## A copy is not a snapshot
 
-Obsidian's **Make a copy** makes a second character, not a snapshot. The copy keeps `sheet-layout`, so it opens as a live sheet, its rest buttons work, its properties change with it, and a party Base lists it. That is right for a second character built from the first, and wrong for a record of the first: take a snapshot for that.
+Obsidian's **Make a copy** makes a second character, not a snapshot. The copy keeps `sheet-layout`, so it opens as a live sheet, its reset triggers work, its properties change with it, and a party Base lists it. That is right for a second character built from the first, and wrong for a record of the first: take a snapshot for that.
