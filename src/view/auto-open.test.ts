@@ -182,10 +182,31 @@ describe('after the layout is ready', () => {
 		expect(switches(markdown)).toEqual([]);
 	});
 
+	it('switches at the next event when the leaf was still opening the note at the first', async () => {
+		// The app's `layout-change` is debounced by 10 ms, so a note slower than
+		// that to load fires one mid-open, and the leaf drops a `setViewState`
+		// made then. Measured opening a snapshot in a new tab in 1.15.1: the
+		// switch was dropped and the tab stayed markdown for good.
+		const view = await open(MarkdownView);
+		const opening = view.leaf.setViewState({ type: 'markdown', state: { file: KEYED } });
+		app.workspace.trigger('layout-change');
+		expect(switches(view)).toEqual([]);
+
+		await opening;
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
+		app.workspace.trigger('layout-change');
+
+		expect(switches(view)).toEqual([KEYED]);
+	});
+
 	it('counts a second leaf on the same file as an arrival', async () => {
+		// Swapping, as the app does: a first leaf left markdown by the double would
+		// read as a switch that did not take, and be tried again.
+		app.workspace.swapsViews = true;
 		const first = await holding(KEYED);
 		app.workspace.trigger('layout-change');
 		expect(switches(first)).toEqual([KEYED]);
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
 
 		const second = await holding(KEYED);
 		app.workspace.trigger('layout-change');

@@ -15,33 +15,18 @@
  * sheet from the layout it just wrote. Stored values survive that, exactly as
  * they must in the app (Constraint 4).
  *
- * What it cannot tell you: exact theme fidelity (see harness/theme.css), and
+ * What it cannot tell you: exact theme fidelity (see src/standalone/theme.css), and
  * anything depending on a real vault, since files here are in memory.
  */
 
-import { getComponent } from '../src/components';
-import { parseFunctions } from '../src/formula/functions';
-import {
-	FormulaEnv,
-	formulaContext,
-} from '../src/formula/resolve';
-import { buildSheet } from '../src/formula/sheet';
 import { Layout } from '../src/parse/layout';
-import {
-	ComponentConfig,
-	ComponentDefinition,
-	isContainer,
-	LinkContext,
-	ModifierContext,
-} from '../src/types';
+import { ComponentConfig, LinkContext } from '../src/types';
 import { nameAlreadyDeclared } from '../src/layouts';
-import { dropDetachedAnchoredPanel } from '../src/ui/anchored-panel';
 import { capturePosture, restorePosture } from '../src/view/sheet-posture';
-import { renderGrid, walkLayout } from '../src/view/grid-cells';
-import { applyDecorations, bufferLinesIn, choiceLinesIn, inPlayDecorations, stateLinesIn } from '../src/view/placement-decorations';
+import { walkLayout } from '../src/view/grid-cells';
 import { createHeadlineFit, resizeObserverOf } from '../src/view/headline-fit';
-import { revealWhenTruncated } from '../src/ui/truncation';
-import { closePopover } from '../src/ui/popover';
+import { drawSheet, Promote, sheetEnv } from '../src/standalone/draw';
+import { Live, readSections } from '../src/standalone/sections';
 import { boundTo, planTrigger } from '../src/view/reset-plan';
 import { openResetConfirmation } from '../src/view/reset-confirmation';
 import { App, Platform } from '../src/test/obsidian-stub';
@@ -71,6 +56,7 @@ import {
 	companionSamples,
 	markdownSamples,
 	textGroupSamples,
+	textFieldSamples,
 	notesSamples,
 	NOTE_DEFINITIONS,
 	modifierStatesSamples,
@@ -86,6 +72,7 @@ import {
 	PoolGrantVariant,
 	POOL_GRANT_VARIANTS,
 	modifierOptionsSamples,
+	roundTrackSamples,
 	OPTION_DEFINITIONS,
 	GROUP_TARGET_GROUPS,
 	groupTargetSamples,
@@ -93,6 +80,8 @@ import {
 	LONG_VALUE_DEFINITIONS,
 	longValueSamples,
 } from './samples';
+import { renderJsonPane } from './json-pane';
+import { renderSnapshotPane, SNAPSHOT_MODAL_STATES, SnapshotPaneView } from './snapshot-pane';
 import { renderSettings } from './settings-panel';
 import { installStandInRenderer } from './stand-in-markdown';
 import { harnessLayout } from './stub-app';
@@ -106,6 +95,7 @@ type StateName =
 	| 'pinned-add'
 	| 'record-groups'
 	| 'text-groups'
+	| 'text-fields'
 	| 'notes'
 	| 'three-parts'
 	| 'long-values'
@@ -150,9 +140,10 @@ type StateName =
 	| 'modifier-states-ring-end-off'
 	| 'modifier-set-ring-mark'
 	| 'modifier-options'
+	| 'round-tracks'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
-type Surface = 'sheet' | 'editor' | 'settings' | 'both';
+type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot';
 
 /** The grant sheets (`poolGrantSamples`), one state per variant, from its one list. */
 const POOL_GRANT_STATES: readonly string[] = POOL_GRANT_VARIANTS.map((variant) => `pool-grant-${variant}`);
@@ -161,14 +152,6 @@ const POOL_GRANT_STATES: readonly string[] = POOL_GRANT_VARIANTS.map((variant) =
 const GROUP_TARGET_STATES: readonly string[] = ['saves', 'stacking', 'frightened', 'errors', 'long', 'inherit-off'].map(
 	(variant) => `group-target-${variant}`,
 );
-
-interface Live {
-	config: ComponentConfig;
-	component: ComponentDefinition | undefined;
-	body: string | null;
-	data: unknown;
-	error: string | null;
-}
 
 /*
  * The platform the page was staged as, read once before anything renders.
@@ -198,6 +181,7 @@ function samplesFor(name: StateName): Sample[] {
 	if (name === 'pinned-add') return pinnedAddSamples();
 	if (name === 'record-groups') return recordGroupSamples();
 	if (name === 'text-groups') return textGroupSamples();
+	if (name === 'text-fields') return textFieldSamples();
 	if (name === 'notes') return notesSamples();
 	if (name === 'three-parts') return threePartSamples();
 	if (name === 'long-values') return longValueSamples();
@@ -243,6 +227,7 @@ function samplesFor(name: StateName): Sample[] {
 	if (name === 'modifier-states-ring-end-off') return ringEndSamples(false);
 	if (name === 'modifier-set-ring-mark') return ringMarkSamples();
 	if (name === 'modifier-options') return modifierOptionsSamples();
+	if (name === 'round-tracks') return roundTrackSamples();
 	if (name.startsWith('group-target-')) {
 		return groupTargetSamples(name.slice('group-target-'.length) as GroupTargetVariant);
 	}
@@ -342,7 +327,7 @@ function loadState(name: StateName): void {
 		),
 	);
 	layout = layoutFor(name);
-	prepare();
+	readLive();
 }
 
 /**
@@ -382,110 +367,39 @@ function placeComponent(placing: string): void {
 				: config,
 		),
 	};
-	prepare();
+	readLive();
 }
 
 /**
- * Read every section before rendering any, so the name table is complete —
- * including a container's children, which is the whole point of walking rather
- * than iterating: a formula may name a card inside a group that is closed, and
- * the closed group must not change what the sheet computes.
+ * Read every section before rendering any, through standalone's own reading
+ * (`src/standalone/sections.ts`), so the name table is complete.
  */
-function prepare(): void {
-	live = walkLayout(layout.components).map(({ config }) => {
-		const component = getComponent(config.type);
-		const body = bodies.get(config.id) ?? null;
-		if (!component) {
-			return {
-				config,
-				component,
-				body,
-				data: null,
-				error: `Unknown component type "${config.type}".`,
-			};
-		}
-		// A container has no section, so there is nothing to read (SPEC §4.1).
-		if (body === null || isContainer(component)) {
-			return { config, component, body, data: null, error: null };
-		}
-		const result = component.read(body, config);
-		return {
-			config,
-			component,
-			body,
-			data: result.ok ? result.data : null,
-			error: result.ok ? null : result.error,
-		};
-	});
+function readLive(): void {
+	live = readSections(layout.components, bodies);
 }
 
-/**
- * What every formula on the sheet resolves against, built by the view's own
- * `publishedComponent` rather than by a copy of it.
- *
- * A copy is what this was, and it had drifted: it dropped a component whose
- * section would not read instead of listing it, so an aggregate over a broken
- * table said there was no such table on the sheet where the app says it holds no
- * rows. An instrument that publishes differently from the thing it measures
- * signs off on messages the plugin never produces.
+/*
+ * §8's layout write, faked the only way it can be here: there is no vault,
+ * so the definition is appended to the layout this module holds and the sheet
+ * is redrawn. That is enough for the surface — the promote row, its refusals
+ * and the row converting to a reference are all reviewable — and it is the
+ * same *order* the view uses, the layout first and the cell only on success,
+ * because the form is what enforces that and the form is the real one.
  */
-function sheetEnv(entries: Live[]): {
-	env: FormulaEnv;
-	modifiers: ModifierContext;
-	marked: ReadonlySet<string>;
-} {
-	// **Through the view's own `buildSheet`, not a copy of its steps.** That is
-	// this function's whole reason, one layer up from `publishedComponent`: an
-	// instrument that wired modifiers differently from the plugin would sign off
-	// on marks the plugin never draws — and a copy of the sequence is exactly what
-	// it was, until three separate mutations of it were measured to leave the
-	// suite green. The layout's own arithmetic goes in beside it, which the
-	// harness sheet has needed since a card could read a function the settings
-	// pane is editing.
-	return buildSheet(
-		layout,
-		entries,
-		parseFunctions(layout.functions).library,
-		/*
-		 * §8's layout write, faked the only way it can be here: there is no vault,
-		 * so the definition is appended to the layout this module holds and the sheet
-		 * is redrawn. That is enough for the surface — the promote row, its refusals
-		 * and the row converting to a reference are all reviewable — and it is the
-		 * same *order* the view uses, the layout first and the cell only on success,
-		 * because the form is what enforces that and the form is the real one.
-		 */
-		(name, effect) => {
-			const held = layout.modifiers ?? [];
-			if (held.some((one) => (one.name ?? '').trim() === name)) {
-				// The plugin's own sentence, imported rather than copied: an instrument
-				// showing a refusal the plugin does not give is the same class of bug
-				// the host scan one file over exists to prevent.
-				return Promise.resolve({ error: nameAlreadyDeclared(name) });
-			}
-			// The effect whole, exactly as the view hands it over: a `TypedEffect` is a
-			// `ModifierDefinition` minus its name, so spelling the five fields here
-			// would be a second place to drop a member the contract added.
-			layout.modifiers = [...held, { name, ...effect }];
-			return Promise.resolve({ ok: true as const });
-		},
-	);
-}
-
-/**
- * Apply an edit the way the sheet view does: serialise, then re-read from the
- * text rather than trusting the object. A component that writes something it
- * cannot read back shows up here immediately.
- */
-function applyEdit(entry: Live, edited: unknown): void {
-	if (!entry.component) return;
-	const body = entry.component.write(edited, entry.body, entry.config);
-	bodies.set(entry.config.id, body);
-	entry.body = body;
-	const result = entry.component.read(body, entry.config);
-	entry.data = result.ok ? result.data : null;
-	entry.error = result.ok ? null : result.error;
-	draw();
-}
+const promote: Promote = (name, effect) => {
+	const held = layout.modifiers ?? [];
+	if (held.some((one) => (one.name ?? '').trim() === name)) {
+		// The plugin's own sentence, imported rather than copied: an instrument
+		// showing a refusal the plugin does not give is the same class of bug
+		// the host scan one file over exists to prevent.
+		return Promise.resolve({ error: nameAlreadyDeclared(name) });
+	}
+	// The effect whole, exactly as the view hands it over: a `TypedEffect` is a
+	// `ModifierDefinition` minus its name, so spelling the five fields here
+	// would be a second place to drop a member the contract added.
+	layout.modifiers = [...held, { name, ...effect }];
+	return Promise.resolve({ ok: true as const });
+};
 
 /**
  * Whether the harness draws prose through a stand-in for the app's renderer,
@@ -705,22 +619,6 @@ const headlineFit = createHeadlineFit(resizeObserverOf(document.body));
 	headlineFit.refitAll();
 
 function renderSheet(into: HTMLElement): void {
-	/*
-	 * The view's own first step on a rebuild (`SheetView.renderSheet`): every
-	 * popover is closed, because what it was anchored to is about to be
-	 * replaced. Without it a popover a press opened outlived the next commit
-	 * here and nowhere in the app, which is the instrument and not the plugin.
-	 */
-	closePopover();
-	headlineFit.disconnect();
-	const view = into.createDiv('sheetsmith-view');
-	sheetRoot = view;
-
-	const grid = view.createDiv('sheetsmith-grid');
-	grid.style.setProperty('--sheetsmith-columns', String(layout.columns ?? 12));
-
-	const { env, modifiers, marked } = sheetEnv(live);
-
 	// One pass per draw, begun before anything draws, as the view begins its
 	// own. Resolved by the harness's own link context, so the one missing note
 	// draws faint in rendered prose as it does in a cell.
@@ -729,89 +627,52 @@ function renderSheet(into: HTMLElement): void {
 		? sheetPasses.begin('', (target) => links.resolves(target))
 		: undefined;
 
-	// The view's own walk and the view's own descent through it, so the harness
-	// cannot order or nest the sheet differently from the thing it is measuring.
-	// Everything below the context builder is `grid-cells.ts`: the cells, the
-	// subgrids, the error marks, and the recursion that used to be a second copy
-	// of the view's loop.
-	renderGrid(
-		grid,
-		walkLayout(layout.components),
+	// The view's own draw, shared with the documentation site
+	// (`src/standalone/draw.ts`): the popover close, the walk, the grid, the
+	// decorations, the headline fit and the detached panel, in the view's order.
+	// What is the harness's own arrives as the extras below.
+	sheetRoot = drawSheet(into, {
+		layout,
 		live,
-		(entry) => {
-			const { config, component, data } = entry;
-			return {
-				...formulaContext(component, config, data, env),
-				// The entry the grid was given, which is this module's own `Live`:
-				// `applyEdit` writes the re-read section back into it.
-				onChange: (edited: unknown) => applyEdit(entry as Live, edited),
-				link: links,
-				// The sheet-wide half of modifiers, on `link`'s own terms: what
-				// accepts one, and what has been pushed at each name.
-				modifiers,
-				// The one member Image needs, on `link`'s own terms.
-				resource,
-				// Every component's prose through the real pass, over the stand-in
-				// renderer, as `SheetView` hands it; absent under `renderer=none`.
-				...(renderMarkdown === undefined ? {} : { renderMarkdown }),
-				// The note's own name, which the app takes from the file and this
-				// has none of — so it is supplied for one sample and left absent for
-				// the other, because both readings are worth a shot (see above).
-				// The view's own answer, so a tab survives an edit here exactly as
-				// it does in the app: a re-render is what would otherwise reset it.
-				activeTab: activeTab.get(config.id),
-				onActivateTab: (index: number) => activeTab.set(config.id, index),
-				// The same answer for a record set's disclosure, and held the same
-				// way: a record left open has to survive an edit anywhere on the
-				// sheet, because a commit re-renders everything.
-				collapsedGroups: [...(collapsedGroups.get(config.id) ?? [])],
-				onToggleGroup: (key: string, collapsed: boolean) => {
-					const held = collapsedGroups.get(config.id) ?? new Set<string>();
-					if (collapsed) held.add(key);
-					else held.delete(key);
-					collapsedGroups.set(config.id, held);
-				},
-				heldNotice: heldNotices.get(config.id),
-				onHoldNotice: (stored: string | null) => {
-					if (stored === null) heldNotices.delete(config.id);
-					else heldNotices.set(config.id, stored);
-				},
-				openRecords: [...(openRecords.get(config.id) ?? [])],
-				onToggleRecord: (index: number, open: boolean) => {
-					const held = openRecords.get(config.id) ?? new Set<number>();
-					if (open) held.add(index);
-					else held.delete(index);
-					openRecords.set(config.id, held);
-				},
-			};
-		},
-	);
-
-
-	// The view's own pass after the grid, the form tint, from the same breakdowns.
-	applyDecorations(
-		grid,
-		inPlayDecorations(
-			marked,
-			(name) => modifiers.breakdown(name),
-			// And every ring a modifier set, which needs no slot (D11), and every
-			// buffer a form in play's grant is drawing.
-			[...stateLinesIn(grid, modifiers), ...bufferLinesIn(live, modifiers), ...choiceLinesIn(live, modifiers)],
-		),
-		revealWhenTruncated,
-	);
-
-	// The view's own pass after the decorations: every stamped headline fitted
-	// and watched for a resize.
-	headlineFit.watch(grid);
-
-	/*
-	 * The view's own last step: a modifier form the render before this one left
-	 * open has been handed to the cell it belongs to during the walk above, and one
-	 * that nothing claimed goes rather than floating over a sheet it has nothing to
-	 * do with.
-	 */
-	dropDetachedAnchoredPanel();
+		bodies,
+		headlineFit,
+		promote,
+		redraw: draw,
+		extras: ({ config }) => ({
+			link: links,
+			// The one member Image needs, on `link`'s own terms.
+			resource,
+			// Every component's prose through the real pass, over the stand-in
+			// renderer, as `SheetView` hands it; absent under `renderer=none`.
+			...(renderMarkdown === undefined ? {} : { renderMarkdown }),
+			// The view's own answer, so a tab survives an edit here exactly as
+			// it does in the app: a re-render is what would otherwise reset it.
+			activeTab: activeTab.get(config.id),
+			onActivateTab: (index: number) => activeTab.set(config.id, index),
+			// The same answer for a record set's disclosure, and held the same
+			// way: a record left open has to survive an edit anywhere on the
+			// sheet, because a commit re-renders everything.
+			collapsedGroups: [...(collapsedGroups.get(config.id) ?? [])],
+			onToggleGroup: (key: string, collapsed: boolean) => {
+				const held = collapsedGroups.get(config.id) ?? new Set<string>();
+				if (collapsed) held.add(key);
+				else held.delete(key);
+				collapsedGroups.set(config.id, held);
+			},
+			heldNotice: heldNotices.get(config.id),
+			onHoldNotice: (stored: string | null) => {
+				if (stored === null) heldNotices.delete(config.id);
+				else heldNotices.set(config.id, stored);
+			},
+			openRecords: [...(openRecords.get(config.id) ?? [])],
+			onToggleRecord: (index: number, open: boolean) => {
+				const held = openRecords.get(config.id) ?? new Set<number>();
+				if (open) held.add(index);
+				else held.delete(index);
+				openRecords.set(config.id, held);
+			},
+		}),
+	});
 
 	// Always present, so a link gesture has somewhere to write without a rebuild.
 	linkLog = into.createEl('p', {
@@ -848,7 +709,7 @@ function noteBodies(): HTMLElement {
  * bar and the notices after a press stay unphotographed (`docs/BACKLOG.md`).
  */
 function openConfirmation(name: string): void {
-	const plan = planTrigger(name, boundTo(name, live), sheetEnv(live).env);
+	const plan = planTrigger(name, boundTo(name, live), sheetEnv(layout, live, promote).env);
 	// The double's `App`, which a modal only holds; `never` is this
 	// repository's spelling for handing the double where the app is typed.
 	openResetConfirmation(new App() as never, name, plan, () => undefined);
@@ -871,6 +732,16 @@ let editorPane: HTMLElement | null = null;
 let editorState: StateName | null = null;
 /** The settings tab, which reads no layout and so needs no state of its own. */
 let settingsPane: HTMLElement | null = null;
+/**
+ * The JSON view (`harness/json-pane.ts`), which opens on a starter layout of
+ * its own rather than the sheet's, so it too needs no state.
+ */
+let jsonPane: HTMLElement | null = null;
+/**
+ * The snapshot view (`harness/snapshot-pane.ts`), on a snapshot the take
+ * writes of the chosen state's sheet, built once.
+ */
+let snapshotPane: HTMLElement | null = null;
 
 async function ensureEditor(): Promise<HTMLElement> {
 	if (editorPane && editorState === state) return editorPane;
@@ -894,7 +765,7 @@ async function ensureEditor(): Promise<HTMLElement> {
 				// Stored values are keyed by component id and survive, which is
 				// Constraint 4 in miniature: a layout change never drops data.
 				layout = next;
-				prepare();
+				readLive();
 				draw();
 			},
 		},
@@ -916,6 +787,7 @@ async function ensureEditor(): Promise<HTMLElement> {
 			treeDrop: params.get('treeDrop') ?? undefined,
 			collapse: params.get('collapse') ?? undefined,
 			unsaved: unsavedParam(params.get('unsaved')),
+			keptJson: params.get('kept') === 'json',
 		},
 	);
 	return pane;
@@ -935,10 +807,57 @@ async function ensureSettings(): Promise<HTMLElement> {
 	return pane;
 }
 
+/**
+ * `&json=clean|error|dangling` and `&search=open`, the states
+ * `JsonPaneView` stages, read once when the pane is built.
+ */
+async function ensureJson(): Promise<HTMLElement> {
+	if (jsonPane) return jsonPane;
+	// Parentless, as the editor pane above is, and placed by `draw` below. The
+	// editor's class too, so the theme's control rules reach its buttons.
+	const pane = createDiv('harness-editor harness-json');
+	jsonPane = pane;
+	const params = new URLSearchParams(window.location.search);
+	const wanted = params.get('json');
+	await renderJsonPane(pane, {
+		state: wanted === 'error' || wanted === 'dangling' ? wanted : 'clean',
+		search: params.get('search') === 'open',
+	});
+	return pane;
+}
+
+/**
+ * `&snapshot=populated|tab|record|old|unresolved|no-tail|bad-layout|header`,
+ * and `&modal=` one of `SNAPSHOT_MODAL_STATES`, the states
+ * `SnapshotPaneView` stages, read once when the pane is built.
+ */
+async function ensureSnapshot(): Promise<HTMLElement> {
+	if (snapshotPane) return snapshotPane;
+	const pane = createDiv('harness-snapshot');
+	snapshotPane = pane;
+	const params = new URLSearchParams(window.location.search);
+	const pick = <T extends string>(name: string, allowed: readonly T[]): T | undefined => {
+		const value = params.get(name);
+		return allowed.find((one) => one === value);
+	};
+	const view: SnapshotPaneView = {
+		state: pick('snapshot', ['populated', 'tab', 'record', 'old', 'unresolved', 'no-tail', 'bad-layout', 'header'] as const),
+		modal: pick('modal', SNAPSHOT_MODAL_STATES),
+	};
+	await renderSnapshotPane(
+		pane,
+		{ layout, sections: live.map((entry) => [entry.config.label, entry.body] as const) },
+		view,
+	);
+	return pane;
+}
+
 /** Build whatever the chosen surface needs before anything is drawn. */
 async function ensureSurface(): Promise<void> {
 	if (surface === 'editor' || surface === 'both') await ensureEditor();
 	if (surface === 'settings') await ensureSettings();
+	if (surface === 'json') await ensureJson();
+	if (surface === 'snapshot') await ensureSnapshot();
 }
 
 /** One column per surface the choice asks for, in the order they are named. */
@@ -974,6 +893,12 @@ function draw(): void {
 	}
 	if (surface === 'settings' && settingsPane) {
 		column((into) => into.appendChild(settingsPane as HTMLElement));
+	}
+	if (surface === 'json' && jsonPane) {
+		column((into) => into.appendChild(jsonPane as HTMLElement));
+	}
+	if (surface === 'snapshot' && snapshotPane) {
+		column((into) => into.appendChild(snapshotPane as HTMLElement));
 	}
 	if (posture !== null && sheetRoot !== null && sheetRoot !== before) {
 		restorePosture(sheetRoot, posture);
@@ -1194,6 +1119,7 @@ function applyQuery(): void {
 			wanted === 'pinned-add' ||
 			wanted === 'record-groups' ||
 			wanted === 'text-groups' ||
+			wanted === 'text-fields' ||
 			wanted === 'notes' ||
 			wanted === 'three-parts' ||
 			wanted === 'long-values' ||
@@ -1238,6 +1164,7 @@ function applyQuery(): void {
 			wanted === 'modifier-states-ring-end-off' ||
 			wanted === 'modifier-set-ring-mark' ||
 			wanted === 'modifier-options' ||
+			wanted === 'round-tracks' ||
 			GROUP_TARGET_STATES.includes(wanted ?? '') ||
 			POOL_GRANT_STATES.includes(wanted ?? '')
 			? (wanted as StateName)
@@ -1248,7 +1175,13 @@ function applyQuery(): void {
 
 	const pane = params.get('surface');
 	surface =
-		pane === 'editor' || pane === 'settings' || pane === 'both' ? pane : 'sheet';
+		pane === 'editor' ||
+		pane === 'settings' ||
+		pane === 'both' ||
+		pane === 'json' ||
+		pane === 'snapshot'
+			? pane
+			: 'sheet';
 	press('surface', surface);
 	stage.classList.toggle('harness-split', surface === 'both');
 

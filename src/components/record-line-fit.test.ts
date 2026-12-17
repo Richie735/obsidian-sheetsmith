@@ -6,8 +6,13 @@ import {
 	MAX_FIT_TIER,
 	MIN_FIT_TIER,
 	STEP_PX,
+	STRIP_STEP_TRACK_PX,
+	stripPricedFields,
+	TEXT_PX,
+	TEXT_TRACK_PX,
 	type LineField,
 } from './record-line-fit';
+import { MAX_TABULATED_FIELDS } from './record-set';
 
 /*
  * `docs/features/record-set-stacking-tiers.md`, with the fit made a plain sum by
@@ -148,5 +153,128 @@ describe('the tier', () => {
 		expect(fitTier([])).toBe(MIN_FIT_TIER);
 		const many = Array.from({ length: 40 }, () => TYPED);
 		expect(fitTier(many)).toBe(MAX_FIT_TIER);
+	});
+});
+
+/*
+ * `docs/features/record-set-text-fields.md`: any number of text fields per
+ * record, so a summary line can reach past the table's top tier. Such a line
+ * takes that tier by design rather than growing the table.
+ */
+describe('a line of several text fields', () => {
+	const text = (name: string): LineField => ({ kind: 'text', name });
+	const LEVEL: LineField = { kind: 'number', name: 'Level', ceiling: { fixed: '9' } };
+	const fit = (fields: LineField[]) => lineFitPx(fields.map(fieldWidthPx));
+
+	it('takes the top tier past 1600px: five text fields on a spell line', () => {
+		const line = [
+			LEVEL,
+			text('Casting time'),
+			text('Range'),
+			text('Duration'),
+			text('Material'),
+			text('School'),
+			MARK,
+			MARK,
+			MARK,
+			MARK,
+			MARK,
+			MARK,
+			TYPED,
+		];
+		expect(fit(line)).toBeGreaterThan(1600);
+		expect(fit(line)).toBeCloseTo(1600.3, 1);
+		expect(fitTier(line)).toBe(MAX_FIT_TIER);
+	});
+
+	it('takes the top tier past 1600px: three four-letter text fields beside eight typed counters', () => {
+		const line = [
+			text('Cast'),
+			text('Rang'),
+			text('Dura'),
+			...Array.from({ length: 8 }, () => TYPED),
+		];
+		expect(fit(line)).toBeGreaterThan(1600);
+		expect(fit(line)).toBeCloseTo(1628.3, 1);
+		expect(fitTier(line)).toBe(MAX_FIT_TIER);
+	});
+
+	it('tiers a realistic three-text spell line well under the top', () => {
+		const line = [
+			LEVEL,
+			text('Casting time'),
+			text('Range'),
+			text('Duration'),
+			MARK,
+			MARK,
+			MARK,
+			MARK,
+			MARK,
+			MARK,
+			TYPED,
+		];
+		expect(fit(line)).toBeCloseTo(1232.8, 1);
+		expect(fitTier(line)).toBe(78);
+	});
+});
+
+/*
+ * The strip's price for a text field, held to the width a text field draws at
+ * (`docs/features/record-set-text-fields.md`, "The heading strip turns on
+ * before two text fields fit under it"). The threshold is `232 + 96 × priced`,
+ * measured with every field a typed ceiling's 88px track; the floor where the
+ * name holds 96px with every field that wide is `188 + 92N`. Each text field's
+ * track is wider by `TEXT_TRACK_PX − 88`, so the strip needs
+ * `188 + 92N + (TEXT_TRACK_PX − 88) × T`, and the price must clear that for
+ * every list the table tabulates. Moving `TEXT_PX` past what one and a half
+ * fields covers fails here.
+ */
+describe('the strip’s price for a text field', () => {
+	const threshold = (priced: number): number => 232 + 96 * priced;
+	const need = (fields: number, texts: number, track: number): number =>
+		188 + 92 * fields + (track - STRIP_STEP_TRACK_PX) * texts;
+	/** Every tabulated list with at least one text field, with its margin. */
+	const margins = (price: (fields: number, texts: number) => number, track: number) => {
+		const out: { fields: number; texts: number; margin: number }[] = [];
+		for (let fields = 1; fields <= MAX_TABULATED_FIELDS; fields++) {
+			for (let texts = 1; texts <= fields; texts++) {
+				const priced = price(fields, texts);
+				if (priced > MAX_TABULATED_FIELDS) continue;
+				out.push({ fields, texts, margin: threshold(priced) - need(fields, texts, track) });
+			}
+		}
+		return out;
+	};
+
+	it('derives the text track from TEXT_PX: its 14ch less its gap, plus the margins', () => {
+		expect(TEXT_TRACK_PX).toBeCloseTo(TEXT_PX - 4 + 12, 6);
+		expect(TEXT_TRACK_PX).toBeCloseTo(124.6, 6);
+	});
+
+	it('prices one text field as one and two as three, floored', () => {
+		expect(stripPricedFields(1, 1)).toBe(1);
+		expect(stripPricedFields(2, 1)).toBe(2);
+		expect(stripPricedFields(2, 2)).toBe(3);
+		expect(stripPricedFields(3, 3)).toBe(4);
+		expect(stripPricedFields(4, 3)).toBe(5);
+		expect(stripPricedFields(5, 0)).toBe(5);
+	});
+
+	it('clears what every tabulated list with text fields needs at today’s TEXT_PX', () => {
+		const all = margins(stripPricedFields, TEXT_TRACK_PX);
+		expect(all.length).toBeGreaterThan(20);
+		expect(all.filter((one) => one.margin < 0)).toEqual([]);
+		// The tightest case is one text field, the threshold that shipped with the
+		// group key: 7.4 + 4N, so 11.4 at a lone Class.
+		expect(Math.min(...all.map((one) => one.margin))).toBeCloseTo(11.4, 6);
+	});
+
+	it('bites: unweighted, two text fields fail, and so does a text track 12px wider', () => {
+		expect(
+			margins((fields) => fields, TEXT_TRACK_PX).some((one) => one.margin < 0),
+		).toBe(true);
+		expect(
+			margins(stripPricedFields, TEXT_TRACK_PX + 12).some((one) => one.margin < 0),
+		).toBe(true);
 	});
 });

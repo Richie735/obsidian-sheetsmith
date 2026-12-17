@@ -1,0 +1,49 @@
+/*
+ * What the live example's stylesheets need undone or added on a documentation
+ * page. Loaded after `src/standalone/theme.css` and `styles.css`, and nothing in
+ * here reaches inside a sheet's own rules: a look problem in an example is fixed
+ * here, never in `styles.css` (`docs/features/user-docs-site.md`).
+ *
+ * VitePress ships one stylesheet for the whole site, so everything the example
+ * chunk imports is on every page, not just the ones with an example. That is
+ * harmless for nearly all of it: the approximation sits in a layer the site's
+ * unlayered CSS beats, its palette keys on `body` classes only an example puts
+ * there, and `styles.css` matches nothing outside `.sheetsmith-*`.
+ */
+
+/*
+ * The one unlayered rule in `theme.css` the site's own pages would meet: its
+ * bare `a`, which gives a link the harness's accent and underline. On every
+ * site link it beat VitePress's own bare `a` on source order. Re-stated with
+ * VitePress's values, at the same weight and later, for every link outside an
+ * example, so the site's nav, sidebar and footer keep their look and a link
+ * inside an example keeps the harness's.
+ */
+a:where(:not(.sheetsmith-docs-frame a)) {
+	color: inherit;
+	text-decoration: inherit;
+}
+
+/*
+ * The tag palette in dark. `src/standalone/theme.css` declares the `--tag-*`
+ * variables under its light palette only, so in dark a Passport's identity
+ * values had no surface and drew as bare text on the card. Restated here for
+ * an example's frame, with the same values, which resolve against the dark
+ * palette's own accent. Whether `theme.css` should carry them for both themes
+ * is the owner's call; until then the site supplies them.
+ */
+body.theme-dark .sheetsmith-docs-frame {
+	--tag-color: var(--text-accent);
+	--tag-color-hover: var(--text-accent);
+	--tag-background: color-mix(in oklch, var(--interactive-accent) 10%, transparent);
+	--tag-background-hover: color-mix(in oklch, var(--interactive-accent) 20%, transparent);
+	--tag-border-color: color-mix(in oklch, var(--interactive-accent) 15%, transparent);
+	--tag-border-color-hover: color-mix(in oklch, var(--interactive-accent) 15%, transparent);
+	--tag-decoration: none;
+	--tag-decoration-hover: none;
+	--tag-padding-x: 0.65em;
+	--tag-padding-y: 0.25em;
+	--tag-radius: 2em;
+	--tag-corner-shape: round;
+	--tag-weight: inherit;
+}

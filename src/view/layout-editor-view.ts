@@ -42,9 +42,15 @@ import {
 	listLayouts,
 } from '../layouts';
 import type SheetsmithPlugin from '../main';
-import { openSheetViews } from './sheet-view';
+import { TEXT } from '../en';
+import { LayoutJsonView } from './layout-json-view';
+import { redirectToJson, toggleLayoutMode } from './layout-mode';
+import { flushSheets, refreshSheets, reloadSheets } from './open-sheets';
 
-export const VIEW_TYPE_LAYOUT_EDITOR = 'sheetsmith-layout-editor';
+import { VIEW_TYPE_LAYOUT_EDITOR, VIEW_TYPE_LAYOUT_JSON } from './layout-view-types';
+
+// Re-exported, so the importers of the layout editor's type keep their import.
+export { VIEW_TYPE_LAYOUT_EDITOR };
 
 /** The pane's two independently scrolling regions (`layout-editor.ts`'s own
  * classes on the two halves of its split), and nowhere else — `contentEl`
@@ -83,6 +89,10 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	private bound: TFile | null = null;
 	/** Set while the pane closes, so letting go of its file draws nothing. */
 	private closing = false;
+	/** Set by the JSON toggle, so letting go of the file says nothing (§5). */
+	private toggling = false;
+	/** The header's **Edit as JSON**, shown only while a file is bound. */
+	private jsonAction: HTMLElement | null = null;
 	/** What the panel is configuring. Ephemeral state. */
 	private selected: string = SHEET_DESTINATION;
 	/**
@@ -151,6 +161,11 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 		const doc = this.containerEl.ownerDocument;
 		this.registerDomEvent(doc, 'copy', (event) => this.editor.clipboardEvent(event));
 		this.registerDomEvent(doc, 'paste', (event) => this.editor.clipboardEvent(event));
+		// The way to the same file as text (`docs/features/layout-json-view.md`
+		// §2), drawn whenever a file is bound, the two states that draw no
+		// layout included: a file too broken to edit here is what it is for.
+		this.jsonAction = this.addAction('braces', TEXT.editAsJson, () => this.editAsJson());
+		this.jsonAction.hidden = true;
 	}
 
 	getIcon(): string {
@@ -174,6 +189,10 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	/** Draw the layout this pane has just been bound to. */
 	async onLoadFile(file: TFile): Promise<void> {
 		this.bound = file;
+		if (this.jsonAction !== null) this.jsonAction.hidden = false;
+		// A file last switched to the JSON view this session goes straight on
+		// there, before anything is drawn for it (`view/layout-mode.ts`).
+		if (redirectToJson(this.plugin, this, file)) return;
 		this.redraw();
 	}
 
@@ -195,8 +214,11 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 		const present = this.app.vault.getAbstractFileByPath(file.path) === file;
 		// Awaited: letting go waits for every write in flight before it decides
 		// what the file being left keeps (`docs/features/unsaveable-layout.md` §4).
-		await this.editor.release(present);
+		const toggling = this.toggling;
+		this.toggling = false;
+		await this.editor.release(present, toggling);
 		this.bound = null;
+		if (this.jsonAction !== null) this.jsonAction.hidden = true;
 		if (!this.closing) this.redraw();
 	}
 
@@ -289,6 +311,19 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 
 	/* --- What the editor asks of its host ------------------------------- */
 
+	/**
+	 * Switch this leaf to the JSON view of the same file: the header action,
+	 * the command, and the editor's two blocks that offer it.
+	 */
+	editAsJson(): void {
+		void toggleLayoutMode(this.plugin, this);
+	}
+
+	/** The toggle is about to switch this leaf to the JSON view of the file. */
+	leavingForToggle(): void {
+		this.toggling = true;
+	}
+
 	get layoutFile(): TFile | null {
 		return this.bound;
 	}
@@ -353,26 +388,21 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	 * importing `SheetView` — the editor layer reaching into the view layer
 	 * (`docs/PATTERNS.md` §2). With a view in the picture it belongs here, and
 	 * the shape is the one `ListContext` already uses: the editor asks, the host
-	 * does it.
+	 * does it. The loops themselves are `open-sheets.ts`'s, which the JSON view
+	 * and the vault's file events share.
 	 */
 	refreshSheets(): void {
-		for (const sheet of openSheetViews(this.app)) sheet.refresh();
+		refreshSheets(this.app);
 	}
 
-	/**
-	 * Every open sheet writes what it holds, before the editor rewrites notes.
-	 *
-	 * Sequential rather than `Promise.all`: these are vault writes, and the
-	 * migration that follows reads every one of the same files. The count is the
-	 * number of sheets a reader has on screen.
-	 */
+	/** Every open sheet writes what it holds, before the editor rewrites notes. */
 	async flushSheets(): Promise<void> {
-		for (const sheet of openSheetViews(this.app)) await sheet.flushSave();
+		await flushSheets(this.app);
 	}
 
 	/** Every open sheet re-reads its file, after the editor rewrote notes. */
 	async reloadSheets(): Promise<void> {
-		for (const sheet of openSheetViews(this.app)) await sheet.reload();
+		await reloadSheets(this.app);
 	}
 
 	/**
@@ -585,6 +615,16 @@ export function announceUnsavedLayouts(plugin: SheetsmithPlugin): void {
 		const view = leaf.view;
 		if (!(view instanceof LayoutEditorView)) continue;
 		const text = view.unsavedText();
+		const file = view.file;
+		if (text === null || file === null) continue;
+		offerLayoutCopy(stoppedSentence(file.basename), file.basename, text, 0);
+	}
+	// A JSON view's draft not applied is the same loss, worded the same way
+	// (`docs/features/layout-json-view.md` §5).
+	for (const leaf of plugin.app.workspace.getLeavesOfType(VIEW_TYPE_LAYOUT_JSON)) {
+		const view = leaf.view;
+		if (!(view instanceof LayoutJsonView)) continue;
+		const text = view.unappliedText();
 		const file = view.file;
 		if (text === null || file === null) continue;
 		offerLayoutCopy(stoppedSentence(file.basename), file.basename, text, 0);

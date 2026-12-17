@@ -257,6 +257,32 @@ export interface ComponentConfig {
 }
 
 /**
+ * What a snapshot compare draws and marks for one component
+ * (`docs/features/snapshot-compare.md` § How a component takes part).
+ */
+export interface Comparison<TConfig extends ComponentConfig = ComponentConfig, TData = unknown> {
+	/** The config to draw with: the frozen one, plus each part only today's has, empty. */
+	drawConfig: TConfig;
+	/** The data to draw: `then`, plus anything only `now` has, which is drawn struck. */
+	draw: TData | null;
+	marks: CompareMark[];
+}
+
+/** One place a compare marks (`docs/features/snapshot-compare.md` § The marks). */
+export interface CompareMark {
+	/** The part's key as `stampComparePart` wrote it; null is the whole component. */
+	part: string | null;
+	/**
+	 * `changed`: a stored value differs. `added`: a record only now has (struck).
+	 * `removed`: a record only the snapshot has (faint). `layout-added`: a part
+	 * only today's config has (dimmed, never counted).
+	 */
+	kind: 'changed' | 'added' | 'removed' | 'layout-added';
+	/** The current value as text, for the tag and the popover; null where there is none to show. */
+	now: string | null;
+}
+
+/**
  * Outcome of applying a reset (SPEC §6). Shaped like `ReadResult` because it
  * is the same situation: one component's failure, reported on that component
  * while everything else carries on.
@@ -474,6 +500,16 @@ export interface ConfigFieldSpec<
 	/** Choices for 'select' fields. The first is the default and is omitted. */
 	options?: readonly string[];
 	/**
+	 * What the editor's menu shows for each of `options`, where the stored word
+	 * is not the one an author chooses by: a picture's Fit stores `contain` and
+	 * the menu says Fitted, the word its description uses
+	 * (`docs/features/config-field-descriptions.md`). Display only: the stored
+	 * value is the option itself, so a layout file reads the same either way.
+	 * An option with no entry shows as itself, and every key must be one of
+	 * `options` (`contract.test.ts`).
+	 */
+	optionLabels?: Readonly<Record<string, string>>;
+	/**
 	 * What one of a 'select' field's `options` is called, where the field says
 	 * so in the sheet's own words: a stored value outside them is then reported
 	 * as `"brown" is not a tint colour` rather than the generic `is not one of
@@ -490,14 +526,14 @@ export interface ConfigFieldSpec<
 	 * without it, and the failure was reachable on the first field an author
 	 * added.** The field is Table's shape: it offers every type in
 	 * `components/column-types.ts`, and it leaves the *shared* default out of the
-	 * file — which is `text`. A Record set refuses a text field except as the one
-	 * its list is grouped by, since SPEC §5's language has no strings and prose
-	 * belongs in a record's body, so a freshly added field arrived stored as "no
-	 * type", read back as text, and the card reported that it cannot hold text.
-	 * The author met a configuration error on the first field they created,
-	 * beside checkboxes offering two more things the component refuses. **It now
-	 * offers `text`, last, and the trap is closed by the Add handler writing the
-	 * first offered type out** rather than by leaving the type off the list.
+	 * file — which is `text`. A Record set once refused a text field except as the
+	 * one its list is grouped by, so a freshly added field arrived stored as "no
+	 * type", read back as text, and the card reported that it cannot hold text:
+	 * the author met a configuration error on the first field they created. **It
+	 * offers `text`, last, and the Add handler writes the first offered type
+	 * out**, so a new field is a number. Since text became a field any record may
+	 * hold (`docs/features/record-set-text-fields.md`) the trap is gone, and the
+	 * written type keeps the commoner case first.
 	 *
 	 * **Giving Record set its own default is what this is instead of**, and it is
 	 * the drift `column-types.ts` exists to prevent: the editor omits the key when
@@ -3236,6 +3272,26 @@ export interface ComponentDefinition<
 	 * keys. Declaring a `buffer` entry obliges it [checked: `contract.test.ts`].
 	 */
 	endGrants?(data: TData | null, config: TConfig, ended: readonly string[]): TData | null;
+	/**
+	 * What a snapshot compare draws and marks for this component
+	 * (`docs/features/snapshot-compare.md` § How a component takes part): `then`
+	 * read through `frozen`, the snapshot's own config, against `now` read through
+	 * `today`'s. It returns the config to draw with (the frozen one, with each part
+	 * only today's has merged in, empty and formula-free), the data to draw
+	 * (`then`, plus anything only `now` has that is drawn struck) and the marks.
+	 *
+	 * **Optional under §4.1's rule, on `applyReset`'s grounds**: the alternative is
+	 * code outside the component knowing its data shape — which card of a Card set
+	 * changed, how a Record set's `###` blocks pair across time, what a part of a
+	 * config is. A component without it is compared whole, by its section's text,
+	 * and draws its frozen config as it stands. `contract.test.ts` holds every
+	 * declaring component to `compare(x, x, c, c)` marking nothing and handing `x`
+	 * and `c` back.
+	 *
+	 * Declared after `endGrants`, as the data path's last step: data in and data
+	 * out, before the declarations that condition behaviour.
+	 */
+	compare?(then: TData | null, now: TData | null, frozen: TConfig, today: TConfig): Comparison<TConfig, TData>;
 	/**
 	 * Display the component. `data` is null when the section is missing or
 	 * failed to read.

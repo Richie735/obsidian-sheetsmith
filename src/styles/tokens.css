@@ -183,8 +183,15 @@ body {
 	   grid is a fixed number of columns the author placed components into,
 	   so holding it at reading width leaves a wide pane mostly empty and
 	   squeezes the cards that were meant to fill it. Set this to
-	   var(--file-line-width) in a CSS snippet to get reading width back. */
-	--sheetsmith-sheet-max-width: none;
+	   var(--file-line-width) in a CSS snippet to get reading width back.
+	   **A length, never `none`**: a compare's controls line computes its
+	   insets from it, `(100% - this) / 2`, which `none` would make invalid,
+	   collapsing the panel's footer to its side borders. `100%` resolves
+	   against whichever box reads it, which is the sheet's width everywhere
+	   it is read: the grid, the banner, and the controls line, a full-width
+	   child of the view at every width since the one-row panel was retired
+	   (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13). */
+	--sheetsmith-sheet-max-width: 100%;
 }
 
 /* Layout editor (settings) */

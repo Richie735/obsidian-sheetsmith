@@ -908,8 +908,14 @@ describe('the sheet has one modifier assembly', () => {
 	 * check was the third for that reason, and three more followed it.
 	 */
 	const HOSTS = [
-		'../view/sheet-view.ts',
-		'../../harness/harness.ts',
+		// The sheet's own draw, which the sheet view and the snapshot view both
+		// call rather than assemble (`docs/features/character-snapshots.md`).
+		// `VIEW_HOSTS` below holds the two views to reaching it.
+		'../view/sheet-draw.ts',
+		// The harness's assembly, which the documentation site shares
+		// (`docs/features/user-docs-site.md`). The harness itself only hands it
+		// a promote callback, which `PROMOTING` below holds.
+		'../standalone/draw.ts',
 		// The fixture check counts: it was the third copy, and a fixture that wired
 		// modifiers its own way would assert the arithmetic of a lookalike.
 		'../view/vault-fixture.test.ts',
@@ -963,6 +969,50 @@ describe('the sheet has one modifier assembly', () => {
 		for (const member of ['effect.bonusType', 'effect.when', 'effect.target']) {
 			expect(source, member).not.toContain(member);
 		}
+	});
+
+	/*
+	 * The harness and the documentation site build a sheet through
+	 * `standalone/draw.ts`, which is on `HOSTS` above. They are held here to
+	 * reaching it rather than assembling one beside it: either calling
+	 * `buildSheet` itself, or spelling a step of it, is a second assembly.
+	 */
+	const STANDALONE_HOSTS = [
+		'../../harness/harness.ts',
+		'../../site/.vitepress/theme/demo/mount.ts',
+	] as const;
+
+	it.each(STANDALONE_HOSTS)('%s goes through standalone and spells no step of it', (host) => {
+		const source = readFileSync(new URL(host, import.meta.url), 'utf8');
+		expect(source.length).toBeGreaterThan(2000);
+		expect(source).toMatch(/\b(drawSheet|sheetEnv)\(/);
+		expect(source).not.toMatch(/\bbuildSheet\(/);
+		for (const step of STEPS) {
+			expect(source, step).not.toContain(step);
+		}
+		expect(source).not.toContain('breakdown:');
+		expect(source).not.toContain('outcome:');
+	});
+
+	/*
+	 * The two views that draw a character's grid, held to the shared draw as the
+	 * harness is held to standalone: calling `buildSheet` themselves, or spelling
+	 * a step of it, is a second assembly — and a snapshot drawn by one would show
+	 * a sheet the live view never drew.
+	 */
+	const VIEW_HOSTS = ['../view/sheet-view.ts', '../view/snapshot-view.ts'] as const;
+
+	it.each(VIEW_HOSTS)('%s goes through drawSheetGrid and spells no step of it', (host) => {
+		const source = readFileSync(new URL(host, import.meta.url), 'utf8');
+		expect(source.length).toBeGreaterThan(2000);
+		expect(source).toMatch(/\bdrawSheetGrid\(/);
+		expect(source).not.toMatch(/\bbuildSheet\(/);
+		expect(source).not.toMatch(/\brenderGrid\(/);
+		for (const step of STEPS) {
+			expect(source, step).not.toContain(step);
+		}
+		expect(source).not.toContain('breakdown:');
+		expect(source).not.toContain('outcome:');
 	});
 
 	it.each(HOSTS)('%s goes through buildSheet and spells no step of it', (host) => {

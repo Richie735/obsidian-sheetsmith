@@ -22,6 +22,7 @@ import {
 	EditableHandle,
 } from '../interaction/editable';
 import { commitWindow } from '../interaction/commit-window';
+import { markWriteOnly } from '../interaction/write-only';
 import { stepButton } from '../interaction/hold-repeat';
 import { bindScrub } from '../interaction/scrub';
 import { readFenced, writeFenced } from '../parse/fenced';
@@ -38,6 +39,8 @@ import {
 import { refitHeadline, stampHeadline } from '../ui/headline-fit';
 import { showPopover } from '../ui/popover';
 import { formatDerived } from './card-face';
+import { stampFrame } from './compare-part';
+import { wholeMark } from './compare-whole';
 import {
 	ACCOUNT_GLYPH,
 	bufferAccountText,
@@ -112,6 +115,11 @@ export interface PoolData {
 	spent?: Record<string, string | null>;
 }
 
+/** The spent records the note holds in key order, so two readings compare as text. */
+function sortedRecords(data: PoolData | null): [string, string][] {
+	return Object.entries(recordsOf(data)).sort(([left], [right]) => left.localeCompare(right));
+}
+
 /** The spent records the note holds, the ones an edit removes left out. */
 function recordsOf(data: PoolData | null): Record<string, string> {
 	const held: Record<string, string> = {};
@@ -123,6 +131,13 @@ function recordsOf(data: PoolData | null): Record<string, string> {
 
 /** How long a refused step stays marked on the field. */
 const REFUSED_FLASH = 300;
+
+/**
+ * How many characters an empty value field is sized for beside a ceiling: its
+ * placeholder `—` is wider than one digit and under two at every size the
+ * card draws (`docs/features/pool-value-hugs-ceiling.md`).
+ */
+const EMPTY_CHARS = 2;
 
 /** How long the buffer stays lit after it swallows a step. */
 const ABSORB_FLASH = 180;
@@ -676,7 +691,7 @@ function amountControl(options: AmountControlOptions): HTMLElement {
 
 export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 	type: 'pool',
-	description: 'A current value against a maximum, stepped up and down, with an optional buffer.',
+	description: 'A current value against a maximum, stepped up and down, with optional temporary points.',
 	storage: 'fenced',
 	// `reset.*.to` rather than `reset.to`: the bindings are a list, so each
 	// one's expression lives at its own index. The sheet hands `applyReset` the
@@ -689,15 +704,16 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			kind: 'select',
 			label: 'Max',
 			description:
-				'Calculated is a formula the layout owns, the same for every character. Character is a number each character holds and types on the card, for a max that is rolled or assigned rather than derived.',
+				'"Calculated" is a formula the layout owns, the same for every character. "Character" is a number each character holds and types on the card, for a max that is rolled or assigned rather than derived.',
 			options: ['calculated', 'character'],
+			optionLabels: { calculated: 'Calculated', character: 'Character' },
 		},
 		{
 			key: 'max',
 			kind: 'formula',
 			label: 'Max formula',
 			description:
-				'The pool\'s ceiling, as a number or a formula, e.g. 8 + mod(abilities.CON) * level. Leave it empty for a pool that only counts up.',
+				"The pool's maximum, as a number or a formula, such as 10 + level * 6. Left empty, the pool has no maximum and no bar, and its value still steps both ways, below zero included.",
 			visibleWhen: { key: 'maxSource', equals: 'calculated' },
 		},
 		{
@@ -705,7 +721,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			kind: 'boolean',
 			label: 'Temporary points',
 			description:
-				'Show a second field for points above the max, such as temporary hit points.',
+				'Adds a "Temp" field for points such as temporary hit points. A spend takes them first, and restoring never refills them. A reset clears them only with "Also clear temporary points".',
 			default: false,
 		},
 		{
@@ -714,7 +730,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			kind: 'boolean',
 			label: 'Hide fill bar',
 			description:
-				'Leave off the bar showing how full the pool is. The numbers stay, and so does the color at zero and above the max.',
+				'Leaves off the bar showing how full the pool is. The numbers stay, and so do the colors at zero or below and above the max.',
 			default: false,
 		},
 	],
@@ -846,6 +862,21 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		return { spent: Object.fromEntries(gone.map((key) => [key, null])) };
 	},
 
+	/*
+	 * A Pool is one box, marked whole: changed where any stored half differs,
+	 * and tagged with the current value only where nothing else moved, since a
+	 * *Now 52* over a pool whose temporary points also moved would hide that
+	 * (`docs/features/snapshot-compare.md` § The marks).
+	 */
+	compare(then, now, frozen) {
+		const currentMoved = (then?.current ?? '') !== (now?.current ?? '');
+		const restMoved =
+			(then?.temp ?? '') !== (now?.temp ?? '') ||
+			(then?.max ?? '') !== (now?.max ?? '') ||
+			JSON.stringify(sortedRecords(then)) !== JSON.stringify(sortedRecords(now));
+		return { drawConfig: frozen, draw: then, marks: wholeMark(currentMoved, restMoved, now?.current ?? '') };
+	},
+
 	hasBuffer: true,
 
 	applyReset(data, config, reset, context): ResetResult<PoolData> {
@@ -905,6 +936,10 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		// two-digit number while the cards beside it stay tile-sized.
 		const card = container.createDiv('sheetsmith-pool');
 		flagControlPointer(card);
+		// The frame a whole-Pool mark goes on, its tag inside it at the bottom
+		// inline end, above the bar: the foot is the bar's, and a tag hung
+		// below it reached into the next row (owner).
+		stampFrame(card, 'inside');
 
 		// A pool has no `hideLabel` of its own, so this drew unconditionally until
 		// a container that names its children arrived. The accessible name below is
@@ -1225,6 +1260,24 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		};
 
 		/**
+		 * Beside a ceiling the field is as wide as what it holds, so its digits
+		 * sit against the slash and the reading's ink on the card's centre
+		 * (`docs/features/pool-value-hugs-ceiling.md`). The count, not a width:
+		 * the stylesheet holds the `ch` arithmetic and the ring's padding, and
+		 * this writes the one fact it cannot know, through `style.setProperty`
+		 * on a `--sheetsmith-*` property (`docs/PATTERNS.md` §5). Written here
+		 * rather than left to `field-sizing: content` so that WebKit, which has
+		 * none, draws the same box. Every route that changes the text — a typed
+		 * key, a step, a scrub, Escape, a commit — paints, and so reaches this.
+		 * An uncapped field carries no count and keeps its `4ch` box.
+		 */
+		const sizeToText = (): void => {
+			if (maxText === null) return;
+			const chars = input.value === '' ? EMPTY_CHARS : [...input.value].length;
+			input.style.setProperty('--sheetsmith-pool-chars', String(chars));
+		};
+
+		/**
 		 * Repaint everything derived from the draft: the proportional fill and
 		 * the boundary state. Called on every keystroke, step and scrub frame,
 		 * because a pool that only tells you where you are once you stop is
@@ -1274,7 +1327,9 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			);
 			// Every paint may have set the value in code — a step, a scrub, the
 			// optimistic paint after an adjustment — which resizes nothing the
-			// view's observer would see.
+			// view's observer would see. Sized first, so the fit reads the box
+			// the new value draws in.
+			sizeToText();
 			refitHeadline(input);
 		};
 
@@ -1575,6 +1630,22 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 
 		if (maxText !== null) {
 			const ceiling = reading.createSpan('sheetsmith-pool-ceiling');
+			/*
+			 * **Stamped by the statement that draws the ceiling, from the one
+			 * derivation that decides to draw it** (`docs/PATTERNS.md` §5, a
+			 * stamped class, not `:has()`). Beside a ceiling the value's box is
+			 * sized to its digits, which stay centred in it, with no `4ch` or
+			 * `2ch` floor, so they sit against the slash and the reading's ink
+			 * on the card's centre (`docs/features/pool-value-hugs-ceiling.md`;
+			 * the count is `sizeToText`'s). A selector could not
+			 * tell this alone: `:has()` is refused, and a value that is not its
+			 * reading's last child is also an uncapped one while the headline
+			 * mark is appended after it. The cost is the class's: it can go
+			 * stale where a `:has()` could not, so it sits here, on the branch
+			 * that draws `.sheetsmith-pool-ceiling`, and `pool.test.ts` holds it
+			 * to every kind of ceiling and to none.
+			 */
+			card.classList.add('sheetsmith-pool-has-ceiling');
 
 			const separator = ceiling.createSpan('sheetsmith-pool-separator');
 			separator.textContent = '/';
@@ -1946,6 +2017,9 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		// much later, after the preview line. `card.createDiv` would put it
 		// *before* the preview instead of after, which is a visible change.
 		const controls = createDiv('sheetsmith-pool-controls');
+		// Steppers and the amount control only write; the number between them
+		// is the state. Their space is kept, so the card does not reflow.
+		markWriteOnly(controls, 'keep');
 		controls.appendChild(
 			stepButton(
 				doc,

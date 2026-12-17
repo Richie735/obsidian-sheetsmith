@@ -36,6 +36,7 @@ export function fakePlugin(app: App): SheetsmithPlugin {
 		app,
 		settings: { ...DEFAULT_SETTINGS, layoutFolder: LAYOUT_FOLDER },
 		unsavedLayouts: new UnsavedLayouts(),
+		jsonLayouts: new Set<string>(),
 		async saveSettings() {},
 	} as unknown as SheetsmithPlugin;
 }

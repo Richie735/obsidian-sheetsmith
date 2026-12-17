@@ -290,7 +290,8 @@ src/
                    offering and running the .json → .sheetsmith conversion,
                    and the two sentences a reader is shown about it
   layout-notes.ts  which notes name a layout: the scan two callers share, and
-                   the one-note check for the layout key
+                   the one-note checks for the layout key and the snapshot key,
+                   which the routing asks together
   layout-picker.ts the modal that chooses one of the vault's layouts, shared
                    by two callers in two folders
   characters.ts    creating a character note: its path, its bytes, and the
@@ -304,6 +305,16 @@ src/
                    counting the notes that already hold a section under a label
                    a component has just taken, a scan the level reorder report
                    shares
+  snapshots.ts     taking a snapshot of a character: the folder, the name, the
+                   read from disk and the one write
+  snapshot-links.ts
+                   respelling a character's links so they resolve from its
+                   snapshot, by Obsidian's index
+  snapshot-scan.ts which notes are a character's snapshots, by their link back
+  snapshot-modal.ts
+                   the one modal a character's snapshots are taken, listed,
+                   opened and deleted from
+  snapshot-time.ts a snapshot's time as a reader sees it
   parse/           note and layout parsing, and the ordered walk over a parsed
                    layout. Imports nothing from obsidian [checked]
   formula/         expression parsing and evaluation. Same rule [checked]
@@ -322,6 +333,13 @@ src/
                    import nothing from obsidian and know no view, which is
                    what lets the harness import them rather than copy them
   ui/              generic building blocks that know nothing of components
+  standalone/      drawing a sheet's sections outside the app, from bodies held
+                   in memory: reading them, applying an edit by write and
+                   re-read, the sheet environment and the base draw, shared by
+                   the harness and the documentation site, and theme.css, their
+                   approximation of Obsidian's default theme. Imports nothing
+                   from obsidian or test/, and nothing main.ts reaches imports
+                   it [checked]
   starters/        the layouts the plugin ships and the flow that installs one.
                    The sources are real layout files, inlined into main.js at
                    build time; the catalog beside them imports nothing from
@@ -337,6 +355,55 @@ src/
 
 A new module goes in the folder naming what it *does*, not what it is *for*. A
 gesture used by pools belongs in `interaction/`, not in `components/`.
+
+### Tooling folders beside `src/`
+
+Three top-level folders hold tooling. None is bundled into `main.js`, and this
+file applies to all three as it does to `src/`, §1's ladder included.
+
+```
+cdp/               one Chrome DevTools Protocol session over a WebSocket,
+                   shared by the harness's Chrome and harness/inspect.mjs, and
+                   the evaluate policy the vault check's CLI transport reads
+                   with. No dependency, and it knows none of its callers:
+                   it imports nothing from harness/ or vault-check/ and names no
+                   feature, fixture or vault
+vault-check/       the runner that checks a feature in the real Obsidian, and
+                   one check script per feature under checks/, named for its
+                   feature doc's slug; a check for work with no feature doc
+                   (a bug) is named for what it asserts, as
+                   dropdown-contrast is. It touches only the vault that
+                   SHEETSMITH_TEST_VAULT names, and only through its guard:
+                   refuse, back up, restore, verify. It knows no component,
+                   and finds one by what every component carries. A helper
+                   two checks share (a click, a key press, a wait) lives in
+                   vault-check/drive.mjs, so a check does not grow its own.
+                   drive.mjs exports the selectors it owns (ROOT, LABELS)
+                   as well as its helpers, so a check imports them rather
+                   than copying them
+site/              the user documentation, built by VitePress and published to
+                   GitHub Pages from a published release. Each component page's
+                   samples live under samples/, its settings tables and code
+                   blocks are generated from the registry by generate/ before
+                   the build, and its live example draws through
+                   src/standalone/ in a client-only chunk. It may import a
+                   src/ module that runs against src/test/obsidian-stub.ts,
+                   the stub vitest uses: generate.mjs's esbuild bundle and
+                   .vitepress/config.ts's resolve.alias both alias obsidian
+                   to it. Today that is types, en, the components registry
+                   and column-types, parse/ (layout, character, zones),
+                   formula/ (expression, functions, resolve, vocabulary,
+                   modifier-targets), standalone/, view/ (grid-cells,
+                   reset-plan, headline-fit, sheet-posture) and editor/
+                   (new-layout, component-name, published-names). Never
+                   main.ts, nor a module that needs the app or the vault
+```
+
+Their `.mjs` sits in eslint's ignore list beside `harness/*.mjs`, and `tsconfig`
+includes no `.mjs`, so neither lint nor type check covers them. `site/`'s `.ts`,
+its `.vitepress/` included, is covered by both. That gap is a
+`docs/BACKLOG.md` row, not a licence. Their `.test.mjs` files are the exception:
+vitest's default include runs them.
 
 ### A component and `obsidian`
 
@@ -371,8 +438,11 @@ list of commands with nothing to fill in — and it lives in
 wrapper. Nothing restricts `editor/` the way a component is restricted, so the
 argument that sent the modifier cell's import to `ui/` does not reach it, and a
 wrapper taking the item titles as arguments for one caller is the generalisation
-ahead of evidence §1 refuses. The scan names that one file rather than being
-dropped, so a second import is still a decision made there.
+ahead of evidence §1 refuses. The scan names the files rather than being
+dropped, so each further import is still a decision made there. The second is
+`view/trigger-menu.ts`, the sheet's **Reset triggers** menu, on the tree's
+argument: a list of trigger names, each a title and a click, with nothing to
+fill in.
 
 The allowlist has since gained no name. The sibling list is recorded in
 `eslint.config.mts`, each entry beside its argument, and driven through
@@ -451,7 +521,7 @@ findings with the same confidence. Nothing marks the difference.
 
 That is why `.claude/skills/design-review/reference/motion.md` is vendored into
 the repository rather than referenced as an installed skill, and why
-`harness/theme.css` carries a hand-written fallback so the harness works before
+`src/standalone/theme.css` carries a hand-written fallback so the harness works before
 `harness:calibrate` has ever been run.
 
 ### Tests live beside the code they test
@@ -516,7 +586,7 @@ Every component follows the same order. A reader who knows one knows them all.
    order [judgement]:
    `type`, `description`, `storage`, `showsOneChild`, `formulaFields`,
    `configFields`, `palette`, `configName`, `example`, `sample`, `read`,
-   `scopeValues`, `scopeRows`, `scopeModifiers`, `write`, `endGrants`, `hasBuffer`,
+   `scopeValues`, `scopeRows`, `scopeModifiers`, `write`, `endGrants`, `compare`, `hasBuffer`,
    `drawsNotes`, `resetColumns`, `resetWhole`, `applyReset`, `render`.
    Contract first, then the data path in the order it runs, then rendering last
    because it is the longest. `showsOneChild` sits beside `storage` because it is
@@ -545,6 +615,9 @@ Every component follows the same order. A reader who knows one knows them all.
    `endGrants` sits directly after `write` because it is the write the sheet
    adds when a grant ends, the data path's last step, before the declarations
    (`docs/features/granted-temporary-points.md`).
+   `compare` sits directly after `endGrants` because it is the data path read
+   across time: data in and data out, a snapshot's against now's, before the
+   declarations that condition behaviour (`docs/features/snapshot-compare.md`).
    `resetWhole` sits directly after `resetColumns`
    because it answers the same picker read the other way: one names the parts a
    binding may pick, the other names what the picker calls a binding that picks
@@ -795,6 +868,25 @@ same module. **What the callback does must not resize what it observes**, or it
 loops: the fit check reads widths and sets a class that changes no box, and the
 measure script holds that toggling it moves nothing
 (`docs/features/headline-narrow-cell.md`).
+
+**The exception: the sheet view owns two, kept separate** (owner ruling,
+2026-12-13) [checked: `view/switch-fit.test.ts`, `compare-session.test.ts`].
+Beside the headline fit, `view/switch-fit.ts` watches a compare's view and
+ends the banner switch's name column at the name's ellipsis
+(`docs/features/snapshot-banner.md` § Phone width, item 3), so the chevron
+follows the ink rather than the box. **A layout-only fix could not hold, and
+that is the reason a second watcher exists**: Chrome cuts a name by whole
+letters, leaving up to a glyph of empty box after the "…", so a column sized
+by layout alone put the chevron 9.7 to 21.8px from the ink at the 26px title,
+and the flex form of the same 4.5 to 21.8px. Only a measurement of where the
+ellipsis ends, written as a width, closes that gap, and a width depends on
+the room, so it is redone on every resize. **It observes the view**, a
+scroller whose size the width it writes does not change, never the banner or
+the switch, so its callback cannot loop. The sheet view makes it on the first
+compare draw and disconnects it wherever it disconnects `headlineFit`. **Two
+jobs keep two observers rather than one shared**: each callback knows its own
+targets, and neither learns the other exists. A third watcher needs its own
+argument of this kind, not this one's.
 
 ### The paint closure
 
@@ -1154,6 +1246,14 @@ decided.
   consumer that draws each string, `view/open-as-sheet.test.ts`, which asserts
   every door and both commands read `TEXT`, and the lint, which holds its case
   (§1). A deleted key fails to compile at its sites rather than passing a walk.
+  The case reaches `site/samples/*.ts`, which hold one page's sample data each,
+  and the types that data is written in: `samples.test.ts` and `draw.test.ts`
+  hold every one through the round trip, the draw, the names it lists and the
+  names its component publishes. A guide page whose claims a draw cannot check
+  takes a test file beside its module instead of being an exception to the rule:
+  `formulas.test.ts` runs every example `formulas.ts` prints through the
+  evaluator, and holds the formula ring, the one example nothing draws, and
+  `recipes.test.ts` holds the rest recipe's results through the view's own plan.
   **A note-format primitive is tested through the round trip it is part of.**
   `parse/lines.ts`, `parse/layout-walk.ts` and `parse/markdown-body.ts` are the
   third, and this clause is written because the two above did not describe them —
@@ -1219,6 +1319,24 @@ decided.
   `published-names.test.ts` asserts all three strings over the one case where
   shown and copied differ. Worth correcting rather than leaving, because "have
   neither" is the sentence a reader would check a sixth module against.
+- **A drawing helper in `view/` takes a test file of its own** [judgement]
+  (owner, the snapshot compare's patterns review). A drawing helper is a
+  `view/` module that draws part of a view's DOM for the view to place:
+  `snapshot-banner.ts`, `compare-chrome.ts`, `compare-decorations.ts`,
+  `placement-decorations.ts`, `missing-layout.ts`. None of the four exceptions
+  above reaches it. It is not a gesture, a vocabulary or a note-format
+  primitive. It is not a painter beside the components, since the box it draws
+  into is a view's, not a component's, and a view's suite drives it only
+  through a whole plugin, a leaf and a note, so a fallback or a branch it owns
+  can stay undriven behind that weight. `snapshot-banner.ts` was the case: the
+  label's fallback to the file's name, the time first or left out, and the
+  heading line's end drawer were driven by no test until it took
+  `snapshot-banner.test.ts`. A session or a controller in `view/`
+  (`compare-session.ts`) keeps the plain rule above, one test file per module,
+  for what its views' suites do not already drive. Nothing checks it; review
+  does, by listing `view/*.ts` without a `.test.ts` beside it.
+  `sheet-draw.ts` is the one drawing helper without one, recorded in
+  `docs/BACKLOG.md` § Patterns.
 - **Duplication between components requires a test that drives both** (§1).
 
 ---

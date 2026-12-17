@@ -27,6 +27,7 @@ import {
 } from './placement-decorations';
 import { modifierBreakdown, ROW_END_CLASS, stampStateHost } from '../components/modifier-breakdown';
 import { contrast } from '../ui/contrast';
+import { stampFrame } from '../components/compare-part';
 
 /*
  * The form tint, through the view's own sheet assembly (`buildSheet`, `renderGrid`)
@@ -367,6 +368,20 @@ describe('where a decoration lands without a stamped host', () => {
 		applyDecorations(root, []);
 		expect(cell.classList.contains(IN_PLAY_PLACEMENT)).toBe(false);
 		expect(cell.querySelector(`.${IN_PLAY_MARK}`)).toBeNull();
+	});
+});
+
+describe("a form's tag reads its frame's declared place", () => {
+	it('draws the tag inside a frame its component declared inside, whatever the frame is', () => {
+		const root = document.createElement('div');
+		const cell = root.createDiv('sheetsmith-cell');
+		cell.setAttribute('data-sheetsmith-component', 'hp');
+		// No component's class: the stamp alone says where the tag sits.
+		const frame = cell.createDiv();
+		stampFrame(frame, 'inside');
+		applyDecorations(root, [{ kind: 'in-play', label: 'Brown Bear', tint: 'accent', names: ['hp.max'] }]);
+		expect(frame.querySelector(`:scope > .${IN_PLAY_MARK}[aria-hidden='true']`)?.textContent).toBe('Brown Bear');
+		expect(frame.getAttribute('data-sheetsmith-frame')).toBe('inside');
 	});
 });
 

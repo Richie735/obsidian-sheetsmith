@@ -1,19 +1,17 @@
 import {
 	App,
 	HoverPopover,
-	Keymap,
 	type Menu,
 	Notice,
+	Scope,
 	TextFileView,
+	TFile,
 	type ViewState,
 	WorkspaceLeaf,
 } from 'obsidian';
 import { getComponent } from '../components';
 import { closePopover } from '../ui/popover';
-import {
-	closeAnchoredPanel,
-	dropDetachedAnchoredPanel,
-} from '../ui/anchored-panel';
+import { closeAnchoredPanel, dropDetachedAnchoredPanel } from '../ui/anchored-panel';
 import { offerUndo } from '../ui/undo-notice';
 import {
 	appendModifierDefinition,
@@ -37,14 +35,8 @@ import {
 	PromotedFieldRefusal,
 } from '../parse/promoted-fields';
 import { modifierTargetSource } from '../formula/modifier-targets';
-import {
-	FormulaEnv,
-	formulaContext,
-} from '../formula/resolve';
-import { parseFunctions } from '../formula/functions';
-import { buildSheet } from '../formula/sheet';
-import { DEFAULT_COLUMNS, Layout } from '../parse/layout';
-import { parseTriggers } from '../parse/triggers';
+import { FormulaEnv } from '../formula/resolve';
+import { Layout } from '../parse/layout';
 import {
 	ComponentConfig,
 	ComponentDefinition,
@@ -54,21 +46,27 @@ import {
 } from '../types';
 import { capturePosture, restorePosture } from './sheet-posture';
 import { attachFileSuggest, FileSuggest } from './file-suggest';
-import { renderGrid, walkLayout } from './grid-cells';
 import { MarkdownPasses } from './markdown-pass';
-import { linkDestination, resolvesLink } from './link-resolution';
+import { noteLinkContext, noteResourceUrl } from './note-links';
+import { showAsMarkdown } from './open-as-markdown';
+import { openSnapshots } from '../snapshot-modal';
 import { renderMissingLayout } from './missing-layout';
 import { openResetConfirmation } from './reset-confirmation';
+import { TriggerContext, triggerContext } from './trigger-context';
+import { triggerMenu } from './trigger-menu';
 import { boundTo, planTrigger, TriggerPlan } from './reset-plan';
 import { attachTextSuggest, TextSuggest } from './text-suggest';
 import { attachFormulaSuggest, FormulaSuggest } from '../editor/formula-suggest';
 import { layoutVocabulary } from '../formula/vocabulary';
-import { applyDecorations, bufferLinesIn, choiceLinesIn, inPlayDecorations, stateLinesIn, pickTagText } from './placement-decorations';
+import { pickTagText } from './placement-decorations';
 import { createHeadlineFit, HeadlineFit, resizeObserverOf } from './headline-fit';
-import { revealWhenTruncated } from '../ui/truncation';
+import { createSwitchFit, SwitchFit } from './switch-fit';
 import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-ends';
-import { readComponents } from './read-components';
+import { ReaderPosture } from './reader-posture';
+import { drawSheetGrid, PreparedComponent } from './sheet-draw';
 import { FunctionLibrary } from '../formula/expression';
+import { SheetCompare } from './compare-session';
+
 
 export const VIEW_TYPE_SHEET = 'sheetsmith-sheet';
 
@@ -153,14 +151,6 @@ export function promotedFieldMessage(refusal: PromotedFieldRefusal): string {
 		: `Sheetsmith could not write the property "${refusal.property}": ${refusal.reason}`;
 }
 
-/** A component read for this render, with whatever its section gave up. */
-interface PreparedComponent {
-	config: ComponentConfig;
-	component: ComponentDefinition | undefined;
-	error: string | null;
-	data: unknown;
-}
-
 /**
  * Sheet view. Renders a character note against its layout, and writes
  * component edits back into the note body. All writes go through the parse
@@ -192,46 +182,42 @@ export class SheetView extends TextFileView {
 	 */
 	hoverPopover: HoverPopover | null = null;
 	/**
-	 * Which alternative the reader has opened in each container, by component id.
-	 *
-	 * Held here rather than in the note, because it is this reader's posture and
-	 * not the character's data — a plugin writing its own UI state into a file the
-	 * user hand-edits would break the promise the whole plugin rests on, and
-	 * Obsidian keeps its own folds out of markdown for the same reason. Held here
-	 * rather than in the component, because the sheet re-renders on every
-	 * committed edit: a tab set taking its state from its own closure would snap
-	 * back to the first tab the moment a pool inside it was edited. The precedent
-	 * is `cell-focus.ts`, which carries structural state across exactly this
-	 * rebuild.
-	 *
-	 * Dropped when the leaf moves to another file, so a reopened note starts from
-	 * the first tab rather than inheriting the last note's.
+	 * Which tab, records and groups the reader has open, and the sentences a
+	 * component holds, by component id (`reader-posture.ts`).
+	 * Here rather than in the component, because the sheet re-renders on every
+	 * committed edit; dropped when the leaf moves to another file.
 	 */
-	private activeTab = new Map<string, number>();
-	/**
-	 * Which records the reader has open in each list, by component id.
-	 *
-	 * The sibling of `activeTab` above and held here for exactly its reasons: not
-	 * in the component, because the sheet re-renders on every committed edit, and
-	 * not in the note, because it is this reader's posture and not the character's
-	 * data. A `Set` rather than an index, because several records may be open at
-	 * once (`types.ts`, `openRecords`).
-	 *
-	 * Dropped when the leaf moves to another file, so a reopened note starts with
-	 * everything closed rather than inheriting the last note's.
-	 */
-	private openRecords = new Map<string, Set<number>>();
-	/**
-	 * The keys of each list's groups the reader has collapsed, by component id.
-	 *
-	 * The third sibling of the two above, for their reasons. Holds the *collapsed*
-	 * keys so that absence is the default of open, and is dropped with them when the
-	 * leaf moves to another file (`types.ts`, `collapsedGroups`).
-	 */
-	private collapsedGroups = new Map<string, Set<string>>();
+	private posture = new ReaderPosture();
 
-	/** D8's held sentences, by component, on the two maps' terms (`types.ts`, `heldNotice`). */
-	private heldNotices = new Map<string, string>();
+	/**
+	 * This sheet's compare with a snapshot, on or off (`compare-session.ts`).
+	 * The view keeps the guards that refuse a write while it is on, the render
+	 * branch that hands it what to draw, and the `history` action.
+	 */
+	private compare: SheetCompare;
+	/** The `history` header action, which leaves a compare while one is on. */
+	private historyAction: HTMLElement;
+
+	/**
+	 * **Reset triggers**, the header action whose menu lists every declared
+	 * trigger (`docs/features/placed-trigger-buttons.md` § The header action).
+	 * Hidden by every render that cannot offer one; shown by a live render of a
+	 * layout declaring any.
+	 */
+	private triggerAction: HTMLElement;
+
+	/**
+	 * The latest live render's triggers and its press, which the menu is built
+	 * from at the press; null where the render on screen offers none.
+	 */
+	private triggers: TriggerContext | null = null;
+	/**
+	 * A polite live region outside the drawn content, which survives the redraw
+	 * leaving a compare, so the sentence saying why it left is still heard.
+	 */
+	private viewLive: HTMLElement;
+	/** Whether the last render found today's layout, which a compare needs. */
+	private layoutReady = false;
 
 	/**
 	 * What the last render knew about grants with spent records, so an edit that
@@ -262,6 +248,14 @@ export class SheetView extends TextFileView {
 	 * before every rebuild and when the view closes.
 	 */
 	private headlineFit: HeadlineFit | null = null;
+	/**
+	 * The second observer this view owns: a compare banner switch's name
+	 * column, refit as the heading is resized (`view/switch-fit.ts`). The same
+	 * lifecycle as `headlineFit`: made on the first compare draw, disconnected
+	 * before every rebuild (which is how leaving a compare drops it), on a file
+	 * change and on close.
+	 */
+	private switchFit: SwitchFit | null = null;
 	/**
 	 * Every vault file suggester attached during the render in progress.
 	 *
@@ -308,6 +302,16 @@ export class SheetView extends TextFileView {
 	 */
 	private undoExpectation: { text: string } | null = null;
 
+	/**
+	 * Whether a trigger's confirmation is open, so a press while it is does
+	 * nothing. **One press, one run** is the code's guarantee rather than the
+	 * modal overlay's: on touch a second tap can land before the overlay has
+	 * painted, and two confirmations for one trigger would plan twice and offer
+	 * two undos (`docs/features/placed-trigger-buttons.md`, Pressing). Cleared
+	 * when the modal goes, by **Apply**, **Cancel**, Escape or a press outside.
+	 */
+	private confirming = false;
+
 	constructor(leaf: WorkspaceLeaf, plugin: SheetsmithPlugin) {
 		super(leaf);
 		this.plugin = plugin;
@@ -318,6 +322,40 @@ export class SheetView extends TextFileView {
 		// Every sheet offers this, so it is added once and goes with the view. The
 		// way back depends on the note, which is why it lives in `open-as-sheet.ts`.
 		this.addAction('file-text', TEXT.openAsMarkdown, () => this.openAsMarkdown());
+		// Added after, so it sits beside **Open as Markdown**: the app puts each
+		// new action first (`docs/features/character-snapshots.md`).
+		this.historyAction = this.addAction('history', TEXT.snapshots, () => {
+			if (this.compare.active) void this.leaveCompare('history');
+			else this.openSnapshots('list');
+		});
+		// Added last, so it sits first. Hidden until a render knows the layout
+		// declares a trigger; `toggle` writes an inline `display`, which wins over
+		// `.clickable-icon`'s own where the `hidden` attribute would not.
+		this.triggerAction = this.addAction('flame-kindling', TEXT.resetTriggers, () =>
+			this.openTriggerMenu(),
+		);
+		this.triggerAction.setAttribute('aria-haspopup', 'menu');
+		this.triggerAction.toggle(false);
+		// Esc leaves a compare, registered on entering and removed on leaving
+		// (`enterCompare`), so the view answers it only where focus is in it.
+		this.scope = new Scope(this.app.scope);
+		this.viewLive = this.containerEl.createDiv({ cls: 'sheetsmith-sr-only' });
+		this.viewLive.setAttribute('aria-live', 'polite');
+		this.compare = new SheetCompare({
+			app: this.app,
+			contentEl: this.contentEl,
+			scope: () => this.scope,
+			path: () => this.file?.path ?? '',
+			character: () => this.file,
+			flushSave: () => this.flushSave(),
+			renderSheet: () => this.renderSheet(),
+			paintHistory: (on) => this.paintHistory(on),
+			focusHistory: () => this.historyAction.focus(),
+			say: (sentence) => this.say(sentence),
+		});
+		// Registered through the view, so unloading it removes them: the compared
+		// snapshot's own file events and the stuck line's scroll listener.
+		this.compare.register(this);
 		// A form tag's text is picked against the fill the theme drew, so a theme
 		// or snippet change measures it again rather than waiting for a render
 		// (`placement-decorations.ts`, `pickTagText`).
@@ -326,19 +364,11 @@ export class SheetView extends TextFileView {
 
 	/**
 	 * Show this note as plain markdown, and remember the choice for the session
-	 * so auto-open does not flip it back at its next arrival (`auto-open.ts`). What
-	 * the command, this view's action and its menu entry share. A method rather
-	 * than a function beside `openAsSheet` because that module imports this one,
-	 * for `sheetViewState`.
+	 * so auto-open does not flip it back at its next arrival (`open-as-markdown.ts`).
+	 * What the command, this view's action and its menu entry share.
 	 */
 	openAsMarkdown(): void {
-		const file = this.file;
-		if (!file) return;
-		this.plugin.markdownOverrides.add(file.path);
-		void this.leaf.setViewState({
-			type: 'markdown',
-			state: { file: file.path },
-		});
+		showAsMarkdown(this.plugin, this.leaf, this.file);
 	}
 
 	/**
@@ -348,6 +378,19 @@ export class SheetView extends TextFileView {
 	 */
 	onPaneMenu(menu: Menu, source: string): void {
 		super.onPaneMenu(menu, source);
+		// At the top of the pane section while comparing, so the way back has
+		// words here too: the history icon's name is a tooltip a finger cannot
+		// raise. A phone does show header actions (1.15.1's header lets the title
+		// give way, not an action), but only as icons.
+		if (this.compare.active) {
+			menu.addItem((item) =>
+				item
+					.setTitle(TEXT.backToNow)
+					.setIcon('history')
+					.setSection('pane')
+					.onClick(() => void this.leaveCompare('view')),
+			);
+		}
 		menu.addItem((item) =>
 			item
 				.setTitle(TEXT.openAsMarkdown)
@@ -355,6 +398,65 @@ export class SheetView extends TextFileView {
 				.setSection('pane')
 				.onClick(() => this.openAsMarkdown()),
 		);
+		// The door a phone can read to the header action.
+		menu.addItem((item) =>
+			item
+				.setTitle(TEXT.snapshots)
+				.setIcon('history')
+				.setSection('pane')
+				.onClick(() => this.openSnapshots('list')),
+		);
+	}
+
+	/**
+	 * This character's snapshots modal, with the take row, focused on the
+	 * newest snapshot or on the label field (`snapshot-modal.ts`). What the
+	 * header action, the pane menu and both commands share.
+	 */
+	openSnapshots(focus: 'list' | 'label'): void {
+		const file = this.file;
+		if (!file) return;
+		openSnapshots(this.plugin, file, {
+			from: 'sheet',
+			source: this,
+			focus,
+			compare: {
+				offered: () => this.layoutReady,
+				compared: () => this.compare.file,
+				compareWith: (snapshot) => this.enterCompare(snapshot),
+			},
+		});
+	}
+
+	/** Whether this sheet is comparing with a snapshot, and which. */
+	comparedSnapshot(): TFile | null {
+		return this.compare.file;
+	}
+
+	/**
+	 * Put this sheet into compare with `file`, or switch the compare to it:
+	 * null once it has, or the sentence saying why not (`compare-session.ts`).
+	 */
+	enterCompare(file: TFile): Promise<string | null> {
+		return this.compare.enter(file);
+	}
+
+	/** Back to now (`compare-session.ts`); `redraw` false where the view is going anyway. */
+	leaveCompare(by: 'history' | 'view', redraw = true): Promise<void> {
+		return this.compare.leave(by, redraw);
+	}
+
+	/** The history icon in the accent and named *Back to now* while comparing. */
+	private paintHistory(on: boolean): void {
+		this.historyAction.toggleClass('is-active', on);
+		this.historyAction.toggleClass('sheetsmith-history-comparing', on);
+		this.historyAction.setAttribute('aria-label', on ? TEXT.backToNow : TEXT.snapshots);
+	}
+
+	/** A sentence in the view's own live region and in a notice. */
+	private say(sentence: string): void {
+		this.viewLive.setText(sentence);
+		new Notice(sentence);
 	}
 
 	getViewType(): string {
@@ -404,6 +506,9 @@ export class SheetView extends TextFileView {
 	 * leaves the edit outstanding, which is what the flag is for.
 	 */
 	async save(clear?: boolean): Promise<void> {
+		// Nothing saves while comparing (`docs/features/snapshot-compare.md` §
+		// Read-only, and the save guard); entering wrote what was pending.
+		if (this.compare.active) return;
 		if (!this.pendingSave) return;
 		await super.save(clear);
 		this.pendingSave = false;
@@ -436,17 +541,17 @@ export class SheetView extends TextFileView {
 		// note whose only fault was being open a moment ago.
 		this.pendingSave = false;
 		this.renderId++;
-		this.activeTab.clear();
+		this.posture.clear();
+		// Another file in the leaf leaves a compare, which is per open sheet.
+		void this.leaveCompare('view', false);
 		this.grants = null;
-		this.openRecords.clear();
-		this.collapsedGroups.clear();
-		this.heldNotices.clear();
 		// An undo offered on the note being left has nothing to restore into.
 		this.undoExpectation = null;
 		// The outgoing note's embeds go with it: a transclusion loaded for the
 		// file just closed has nothing left to be attached to.
 		this.markdown.end();
 		this.headlineFit?.disconnect();
+		this.switchFit?.disconnect();
 		this.contentEl.empty();
 		// A popover and a modifier form both live on document.body, so emptying
 		// this element does not reach either — they would be left pointing at a
@@ -457,7 +562,9 @@ export class SheetView extends TextFileView {
 	}
 
 	async onClose(): Promise<void> {
+		void this.leaveCompare('view', false);
 		this.headlineFit?.disconnect();
+		this.switchFit?.disconnect();
 		closePopover();
 		closeAnchoredPanel();
 	}
@@ -555,6 +662,7 @@ export class SheetView extends TextFileView {
 		// Before anything is rebuilt, so no observer outlives the headlines it
 		// watched, whichever exit below this render takes.
 		this.headlineFit?.disconnect();
+		this.switchFit?.disconnect();
 		// Closed before anything else, so every exit below — an error message,
 		// a missing layout, or the grid itself — starts from none standing,
 		// whichever one the render before this took.
@@ -570,6 +678,7 @@ export class SheetView extends TextFileView {
 			note = parseCharacter(this.data);
 		} catch (error) {
 			root.empty();
+			this.showTriggers(null);
 			this.renderMessage(
 				error instanceof CharacterParseError
 					? error.message
@@ -602,7 +711,22 @@ export class SheetView extends TextFileView {
 		// by anything else — an external edit, a layout saved in settings —
 		// would strand it over a cell that no longer exists.
 		closePopover();
-		root.empty();
+		this.layoutReady = loadError === null && layout !== null;
+		// Today's layout gone or broken: the ordinary message, and no compare,
+		// which has nothing to draw with. Left before emptying, so the compare's
+		// banner goes with everything else.
+		if (!this.layoutReady) void this.leaveCompare('view', false);
+		// Nor a **Reset triggers** action, which has no list to open. Here rather
+		// than in the two branches below, whose shape `pick-layout-flow.test.ts`
+		// pins whole.
+		if (!this.layoutReady) this.showTriggers(null);
+		// **While comparing, everything but the compare's banner**, whose
+		// snapshot switch keeps focus and an open picker only by never being
+		// removed (`docs/features/snapshot-switcher.md` § The select is kept
+		// across a redraw). A live sheet empties whole.
+		this.compare.beforeRebuild();
+		const kept = this.compare.kept();
+		for (const child of Array.from(root.childNodes)) if (child !== kept) child.remove();
 		if (loadError !== null) {
 			this.renderMessage(loadError);
 			return;
@@ -625,82 +749,6 @@ export class SheetView extends TextFileView {
 			return;
 		}
 
-		// Created before the grid so the buttons sit above it, filled in once
-		// the components have been read and the name table built — a reset
-		// resolves formulas, so it needs both.
-		const triggerBar = root.createDiv('sheetsmith-triggers');
-
-		const grid = root.createDiv('sheetsmith-grid');
-		grid.style.setProperty(
-			'--sheetsmith-columns',
-			String(layout.columns ?? DEFAULT_COLUMNS),
-		);
-
-		// Grid order, not file order, and depth first: a container's children
-		// are read where the container sits, before its next neighbour (SPEC
-		// §8). Explicit grid-column/row make DOM order invisible while a grid
-		// holds, but it decides two things that matter: tab order, and the
-		// single-column sequence once the narrow reflow drops the grid and lays
-		// cells out in DOM order.
-		const walk = walkLayout(layout.components);
-
-		// Read everything before rendering anything: a formula may name any
-		// component on the sheet, including one that sits later in grid
-		// order or inside a container that is closed, so the name table has to
-		// be complete before the first card draws. A component that failed to
-		// read publishes nothing, which makes formulas depending on it report an
-		// unknown name rather than compute from a blank.
-		// Through the one read the grant pass shares (`read-components.ts`).
-		const prepared: PreparedComponent[] = readComponents(note, walk);
-
-		// The layout's own arithmetic (SPEC §5). Definitions that failed to
-		// parse are left out and reported in the layout editor, where they
-		// can be fixed; a formula calling one fails on its own component.
-		const { library } = parseFunctions(layout.functions);
-
-		// A published value may itself be computed, so the tables take a way
-		// to build each component's resolver rather than finished numbers:
-		// it is what closes the loop between "this card reads the sheet" and
-		// "the sheet reads this card".
-		//
-		// **One call rather than the five steps it is made of**, and the reason is
-		// that review could not see the five: dropping the modifier input here left
-		// the whole suite green while every card read unmodified and every modifier
-		// cell still drew `zap`. `buildSheet` holds the sequence, the harness and
-		// the fixture test go through the same one, and `sheet.test.ts` scans all
-		// three for it.
-		const { env, modifiers, marked } = buildSheet(
-			layout,
-			prepared,
-			library,
-			/*
-			 * **The one path in this plugin where a character's sheet writes the
-			 * layout file** (SPEC §7), and it is the view's because a
-			 * component never touches a file (PATTERNS §5). Bounded to appending one
-			 * definition, ordered so the layout lands before the cell is rewritten,
-			 * and every failure is a value the form puts in front of the reader.
-			 */
-			(name: string, effect: TypedEffect): Promise<PromoteResult> =>
-				/*
-				 * **The effect goes over whole, never rebuilt member by member.** A
-				 * `TypedEffect` is a `ModifierDefinition` minus its name, so it
-				 * satisfies this parameter as it stands — and `contract.test.ts` forces
-				 * any member added to one interface onto the other, which a host
-				 * spelling the five fields would then silently drop, because an
-				 * optional member missing from an object literal type-checks. The
-				 * harness would go on drawing a promotion this never performed, which
-				 * is the class of bug the host scan in `sheet.test.ts` exists for — and
-				 * that scan holds this too.
-				 */
-				appendModifierDefinition(
-					this.app,
-					this.plugin.settings.layoutFolder,
-					note.layoutName,
-					name,
-					effect,
-				),
-		);
-
 		// One pass per render, begun before the first component draws and ended by
 		// the next render or by the file changing. Resolved against this note's own
 		// path, exactly as `linkContext` is, so a relative link or embed inside a
@@ -713,85 +761,89 @@ export class SheetView extends TextFileView {
 			link.resolves(target),
 		);
 
+		// A compare draws instead of the live sheet: no trigger action, no grant
+		// bookkeeping and no promoted-field write, since nothing saves.
+		if (this.compare.active) {
+			this.showTriggers(null);
+			this.headlineFit ??= createHeadlineFit(resizeObserverOf(root));
+			this.switchFit ??= createSwitchFit(resizeObserverOf(root));
+			this.compare.draw({ note, layout, link, renderMarkdown, headlineFit: this.headlineFit, switchFit: this.switchFit });
+			restorePosture(root, posture);
+			return;
+		}
+
 		// What a formula field on the sheet may name, built once per render by the
 		// assembly the layout editor uses, and read only when a popup answers.
-		const vocabulary = layoutVocabulary(
-			walk.map(({ config }) => config),
-			library,
-			getComponent,
-		);
+		let vocabulary: ReturnType<typeof layoutVocabulary> | null = null;
 
-		renderGrid(grid, walk, prepared, ({ config, component, data }) => ({
-			...formulaContext(component, config, data, env),
-			onChange: (edited: unknown) => this.applyEdit(component, config, edited),
-			link,
-			modifiers,
-			renderMarkdown,
-			resource: (target) => this.resourceUrl(target),
-			suggestFile: (input, commit) => {
-				this.fileSuggests.push(
-					attachFileSuggest(this.app, input, commit, this.file?.path ?? ''),
-				);
-			},
-			suggestText: (input, names, commit) => {
-				this.textSuggests.push(attachTextSuggest(this.app, input, names, commit));
-			},
-			suggestFormula: (input, owner) => {
-				this.formulaSuggests.push(
-					attachFormulaSuggest(this.app, input, () => vocabulary, owner),
-				);
-			},
-			activeTab: this.activeTab.get(config.id),
-			onActivateTab: (index: number) => this.activeTab.set(config.id, index),
-			openRecords: [...(this.openRecords.get(config.id) ?? [])],
-			onToggleRecord: (index: number, open: boolean) => {
-				const held = this.openRecords.get(config.id) ?? new Set<number>();
-				if (open) held.add(index);
-				else held.delete(index);
-				this.openRecords.set(config.id, held);
-			},
-			collapsedGroups: [...(this.collapsedGroups.get(config.id) ?? [])],
-			onToggleGroup: (key: string, collapsed: boolean) => {
-				const held = this.collapsedGroups.get(config.id) ?? new Set<string>();
-				if (collapsed) held.add(key);
-				else held.delete(key);
-				this.collapsedGroups.set(config.id, held);
-			},
-			heldNotice: this.heldNotices.get(config.id),
-			onHoldNotice: (stored: string | null) => {
-				if (stored === null) this.heldNotices.delete(config.id);
-				else this.heldNotices.set(config.id, stored);
-			},
-		}));
-
-		// The form tint, after every component has drawn and stamped its values
-		// (`placement-decorations.ts`), read off the same breakdowns the numbers'
-		// own popovers open.
-		applyDecorations(
-			grid,
-			inPlayDecorations(
-			marked,
-			(name) => modifiers.breakdown(name),
-			// And every ring a modifier set, which needs no slot (D11), and every
-			// buffer a form in play's grant is drawing (granted-temporary-points D12).
-			[
-				...stateLinesIn(grid, modifiers),
-				...bufferLinesIn(prepared, modifiers),
-				...choiceLinesIn(prepared, modifiers),
-			],
-		),
-			revealWhenTruncated,
-		);
-
-		// Every headline a component stamped, measured and watched for a resize
-		// (`view/headline-fit.ts`), after every component has drawn.
 		this.headlineFit ??= createHeadlineFit(resizeObserverOf(root));
-		this.headlineFit.watch(grid);
-
+		// The sheet's own draw, which the snapshot view shares rather than copies
+		// (`sheet-draw.ts`).
+		const { prepared, env, modifiers, library } = drawSheetGrid(root, {
+			note,
+			layout,
+			link,
+			renderMarkdown,
+			headlineFit: this.headlineFit,
+			posture: this.posture,
+			context: ({ config, component }, { walk, library }) => ({
+				onChange: (edited: unknown) => this.applyEdit(component, config, edited),
+				resource: (target) => this.resourceUrl(target),
+				suggestFile: (input, commit) => {
+					this.fileSuggests.push(
+						attachFileSuggest(this.app, input, commit, this.file?.path ?? ''),
+					);
+				},
+				suggestText: (input, names, commit) => {
+					this.textSuggests.push(attachTextSuggest(this.app, input, names, commit));
+				},
+				suggestFormula: (input, owner) => {
+					vocabulary ??= layoutVocabulary(
+						walk.map((entry) => entry.config),
+						library,
+						getComponent,
+					);
+					const held = vocabulary;
+					this.formulaSuggests.push(
+						attachFormulaSuggest(this.app, input, () => held, owner),
+					);
+				},
+			}),
+			/*
+			 * **The one path in this plugin where a character's sheet writes the
+			 * layout file** (SPEC §7), and it is the view's because a
+			 * component never touches a file (PATTERNS §5). Bounded to appending one
+			 * definition, ordered so the layout lands before the cell is rewritten,
+			 * and every failure is a value the form puts in front of the reader.
+			 *
+			 * **The effect goes over whole, never rebuilt member by member.** A
+			 * `TypedEffect` is a `ModifierDefinition` minus its name, so it
+			 * satisfies this parameter as it stands — and `contract.test.ts` forces
+			 * any member added to one interface onto the other, which a host
+			 * spelling the five fields would then silently drop, because an
+			 * optional member missing from an object literal type-checks. The
+			 * harness would go on drawing a promotion this never performed, which
+			 * is the class of bug the host scan in `sheet.test.ts` exists for — and
+			 * that scan holds this too.
+			 */
+			promote: (name: string, effect: TypedEffect): Promise<PromoteResult> =>
+				appendModifierDefinition(
+					this.app,
+					this.plugin.settings.layoutFolder,
+					note.layoutName,
+					name,
+					effect,
+				),
+		});
 		// SPEC §10: sections the layout does not map are left alone — they stay
 		// in the note untouched and simply do not render.
 
-		this.renderTriggers(triggerBar, layout, prepared, env);
+		// Once the components have been read and the name table built, since a
+		// reset resolves formulas and needs both. Every component on every tab
+		// is in `prepared`, so the menu reaches a tab nobody has opened.
+		this.showTriggers(
+			triggerContext(layout, prepared, (name) => this.pressTrigger(name, prepared, env)),
+		);
 
 		// After every component has drawn, so asking a buffer which grants are
 		// active never moves the modifier walk's first entry in this render.
@@ -893,109 +945,93 @@ export class SheetView extends TextFileView {
 	}
 
 	/**
-	 * What a component needs to make a note reference in a cell work.
-	 *
-	 * The vault half of a rendered wikilink: a component draws the anchor from
-	 * the text alone and asks this whether the note exists, where to go, and what
-	 * to preview. Resolved against this note's own path, so a relative link in a
-	 * cell means what it would mean written in the note body.
+	 * What a component needs to make a note reference in a cell work, resolved
+	 * against this note's own path (`note-links.ts`).
 	 */
 	private linkContext(): LinkContext {
-		const source = this.file?.path ?? '';
-		return {
-			resolves: (target) => resolvesLink(this.app, target, source),
-			open: (target, event) => {
-				// The modifier that means "new tab" is the app's to define, not a
-				// component's — which is half the reason this is passed in.
-				void this.app.workspace.openLinkText(
-					target,
-					source,
-					Keymap.isModEvent(event),
-				);
-			},
-			preview: (target, anchor, event) => {
-				// The Page preview plugin listens for this and owns the popover,
-				// including whether the user asked for it on hover at all.
-				this.app.workspace.trigger('hover-link', {
-					event,
-					source: VIEW_TYPE_SHEET,
-					hoverParent: this,
-					targetEl: anchor,
-					linktext: target,
-					sourcePath: source,
-				});
-			},
-		};
+		return noteLinkContext(this.app, this.file?.path ?? '', this, VIEW_TYPE_SHEET);
 	}
 
-	/**
-	 * A URL for a file a component names, or null where the vault holds no such
-	 * file.
-	 *
-	 * Through `linkDestination`, the lookup `linkContext`'s `resolves` asks too,
-	 * and against the same source path, so an embed in a section means what it
-	 * would mean written in the note body. **No extension list, deliberately** — the app
-	 * answers whether the file exists and the browser answers whether it can draw
-	 * it, and a plugin holding its own idea of which formats count is how webp
-	 * stopped rendering inside one while working one line outside it.
-	 */
+	/** A URL for a file a component names, or null (`note-links.ts`). */
 	private resourceUrl(target: string): string | null {
-		const file = linkDestination(this.app, target, this.file?.path ?? '');
-		return file ? this.app.vault.getResourcePath(file) : null;
+		return noteResourceUrl(this.app, target, this.file?.path ?? '');
 	}
 
 	/**
-	 * One button per declared trigger (SPEC §6). This is the only place the
-	 * sheet performs an action rather than holding values.
+	 * Hold a render's triggers for the menu, and show the action only where
+	 * there is one to offer. Null hides it: no layout, a broken one, a compare.
 	 */
-	private renderTriggers(
-		bar: HTMLElement,
-		layout: Layout,
+	private showTriggers(context: TriggerContext | null): void {
+		this.triggers = context;
+		this.triggerAction.toggle(this.offersTriggers());
+	}
+
+	/**
+	 * The render on screen's triggers, where it offers any, for the
+	 * **Start a reset trigger** command (`docs/features/reset-triggers-command.md`
+	 * § Design 3); null wherever the header action is hidden. Its `press` is
+	 * this view's `pressTrigger`, so a choice from the command meets the same
+	 * one-confirmation guard as one from the menu.
+	 */
+	offeredTriggers(): TriggerContext | null {
+		return this.offersTriggers() ? this.triggers : null;
+	}
+
+	/**
+	 * Whether the render on screen offers a trigger: the one condition the
+	 * header action's visibility and the command's availability both read, so
+	 * the two cannot disagree.
+	 */
+	private offersTriggers(): boolean {
+		return this.triggers !== null && this.triggers.declared.length > 0;
+	}
+
+	/**
+	 * The menu of the render on screen, under the action, from the element's
+	 * own rect rather than the pointer, so a keyboard activation, which has no
+	 * meaningful pointer position, opens it there too.
+	 *
+	 * **Placed as the app places More options beside it**: the icon's span as
+	 * `x` and `width`, `overlap`, and `left`, which 1.15.1's `showAtPosition`
+	 * reads as "end at the icon's right edge where there is room". The action
+	 * sits at the window's right edge, so a menu started at its left corner was
+	 * pushed left until it ended beside the icon, not under it.
+	 */
+	private openTriggerMenu(): void {
+		if (this.triggers === null) return;
+		const { left, bottom, width } = this.triggerAction.getBoundingClientRect();
+		triggerMenu(this.triggers).showAtPosition({ x: left, y: bottom, width, overlap: true, left: true });
+	}
+
+	/**
+	 * Plan a trigger against the render that drew its menu, and ask. The one
+	 * press: every item of the header menu calls it through the context.
+	 *
+	 * **Planned at the press, written at Apply.** The confirmation is drawn from
+	 * the plan and Apply writes exactly its edits, so a count a component
+	 * reports — "2 of 5" — and the records the press writes come from one
+	 * evaluation. A plan that fails is listed as not resetting while **Cancel**
+	 * is still available, which is the whole reason to plan before asking.
+	 */
+	private pressTrigger(
+		name: string,
 		prepared: readonly PreparedComponent[],
 		env: FormulaEnv,
 	): void {
-		const { names } = parseTriggers(layout);
-		if (names.length === 0) {
-			bar.remove();
-			return;
-		}
-
-		for (const name of names) {
-			const bound = boundTo(name, prepared);
-
-			const button = bar.createEl('button', {
-				text: name,
-				cls: 'sheetsmith-trigger',
-			});
-			button.type = 'button';
-
-			if (bound.length === 0) {
-				// Shown but inert: the layout declares this trigger, and hiding
-				// it would make a half-built layout look like a broken one.
-				button.disabled = true;
-				button.setAttribute(
-					'aria-label',
-					`${name}. Nothing on this sheet resets on it.`,
-				);
-				button.title = `Nothing on this sheet resets on ${name}.`;
-				continue;
-			}
-
-			button.addEventListener('click', () => {
-				/*
-				 * **Planned at the press, written at Apply.** The confirmation is
-				 * drawn from the plan and Apply writes exactly its edits, so a count
-				 * a component reports — "2 of 5" — and the records the press writes
-				 * come from one evaluation. A plan that fails is listed as not
-				 * resetting while **Cancel** is still available, which is the whole
-				 * reason to plan before asking.
-				 */
-				const plan = planTrigger(name, bound, env);
-				openResetConfirmation(this.app, name, plan, () =>
-					this.applyPlan(name, plan),
-				);
-			});
-		}
+		if (this.confirming) return;
+		const bound = boundTo(name, prepared);
+		if (bound.length === 0) return;
+		this.confirming = true;
+		const plan = planTrigger(name, bound, env);
+		openResetConfirmation(
+			this.app,
+			name,
+			plan,
+			() => this.applyPlan(name, plan),
+			() => {
+				this.confirming = false;
+			},
+		);
 	}
 
 	/**
@@ -1088,6 +1124,8 @@ export class SheetView extends TextFileView {
 	 */
 	private commit(text: string, redraw = true): void {
 		if (text === this.data) return;
+		// The save guard's other half: nothing reaches the note while comparing.
+		if (this.compare.active) return;
 		/*
 		 * A write the plugin made as its own *output* carries a standing undo's
 		 * expectation forward with it, and the promoted-field write is the only

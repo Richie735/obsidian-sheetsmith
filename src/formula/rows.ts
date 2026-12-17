@@ -135,9 +135,12 @@ export function buildRowTable(
 			// told their inventory is empty would go looking in the wrong place.
 			// So the second clause names the action for those two, and the first
 			// names it for the one where the aggregate is simply pointed at the
-			// wrong component.
+			// wrong component. It names the four components that hold rows, by
+			// the names a reader knows them by, because "only a table does" was
+			// false of three of them; the registry contract pins the same four,
+			// so a fifth growing rows meets this sentence there.
 			return {
-				error: `"${id}" holds no rows for ${caller}() to read. Only a table does, and a table showing an error of its own holds none until that is fixed.`,
+				error: `"${id}" holds no rows for ${caller}() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.`,
 			};
 		}
 		if (active.has(id)) {

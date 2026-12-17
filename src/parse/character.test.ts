@@ -9,6 +9,7 @@ import {
 	renameSectionLabel,
 	serialiseCharacter,
 	setSectionBody,
+	splitSections,
 	startsSection,
 	withLayoutName,
 } from './character';
@@ -553,5 +554,28 @@ describe('renameSectionLabel', () => {
 		expect(serialiseCharacter(result.kind === 'renamed' ? result.note : note)).toBe(
 			SAMPLE,
 		);
+	});
+});
+
+describe('splitSections', () => {
+	/*
+	 * The loop `parseCharacter` runs, out of it so a snapshot's body (which has no
+	 * `sheet-layout`) splits by the same `##` rule
+	 * (`docs/features/character-snapshots.md`).
+	 */
+	it('is the sections parseCharacter reads, and joins back to its input', () => {
+		const note = parseCharacter(SAMPLE);
+		const rest = SAMPLE.slice(note.frontmatter.length);
+		const split = splitSections(rest);
+		expect(split.preamble).toBe(note.preamble);
+		expect(split.sections).toEqual(note.sections);
+		const joined =
+			split.preamble +
+			split.sections.map((section) => section.headingLine + section.body).join('');
+		expect(joined).toBe(rest);
+	});
+
+	it('needs no frontmatter', () => {
+		expect(splitSections('Intro\n## A\nx\n').sections.map((s) => s.label)).toEqual(['A']);
 	});
 });

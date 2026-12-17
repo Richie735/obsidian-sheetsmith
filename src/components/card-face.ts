@@ -24,6 +24,7 @@ import { showPopover } from '../ui/popover';
 import { revealWhenTruncated } from '../ui/truncation';
 import { drawSelectFace } from '../ui/select-face';
 import { sameNumber } from './effective-value';
+import { stampCompareName, stampPublishedHost } from './compare-part';
 import { ModifierAccount, stampChoiceHost, stampModifiedHost } from './modifier-breakdown';
 import { renderAccountDoor } from './account-door';
 import { renderAccountNotes } from './note-mark';
@@ -438,6 +439,9 @@ export function renderCardFace(
 		// narrow-card widening, which needs a container to ask about.
 		label.classList.add('sheetsmith-component-label', 'sheetsmith-card-label');
 		label.textContent = options.title;
+		// Where the card's name sits, so the words a compare says of a card set's
+		// card are read with its name (`compare-part.ts`).
+		stampCompareName(label);
 		// The label ellipsises in narrow cards, and the full text has to stay
 		// reachable — but a tooltip repeating a label that is already fully
 		// legible is noise, and the whole card is a hover target, so a row of
@@ -499,6 +503,9 @@ export function renderCardFace(
 			},
 		});
 		setDerived(cutAnchor, options.derived);
+		// Every derived number says which name it stands for, modified or not, so
+		// a compare can say what it reads now (`docs/features/snapshot-compare.md`).
+		stampPublishedHost(cutAnchor, options.publishes);
 		/*
 		 * **What a press on the derived opens, decided once**, for the click, for
 		 * Enter and Space, and for the card's router, which stands aside wherever

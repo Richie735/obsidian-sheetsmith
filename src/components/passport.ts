@@ -86,10 +86,12 @@
  * not one value, and `ScopeValues.self` is optional for exactly this case.
  */
 
+import { stampFrame } from './compare-part';
 import { setIcon } from 'obsidian';
 import { TEXT } from '../en';
 import { entryLabel, ownWord } from '../formula/name-label';
 import { ArmRegister, armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
+import { markWriteOnly } from '../interaction/write-only';
 import { bindEditable } from '../interaction/editable';
 import {
 	fenceLines,
@@ -111,7 +113,7 @@ import {
 import { revealWhenTruncated } from '../ui/truncation';
 import { embedRefusal } from './embed-rule';
 import { fencedLinkRefusal } from './fenced-link';
-import { renderPictureFrame } from './picture-frame';
+import { PICTURE_FIT_LABELS, PICTURE_FITS, renderPictureFrame } from './picture-frame';
 import { sampleNumber, sampleSeed } from './sample-values';
 
 /**
@@ -923,6 +925,8 @@ function drawListField(
 			const remove = row.createEl('button');
 			remove.type = 'button';
 			remove.classList.add('sheetsmith-passport-part-remove');
+			// Hidden at rest on a live sheet too, so it gives up no space.
+			markWriteOnly(remove, 'remove');
 			// The app's own trash icon rather than a copy of it, the same mark
 			// Table's and Record set's own row delete already use, so a
 			// fourth control on the sheet asks the reader to recognise one
@@ -989,6 +993,7 @@ function drawListField(
 		addButton = region.createEl('button');
 		addButton.type = 'button';
 		addButton.classList.add('sheetsmith-passport-add');
+		markWriteOnly(addButton, 'remove');
 		setIcon(addButton, 'plus');
 		// The invitation an empty field's placeholder used to carry, since a
 		// list field with zero parts draws no chip for one to sit in.
@@ -1101,7 +1106,7 @@ export const passport: ComponentDefinition<PassportConfig, PassportData> = {
 			label: 'Name key',
 			addressesEntry: { fence: 'section', whenBlank: DEFAULT_NAME_KEY },
 			description:
-				'Entry name for the character\'s name in the note, e.g. "Character". Not shown on the face, and not what formulas reference — they use the component id above. Defaults to "name". Renaming it moves that entry in every note on this layout. A field below declaring this same key is left off the face, since two controls cannot write one entry.',
+				'The key the character\'s name is stored under in the note, such as "Character". Formulas read it as the component\'s ID, a dot and this key, such as header.name. Defaults to "name", and a field below with the same key is left off the face.',
 		},
 		{
 			key: 'fields',
@@ -1120,7 +1125,7 @@ export const passport: ComponentDefinition<PassportConfig, PassportData> = {
 			entryFlag: { key: 'list', label: 'Several values' },
 			addressesEntry: { fence: 'section' },
 			description:
-				'The values shown under the name, in this order, each typed on the sheet. Each key is the entry\'s name in the note, and renaming one moves it in every note on this layout; its name is what the field shows while it is empty and what a screen reader calls it. A field may say it holds several values, drawn as one chip per part and stored as one line with the parts separated by semicolons — a multiclass character\'s class field reading "Fighter 1; Bladesinger Wizard 4" where a single-class character\'s reads "Bard 5", on the same layout.',
+				'The short values under the name, in this order, each typed on the sheet. Renaming a key moves its entry in every note on this layout. With "Several values" ticked, a field holds parts separated by semicolons, each drawn as a chip.',
 		},
 		{
 			key: 'hidePicture',
@@ -1128,7 +1133,7 @@ export const passport: ComponentDefinition<PassportConfig, PassportData> = {
 			kind: 'boolean',
 			label: 'Hide picture',
 			description:
-				'Leaves the picture off and gives the text the whole face. The note keeps any embed it already holds. A face with no picture is a name and a short line, so give it one row: the component fills the rows you placed it in either way, and two of them leaves a band of empty card above and below the text.',
+				'Leaves the picture off and gives the text the whole face. The note keeps any picture it already holds. Place the component one row tall, or it leaves empty card above and below the text.',
 			default: false,
 		},
 		{
@@ -1146,8 +1151,9 @@ export const passport: ComponentDefinition<PassportConfig, PassportData> = {
 			kind: 'select',
 			label: 'Fit',
 			description:
-				'How the picture fills its frame. Fitted draws the whole picture with nothing cropped, which may leave empty space above or below it. Cropped fills the frame and cuts off whatever does not fit, centered. Stretched fills the frame exactly, distorting the picture where its shape does not match.',
-			options: ['contain', 'cover', 'stretch'],
+				'How the picture fills its frame, which is square, or wider than tall on a narrow face. "Fitted" shows all of it and may leave space beside it. "Cropped" fills the frame and cuts off the rest, and "Stretched" distorts the picture to fit.',
+			options: PICTURE_FITS,
+			optionLabels: PICTURE_FIT_LABELS,
 		},
 	],
 	/*
@@ -1365,6 +1371,8 @@ export const passport: ComponentDefinition<PassportConfig, PassportData> = {
 		 * not already say — that the picture and the text sit side by side.
 		 */
 		const face = block.createDiv({ cls: ['sheetsmith-card', 'sheetsmith-passport-face'] });
+		// The component's frame, which a whole-placement mark goes on (`compare-part.ts`).
+		stampFrame(face);
 
 		// The *global* `createDiv`, which attaches to nothing: appended after the
 		// picture rather than at creation (`PATTERNS.md` §5). Invisible, so its

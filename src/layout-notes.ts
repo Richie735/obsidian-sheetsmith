@@ -12,6 +12,10 @@
  *
  * **Beside it, the same read for one note**, which asks only whether a note names
  * a layout at all: `carriesLayoutKey`, for auto-open and the way back to a sheet.
+ * And its sibling for a snapshot, `carriesSnapshotKey`: a note carrying
+ * `sheet-snapshot` and no `sheet-layout` is drawn read-only, and one carrying
+ * both is a character, so a key added by hand cannot make a live character
+ * read-only (`docs/features/character-snapshots.md`).
  *
  * Beside `layouts.ts` rather than in it for Constraint 5's reason one layer
  * up: this reads `app.metadataCache` and note bodies, and that module is about
@@ -20,6 +24,7 @@
 
 import { App, TFile } from 'obsidian';
 import { parseCharacter } from './parse/character';
+import { SNAPSHOT_KEY } from './parse/snapshot';
 import { LAYOUT_KEY } from './types';
 
 /** A note the scan admitted, and whether its frontmatter named it exactly. */
@@ -36,6 +41,16 @@ export interface Candidate {
 export function carriesLayoutKey(app: App, file: TFile): boolean {
 	const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter;
 	return frontmatter?.[LAYOUT_KEY] !== undefined;
+}
+
+/**
+ * Whether a note is a snapshot and not a character: it carries
+ * `sheet-snapshot` and does not carry `sheet-layout`. The layout key wins at
+ * every site that asks, by this predicate's own second half.
+ */
+export function carriesSnapshotKey(app: App, file: TFile): boolean {
+	const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter;
+	return frontmatter?.[SNAPSHOT_KEY] !== undefined && frontmatter[LAYOUT_KEY] === undefined;
 }
 
 /**

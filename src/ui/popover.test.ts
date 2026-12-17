@@ -82,6 +82,25 @@ describe('popover', () => {
 		expect(first.hasAttribute('aria-describedby')).toBe(false);
 	});
 
+	it('stops the Escape it closes on, so an ancestor never sees it', () => {
+		const el = anchor();
+		const seen = vi.fn();
+		document.body.addEventListener('keydown', seen);
+		try {
+			showPopover(el, 'Now: 7');
+			const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+			el.dispatchEvent(escape);
+			expect(document.querySelector('.sheetsmith-popover')).toBeNull();
+			expect(escape.defaultPrevented).toBe(true);
+			expect(seen).not.toHaveBeenCalled();
+			// With nothing open, Escape is the page's again.
+			el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			expect(seen).toHaveBeenCalledTimes(1);
+		} finally {
+			document.body.removeEventListener('keydown', seen);
+		}
+	});
+
 	it('is safe to close when nothing is open, and to close twice', () => {
 		expect(() => closePopover()).not.toThrow();
 		showPopover(anchor(), 'Expertise');

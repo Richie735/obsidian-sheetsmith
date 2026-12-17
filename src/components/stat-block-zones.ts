@@ -24,6 +24,7 @@
 
 import { setIcon } from 'obsidian';
 import { bindEditable } from '../interaction/editable';
+import { markWriteOnly } from '../interaction/write-only';
 import { ArmRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
 import { readFeatures } from '../parse/features';
 import { displayText } from '../parse/wikilink';
@@ -616,6 +617,7 @@ function drawTableZone(into: HTMLElement, zone: BodyZone, read: Extract<ZoneRead
 		});
 		const removeCell = element('td', 'sheetsmith-stat-block-remove-cell', tr);
 		const remove = element('button', 'sheetsmith-table-remove-button sheetsmith-stat-block-remove', removeCell);
+		markWriteOnly(remove, 'keep');
 		remove.type = 'button';
 		setIcon(remove, REMOVE_ICON);
 		bindArmToConfirm({
@@ -634,6 +636,7 @@ function drawTableZone(into: HTMLElement, zone: BodyZone, read: Extract<ZoneRead
 	});
 	// The Table's own add row, the box's foot.
 	const add = element('button', 'sheetsmith-table-add-button sheetsmith-stat-block-add-action', wrap, `Add ${nounInSentence(rowWord)}`);
+	markWriteOnly(add, 'remove');
 	add.type = 'button';
 	add.addEventListener('click', () => {
 		status.textContent = `${rowWord} added`;
@@ -757,6 +760,7 @@ function drawFeaturesZone(into: HTMLElement, zone: BodyZone, read: Extract<ZoneR
 		);
 	});
 	const add = element('button', 'sheetsmith-table-add-button sheetsmith-stat-block-add-entry', into, 'Add entry');
+	markWriteOnly(add, 'remove');
 	add.type = 'button';
 	add.addEventListener('click', () => {
 		status.textContent = `${zone.heading} entry added`;

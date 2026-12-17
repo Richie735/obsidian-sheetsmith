@@ -710,17 +710,18 @@ describe('the panel says what a component publishes', () => {
 			'A published column gives every row below a name of its own, so a formula elsewhere on the sheet can read that row.',
 		);
 		/*
-		 * The third and fourth trims, and the two the `not.toContain` guard above
-		 * cannot catch: each removed a `sum(<component id>, <expression>)` clause,
-		 * which carries neither the leading quote nor the trailing dot that guard
-		 * matches on. Only reading the sentences proves they went.
+		 * The third trim, and one the `not.toContain` guard above cannot catch: it
+		 * removed a `sum(<component id>, <expression>)` clause, which carries
+		 * neither the leading quote nor the trailing dot that guard matches on.
+		 * Only reading the sentence proves it went, and it now names the functions
+		 * bare, as an author types them. The fourth went with the whole clause it
+		 * sat in, when the columns help moved its detail to the Table page
+		 * (`docs/features/config-field-descriptions.md`).
 		 */
 		expect(text).toContain(
-			"A column's total sums what the note stores; a formula elsewhere can sum any expression over the rows instead.",
+			'so read those rows with a column total or with sum() and count().',
 		);
-		expect(text).toContain(
-			'total a column, or aggregate over the rows instead.',
-		);
+		expect(text).not.toContain('sum(<');
 	});
 });
 
@@ -887,6 +888,136 @@ describe('a select holding a value outside its choices', () => {
 		choose(select, 'vertical');
 		await settle(harness.pane);
 		expect((await harness.stored()).components[1]).toMatchObject({ direction: 'vertical' });
+	});
+});
+
+describe("a select whose options carry labels (docs/features/config-field-descriptions.md)", () => {
+	/*
+	 * Fit's menu says the words its description explains, Fitted, Cropped and
+	 * Stretched, while the layout keeps storing `contain`, `cover` and `stretch`:
+	 * the label is the option's text and the stored word stays its value.
+	 */
+	const pictures = (fit?: string): Layout =>
+		parseLayout(
+			JSON.stringify({
+				name: 'Pictures',
+				columns: 12,
+				components: [
+					{
+						id: 'portrait',
+						type: 'image',
+						label: 'Portrait',
+						position: { col: 1, row: 1, width: 4, height: 4 },
+						...(fit === undefined ? {} : { fit }),
+					},
+					{
+						id: 'header',
+						type: 'passport',
+						label: 'Header',
+						position: { col: 5, row: 1, width: 8, height: 2 },
+					},
+				],
+			}),
+		);
+
+	it.each([
+		['portrait', 'image'],
+		['header', 'passport'],
+	])('shows %s (%s) Fit as Fitted, Cropped and Stretched', async (id) => {
+		harness = await open(pictures());
+		control(harness, `edit-${id}`).click();
+		await settle(harness.pane);
+		const select = control<HTMLSelectElement>(harness, `cfg-${id}-fit`);
+		expect(Array.from(select.options).map((option) => [option.value, option.textContent])).toEqual([
+			['contain', 'Fitted'],
+			['cover', 'Cropped'],
+			['stretch', 'Stretched'],
+		]);
+		expect(select.value).toBe('contain');
+	});
+
+	it.each([
+		['portrait', 0],
+		['header', 1],
+	])('stores the option, not its label, on %s', async (id, at) => {
+		harness = await open(pictures());
+		control(harness, `edit-${id}`).click();
+		await settle(harness.pane);
+		choose(control<HTMLSelectElement>(harness, `cfg-${id}-fit`), 'cover');
+		await settle(harness.pane);
+		expect((await harness.stored()).components[at]).toMatchObject({ fit: 'cover' });
+
+		choose(control<HTMLSelectElement>(harness, `cfg-${id}-fit`), 'contain');
+		await settle(harness.pane);
+		expect((await harness.stored()).components[at]).not.toHaveProperty('fit');
+	});
+
+	/*
+	 * Every other select that once showed its stored words, each now in the
+	 * words its description uses: a value, then the label the menu shows.
+	 */
+	const menus: Layout = parseLayout(
+		JSON.stringify({
+			name: 'Menus',
+			columns: 12,
+			components: [
+				{ id: 'hp', type: 'pool', label: 'Hit points', position: { col: 1, row: 1, width: 4, height: 1 } },
+				{ id: 'clock', type: 'track', label: 'Clock', count: '4', position: { col: 5, row: 1, width: 4, height: 1 } },
+				{
+					id: 'abilities',
+					type: 'card-set',
+					label: 'Abilities',
+					entries: [{ key: 'STR' }],
+					sizing: 'fixed',
+					position: { col: 1, row: 2, width: 6, height: 1 },
+				},
+				{
+					id: 'forms',
+					type: 'stat-block',
+					label: 'Wild Shape',
+					fields: [{ key: 'Active', type: 'toggle' }],
+					exclusive: 'Active',
+					position: { col: 1, row: 3, width: 6, height: 4 },
+				},
+			],
+		}),
+	);
+	const capital = (word: string): [string, string] => [word, word.charAt(0).toUpperCase() + word.slice(1)];
+
+	it.each([
+		['hp', 'maxSource', ['calculated', 'character']],
+		['clock', 'sense', ['progress', 'harm']],
+		['abilities', 'direction', ['horizontal', 'vertical']],
+		['abilities', 'sizing', ['fill', 'fixed']],
+		['abilities', 'align', ['start', 'center', 'end']],
+		['abilities', 'labelAlign', ['auto', 'start', 'center', 'end']],
+		['forms', 'tint', ['accent', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink']],
+	])('shows %s %s in its own words over the stored ones', async (id, key, stored) => {
+		harness = await open(menus);
+		control(harness, `edit-${id}`).click();
+		await settle(harness.pane);
+		const select = control<HTMLSelectElement>(harness, `cfg-${id}-${key}`);
+		expect(Array.from(select.options).map((option) => [option.value, option.textContent])).toEqual(
+			stored.map(capital),
+		);
+	});
+
+	it("stores a labelled menu's option on a select other than Fit", async () => {
+		harness = await open(menus);
+		control(harness, 'edit-hp').click();
+		await settle(harness.pane);
+		choose(control<HTMLSelectElement>(harness, 'cfg-hp-maxSource'), 'character');
+		await settle(harness.pane);
+		expect((await harness.stored()).components[0]).toMatchObject({ maxSource: 'character' });
+	});
+
+	it('shows a stored word outside the choices as itself', async () => {
+		harness = await open(pictures('fill'));
+		control(harness, 'edit-portrait').click();
+		await settle(harness.pane);
+		const select = control<HTMLSelectElement>(harness, 'cfg-portrait-fit');
+		expect(select.value).toBe('fill');
+		expect(select.selectedOptions[0]?.textContent).toBe('fill');
 	});
 });
 

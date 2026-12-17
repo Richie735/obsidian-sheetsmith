@@ -46,9 +46,12 @@
  *    2px of block padding either side, the box's bottom padding plus the 6px
  *    that hangs into the gap (`docs/features/form-tint-colour.md`).
  *
- * A Pool's tag sits in the box's top inline-start corner instead, inside it,
- * where `content` and `gap` do not apply and `overlap` is what keeps it off the
- * label (`docs/features/form-tint-colour.md`).
+ * A tag whose frame its component declared `inside` (`stampFrame`; a Pool)
+ * sits inside its box, where `content` and `gap` do not apply and `overlap` is
+ * what keeps it off what the box draws. On a live sheet, which is what this
+ * measures, it keeps the shipped top inline-start corner, clear of the
+ * steppers; only a frozen sheet moves it to the bottom inline end
+ * (`docs/features/snapshot-compare.md` § The marks).
  *
  * On a row's pill, which rides one line of its row:
  *
@@ -88,7 +91,13 @@ const measure = `(() => {
 	for (const pill of document.querySelectorAll(".sheetsmith-in-play-mark[aria-hidden='true']")) {
 		const inline = pill.classList.contains('sheetsmith-in-play-mark-inline');
 		// The drawn pill only: its screen-reader twin shares the class.
-		const box = pill.parentElement;
+		// The box the pill is on: its parent, or, for a frame that clips (a
+		// Pool, a placed box), the frame it hangs from outside, the one before
+		// its zero-height line or the frame its parent holds.
+		const host = pill.parentElement;
+		const box = host.classList.contains('sheetsmith-placement-tag-anchor')
+			? host.previousElementSibling
+			: (host.querySelector(':scope > [data-sheetsmith-frame]') ?? host);
 		const p = pill.getBoundingClientRect();
 		const b = box.getBoundingClientRect();
 		const style = getComputedStyle(box);
@@ -198,8 +207,8 @@ const measure = `(() => {
 			label: pill.textContent,
 			at: round(p.left) + ',' + round(p.top) + ' ' + round(p.width) + 'x' + round(p.height) + ' ' + box.tagName,
 			box: box.querySelector('.sheetsmith-component-label, .sheetsmith-card-label')?.textContent ?? box.className,
-			// A Pool's tag sits in its top corner, inside the box, where content
-			// and gap mean nothing: what keeps it off the label is overlap.
+			// A tag inside its box, where content and gap mean nothing.
+			inside: box.getAttribute('data-sheetsmith-frame') === 'inside',
 			top: p.top + p.height / 2 < b.top + b.height / 2,
 			content: round(p.top - contentBottom),
 			overlap: round(overlap),
@@ -258,9 +267,9 @@ for (const { state, text, tint, width } of runs) {
 		const ok = one.inline
 			? inked && one.cover === 0
 			: inked &&
-				(one.top || one.content >= -0.5) &&
+				(one.top || one.inside || one.content >= -0.5) &&
 				one.overlap === 0 &&
-				(one.top || one.gap === null || one.gap >= 3) &&
+				(one.top || one.inside || one.gap === null || one.gap >= 3) &&
 				one.same &&
 				one.clipped === 0 &&
 				(one.score === null || one.score > 0) &&
@@ -268,8 +277,8 @@ for (const { state, text, tint, width } of runs) {
 		if (!ok) failed++;
 		const where = one.inline
 			? `row cover ${String(one.cover).padStart(4)}${' '.repeat(58)}`
-			: `content ${(one.top ? 'top' : String(one.content)).padStart(5)}  overlap ${String(one.overlap).padStart(4)}` +
-				`  gap ${(one.top ? '-' : String(one.gap ?? '-')).padStart(5)}  same ${String(one.same).padEnd(5)}  height ${String(one.height).padStart(4)}` +
+			: `content ${(one.inside ? 'in' : one.top ? 'top' : String(one.content)).padStart(5)}  overlap ${String(one.overlap).padStart(4)}` +
+				`  gap ${(one.top || one.inside ? '-' : String(one.gap ?? '-')).padStart(5)}  same ${String(one.same).padEnd(5)}  height ${String(one.height).padStart(4)}` +
 				`  clipped ${String(one.clipped).padStart(4)}  score ${String(one.score ?? '-').padStart(5)}`;
 		console.log(
 			`${ok ? 'PASS' : 'FAIL'}  ${String(one.box).padEnd(16)} ${where}` +

@@ -201,8 +201,13 @@ settles a question, so the next session does not look it up again.
 
 ## Gates
 
-Nothing lands without `npm test`, `npm run lint` and `npm run build`. Lint runs
-at `--max-warnings 0`, so a warning fails exactly like an error.
+Nothing lands without `npm test`, `npm run lint`, `npm run build` and
+`npm run docs:build`. Lint runs at `--max-warnings 0`, so a warning fails
+exactly like an error. `docs:build` builds the documentation site, whose pages
+draw components through the plugin's own code, so a component change can break
+it. It is a land gate because it is cheap: measured cold, cache and `dist`
+removed first, it took about 3 seconds. If it ever adds more than 30 seconds to
+a land, it moves to `/release`'s gates alone (`docs/features/user-docs-site.md`).
 
 Run `caffeinate -dis` for the duration of an orchestrated session. The dev
 agent has died to machine sleep mid-response; keeping the machine awake is
@@ -211,6 +216,13 @@ cheaper than the respawn.
 For anything visual, `npm run harness:calibrate` once per Obsidian version, then
 `npm run harness:shot` and **look at the PNGs**. A review that reads CSS instead
 of looking invents findings and misses real ones.
+
+**A vault check's shots and colour reads run in four combinations**: Obsidian's
+default theme and ITS Theme, each light and dark, through the one helper
+`vault-check/theme-matrix.mjs`, which applies a theme without writing the
+vault's config. A behaviour assertion that colour cannot change may run once.
+ITS Theme is there because TTRPG players use it widely, and issue 6 was found
+in it first (`docs/features/vault-check.md` § The theme matrix).
 
 ## Rules of thumb
 

@@ -33,10 +33,24 @@
  * Pure, and in `editor/` rather than beside the columns editor that commits the
  * list, on `docs/PATTERNS.md` §1's atomicity test: `list-fields.ts` draws
  * list fields, and what a reorder means is a rule rather than a drawing.
+ *
+ * **Which lists are level lists, and what reads each one, is answered here
+ * too** (`docs/features/layout-json-view.md` §7). It used to be worked out
+ * inside the columns editor's commit and inline in the panel's Track branch,
+ * which was fine with the visual editor as the only reader; the JSON view's
+ * Apply is a third, comparing a whole component config before and after, and a
+ * second copy of the detection is the drift §1 forbids. So `levelListsOf`
+ * reads a component config through its definition's `configFields`, and both
+ * visual call sites ask `levelListReaders` and `levelListsOf` instead of
+ * answering themselves.
  */
 
+import { getComponent } from '../components';
+import { fallbackColumnType } from '../components/column-types';
 import { levelCount, parseLevel } from '../components/level-ring';
+import { conditionReads, heldCondition } from '../formula/field-condition';
 import { series, spelled } from '../parse/spelled';
+import { resolvesResetPerPart } from '../types';
 
 /** A level field's names, or its count where it has none, as the layout holds it. */
 export interface LevelList {
@@ -57,6 +71,155 @@ export interface ResetReaders {
 }
 
 const NO_RESETS: ResetReaders = { triggers: [], where: false, to: false };
+
+/** One entry of a `columns` list, as far as the readers below look at it. */
+interface Entry extends Record<string, unknown> {
+	key?: unknown;
+	type?: unknown;
+	visibleWhen?: unknown;
+	levels?: string[];
+	max?: number;
+}
+
+/** One reset binding, read loosely: a config is not trusted to be well formed. */
+interface LooseBinding {
+	trigger?: unknown;
+	where?: unknown;
+	column?: unknown;
+	action?: unknown;
+	to?: unknown;
+}
+
+/** What reads one level list, and the list as the config holds it now. */
+export interface LevelListReading {
+	/** The config key of the field holding the list. */
+	field: string;
+	/** What the notice names the list by: a column's key, or a Track's label. */
+	key: string;
+	/** The list as it stands, copied so a later edit cannot reach it. */
+	list: LevelList;
+	/** The keys of the sibling entries whose conditions read `key`. */
+	readers: string[];
+	/** The reset bindings reading `key`. */
+	resets: ResetReaders;
+}
+
+/** A level list as an entry holds it, copied so a later edit cannot reach it. */
+export function levelListOf(entry: { levels?: unknown; max?: unknown }): LevelList {
+	return {
+		levels: Array.isArray(entry.levels) ? entry.levels.map(String) : undefined,
+		max: typeof entry.max === 'number' ? entry.max : undefined,
+	};
+}
+
+/**
+ * The sibling entries of `entries` whose conditions read `key` by name, and
+ * the reset bindings on `record` reading it, which is what a commit to the
+ * level list `key` owes a clause each (`docs/features/record-set-reset-scope.md`,
+ * `docs/features/record-set-reset-field-targeting.md` Part 6).
+ *
+ * `conditioned` is whether the list's entries may carry a condition at all,
+ * which only a component drawing each entry per holder can honour
+ * (`types.ts`, `visibleWhen`): on a list that cannot, no sibling reads anything.
+ *
+ * **Read off `record.reset`, which teaches this module nothing about any
+ * component**: `reset` is shared config every component's record may carry,
+ * and `where` is its key, so this is the same question a sibling's condition
+ * asks, one key over. **And `to`, wherever it is worked out on each entry**,
+ * which is `resolvesResetPerPart` asked of the record's own component — a
+ * binding naming a part, on a component that checks conditions — so a Table's
+ * column `to`, resolved once in sheet scope, adds no clause. The predicate is
+ * the one the **Resets to** row reads, so the row describing a per-entry `to`
+ * and this notice cannot disagree about which bindings have one.
+ */
+export function levelListReaders(
+	record: Record<string, unknown>,
+	entries: readonly Entry[],
+	key: string,
+	conditioned: boolean,
+): { readers: string[]; resets: ResetReaders } {
+	const readers = conditioned
+		? entries
+				.filter(
+					(other) =>
+						other.key !== key &&
+						typeof other.visibleWhen === 'string' &&
+						conditionReads(other.visibleWhen, key),
+				)
+				.map((other) => String(other.key))
+		: [];
+	const definition = typeof record.type === 'string' ? getComponent(record.type) : undefined;
+	const bindings = Array.isArray(record.reset) ? (record.reset as LooseBinding[]) : [];
+	const resets: ResetReaders = { triggers: [], where: false, to: false };
+	for (const binding of bindings) {
+		if (typeof binding.trigger !== 'string') continue;
+		const where = heldCondition(binding.where);
+		const byWhere = typeof where === 'string' && conditionReads(where, key);
+		const byTo =
+			binding.action === 'formula' &&
+			typeof binding.to === 'string' &&
+			resolvesResetPerPart(definition, {
+				column: typeof binding.column === 'string' ? binding.column : undefined,
+			}) &&
+			conditionReads(binding.to, key);
+		if (!byWhere && !byTo) continue;
+		resets.where ||= byWhere;
+		resets.to ||= byTo;
+		if (!resets.triggers.includes(binding.trigger)) resets.triggers.push(binding.trigger);
+	}
+	return { readers, resets };
+}
+
+/**
+ * Every level list a component config holds, each with what reads it, read
+ * through the component's own `configFields` so nothing here knows a
+ * component by name.
+ *
+ * Two kinds of field hold one. A `columns` field's entries whose type is
+ * `level`, or whose list falls back to `level` where none is stored, as the
+ * columns editor reads it (`column.type ?? fallback`) — keyed by the entry's
+ * key. And a `text-list` field, which
+ * `types.ts` reads as level names: keyed by the component's label, with no
+ * sibling conditions and no reset reading it, since its one owner, a Track,
+ * has neither (`types.ts`, the kind).
+ */
+export function levelListsOf(record: Record<string, unknown>): LevelListReading[] {
+	const definition = typeof record.type === 'string' ? getComponent(record.type) : undefined;
+	if (definition === undefined) return [];
+	const readings: LevelListReading[] = [];
+	for (const field of definition.configFields) {
+		const value = record[field.key];
+		if (field.kind === 'text-list') {
+			if (!Array.isArray(value)) continue;
+			readings.push({
+				field: field.key,
+				key: typeof record.label === 'string' ? record.label : '',
+				list: { levels: value.map(String) },
+				readers: [],
+				resets: { ...NO_RESETS, triggers: [] },
+			});
+			continue;
+		}
+		if (field.kind !== 'columns' || !Array.isArray(value)) continue;
+		const entries = value as Entry[];
+		const fallback = fallbackColumnType(field.columnOptions?.types);
+		const conditioned = field.columnOptions?.visibleWhen === true;
+		for (const entry of entries) {
+			if (typeof entry !== 'object' || entry === null) continue;
+			if (typeof entry.key !== 'string') continue;
+			// The columns editor's own reading, `column.type ?? fallback`.
+			const effective = typeof entry.type === 'string' ? entry.type : fallback;
+			if (effective !== 'level') continue;
+			readings.push({
+				field: field.key,
+				key: entry.key,
+				list: levelListOf(entry),
+				...levelListReaders(record, entries, entry.key, conditioned),
+			});
+		}
+	}
+	return readings;
+}
 
 /**
  * The character notes on this layout holding a non-empty section for the

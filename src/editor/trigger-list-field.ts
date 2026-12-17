@@ -26,6 +26,7 @@ import {
 } from './line-list-field';
 import { Layout } from '../parse/layout';
 import { parseTriggers } from '../parse/triggers';
+import { TEXT } from '../en';
 
 /**
  * A sample name for the field. A constant rather than prose because it is a name
@@ -34,13 +35,19 @@ import { parseTriggers } from '../parse/triggers';
 const TRIGGER_EXAMPLE = 'Short rest';
 const TRIGGER_PLACEHOLDER = 'Long rest';
 
+/**
+ * The line under the trigger list, which names where a sheet offers the list.
+ * Exported so `components/config-help.test.ts` holds it to the field help's
+ * rules, beside the reset field's own lines.
+ */
+export const TRIGGER_LIST_DESC = `The named events this layout resets on, one per line. A sheet lists them, in this order, under ${TEXT.resetTriggers} in its header. A component binds to one in its own settings above.`;
+
 /** Everything the shared field cannot work out for itself. */
 function spec(layout: Layout): LineListSpec {
 	return {
 		key: 'triggers',
 		heading: 'Reset triggers',
-		description:
-			'The named events this layout resets on, one per line, in the order their buttons appear on a sheet. A component binds to one in its own settings above.',
+		description: TRIGGER_LIST_DESC,
 		example: TRIGGER_EXAMPLE,
 		placeholder: TRIGGER_PLACEHOLDER,
 		className: 'sheetsmith-trigger-list',

@@ -227,6 +227,11 @@ export function installDomHelpers(): void {
 		if (visible) this.show();
 		else this.hide();
 	};
+	// The app's own (`enhance.js`): `show` or `hide`, so an inline `display`.
+	proto.toggle = function (this: HTMLElement, show: boolean): void {
+		if (show) this.show();
+		else this.hide();
+	};
 	proto.setText = function (this: HTMLElement, text: string): void {
 		this.textContent = text;
 	};
@@ -262,6 +267,81 @@ if (typeof HTMLElement !== 'undefined') installDomHelpers();
 export const Platform = { isMobile: false, isMacOS: false };
 
 /**
+ * Enough of the app's bundled moment.js for a date read and spelled in the
+ * locale's long formats: `moment(date)` or `moment(text, 'YYYY-MM-DDTHH:mm')`,
+ * then `isValid()` and `format('LL, LT')`, `format('ll, LT')` or a month's
+ * `format('MMMM YYYY')`.
+ *
+ * **Spelled in en-US, always**, which is moment's own default locale and the
+ * app's unless the reader changed **Settings → General → Language**: `LL` is
+ * `December 7, 2026`, `ll` is `Dec 7, 2026`, `LT` is `2:32 PM`, `MMMM` is
+ * `December` and `YYYY` is `2026`. A format string other than those tokens
+ * joined by literal text is not modelled.
+ *
+ * `fromNow()` reads moment's own en-US relative time, with its default
+ * thresholds: *a few seconds ago*, *a minute ago*, *21 days ago*, *a month
+ * ago*, *2 years ago*, and *in …* for a time ahead of the clock.
+ */
+export function moment(input?: Date | string, _format?: string): {
+	isValid(): boolean;
+	format(format: string): string;
+	toDate(): Date;
+	fromNow(): string;
+} {
+	let date: Date;
+	if (input === undefined) date = new Date();
+	else if (input instanceof Date) date = input;
+	else {
+		const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(input);
+		date = match
+			? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4] ?? 0), Number(match[5] ?? 0))
+			: new Date(Number.NaN);
+	}
+	return {
+		isValid: () => !Number.isNaN(date.getTime()),
+		toDate: () => date,
+		fromNow: () => relativeTime(Date.now() - date.getTime()),
+		format: (format: string) =>
+			format
+				.replace(/MMMM/g, () => date.toLocaleDateString('en-US', { month: 'long' }))
+				.replace(/YYYY/g, () => String(date.getFullYear()))
+				.replace(/LL/g, () => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))
+				.replace(/ll/g, () => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))
+				.replace(/LT/g, () => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })),
+	};
+}
+
+/**
+ * moment's en-US `fromNow()` for a span in milliseconds, past positive.
+ * Exact up to days, checked against moment 2.29.4 at each threshold
+ * (`obsidian-stub.test.ts`). Past that moment counts calendar months, so its
+ * month and year edges move with the date; these are its documented table's,
+ * and a test asserts nothing within a few days of them.
+ */
+function relativeTime(span: number): string {
+	const ahead = span < 0;
+	const seconds = Math.round(Math.abs(span) / 1000);
+	const minutes = Math.round(seconds / 60);
+	const hours = Math.round(minutes / 60);
+	const days = Math.round(hours / 24);
+	const months = Math.round(days / 30.4);
+	const years = Math.round(days / 365);
+	const words =
+		seconds < 45 ? 'a few seconds'
+		: seconds < 90 ? 'a minute'
+		: minutes < 45 ? `${minutes} minutes`
+		: minutes < 90 ? 'an hour'
+		: hours < 22 ? `${hours} hours`
+		: hours < 36 ? 'a day'
+		: days < 26 ? `${days} days`
+		: days <= 45 ? 'a month'
+		: days < 320 ? `${Math.max(2, months)} months`
+		: days < 548 ? 'a year'
+		: `${Math.max(2, years)} years`;
+	return ahead ? `in ${words}` : `${words} ago`;
+}
+
+/**
  * The path half of a link, with any `#subpath` dropped — which is what
  * `getFirstLinkpathDest` is given.
  */
@@ -286,6 +366,53 @@ export function getLinkpath(linktext: string): string {
  */
 export function requireApiVersion(_version: string): boolean {
 	return true;
+}
+
+/** One chord a `Scope` answers: its modifiers, its key, and what it runs. */
+export interface KeymapEventHandler {
+	scope: Scope;
+	modifiers: string[] | null;
+	key: string | null;
+	func: (event: KeyboardEvent, context: unknown) => unknown;
+}
+
+/**
+ * The app's `Scope`: a set of chords a view or modal answers ahead of its
+ * parent's. **The registry only**, because what a test can be held to is which
+ * chord was claimed and what pressing it runs, and the app's own dispatch — the
+ * active view's scope, then its parent's, `false` stopping the walk — is not
+ * modelled. `press` runs a registered handler the way a keydown would reach it.
+ */
+export class Scope {
+	keys: KeymapEventHandler[] = [];
+
+	constructor(public parent?: Scope) {}
+
+	register(
+		modifiers: string[] | null,
+		key: string | null,
+		func: KeymapEventHandler['func'],
+	): KeymapEventHandler {
+		const handler = { scope: this, modifiers, key, func };
+		this.keys.push(handler);
+		return handler;
+	}
+
+	unregister(handler: KeymapEventHandler): void {
+		this.keys = this.keys.filter((held) => held !== handler);
+	}
+
+	/** Run the handler for this chord, as a keydown would; false where none. */
+	press(modifiers: string[], key: string): boolean {
+		const handler = this.keys.find(
+			(held) =>
+				held.key === key &&
+				(held.modifiers ?? []).join(',') === modifiers.join(','),
+		);
+		if (handler === undefined) return false;
+		handler.func(new KeyboardEvent('keydown', { key }), {});
+		return true;
+	}
 }
 
 /** Which modifiers mean "somewhere else" is the app's rule; this is its shape. */
@@ -332,6 +459,41 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M16 13H8' }],
 		['path', { d: 'M16 17H8' }],
 	],
+	// The **Reset triggers** header action's (`docs/features/placed-trigger-buttons.md`).
+	// Lucide's shapes, as Obsidian 1.15.1's bundled registry carries them.
+	'flame-kindling': [
+		['path', { d: 'M12 2c1 3 2.5 3.5 3.5 4.5A5 5 0 0 1 17 10a5 5 0 1 1-10 0c0-.3 0-.6.1-.9a2 2 0 1 0 3.3-2C8 4.5 11 2 12 2Z' }],
+		['path', { d: 'm5 22 14-4' }],
+		['path', { d: 'm5 18 14 4' }],
+	],
+	// Character snapshots' (`docs/features/character-snapshots.md`): `history`
+	// is the one snapshot icon, the sheet's **Snapshots** action, either view's
+	// **Snapshots** pane menu entry and the snapshot view's tab alike (the
+	// snapshots modal's row chevron is `chevron-right`, below). Lucide's shapes.
+	history: [
+		['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }],
+		['path', { d: 'M3 3v5h5' }],
+		['path', { d: 'M12 7v5l4 2' }],
+	],
+	// The JSON view's (`docs/features/layout-json-view.md`): its tab icon and
+	// the layout editor's **Edit as JSON**, the way back, and the bar's
+	// **Search**. Lucide's shapes, as the app ships them.
+	braces: [
+		['path', { d: 'M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1' }],
+		['path', { d: 'M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1' }],
+	],
+	'pencil-ruler': [
+		['path', { d: 'M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13' }],
+		['path', { d: 'm8 6 2-2' }],
+		['path', { d: 'm18 16 2-2' }],
+		['path', { d: 'm17 11 4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17' }],
+		['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }],
+		['path', { d: 'm15 5 4 4' }],
+	],
+	search: [
+		['circle', { cx: '11', cy: '11', r: '8' }],
+		['path', { d: 'm21 21-4.34-4.34' }],
+	],
 	'layout-grid': [
 		['rect', { width: '7', height: '7', x: '3', y: '3', rx: '1' }],
 		['rect', { width: '7', height: '7', x: '14', y: '3', rx: '1' }],
@@ -355,6 +517,34 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11' }],
 	],
 	'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
+	// A compare's **Previous change** and **Next change**, left and right
+	// (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13).
+	'arrow-left': [
+		['path', { d: 'm12 19-7-7 7-7' }],
+		['path', { d: 'M19 12H5' }],
+	],
+	'arrow-right': [
+		['path', { d: 'M5 12h14' }],
+		['path', { d: 'm12 5 7 7-7 7' }],
+	],
+	// Snapshot compare's (`docs/features/snapshot-compare.md`): the snapshots
+	// window's row action that opens the note, and the two modes, **Marked** and
+	// **Clean**, at phone width (`docs/features/snapshot-banner.md`).
+	highlighter: [
+		['path', { d: 'm9 11-6 6v3h9l3-3' }],
+		['path', { d: 'm22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4' }],
+	],
+	'external-link': [
+		['path', { d: 'M15 3h6v6' }],
+		['path', { d: 'M10 14 21 3' }],
+		['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }],
+	],
+	'eye-off': [
+		['path', { d: 'M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49' }],
+		['path', { d: 'M14.084 14.158a3 3 0 0 1-4.242-4.242' }],
+		['path', { d: 'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143' }],
+		['path', { d: 'm2 2 20 20' }],
+	],
 	'chevron-right': [['path', { d: 'm9 18 6-6-6-6' }]],
 	'chevron-left': [['path', { d: 'm15 18-6-6 6-6' }]],
 	'arrow-up': [
@@ -638,6 +828,8 @@ export class Menu {
 	private readonly scroll: HTMLElement;
 	readonly items: MenuItem[] = [];
 	private hideCallbacks: (() => unknown)[] = [];
+	/** Whether `setUseNativeMenu` was called, and with what; null where never. */
+	useNativeMenu: boolean | null = null;
 
 	constructor() {
 		this.dom = document.createElement('div');
@@ -655,6 +847,18 @@ export class Menu {
 
 	addSeparator(): this {
 		this.scroll.createDiv('menu-separator');
+		return this;
+	}
+
+	/** The app's: `mod-no-icon` on the menu, which hides every item's icon slot. */
+	setNoIcon(): this {
+		this.dom.classList.add('mod-no-icon');
+		return this;
+	}
+
+	/** Recorded only: there is no operating system menu to draw here. */
+	setUseNativeMenu(useNativeMenu: boolean): this {
+		this.useNativeMenu = useNativeMenu;
 		return this;
 	}
 
@@ -897,6 +1101,11 @@ export class ButtonComponent extends ValueComponent<void, HTMLButtonElement> {
 		this.el.classList.add('mod-cta');
 		return this;
 	}
+	/** As 1.15.1's `app.js` has it: the class taken off, nothing else. */
+	removeCta(): this {
+		this.el.classList.remove('mod-cta');
+		return this;
+	}
 	setWarning(): this {
 		this.el.classList.add('mod-warning');
 		return this;
@@ -1097,6 +1306,13 @@ export class TAbstractFile {
 }
 
 export class TFile extends TAbstractFile {
+	/**
+	 * When the file was made and last changed, as the app's `FileStats` holds
+	 * them. Fixed at construction, since nothing here reads a later `mtime`; a
+	 * case ordering files by creation sets `ctime` itself.
+	 */
+	stat = { ctime: Date.now(), mtime: Date.now(), size: 0 };
+
 	get basename(): string {
 		const name = this.name;
 		const dot = name.lastIndexOf('.');
@@ -1133,6 +1349,10 @@ export class Events {
 		set.add(callback);
 		this.listeners.set(name, set);
 		return { off: () => set.delete(callback) };
+	}
+
+	offref(ref: EventRef): void {
+		ref.off();
 	}
 
 	trigger(name: string, ...args: unknown[]): void {
@@ -1501,6 +1721,22 @@ export class FileManager {
 	}
 
 	/**
+	 * The app's own confirmation before a delete, answered by `confirmsDeletion`
+	 * rather than by a person: true deletes through the user's trash preference,
+	 * as the app's does, and false leaves the file. Every file asked about is
+	 * recorded.
+	 */
+	confirmsDeletion = true;
+	deletionPrompts: TAbstractFile[] = [];
+
+	async promptForDeletion(file: TAbstractFile): Promise<boolean> {
+		this.deletionPrompts.push(file);
+		if (!this.confirmsDeletion) return false;
+		await this.trashFile(file);
+		return true;
+	}
+
+	/**
 	 * Rename a file and carry every wikilink to it along, which is the whole of
 	 * what separates this from `Vault.rename`.
 	 *
@@ -1615,10 +1851,11 @@ export class FileManager {
  * view makes into other views is drivable rather than stubbed to nothing.
  *
  * **A view bound to a file is here too**: `FileView`, transcribed from the app
- * below, with the vault's file events it listens to. A leaf still constructs
- * no view of its own — `setViewState` of a *different* type is recorded, not
- * acted on — because that needs the plugin's registered creators, and a test
- * opens a view through `src/test/workspace.ts` instead.
+ * below, with the vault's file events it listens to. A leaf constructs a view
+ * of its own only where a test opted in (`Workspace.swapsViews`) and
+ * `setViewState` names a *different* type a plugin registered; otherwise the
+ * request is recorded, not acted on, and a test opens a view through
+ * `src/test/workspace.ts` instead.
  * ------------------------------------------------------------------------ */
 
 /** What `Workspace.on` hands back, and what `registerEvent` detaches. */
@@ -1678,13 +1915,15 @@ export class Component {
 		this.register(() => ref.off());
 	}
 
+	/** `options` as the app takes them (`{ passive: true }`), so a test can read what a caller asked for. */
 	registerDomEvent(
 		el: HTMLElement | Document | Window,
 		type: string,
 		callback: EventListener,
+		options?: boolean | AddEventListenerOptions,
 	): void {
-		el.addEventListener(type, callback);
-		this.register(() => el.removeEventListener(type, callback));
+		el.addEventListener(type, callback, options);
+		this.register(() => el.removeEventListener(type, callback, options));
 	}
 
 	registerInterval(id: number): number {
@@ -1762,6 +2001,8 @@ export class MarkdownRenderer {
  */
 export class View extends Component {
 	app: App;
+	/** The chords this view answers ahead of the app's, where it claims any. */
+	scope: Scope | null = null;
 	containerEl: HTMLElement;
 	contentEl: HTMLElement;
 	/** Obsidian's own flag: false for a view that is not navigated to a file. */
@@ -2122,15 +2363,18 @@ export class WorkspaceLeaf {
 	}
 
 	/**
-	 * What the app was asked to show here, recorded — and acted on only where
-	 * the view already here is of the type asked for.
+	 * What the app was asked to show here, recorded — and acted on where the
+	 * view already here is of the type asked for, or where a plugin registered
+	 * a creator for the type asked for.
 	 *
-	 * The real call swaps the view in this leaf where the type differs, which
-	 * means constructing a view of an arbitrary registered type — the plugin's
-	 * own sheet view among them — and nothing here constructs one. What a caller
-	 * can be held to there is the request: the view type, and the file it named.
-	 * So every call pushes, and `viewStates` is what a test reads, which is the
-	 * same bargain `FileManager.getNewFileParent` above makes.
+	 * The real call swaps the view in this leaf where the type differs. Here the
+	 * swap happens only where a test opted in (`Workspace.swapsViews`) and only
+	 * through `app.viewRegistry`'s creators; otherwise the request is recorded
+	 * and nothing more. Opt-in, because the cases written before it assert on
+	 * a leaf that keeps its view while a different type is merely asked for. What a caller can
+	 * be held to then is the view type and the file it named, so every call
+	 * pushes, and `viewStates` is what a test reads, which is the same bargain
+	 * `FileManager.getNewFileParent` above makes.
 	 *
 	 * **The same type keeps its view and hands it the state**, and that half is
 	 * modelled because a plugin relies on it: 1.13.7's `setViewState` reads
@@ -2142,13 +2386,44 @@ export class WorkspaceLeaf {
 	 */
 	viewStates: { type: string; state?: Record<string, unknown> }[] = [];
 
+	/**
+	 * Whether a `setViewState` is still running here, and **a second call made
+	 * meanwhile is dropped**, unrecorded: the app's own lock, transcribed from
+	 * 1.15.1's `app.js`, `async setViewState(e,i){if(!this.working){this.working
+	 * =!0;try{…}finally{this.working=!1}}}`. It resolves at once and does nothing.
+	 *
+	 * Modelled because a plugin meets it: the app's `layout-change` is debounced
+	 * by 10 ms, so a file that takes longer than that to load fires one while the
+	 * leaf is still opening it, and a switch made from that event is lost
+	 * (`view/auto-open.ts` says what it does about it).
+	 */
+	working = false;
+
 	async setViewState(
 		viewState: { type: string; state?: Record<string, unknown> },
 		_eState?: unknown,
 	): Promise<void> {
+		if (this.working) return;
+		this.working = true;
+		try {
+			await this.runViewState(viewState);
+		} finally {
+			this.working = false;
+		}
+	}
+
+	private async runViewState(viewState: { type: string; state?: Record<string, unknown> }): Promise<void> {
 		this.viewStates.push(viewState);
-		const view = this.view;
-		if (view === null || view.getViewType() !== viewState.type) return;
+		let view = this.view;
+		if (view === null || view.getViewType() !== viewState.type) {
+			// A different type, swapped in only where a plugin registered a
+			// creator for it, in the app's order: the old view closes and lets go
+			// of its file first, then the new one opens and is handed the state.
+			const create = this.app.viewRegistry.viewByType[viewState.type];
+			if (!this.app.workspace.swapsViews || create === undefined) return;
+			await this.detach();
+			view = await this.open(create(this));
+		}
 		await view.setState(viewState.state ?? {}, {
 			history: false,
 			layout: false,
@@ -2172,6 +2447,12 @@ export class Workspace extends Events {
 	leaves: WorkspaceLeaf[] = [];
 	/** The leaf `revealLeaf` last brought forward, which is "active" here. */
 	activeLeaf: WorkspaceLeaf | null = null;
+	/**
+	 * Whether `setViewState` of a different type swaps the view in, through the
+	 * registry's creators, as the app does. Off unless a test turns it on
+	 * (`WorkspaceLeaf.setViewState` says why).
+	 */
+	swapsViews = false;
 
 	constructor(public app: App) {
 		super();
@@ -2312,12 +2593,30 @@ export class MetadataCache extends Events {
 		super();
 	}
 
-	getFileCache(file: TFile): { frontmatter?: Record<string, string> } | null {
-		const content = this.vault.rawContent(file.path);
+	/**
+	 * Which **New link format** the vault is set to (**Settings → Files and
+	 * links**), which `fileToLinktext` spells in and nothing else reads. The
+	 * app's default is `shortest`.
+	 */
+	linkFormat: 'shortest' | 'relative' | 'absolute' = 'shortest';
+
+	/**
+	 * A file's text as the index last read it, where a test wants the cache
+	 * *behind* the file: `getFileCache` derives from this rather than from the
+	 * vault for a path held here. The real index lags a write by an unknown
+	 * margin; this makes the lag something a case can stage, and `changed`, which
+	 * is still fired by hand, is how it says the index caught up.
+	 */
+	behind = new Map<string, string>();
+
+	getFileCache(file: TFile): StubCachedMetadata | null {
+		const content = this.behind.get(file.path) ?? this.vault.rawContent(file.path);
 		if (content === null) return null;
+		const references = referencesIn(content);
 		const match = FRONTMATTER_BLOCK.exec(content);
-		if (!match) return {};
+		if (!match) return references;
 		const frontmatter: Record<string, string> = {};
+		const frontmatterLinks: StubReference[] = [];
 		for (const rawLine of (match[1] ?? '').split(/\r?\n/)) {
 			const line = FRONTMATTER_LINE.exec(rawLine);
 			if (!line) continue;
@@ -2330,8 +2629,19 @@ export class MetadataCache extends Events {
 				value = value.slice(1, -1);
 			}
 			frontmatter[key] = value;
+			// A property whose whole value is one wikilink is indexed as a link,
+			// which is what gives it a backlink and a rename update in the app.
+			const link = /^\[\[([^\]|]*)(?:\|([^\]]*))?\]\]$/.exec(value);
+			if (link) {
+				frontmatterLinks.push({
+					key,
+					link: link[1] ?? '',
+					original: value,
+					displayText: link[2] ?? link[1] ?? '',
+				});
+			}
 		}
-		return { frontmatter };
+		return { frontmatter, ...references, ...(frontmatterLinks.length > 0 ? { frontmatterLinks } : {}) };
 	}
 
 	/**
@@ -2339,11 +2649,15 @@ export class MetadataCache extends Events {
 	 *
 	 * **A simplification of the app's lookup, and it is the cases the plugin
 	 * asks about rather than the app's whole ranking.** The app prefers an
-	 * exact path, then the path with `.md` on it, then the note of that name
-	 * closest to `sourcePath`; this answers the first two and then the first
+	 * exact path, then the path with `.md` on it, then the same two read from
+	 * the source note's own folder, then the note of that name closest to
+	 * `sourcePath`; this answers the first four in that order and then the first
 	 * note of that name anywhere, which agrees with the app wherever a vault
-	 * holds one note per name. The empty linkpath, a `[[#Heading]]` in the note
-	 * itself, is the source file, as in the app.
+	 * holds one note per name. **A linkpath holding a folder only ever matches
+	 * a path ending in it**, as in the app, so `../Items/Sunblade` read from the
+	 * wrong folder resolves to nothing rather than to any Sunblade. The empty
+	 * linkpath, a `[[#Heading]]` in the note itself, is the source file, as in
+	 * the app.
 	 *
 	 * The reader is `view/link-resolution.ts`, which both the sheet and the
 	 * layout editor's canvas ask whether a link resolves; a link the harness
@@ -2351,11 +2665,155 @@ export class MetadataCache extends Events {
 	 */
 	getFirstLinkpathDest(linkpath: string, sourcePath: string): TFile | null {
 		if (linkpath === '') return this.vault.getFileByPath(sourcePath);
-		const exact = this.vault.getFileByPath(linkpath) ?? this.vault.getFileByPath(`${linkpath}.md`);
+		const at = (path: string): TFile | null =>
+			this.vault.getFileByPath(path) ?? this.vault.getFileByPath(`${path}.md`);
+		const exact = linkpath.startsWith('.') ? null : at(linkpath);
 		if (exact) return exact;
-		const name = linkpath.split('/').pop() ?? linkpath;
-		return this.vault.getMarkdownFiles().find((file) => file.basename === name) ?? null;
+		const relative = joinRelative(parentPath(sourcePath), linkpath);
+		if (relative !== null) {
+			const found = at(relative);
+			if (found) return found;
+		}
+		if (linkpath.startsWith('.')) return null;
+		const files = this.vault.getFiles();
+		if (linkpath.includes('/')) {
+			return (
+				files.find(
+					(file) => file.path.endsWith(`/${linkpath}`) || file.path.endsWith(`/${linkpath}.md`),
+				) ?? null
+			);
+		}
+		return (
+			this.vault.getMarkdownFiles().find((file) => file.basename === linkpath) ??
+			files.find((file) => file.name === linkpath) ??
+			null
+		);
 	}
+
+	/**
+	 * How a link to `file` is spelled from `sourcePath`, in the vault's
+	 * **New link format**: the shortest unambiguous path, the path relative to
+	 * the source note's folder, or the path from the vault root. A note's `.md`
+	 * is dropped where `omitMdExtension` asks.
+	 */
+	fileToLinktext(file: TFile, sourcePath: string, omitMdExtension = true): string {
+		const path =
+			omitMdExtension && file.extension === 'md' ? file.path.slice(0, -'.md'.length) : file.path;
+		if (this.linkFormat === 'absolute') return path;
+		if (this.linkFormat === 'relative') return relativePath(parentPath(sourcePath), path);
+		const name = omitMdExtension && file.extension === 'md' ? file.basename : file.name;
+		const clash = this.vault
+			.getFiles()
+			.some((other) => other !== file && (other.extension === 'md' ? other.basename : other.name) === (file.extension === 'md' ? file.basename : file.name));
+		return clash ? path : name;
+	}
+}
+
+/** One link the index read, as `obsidian.d.ts`'s `ReferenceCache` holds it. */
+export interface StubReference {
+	key?: string;
+	link: string;
+	original: string;
+	displayText?: string;
+	position?: { start: { line: number; col: number; offset: number }; end: { line: number; col: number; offset: number } };
+}
+
+/** The part of `CachedMetadata` this double derives. */
+export interface StubCachedMetadata {
+	frontmatter?: Record<string, string>;
+	links?: StubReference[];
+	embeds?: StubReference[];
+	frontmatterLinks?: StubReference[];
+}
+
+/** `from`'s folder joined with a `./` or `../` path, or null where it climbs past the root. */
+function joinRelative(from: string, linkpath: string): string | null {
+	const parts = from === '' || from === '/' ? [] : from.split('/');
+	for (const part of linkpath.split('/')) {
+		if (part === '.' || part === '') continue;
+		if (part === '..') {
+			if (parts.length === 0) return null;
+			parts.pop();
+		} else parts.push(part);
+	}
+	return parts.join('/');
+}
+
+/** `to` spelled from the folder `from`, with `../` for every level climbed. */
+function relativePath(from: string, to: string): string {
+	const base = from === '' || from === '/' ? [] : from.split('/');
+	const target = to.split('/');
+	let shared = 0;
+	while (shared < base.length && shared < target.length - 1 && base[shared] === target[shared]) shared++;
+	return [...base.slice(shared).map(() => '..'), ...target.slice(shared)].join('/');
+}
+
+/**
+ * The links and embeds in a note's text, with their offsets — enough of the
+ * app's index for a caller that rewrites them by position.
+ *
+ * **What is modelled**: `[[wikilinks]]` with a subpath and an alias, markdown
+ * links whose destination is a vault path (angle-bracketed or `%20`-encoded),
+ * and either with a `!` as an embed. **Text inside a fenced block is skipped**,
+ * as the app's index skips it, and a destination with a scheme (`https:`) is
+ * not a link to a file and is left out, as the app reports it nowhere in
+ * `links`. **What is not**: inline code, HTML, footnotes, and a link in
+ * frontmatter, which `frontmatterLinks` holds instead.
+ */
+function referencesIn(content: string): { links?: StubReference[]; embeds?: StubReference[] } {
+	const links: StubReference[] = [];
+	const embeds: StubReference[] = [];
+	const frontmatter = FRONTMATTER_BLOCK.exec(content);
+	let offset = frontmatter ? frontmatter[0].length : 0;
+	let fence: string | null = null;
+	const pattern = /(!?)\[\[([^\]]+)\]\]|(!?)\[([^\]]*)\]\((<[^>]*>|[^)\s]+)\)/g;
+	for (const line of content.slice(offset).match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+		const text = line.replace(/\r?\n$/, '');
+		const marker = /^\s*(`{3,}|~{3,})/.exec(text)?.[1];
+		if (fence !== null) {
+			if (marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length && text.trim() === marker) fence = null;
+		} else if (marker !== undefined) {
+			fence = marker;
+		} else {
+			for (const match of text.matchAll(pattern)) {
+				const start = offset + (match.index ?? 0);
+				const original = match[0];
+				const position = {
+					start: { line: 0, col: match.index ?? 0, offset: start },
+					end: { line: 0, col: (match.index ?? 0) + original.length, offset: start + original.length },
+				};
+				if (match[2] !== undefined) {
+					const [target, alias] = match[2].split('|');
+					(match[1] === '!' ? embeds : links).push({
+						link: target ?? '',
+						original,
+						displayText: alias ?? target ?? '',
+						position,
+					});
+					continue;
+				}
+				const raw = (match[5] ?? '').replace(/^<|>$/g, '');
+				if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+				let link = raw;
+				try {
+					link = decodeURI(raw);
+				} catch {
+					// Not valid percent-encoding: the text as written, as the app keeps it.
+				}
+				(match[3] === '!' ? embeds : links).push({
+					link,
+					original,
+					displayText: match[4] ?? '',
+					position,
+				});
+			}
+		}
+		offset += line.length;
+	}
+	return {
+		...(links.length > 0 ? { links } : {}),
+		...(embeds.length > 0 ? { embeds } : {}),
+	};
 }
 
 /**
@@ -2406,6 +2864,8 @@ export class ViewRegistry {
 }
 
 export class App {
+	/** The app's own chords, the parent a view's `Scope` is built on. */
+	scope = new Scope();
 	viewRegistry = new ViewRegistry();
 	vault = new Vault();
 	workspace = new Workspace(this);
@@ -2413,6 +2873,17 @@ export class App {
 	// initialisers run in declaration order, so the order here is load bearing.
 	fileManager = new FileManager(this.vault);
 	metadataCache = new MetadataCache(this.vault);
+
+	/**
+	 * What the app does when the user changes its base color scheme: `body`
+	 * trades `theme-light` and `theme-dark`, then the workspace fires
+	 * `css-change`. Not an API member, only the double's way to stage it.
+	 */
+	switchTheme(dark: boolean): void {
+		document.body.classList.toggle('theme-dark', dark);
+		document.body.classList.toggle('theme-light', !dark);
+		this.workspace.trigger('css-change');
+	}
 }
 
 /** A plugin's manifest, the members a plugin here reads. */
@@ -2513,20 +2984,43 @@ export class Modal {
 		this.containerEl.classList.add('modal-container');
 		this.modalEl = document.createElement('div');
 		this.modalEl.classList.add('modal');
+		// The title inside a header, as the app draws it: 1.15.1's `.modal-header`
+		// is a block on a desktop, so its title reads at the start, where a title
+		// left loose in the modal's flex column was centred by its auto margins.
+		const header = document.createElement('div');
+		header.classList.add('modal-header');
 		this.titleEl = document.createElement('div');
 		this.titleEl.classList.add('modal-title');
+		header.appendChild(this.titleEl);
 		this.contentEl = document.createElement('div');
 		this.contentEl.classList.add('modal-content');
-		this.modalEl.append(this.titleEl, this.contentEl);
+		this.modalEl.append(header, this.contentEl);
 		this.containerEl.appendChild(this.modalEl);
 	}
 
 	onOpen(): void {}
 	onClose(): void {}
 
+	/**
+	 * **Then focuses the modal's first focusable element, after `onOpen`**,
+	 * which is what the app's does: transcribed from Obsidian 1.15.1's
+	 * `Modal.open`, `this.onOpen(); … S.hasPhysicalKeyboard &&
+	 * this.hasInitialInputFocus && fc(modalEl, { preventScroll: true })`, where
+	 * `fc` focuses the first match of `a[href], button, input, select, textarea,
+	 * [contenteditable], [tabindex]`, each `:not([disabled]):not([tabindex="-1"])`.
+	 * So any focus `onOpen` places is overridden: the snapshots modal focused its
+	 * newest row there and the app moved focus to the label field above it, which
+	 * only the real app showed until this was modelled. Desktop, so a physical
+	 * keyboard is assumed; `hasInitialInputFocus` is not public, so nothing here
+	 * can turn it off and the double does not offer to.
+	 */
 	open(): void {
 		document.body.appendChild(this.containerEl);
 		this.onOpen();
+		const focusable = ['a[href]', 'button', 'input', 'select', 'textarea', '[contenteditable]:not([contenteditable="false"])', '[tabindex]']
+			.map((one) => `${one}:not([disabled]):not([tabindex="-1"])`)
+			.join(',');
+		this.modalEl.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true });
 	}
 
 	close(): void {

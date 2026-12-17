@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
+import { TEXT } from '../../src/en';
+import { BLANK_SOURCE_LABEL, PASTE_SOURCE_LABEL, START_FROM_LABEL } from '../generate/blocks';
+
+/*
+ * The **New layout** dialog's words where a guide page's own prose names them
+ * (`docs/features/user-docs-site.md`, the fourth addendum). A pasting sentence
+ * is generated (`TRY_IT`); a step that walks through the dialog has to be
+ * prose, so it is held here to the same constants `blocks.test.ts` holds to
+ * `src/editor/new-layout.ts`, and a renamed control fails here rather than
+ * leaving a step that names a control the dialog no longer has.
+ */
+
+const page = (name: string): string => readFileSync(new URL(`./${name}.md`, import.meta.url), 'utf8');
+
+describe("a guide page's steps", () => {
+	it("name the New layout dialog's controls in its own words", () => {
+		expect(page('getting-started')).toContain(
+			`Select **${NEW_LAYOUT_LABEL}**, leave **${START_FROM_LABEL}** on **${BLANK_SOURCE_LABEL}**,`,
+		);
+		expect(page('recipes')).toContain(`paste the layout through **${NEW_LAYOUT_LABEL}**`);
+	});
+
+	it("name the JSON view's controls in its own words", () => {
+		expect(page('getting-started')).toContain(
+			`select **${TEXT.editAsJson}** in the layout editor's header, change the text, and select **${TEXT.applyJson}**.`,
+		);
+		expect(page('recipes')).toContain(
+			`paste it over an existing layout's text with **${TEXT.editAsJson}** and select **${TEXT.applyJson}**.`,
+		);
+	});
+
+	it("name the snapshot controls in their own words", () => {
+		const snapshots = page('snapshots');
+		expect(snapshots).toContain(`select **${TEXT.snapshots}** in its header, or **More options → ${TEXT.snapshots}**`);
+		expect(snapshots).toContain(`select **${TEXT.newSnapshot}**, type a label`);
+		expect(snapshots).toContain(`**${TEXT.takeSnapshotCommand}** in the command palette`);
+		expect(snapshots).toContain(`select **${TEXT.takeSnapshot}**, or press Enter`);
+		expect(snapshots).toContain(`Run **${TEXT.showSnapshots}**`);
+		expect(snapshots).toContain(`**More options → ${TEXT.deleteSnapshot}**`);
+		expect(snapshots).toContain(`select **${TEXT.openAsMarkdown}**`);
+		expect(snapshots).toContain(`Select **${TEXT.changes}** to list every one`);
+		expect(snapshots).toContain(`Choose **${TEXT.cleanMode}** to see the sheet exactly as it looked`);
+		expect(snapshots).toContain(`**${TEXT.markedMode}** to show the marks again`);
+	});
+
+	it('name the reset trigger doors in their own words', () => {
+		expect(page('recipes')).toContain(
+			`Where the header is hidden, **${TEXT.startResetTrigger}** in the command palette offers the same list.`,
+		);
+		expect(page('recipes')).toContain(
+			`a sheet offers its triggers from **${TEXT.resetTriggers}**, the flame-and-kindling icon in its header, and from **${TEXT.startResetTrigger}** in the command palette.`,
+		);
+	});
+
+	it('leave the pasting sentence to the generated block', () => {
+		for (const name of ['getting-started', 'formulas', 'recipes']) {
+			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);
+		}
+	});
+});

@@ -37,7 +37,8 @@
  *
  * **The third policy is the one a second rendering component does not hold, and
  * saying which is the point of this paragraph.** A Record set holds a `text`
- * field only as the one its list is grouped by, so `DEFAULT_COLUMN_TYPE` is not
+ * field as a short phrase and offers it last, a number being its commoner field
+ * (`docs/features/record-set-text-fields.md`), so `DEFAULT_COLUMN_TYPE` is not
  * *its* default — and giving it one of its own is exactly the drift above,
  * because the editor omits the key when it equals this constant and a component
  * reads a missing key as this constant. The resolution keeps one answer to "which
@@ -103,6 +104,25 @@ export type ColumnType = (typeof COLUMN_TYPES)[number];
  * column in every layout silently becomes a text column.
  */
 export const DEFAULT_COLUMN_TYPE: ColumnType = COLUMN_TYPES[0];
+
+/**
+ * What an unset or unrecognised stored type is, on a list offering `types`:
+ * the shared default where the list offers it, so an untyped column is what
+ * `read` takes it for, and the first offered type otherwise. A list naming no
+ * type it knows offers every type.
+ *
+ * One spelling because two readers ask it of the same column: the list field
+ * deciding which controls to draw, and the level-reorder report deciding which
+ * entries are level lists (`editor/level-reorder.ts`), which must not disagree
+ * about whether a column is one.
+ */
+export function fallbackColumnType(types: readonly string[] | undefined): string {
+	const named = (types ?? []).filter((id) => COLUMN_TYPES.some((known) => known === id));
+	const offered = named.length === 0 ? COLUMN_TYPES : named;
+	return offered.some((id) => id === DEFAULT_COLUMN_TYPE)
+		? DEFAULT_COLUMN_TYPE
+		: (offered[0] ?? DEFAULT_COLUMN_TYPE);
+}
 
 /**
  * Where a `number` entry's maximum comes from: the entry itself, one number

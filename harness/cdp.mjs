@@ -11,15 +11,13 @@
  * does not make a third copy.
  *
  * **No dependency**, which is the constraint `shot.mjs` opens with. CDP is HTTP
- * for discovery and a WebSocket for the session, and Node has both built in;
- * this is `inspect.mjs`'s technique pointed at a Chrome this module starts.
- * `inspect.mjs` attaches to a running Obsidian and launches nothing, so the
- * launch half here is nothing it could use — but `connect` and `evaluate` are
- * near-copies of its own, and those it could. **They stay duplicated because the
- * pass that extracted this one left `inspect.mjs` untouched by scope**, not
- * because the shapes differ, and the copies have already drifted: this one names
- * the method in a protocol error and routes events to `next`, and that one does
- * neither.
+ * for discovery and a WebSocket for the session, and Node has both built in.
+ * **The session itself lives in `cdp/session.mjs`**, which this module and
+ * `inspect.mjs` both import: it used to be a near-copy here and another there,
+ * and the copies had drifted. What stays here is what belongs to the harness —
+ * launching a Chrome of its own and staging a platform on it — so the harness
+ * can be retired without touching the session or the vault check, which shares
+ * its evaluate policy.
  *
  * **Port 0, read back from Chrome**, rather than a fixed or random one: Chrome
  * picks a free port and prints `DevTools listening on ws://…` to stderr, so two
@@ -30,6 +28,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { connect } from '../cdp/session.mjs';
 
 export const CHROME = [
 	'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -116,59 +116,6 @@ export async function launch(flags = []) {
 		await shut();
 		throw error;
 	}
-}
-
-/** One CDP session. Resolves each command by id, as the protocol requires. */
-async function connect(url) {
-	const socket = new WebSocket(url);
-	const pending = new Map();
-	const listeners = new Map();
-	let nextId = 1;
-	await new Promise((resolve, reject) => {
-		socket.addEventListener('open', resolve, { once: true });
-		socket.addEventListener('error', () => reject(new Error('CDP connect failed')), { once: true });
-	});
-	socket.addEventListener('message', (event) => {
-		const message = JSON.parse(event.data);
-		if (message.method !== undefined) {
-			const waiting = listeners.get(message.method) ?? [];
-			listeners.delete(message.method);
-			for (const resolve of waiting) resolve(message.params);
-			return;
-		}
-		const waiter = pending.get(message.id);
-		if (!waiter) return;
-		pending.delete(message.id);
-		if (message.error) waiter.reject(new Error(`${waiter.method}: ${message.error.message}`));
-		else waiter.resolve(message.result);
-	});
-	const send = (method, params = {}) => {
-		const id = nextId++;
-		return new Promise((resolve, reject) => {
-			pending.set(id, { resolve, reject, method });
-			socket.send(JSON.stringify({ id, method, params }));
-		});
-	};
-	return {
-		send,
-		async evaluate(expression) {
-			const result = await send('Runtime.evaluate', {
-				expression,
-				returnByValue: true,
-				awaitPromise: true,
-			});
-			if (result.exceptionDetails) {
-				throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-			}
-			return result.result.value;
-		},
-		next(method) {
-			return new Promise((resolve) => {
-				listeners.set(method, [...(listeners.get(method) ?? []), resolve]);
-			});
-		},
-		close: () => socket.close(),
-	};
 }
 
 /**

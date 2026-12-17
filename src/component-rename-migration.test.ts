@@ -23,7 +23,7 @@ import {
 	migrationMessage,
 	MigrationSummary,
 	RenameIntent,
-	reportComponentRename,
+	carryRenames,
 } from './component-rename-migration';
 import { App, Notice } from './test/obsidian-stub';
 import { LAYOUT_KEY } from './types';
@@ -586,7 +586,19 @@ describe('migrationMessage', () => {
 	});
 });
 
-describe('reportComponentRename', () => {
+/** No open sheets: the bracket's halves have nothing to flush or reload. */
+const NO_SHEETS = {
+	flushSheets: async () => undefined,
+	reloadSheets: async () => undefined,
+	refreshSheets: () => undefined,
+};
+
+/** Carry one rename through the shared bracket, with nothing arriving. */
+function reportComponentRename(_app: unknown, layout: string, intent: RenameIntent): Promise<void> {
+	return carryRenames(vault(), layout, NO_SHEETS, { intents: [intent], arrivals: [], subject: 'component' });
+}
+
+describe('carryRenames', () => {
 	it('fires one Notice when something changed', async () => {
 		await app.vault.create('Aramil.md', ABILITIES);
 		await reportComponentRename(vault(), LAYOUT, {

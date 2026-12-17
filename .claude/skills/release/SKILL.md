@@ -103,12 +103,31 @@ No `Co-Authored-By` trailer, here or anywhere.
 npm test
 npm run lint
 npm run build
+npm run docs:build
 ```
 
-All three, on the bumped tree, before the merge. Lint runs at
+All four, on the bumped tree, before the merge. Lint runs at
 `--max-warnings 0`. **Stop and report on any failure.** Nothing about a release
 justifies merging around a red gate, and this is the last run before the tag
-makes the result public.
+makes the result public. `docs:build` is here because publishing the release is
+what deploys the documentation site from this tag (`.github/workflows/docs.yml`),
+so a site that does not build is a deploy that fails after the release is out.
+
+### The documentation pages against what changed
+
+A step, not a check: nothing here fails on its own. The generated half of every
+component page (its settings tables, title line and code blocks) follows the
+code at every build. The hand-written prose does not, so list what changed in the
+components since the last release:
+
+```bash
+git diff --stat "$(git describe --tags --abbrev=0)"..HEAD -- src/components/
+```
+
+For every changed component that has a page under `site/components/`, read the
+page's **How it works** and variation sentences against the change, and report
+any sentence the change made untrue. Fixing it is a docs change on the version
+branch, before the merge, not part of this step.
 
 ## 5. Merge into main
 
@@ -163,8 +182,10 @@ One line per change, in the plugin's own vocabulary rather than the commit's.
 `feat: Let a track hold a set of runs` becomes "A track can hold a set of runs."
 A reader of these notes has never seen this repository.
 
-Then tell the owner: check the run, read the draft, publish it. Do not wait on
-the Action and do not publish the draft.
+Then tell the owner: check the run, read the draft, publish it. Publishing is
+also what deploys the documentation site from this tag, so tell them to check
+**Actions → Deploy documentation site** afterwards. Do not wait on the Action
+and do not publish the draft.
 
 ## 8. Open the next cycle
 

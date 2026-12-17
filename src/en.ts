@@ -30,6 +30,90 @@ export const TEXT = {
 	 */
 	openAsMarkdown: 'Open as Markdown',
 	/**
+	 * A character's snapshots (`docs/features/character-snapshots.md`): the
+	 * sheet's header action and its pane menu entry, and the snapshot view's
+	 * entry, which all open the snapshots modal (`snapshot-modal.ts`).
+	 */
+	snapshots: 'Snapshots',
+	/** The modal's button that opens its entry, and the guide page that names it. */
+	newSnapshot: 'New snapshot',
+	/** The entry's button, and the guide page that names it. */
+	takeSnapshot: 'Take snapshot',
+	/** The two commands' names, which the guide page names. */
+	takeSnapshotCommand: 'Take a snapshot',
+	showSnapshots: 'Show snapshots',
+	/** The snapshot view's pane menu entry, and the guide page that names it. */
+	deleteSnapshot: 'Delete snapshot',
+	/**
+	 * The sheet's header action whose menu lists the layout's reset triggers
+	 * (`docs/features/placed-trigger-buttons.md`), and the layout editor's
+	 * trigger list description, which tells an author where to find it.
+	 */
+	resetTriggers: 'Reset triggers',
+	/**
+	 * The command that offers the same triggers where the app draws no header
+	 * (`docs/features/reset-triggers-command.md`): its name, and the
+	 * **Rest buttons** recipe that names it (`site/guide/recipes.md`).
+	 */
+	startResetTrigger: 'Start a reset trigger',
+	/**
+	 * Leaving a snapshot compare (`docs/features/snapshot-compare.md`): the
+	 * banner's button, the history action's name while comparing, the sheet's
+	 * pane menu entry, the blocked press's sentence and the guide page.
+	 */
+	backToNow: 'Back to now',
+	/**
+	 * What a compare says of a component or a part only today's layout has: the
+	 * placeholder's line and the words read with a dimmed part's name.
+	 */
+	addedSinceSnapshot: 'Added since this snapshot',
+	/**
+	 * A compare's two modes (`docs/features/snapshot-banner.md` § Marked |
+	 * Clean): the radios' words, the Changes list's lead line while *Clean* is
+	 * chosen, and the guide page that names them.
+	 */
+	markedMode: 'Marked',
+	cleanMode: 'Clean',
+	/**
+	 * A compare's list of every marked place and layout change: the button's
+	 * accessible name's lead and the list's own name.
+	 */
+	changes: 'Changes',
+	/**
+	 * The way from the layout editor to the same file as text: the pane's header
+	 * action, its "cannot be edited" and kept-draft blocks, and the guide pages
+	 * that name it (`docs/features/layout-json-view.md` §2, `site/guide/guide.test.ts`).
+	 */
+	editAsJson: 'Edit as JSON',
+	/**
+	 * The way back from the JSON view to the layout editor: the view's header
+	 * action (`view/layout-json-view.ts`), kept beside `editAsJson` so the pair
+	 * of doors is worded in one place (`docs/features/layout-json-view.md` §2).
+	 */
+	editInLayoutEditor: 'Edit in layout editor',
+	/** The JSON view's **Apply**: its button and the guide pages that name it. */
+	applyJson: 'Apply',
+	/**
+	 * The JSON view's search panel, CodeMirror's own, worded here rather than
+	 * in its lower-case defaults (`editor/json-codemirror.ts`).
+	 */
+	jsonSearchFind: 'Find',
+	jsonSearchReplace: 'Replace',
+	jsonSearchNext: 'Next',
+	jsonSearchPrevious: 'Previous',
+	jsonSearchAll: 'All',
+	jsonSearchMatchCase: 'Match case',
+	jsonSearchRegexp: 'Regular expression',
+	jsonSearchWholeWord: 'Whole word',
+	jsonSearchReplaceAll: 'Replace all',
+	jsonSearchClose: 'Close',
+	/**
+	 * A Table draft's own delete control, its accessible name and its tooltip:
+	 * one control named twice, so renaming one renames the other
+	 * (`docs/features/table-add-row-draft.md`).
+	 */
+	discardNewRow: 'Discard new row',
+	/**
 	 * What a list of modifier groups is called where a change is aimed at one:
 	 * the **Value** select's optgroup and the chips under it, on the sheet's
 	 * modifier form and the layout editor's **Changes** alike

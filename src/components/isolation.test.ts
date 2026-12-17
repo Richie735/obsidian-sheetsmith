@@ -191,6 +191,18 @@ const ALLOWED = [
 	// the layout editor, so the two cannot disagree (D11, D12).
 	"import { renderGroupChips } from './group-chips';",
 	"import { renderGroupChips } from '../components/group-chips';",
+	// The three stamps a snapshot compare finds a part, its name and a derived
+	// number by: an attribute and one writer each, shared by Card set, Record
+	// set, Table and the card face.
+	"import { stampComparePart } from './compare-part';",
+	"import { stampComparePart } from '../components/compare-part';",
+	// The merge of parts added since into a frozen list, shared by the same
+	// three components' `compare`.
+	"import { mergeAddedParts } from './compare-merge';",
+	"import { mergeAddedParts } from '../components/compare-merge';",
+	// The mark on a box marked whole, shared by Card's and Pool's `compare`.
+	"import { wholeMark } from './compare-whole';",
+	"import { wholeMark } from '../components/compare-whole';",
 	"import { MODIFIED_CLASS } from '../components/modifier-breakdown';",
 	"import { paintLinkedText } from '../components/linked-text';",
 	"import { paintLevelRing } from '../components/level-ring';",
@@ -296,15 +308,15 @@ function scan(
 	return { files, hits };
 }
 
-describe('the app\'s own menu is imported in one file in src', () => {
+describe('the app\'s own menu is imported in the files src names', () => {
 	/*
 	 * **The `Menu` import was gone from `src/` entirely, and it is back in exactly
-	 * one file**, which this is what says. The layout editor's tree opens the
-	 * app's own menu from each row (`docs/features/layout-editor-tree.md` §5), and
+	 * the files named here**; this test holds that list. The layout editor's tree
+	 * opens the app's own menu from each row (`docs/features/layout-editor-tree.md` §5), and
 	 * that is the job the menu is for: a list of commands, each a title, an icon
 	 * and a click, with nothing to fill in. What the paragraph below rules out is
-	 * a *form* in a menu, and the tree's is not one. So the scan names the one
-	 * file admitted rather than dropping the check: a second import is still a
+	 * a *form* in a menu, and the tree's is not one. So the scan names the files
+	 * admitted rather than dropping the check: a further import is still a
 	 * decision somebody has to make here, and the next floating form on a sheet
 	 * still goes red.
 	 *
@@ -321,7 +333,13 @@ describe('the app\'s own menu is imported in one file in src', () => {
 	 * purpose. This is the check that would go red if the next floating surface
 	 * reached for the menu again.
 	 */
-	it('imports Menu and MenuItem in no file under src but the tree\'s row moves', () => {
+	/*
+	 * **And the sheet's Reset triggers menu, a second admission.** The header
+	 * action opens a list of trigger names, each a title and a click
+	 * (`docs/features/placed-trigger-buttons.md` § The menu): the job the menu is
+	 * for, as the tree's is, and no form.
+	 */
+	it('imports Menu and MenuItem in no file under src but the tree\'s row moves and the trigger menu', () => {
 		// The import statement, never the word: `Menu` appears in prose in several
 		// headers arguing why it is *not* used, and a scan that matched those could
 		// never go green.
@@ -339,29 +357,29 @@ describe('the app\'s own menu is imported in one file in src', () => {
 		// a walk that read a subtree instead would fail here rather than reporting
 		// green over whatever it stopped reading.
 		expect(files).toBeGreaterThan(100);
-		expect(hits).toEqual(['tree-moves.ts']);
+		expect(hits).toEqual(['tree-moves.ts', 'trigger-menu.ts']);
 	});
 });
 
-describe('a ResizeObserver is made in one file in src, the view\'s', () => {
+describe('a ResizeObserver is made only in the view\'s fit modules', () => {
 	/*
 	 * `docs/PATTERNS.md` §5, "A `ResizeObserver` belongs to the view": one per
-	 * view, owned by the view, observing what a render stamped. A component that
-	 * made its own would leave one observer per card per render with nothing to
-	 * disconnect it, since a rebuild replaces its DOM without telling it. The
-	 * lifecycle of the one there is is held in `view/headline-fit.test.ts`; this
-	 * is what holds that there is one.
+	 * view per job, owned by the view, observing what a render stamped or drew.
+	 * A component that made its own would leave one observer per card per render
+	 * with nothing to disconnect it, since a rebuild replaces its DOM without
+	 * telling it. The lifecycles are held in `view/headline-fit.test.ts` and
+	 * `view/switch-fit.test.ts`; this is what holds that there are no others.
 	 *
 	 * Code only, comments stripped: the word appears in prose where the view and
 	 * the fit module say why they are shaped this way. Shipping code only, since a
 	 * test stubbing the constructor is entitled to name it.
 	 */
-	it('names ResizeObserver in code in no file under src but view/headline-fit.ts', () => {
+	it('names ResizeObserver in code in no file under src but view/headline-fit.ts and view/switch-fit.ts', () => {
 		const named = (source: string): boolean =>
 			/\bResizeObserver\b/.test(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
 		const { files, hits } = scan(SRC, named, true);
 		expect(files).toBeGreaterThan(100);
-		expect(hits).toEqual(['headline-fit.ts']);
+		expect(hits).toEqual(['headline-fit.ts', 'switch-fit.ts']);
 		// The scan reports a file's name, and `ui/` holds a `headline-fit.ts` too:
 		// the one hit is the view's.
 		expect(named(readFileSync(join(SRC, 'view', 'headline-fit.ts'), 'utf8'))).toBe(true);
@@ -564,6 +582,21 @@ describe("a field's placement is spelled in one place", () => {
 			);
 		const { hits } = scan(SRC, importsBody, true);
 		expect(hits.sort()).toEqual(['list-fields.ts', 'record-set.ts']);
+	});
+});
+
+describe("a compare's stamps are spelled in one file", () => {
+	/*
+	 * The view's compare pass finds a part, its name and a derived number by
+	 * these attributes alone, so one spelled anywhere else is a place it cannot
+	 * find (`docs/features/snapshot-compare.md` § How a component takes part).
+	 */
+	it('spells the part, name, published and frame attributes in compare-part.ts alone', () => {
+		const spelled = (source: string): boolean =>
+			/['"]data-sheetsmith-(compare-part|compare-name|compare-row|published|frame)['"]/.test(source);
+		const { files, hits } = scan(SRC, spelled, true);
+		expect(files).toBeGreaterThan(100);
+		expect(hits).toEqual(['compare-part.ts']);
 	});
 });
 

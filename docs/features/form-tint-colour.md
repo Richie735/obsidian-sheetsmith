@@ -267,7 +267,24 @@ is where the bar runs: at the bottom corner the tag was cut in half and covered
 the bar's end. The top inline-end corner holds the ceiling's door; the
 inline-start one holds nothing. `harness/measure-form-tag.mjs` measures it
 through the `forms-tint-pool` state, with `overlap` (not `content` and `gap`,
-which describe a tag hanging below its box) keeping it off the label.
+which describe a tag hanging below its box), at the one width it runs, a Pool
+335px wide, where the tag is clear. **It is not clear on a narrow Pool**: the
+label is centred, so the tag covers it wherever the Pool is narrower than the
+label's box plus twice the tag's inline-end edge. With *Hit points* and a
+*Brown Bear* tag at text 16 that is **below 281px**: 280px overlaps by 1px,
+235px by 23 by 12px, and 281px and up is clear (the `forms-tint-pool` sheet
+stepped through frame widths 300 to 1400, then 312 to 320, reading the tag's
+and the label's boxes). A longer label or tag raises the width. Recorded in
+`docs/BACKLOG.md` § UI (:202).
+
+**On a frozen sheet only**, a snapshot or a compare, where the steppers are
+kept in place unseen, the tag sits at the Pool's bottom inline end instead,
+just above the bar (`docs/features/snapshot-compare.md` § The marks). The Pool
+declares its frame `inside` (`stampFrame(card, 'inside')`), and the stylesheet
+places by that stamp, the live rule for the form's tag alone and the frozen one
+scoped to `.sheetsmith-snapshot` and `.sheetsmith-comparing`, so no pass names a
+Pool. A live Pool narrower than about 281px still has its tag over the label,
+as above.
 
 ### Two forms on by hand (question 2)
 

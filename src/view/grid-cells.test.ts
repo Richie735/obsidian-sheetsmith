@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { GridComponent, renderGrid, walkLayout } from './grid-cells';
+import { GridComponent, LAYOUT_ADDED_CLASS, renderGrid, walkLayout } from './grid-cells';
 import { parseLayout } from '../parse/layout';
 
 import { getComponent } from '../components';
@@ -254,6 +254,46 @@ describe('renderGrid', () => {
 		expect(root.querySelector('[data-drew="deep"]')).not.toBeNull();
 	});
 
+	it('draws a placeholder in a component\'s place, at its placement, without calling its render', () => {
+		// A snapshot compare's component added since
+		// (`docs/features/snapshot-compare.md` § Added and removed components).
+		const layout = parseLayout(NESTED);
+		const walk = walkLayout(layout.components);
+		let rendered = 0;
+		const entries = walk.map(({ config }) => {
+			const component = config.type === CONTAINER ? group() : marker(config.type);
+			const counting: ComponentDefinition = {
+				...component,
+				render: (container, cfg, data, ctx) => {
+					if (cfg.id === 'trailing') rendered += 1;
+					component.render(container, cfg, data, ctx);
+				},
+			};
+			return {
+				config,
+				component: counting,
+				data: null,
+				error: null,
+				...(config.id === 'trailing' ? { placeholder: 'Added since this snapshot' } : {}),
+			};
+		});
+		const root = document.createElement('div');
+		document.body.replaceChildren(root);
+		renderGrid(root, walk, entries, context());
+
+		expect(rendered).toBe(0);
+		const cell = root.querySelector<HTMLElement>('[data-sheetsmith-component="trailing"]');
+		expect(cell).not.toBeNull();
+		expect(cell?.style.gridColumn).toBe('1 / span 2');
+		expect(cell?.style.gridRow).toBe('3 / span 1');
+		const box = cell?.querySelector('.sheetsmith-compare-placeholder');
+		expect(box?.classList.contains(LAYOUT_ADDED_CLASS)).toBe(true);
+		expect(box?.querySelector('.sheetsmith-component-label')?.textContent).toBe('Trailing');
+		expect(box?.querySelector('.sheetsmith-compare-placeholder-line')?.textContent).toBe('Added since this snapshot');
+		// Everything else drew as it does.
+		expect(root.querySelector('[data-drew="deep"]')).not.toBeNull();
+	});
+
 	it('draws nothing inside a component that cannot hold components', () => {
 		// A hand-edited layout can put cards inside a Card: the parser accepts
 		// it, the registry refuses it, and the children are not drawn — because
@@ -404,9 +444,17 @@ describe('the grid has one renderer', () => {
 	// listed: it takes `innerPlacement` as well, to give each container's grid a
 	// schematic of its own size, so it would need a rule of its own here rather
 	// than this one.
+	//
+	// The harness and the documentation site draw through `standalone/draw.ts`,
+	// so that is the host here. Neither of them is, and each is held below to
+	// drawing through `drawSheet` and taking nothing from the grid module but
+	// the walk.
 	const HOSTS = [
-		'./sheet-view.ts',
-		'../../harness/harness.ts',
+		// The sheet's draw, shared by the sheet view and the snapshot view
+		// (`docs/features/character-snapshots.md`); `formula/sheet.test.ts` holds
+		// both views to calling it.
+		'./sheet-draw.ts',
+		'../standalone/draw.ts',
 		'../editor/component-preview.ts',
 	] as const;
 
@@ -437,6 +485,27 @@ describe('the grid has one renderer', () => {
 
 		// And it builds no cell of its own. Quoted, so a comment mentioning the
 		// class is not a failure.
+		for (const owned of ['sheetsmith-cell', 'sheetsmith-subgrid']) {
+			expect(source).not.toContain(`'${owned}'`);
+			expect(source).not.toContain(`"${owned}"`);
+			expect(source).not.toContain(`\`${owned}\``);
+		}
+	});
+
+	/** The two hosts that draw through `standalone/draw.ts` rather than `renderGrid`. */
+	const STANDALONE_HOSTS = [
+		'../../harness/harness.ts',
+		'../../site/.vitepress/theme/demo/mount.ts',
+	] as const;
+
+	it.each(STANDALONE_HOSTS)('%s draws through drawSheet, never renderGrid', (host) => {
+		const source = readFileSync(new URL(host, import.meta.url), 'utf8');
+		expect(source.length).toBeGreaterThan(2000);
+		// At most the walk: `renderGrid` taken here is a second draw loop beside
+		// standalone's, and `placeCell` or `openSubgrid` a second descent.
+		expect(imported(source).filter((name) => name !== 'walkLayout')).toEqual([]);
+		expect(source).not.toContain('renderGrid(');
+		expect(source.match(/drawSheet\(/g)).toHaveLength(1);
 		for (const owned of ['sheetsmith-cell', 'sheetsmith-subgrid']) {
 			expect(source).not.toContain(`'${owned}'`);
 			expect(source).not.toContain(`"${owned}"`);
@@ -516,6 +585,12 @@ describe('the placement rule has one reader', () => {
 		const harness = readFileSync(join(ROOT, '..', 'harness', 'harness.ts'), 'utf8');
 		expect(harness).toContain('walkLayout(');
 		expect(harness).not.toContain('walkComponents(');
+		// And neither does the harness's renderer, which `standalone/` now holds:
+		// it is inside `src/`, so `sources()` above already reads it, and this says
+		// so by name in case the scan's reach ever changes.
+		const standalone = readFileSync(join(ROOT, 'standalone', 'draw.ts'), 'utf8');
+		expect(standalone).toContain('walkLayout(');
+		expect(standalone).not.toContain('walkComponents(');
 	});
 
 	it('is what the editor asks rather than something it works out', () => {

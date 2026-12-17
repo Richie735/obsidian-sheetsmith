@@ -8,9 +8,10 @@ import {
 } from 'obsidian';
 import {
 	RenameIntent,
-	reportComponentRename,
+	carryRenames,
 } from '../component-rename-migration';
 import { getComponent } from '../components';
+import { TEXT } from '../en';
 import { Canvas } from './canvas';
 import { ComponentPicker } from './component-picker';
 import { ConfigPanel, PANEL_BACK_TOKEN, PANEL_TITLE_ROW_CLASS, PANEL_TITLE_TOKEN } from './config-panel';
@@ -32,7 +33,7 @@ import { isResolvedLayout, listLayouts } from '../layouts';
 import { ListContext } from './list-fields';
 import { PickerChoice } from './picker-catalog';
 import type SheetsmithPlugin from '../main';
-import { Layout, parseLayout, serialiseLayout } from '../parse/layout';
+import { Layout, parseLayout, serialiseChecked, serialiseLayout } from '../parse/layout';
 import { WalkEntry } from '../parse/layout-walk';
 import { parseFunctions } from '../formula/functions';
 import { layoutVocabulary, Vocabulary } from '../formula/vocabulary';
@@ -118,6 +119,15 @@ const ID_RENAME_GONE = 'Not renamed, because this layout is no longer open here.
 /** The message an unknown thrown value carries. */
 function messageOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/** The canonical serialisation of `source`, or null where it does not parse. */
+function canonicalOf(source: string): string | null {
+	try {
+		return serialiseChecked(parseLayout(source));
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -208,6 +218,13 @@ export interface LayoutEditorHost {
 	 * saves the old heading back over the migration.
 	 */
 	reloadSheets(): Promise<void>;
+	/**
+	 * Switch to the JSON view of the same file
+	 * (`docs/features/layout-json-view.md` §2): what the "cannot be edited"
+	 * block's and the kept-draft block's **Edit as JSON** press. Which view
+	 * replaces which is the view layer's, so the editor only asks.
+	 */
+	editAsJson(): void;
 }
 
 /** The two regions of the pane, and which one a thing is drawn into. */
@@ -315,6 +332,19 @@ export class LayoutEditorSection {
 	 * write resolves.
 	 */
 	private expected: string | null = null;
+	/**
+	 * The canonical serialisation of what `onDisk` holds, or null where it does
+	 * not parse or nothing is loaded (`docs/features/layout-json-view.md`, § Data
+	 * and file model).
+	 *
+	 * **What a `persist` that changed nothing is recognised by.** `onDisk` is
+	 * the file's own bytes, which after a JSON view's Apply are the author's —
+	 * hand-indented, keys in their order — so comparing a fresh serialisation
+	 * with them would call every commit a change, rewrite the file in canonical
+	 * form and push an undo step for nothing. Comparing with this instead keeps
+	 * an author's formatting until an edit actually changes the layout.
+	 */
+	private canonical: string | null = null;
 	/**
 	 * The texts of the writes still in flight, so the pane's own write coming
 	 * back through the vault's `modify` is recognised by `holds()` before it has
@@ -612,9 +642,13 @@ export class LayoutEditorSection {
 	 * posture belongs to the file they were editing, and Mod+Z reaching across
 	 * a switch to rewrite a *different* layout would be a worse surprise than an
 	 * empty stack. A rename is not a change of file and does not come here.
+	 *
+	 * **`quiet` is the JSON toggle's** (`docs/features/layout-json-view.md` §5):
+	 * the leaf is about to show the same file as text, which takes the kept
+	 * layout at once, so "open it again to get them back" would be wrong.
 	 */
-	async release(write = true): Promise<void> {
-		const run = this.letGo(write);
+	async release(write = true, quiet = false): Promise<void> {
+		const run = this.letGo(write, quiet);
 		this.releasing = run;
 		try {
 			await run;
@@ -624,7 +658,7 @@ export class LayoutEditorSection {
 	}
 
 	/** `release`'s body, apart so a render can wait for it by one promise. */
-	private async letGo(write: boolean): Promise<void> {
+	private async letGo(write: boolean, quiet: boolean): Promise<void> {
 		const file = this.file;
 		if (write) {
 			this.flush();
@@ -632,7 +666,7 @@ export class LayoutEditorSection {
 		} else {
 			this.discardPending();
 		}
-		if (file !== null && this.file === file) this.keepUnsaved(file, write);
+		if (file !== null && this.file === file) this.keepUnsaved(file, write, quiet);
 		this.forget();
 		this.file = null;
 	}
@@ -650,7 +684,7 @@ export class LayoutEditorSection {
 	 * layout its one notice, so a pane closing afterwards adds neither an entry
 	 * nor a second sentence.
 	 */
-	private keepUnsaved(file: TFile, write: boolean): void {
+	private keepUnsaved(file: TFile, write: boolean, quiet: boolean): void {
 		const unsaved = this.unsaved;
 		const store = this.plugin.unsavedLayouts;
 		if (unsaved === null || this.layout === null || store.stopped) return;
@@ -659,8 +693,10 @@ export class LayoutEditorSection {
 			offerLayoutCopy(deletedSentence(file.basename), file.basename, text, 0);
 			return;
 		}
-		store.keep(file.path, { ...unsaved, base: this.onDisk ?? '', text });
-		offerLayoutCopy(keptSentence(file.basename), file.basename, text, UNDO_TIMEOUT);
+		store.keep(file.path, { ...unsaved, source: 'pane', base: this.onDisk ?? '', text });
+		if (!quiet) {
+			offerLayoutCopy(keptSentence(file.basename), file.basename, text, UNDO_TIMEOUT);
+		}
 	}
 
 	/**
@@ -716,6 +752,7 @@ export class LayoutEditorSection {
 		this.layout = null;
 		this.onDisk = null;
 		this.expected = null;
+		this.canonical = null;
 		this.unsaved = null;
 		this.drafts.clear();
 		this.undoStack.clear();
@@ -843,14 +880,19 @@ export class LayoutEditorSection {
 			if (run !== this.renderId || this.file !== open) return;
 			// A layout this pane let go of unsaved comes back, but only onto the
 			// bytes it was kept against: anything else means the file was
-			// written meanwhile, and the disk wins.
-			const kept = this.plugin.unsavedLayouts.take(open.path);
+			// written meanwhile, and the disk wins. **A JSON view's draft is
+			// never taken here**: its text may not parse at all, so it stays in
+			// the store for the JSON view, and `paintUnsaved` says it is there.
+			const store = this.plugin.unsavedLayouts;
+			const kept =
+				store.peek(open.path)?.source === 'json' ? undefined : store.take(open.path);
 			if (kept !== undefined && kept.base === source) {
 				// Nothing is written, since opening a file never writes; the block
 				// says where the edits are.
 				this.layout = this.restoreHeld(kept.text);
 				this.onDisk = source;
 				this.expected = source;
+				this.canonical = canonicalOf(source);
 				this.unsaved = { reason: kept.reason, message: kept.message };
 			} else {
 				if (kept !== undefined) {
@@ -870,11 +912,20 @@ export class LayoutEditorSection {
 					// could be a file they did not know was one. Nothing is written
 					// in this state: `persist` returns without a parsed layout, and
 					// what recovers the pane is the view's reload on an outside fix.
-					outline.createDiv('sheetsmith-error', (el) =>
-						el.setText(
-							`"${open.basename}" cannot be edited until its file is fixed: ${messageOf(error)}`,
-						),
-					);
+					// **Edit as JSON** under the sentence is the in-app way to fix
+					// it, and on a phone the only one. An ordinary button, not a
+					// call to action: a recovery, as **Try again** is. The "cannot
+					// be read" block above has none, since the JSON view reads
+					// through the same call and would fail the same way.
+					outline.createDiv('sheetsmith-error', (el) => {
+						el.createDiv({
+							text: `"${open.basename}" cannot be edited until its file is fixed: ${messageOf(error)}`,
+						});
+						new ButtonComponent(el)
+							.setButtonText(TEXT.editAsJson)
+							.onClick(() => this.host.editAsJson())
+							.buttonEl.dataset.sheetsmithFocus = 'edit-as-json';
+					});
 					return;
 				}
 				// The undo baseline for this freshly loaded layout. Constraint 3
@@ -882,6 +933,7 @@ export class LayoutEditorSection {
 				// parse then serialise with nothing changed is byte-identical.
 				this.onDisk = source;
 				this.expected = source;
+				this.canonical = serialiseLayout(this.layout);
 			}
 		}
 		const layout = this.layout;
@@ -996,8 +1048,13 @@ export class LayoutEditorSection {
 		slot.empty();
 		const unsaved = this.unsaved;
 		const file = this.file;
-		slot.hidden = unsaved === null || file === null;
-		if (unsaved === null || file === null) return;
+		const draft = this.keptDraft();
+		slot.hidden = (unsaved === null && !draft) || file === null;
+		if (file === null) return;
+		if (unsaved === null) {
+			if (draft) this.paintKeptDraft(slot, file);
+			return;
+		}
 		slot.createDiv('sheetsmith-error sheetsmith-editor-unsaved', (block) => {
 			if (unsaved.reason === 'invalid') {
 				block.setText(
@@ -1012,6 +1069,43 @@ export class LayoutEditorSection {
 				.setButtonText('Try again')
 				.onClick(() => void this.retry())
 				.buttonEl.dataset.sheetsmithFocus = 'unsaved-retry';
+		});
+	}
+
+	/**
+	 * Whether the store holds a JSON view's draft of this file, kept against
+	 * the bytes the pane last knew it to hold. A visual edit since moves the
+	 * file on, so the draft no longer matches and the block goes: the JSON view
+	 * drops it on its next open, by the store's byte rule.
+	 */
+	private keptDraft(): boolean {
+		const file = this.file;
+		if (file === null || this.onDisk === null) return false;
+		const kept = this.plugin.unsavedLayouts.peek(file.path);
+		return kept?.source === 'json' && kept.base === this.onDisk;
+	}
+
+	/**
+	 * The block saying a JSON draft of this file is kept and not applied
+	 * (`docs/features/layout-json-view.md` §5), in the slot the unsaved block
+	 * uses. The pane stays live under it.
+	 *
+	 * **Not `.sheetsmith-error`**: the spec names the shared slot's class
+	 * alone, and nothing here has failed. The pane saves, the file is whole, and
+	 * the draft is the author's own work waiting in the other view, which
+	 * `docs/UI.md` §10's "holds changes not saved" does not describe: that is
+	 * the pane's own edits refused, drawn red above. `-kept-draft` gives it the
+	 * rows' measure instead (`editor.css`).
+	 */
+	private paintKeptDraft(slot: HTMLElement, file: TFile): void {
+		slot.createDiv('sheetsmith-editor-unsaved sheetsmith-editor-kept-draft', (block) => {
+			block.createDiv({
+				text: `"${file.basename}" has JSON edits not applied. Open it as JSON to apply or discard them.`,
+			});
+			new ButtonComponent(block)
+				.setButtonText(TEXT.editAsJson)
+				.onClick(() => this.host.editAsJson())
+				.buttonEl.dataset.sheetsmithFocus = 'edit-as-json';
 		});
 	}
 
@@ -1852,8 +1946,7 @@ export class LayoutEditorSection {
 		if (!file || !this.layout) return false;
 		let serialised: string;
 		try {
-			serialised = serialiseLayout(this.layout);
-			parseLayout(serialised);
+			serialised = serialiseChecked(this.layout);
 		} catch (error) {
 			// A fresh edit forgets what a redo could have replayed even where it
 			// is itself refused, the standard rule the recorded branch keeps.
@@ -1863,6 +1956,16 @@ export class LayoutEditorSection {
 			}
 			this.hold({ reason: 'invalid', message: messageOf(error) });
 			return false;
+		}
+		/*
+		 * **Nothing changed, so nothing is written**: the layout serialises to
+		 * what the file already holds, read canonically, with no write out and
+		 * nothing held unsaved. On a file this pane wrote that is the same bytes
+		 * again; on one an author formatted by hand (`layout-json-view.md`) it is
+		 * their formatting, which a write here would reformat for no edit.
+		 */
+		if (this.unsaved === null && this.inFlight.length === 0 && serialised === this.canonical) {
+			return true;
 		}
 		// A fresh edit forgets what a redo could have replayed, as every editor's
 		// undo does; only where it changes a byte.
@@ -1917,6 +2020,7 @@ export class LayoutEditorSection {
 		if (this.file === file) {
 			const before = this.onDisk;
 			this.onDisk = serialised;
+			this.canonical = serialised;
 			if (push && before !== null && before !== serialised) {
 				this.undoStack.push({ text: before, ...(renamed !== undefined ? { renamed } : {}) });
 			}
@@ -1925,6 +2029,11 @@ export class LayoutEditorSection {
 			this.unsaved = null;
 			this.paintUnsaved();
 			new Notice(`"${file.basename}" is saved.`);
+		} else if (this.file === file && this.unsaved === null) {
+			// A kept JSON draft's block goes once the file has moved on from the
+			// bytes it was kept against (`keptDraft`); repainted in place, as the
+			// unsaved block is, so the field being typed in stays.
+			this.paintUnsaved();
 		}
 		if (
 			rename !== undefined &&
@@ -1934,46 +2043,14 @@ export class LayoutEditorSection {
 				file,
 			)
 		) {
-			/*
-			 * **The scan is bracketed by the open sheets, and both halves are
-			 * corrections rather than care.** A sheet's own edits reach disk
-			 * through Obsidian's two-second `requestSave` debounce, and nothing
-			 * in `src/view/` registers a vault event, so without this bracket
-			 * one rename gesture produced the whole of the owner's report: the
-			 * value typed seconds earlier was still only in the view, so the
-			 * scan found no section, migrated nothing and said nothing — no
-			 * `Notice` at all — and then the pending write landed the old
-			 * heading on disk under a layout that no longer named it, leaving
-			 * the card blank with its value still in the file.
-			 *
-			 * `reloadSheets` is the return half and stands in for
-			 * `refreshSheets` on this path: it renders, and it renders from
-			 * what the migration actually wrote. Refreshing instead drew the
-			 * renamed component off the stale text — blank — and left
-			 * `getViewData` holding the pre-rename heading, so the next edit on
-			 * that sheet, or closing it, wrote the migration back out.
-			 */
-			await this.host.flushSheets();
-			/*
-			 * **Between the flush and the migration, and it has to be.** After the
-			 * migration a renamed note holds the new label too and cannot be told
-			 * from one that already held it; before the flush, a value typed a
-			 * moment ago is not on disk to be counted. A note holding the old
-			 * label as well is the migration's collision, counted there, so it is
-			 * passed over here (`section-adoption.ts`).
-			 */
-			const adoption =
-				rename.kind === 'label'
-					? await adoptionReport(
-							this.plugin.app,
-							file.basename,
-							[rename.to],
-							'component',
-							rename.from,
-						)
-					: null;
-			await reportComponentRename(this.plugin.app, file.basename, rename, adoption);
-			await this.host.reloadSheets();
+			// The bracket the JSON view's Apply runs too: flush, count, migrate,
+			// one notice, reload (`carryRenames`, which says why each half is a
+			// correction rather than care).
+			await carryRenames(this.plugin.app, file.basename, this.host, {
+				intents: [rename],
+				arrivals: rename.kind === 'label' ? [rename.to] : [],
+				subject: 'component',
+			});
 			return true;
 		}
 		this.host.refreshSheets();

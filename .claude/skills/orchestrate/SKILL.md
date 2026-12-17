@@ -202,10 +202,10 @@ is the owner's call at the land stop.
 
 ## Gates
 
-`npm test`, `npm run lint`, `npm run build`. The PM runs all three at each wave's
-close and once at the land stop, never after a fix batch. The dev runs `npm test`
-alone after a fix; lint and build after every fix cost minutes each and catch
-what the wave-close run catches anyway.
+`npm test`, `npm run lint`, `npm run build`, `npm run docs:build`. The PM runs
+all four at each wave's close and once at the land stop, never after a fix
+batch. The dev runs `npm test` alone after a fix; lint and build after every fix
+cost minutes each and catch what the wave-close run catches anyway.
 
 A green run stands until the tree moves. At the land stop, if `git status` and
 `git diff` match what the last green run saw, present that run's numbers and say

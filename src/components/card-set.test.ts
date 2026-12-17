@@ -1074,3 +1074,46 @@ describe('cardSet: a speed grant on an entry', () => {
 		expect(env.sheet('speed.climb')).toBe(40);
 	});
 });
+
+describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
+	it('marks only the cards whose stored value differs, by fenced key', () => {
+		const then = { values: { STR: '10', DEX: '14', WIS: '12' } };
+		const now = { values: { STR: '10', DEX: '16', WIS: '12' } };
+		const compared = cardSet.compare?.(then, now, config, config);
+		expect(compared?.marks).toEqual([{ part: 'DEX', kind: 'changed', now: '16' }]);
+		expect(compared?.draw).toBe(then);
+		expect(compared?.drawConfig).toBe(config);
+	});
+
+	it("merges a card only today's layout has, at today's place, and marks it added since", () => {
+		const frozen: CardSetConfig = { ...config, entries: [{ key: 'STR' }, { key: 'DEX' }] };
+		const today: CardSetConfig = { ...config, entries: [{ key: 'STR' }, { key: 'WIS' }, { key: 'DEX' }] };
+		const compared = cardSet.compare?.({ values: { STR: '10', DEX: '14' } }, { values: { STR: '10', DEX: '14', WIS: '12' } }, frozen, today);
+		expect(compared?.drawConfig.entries?.map((entry) => entry.key)).toEqual(['STR', 'WIS', 'DEX']);
+		// The set's own derived formula stays the frozen one.
+		expect(compared?.drawConfig.derived).toBe(config.derived);
+		expect(compared?.marks).toEqual([{ part: 'WIS', kind: 'layout-added', now: null }]);
+	});
+
+	it("puts a card added since first when nothing before it in today's list is held", () => {
+		const frozen: CardSetConfig = { ...config, entries: [{ key: 'STR' }, { key: 'DEX' }] };
+		const today: CardSetConfig = { ...config, entries: [{ key: 'WIS' }, { key: 'STR' }, { key: 'DEX' }] };
+		const compared = cardSet.compare?.({ values: { STR: '10', DEX: '14' } }, { values: { STR: '10', DEX: '14' } }, frozen, today);
+		expect(compared?.drawConfig.entries?.map((entry) => entry.key)).toEqual(['WIS', 'STR', 'DEX']);
+	});
+
+	it('stamps each card with its key and its name slot, and every derived number with its published name', () => {
+		const el = document.createElement('div');
+		cardSet.render(el, config, { values: { STR: '10', DEX: '14', WIS: '12' } }, {
+			resolved: {},
+			resolveField: () => 2,
+			onChange: () => undefined,
+		});
+		const dex = el.querySelector('[data-sheetsmith-compare-part="DEX"]');
+		expect(dex).not.toBeNull();
+		expect(dex?.querySelector('[data-sheetsmith-compare-name]')?.textContent).toContain('Dexterity');
+		expect(dex?.querySelector('[data-sheetsmith-published]')?.getAttribute('data-sheetsmith-published')).toBe(
+			'card-set.DEX',
+		);
+	});
+});

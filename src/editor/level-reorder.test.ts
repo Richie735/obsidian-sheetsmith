@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { levelReorderNotice, ResetReaders } from './level-reorder';
+import { levelListReaders, levelListsOf, levelReorderNotice, ResetReaders } from './level-reorder';
 
 const RECHARGES = ['None', 'Short rest', 'Long rest', 'Always-on'];
 
@@ -230,3 +230,93 @@ function whereOnly(triggers: string[]): ResetReaders {
 	return { triggers, where: true, to: false };
 }
 
+
+describe('levelListsOf', () => {
+	const pos = { col: 1, row: 1, width: 1, height: 1 };
+
+	it("answers a Record set's level fields with the siblings and resets reading each", () => {
+		const record = {
+			id: 'spells',
+			type: 'record-set',
+			label: 'Spells',
+			position: pos,
+			fields: [
+				{ key: 'Recharges', type: 'level', levels: ['None', 'Short rest', 'Long rest'] },
+				{ key: 'Uses', type: 'number', visibleWhen: 'Recharges >= 1' },
+				{ key: 'Notes' },
+			],
+			reset: [{ trigger: 'Long rest', column: 'Uses', action: 'full', where: 'Recharges == 2' }],
+		};
+		expect(levelListsOf(record)).toEqual([
+			{
+				field: 'fields',
+				key: 'Recharges',
+				list: { levels: ['None', 'Short rest', 'Long rest'], max: undefined },
+				readers: ['Uses'],
+				resets: { triggers: ['Long rest'], where: true, to: false },
+			},
+		]);
+	});
+
+	it('answers the same readers the columns editor asks for one key', () => {
+		const record = {
+			id: 'spells',
+			type: 'record-set',
+			label: 'Spells',
+			position: pos,
+			fields: [
+				{ key: 'Recharges', type: 'level', levels: ['None', 'Short rest'] },
+				{ key: 'Uses', type: 'number', visibleWhen: 'Recharges >= 1' },
+			],
+		};
+		const [reading] = levelListsOf(record);
+		expect(levelListReaders(record, record.fields, 'Recharges', true)).toEqual({
+			readers: reading?.readers,
+			resets: reading?.resets,
+		});
+		// A list whose entries cannot carry a condition has no sibling readers.
+		expect(levelListReaders(record, record.fields, 'Recharges', false).readers).toEqual([]);
+	});
+
+	it("answers a Table's level column, whose entries take no condition, and a Track's names", () => {
+		const table = {
+			id: 'skills',
+			type: 'table',
+			label: 'Skills',
+			position: pos,
+			columns: [
+				{ key: 'Training', type: 'level', max: 2 },
+				{ key: 'Bonus', type: 'number', visibleWhen: 'Training >= 1' },
+			],
+		};
+		expect(levelListsOf(table)).toEqual([
+			{
+				field: 'columns',
+				key: 'Training',
+				list: { levels: undefined, max: 2 },
+				readers: [],
+				resets: { triggers: [], where: false, to: false },
+			},
+		]);
+		const track = {
+			id: 'exhaustion',
+			type: 'track',
+			label: 'Exhaustion',
+			position: pos,
+			levels: ['Fine', 'Tired'],
+		};
+		expect(levelListsOf(track)).toEqual([
+			{
+				field: 'levels',
+				key: 'Exhaustion',
+				list: { levels: ['Fine', 'Tired'] },
+				readers: [],
+				resets: { triggers: [], where: false, to: false },
+			},
+		]);
+	});
+
+	it('answers nothing for a component it does not know', () => {
+		expect(levelListsOf({ id: 'x', type: 'nonesuch', label: 'X' })).toEqual([]);
+	});
+});

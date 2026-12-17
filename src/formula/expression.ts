@@ -282,6 +282,12 @@ type Node =
 
 const TWO_CHAR_OPS = ['<=', '>=', '==', '!=', '&&', '||'];
 const ONE_CHAR_OPS = '+-*/%(),<>!';
+
+/**
+ * The operators that compare two numbers rather than work one out: handed a
+ * yes or no they keep asNumber's plain sentence (see `asArithmetic`).
+ */
+const COMPARISON_OPS: ReadonlySet<string> = new Set(['<', '<=', '>', '>=']);
 const NUMBER = /^\d+(\.\d+)?/;
 
 /**
@@ -336,6 +342,20 @@ function tokenize(source: string): Token[] {
 			tokens.push({ kind: 'op', value: one });
 			rest = rest.slice(1);
 			continue;
+		}
+		// A reader who knows a spreadsheet or a programming language reaches
+		// for `x ? 1 : 0`, and "unexpected character" tells them only that
+		// they guessed wrong, not what to write. The language has no ternary
+		// on purpose (SPEC §5): if() is the one way to choose, so the sentence
+		// names it. A `:` gets the sentence only as the second half of that
+		// guess, after a `?`, and the tokens are read left to right, so the
+		// `?` is always the character that throws: a `:` reaching here has no
+		// `?` before it, and a lone colon such as `level: 3` is some other
+		// mistake, which the plain sentence fits better than a ternary would.
+		if (one === '?') {
+			throw new FormulaError(
+				'A formula has no "? :". Write if(<condition>, <then>, <otherwise>) instead.',
+			);
 		}
 		throw new FormulaError(`Unexpected character "${one}" in formula.`);
 	}
@@ -468,6 +488,31 @@ function asNumber(value: Value, context: string): number {
 		throw new FormulaError(`${context} needs a number, got "${String(value)}".`);
 	}
 	return value;
+}
+
+/**
+ * An arithmetic operand, which is asNumber with one mistake given its own
+ * sentence rather than "needs a number, got true". A checkbox, a toggle cell
+ * and a flag are yes or no to a formula, and an author adding them up writes
+ * `inspired * 1` expecting the 1 a spreadsheet would give. The language has no
+ * numeric meaning for yes and no (SPEC §5), so the answer is to name the
+ * if() that makes one rather than to coerce here — the same shape sum()'s
+ * refusal of a yes/no column takes.
+ *
+ * Arithmetic only, deliberately: a comparison handed yes or no is nearly
+ * always a chained `1 < x < 3`, where if() is the wrong fix, and a helper such
+ * as max() over flags wants `||`, so both keep asNumber's plain sentence.
+ * Where the operand is a bare name, the sentence spells the if() with it, so
+ * the fix can be copied as it stands.
+ */
+function asArithmetic(value: Value, operand: Node, context: string): number {
+	if (typeof value === 'boolean') {
+		const condition = operand.kind === 'name' ? operand.name : '<condition>';
+		throw new FormulaError(
+			`${context} needs a number, and a yes or no is not one. Write if(${condition}, 1, 0) to make it 1 or 0.`,
+		);
+	}
+	return asNumber(value, context);
 }
 
 function asBoolean(value: Value, context: string): boolean {
@@ -767,7 +812,7 @@ function evalNode(node: Node, scope: Scope, rt: Runtime): Value {
 		case 'unary': {
 			const operand = evalNode(node.operand, scope, rt);
 			return node.op === '-'
-				? -asNumber(operand, 'Negation')
+				? -asArithmetic(operand, node.operand, 'Negation')
 				: !asBoolean(operand, '"!"');
 		}
 		case 'binary': {
@@ -787,8 +832,13 @@ function evalNode(node: Node, scope: Scope, rt: Runtime): Value {
 			const right = evalNode(node.right, scope, rt);
 			if (node.op === '==') return left === right;
 			if (node.op === '!=') return left !== right;
-			const a = asNumber(left, `"${node.op}"`);
-			const b = asNumber(right, `"${node.op}"`);
+			const comparison = COMPARISON_OPS.has(node.op);
+			const a = comparison
+				? asNumber(left, `"${node.op}"`)
+				: asArithmetic(left, node.left, `"${node.op}"`);
+			const b = comparison
+				? asNumber(right, `"${node.op}"`)
+				: asArithmetic(right, node.right, `"${node.op}"`);
 			switch (node.op) {
 				case '+':
 					return a + b;

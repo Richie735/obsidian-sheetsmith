@@ -31,13 +31,13 @@ import {
 	ColumnType,
 	DEFAULT_COLUMN_TYPE,
 	DEFAULT_MAX_SOURCE,
+	fallbackColumnType,
 	HOLDER_MAX_SOURCE,
 	MAX_SOURCES,
 	MaxSource,
 	PUBLISHABLE_TYPES,
 	TOTALLED_TYPES,
 } from '../components/column-types';
-import { getComponent } from '../components';
 import { renderGroupChips } from '../components/group-chips';
 import { ownGroups } from '../components/member-groups';
 import { copyableName } from './copyable-name';
@@ -47,14 +47,13 @@ import { reasonMessage } from './field-reason';
 import { formulaProblem } from './field-formula';
 import { isName } from '../formula/expression';
 import { conditionReads, heldCondition } from '../formula/field-condition';
-import { levelReorderNotice, LevelList, ResetReaders } from './level-reorder';
+import { levelListOf, levelListReaders, levelReorderNotice, LevelList } from './level-reorder';
 import { fencedKeyProblem } from '../parse/fenced';
 import {
 	ColumnOptionsSpec,
 	EntryAddress,
 	EntryColumnSpec,
 	entryUnit,
-	resolvesResetPerPart,
 	MemberGroupsSpec,
 	ModifierGroup,
 } from '../types';
@@ -830,9 +829,7 @@ export function renderRowsEditor(
 	// once. Adding a row is the common path and reads for itself; this needs
 	// its one line of why, or it is a button nobody has a reason to press.
 	listEl.createDiv('sheetsmith-entry-footnote', (el) =>
-		el.setText(
-			'A row value is an expression each row defines for itself, so one column formula can serve every row — "ability" as abilities.DEX on one row and abilities.WIS on the next.',
-		),
+		el.setText(ROW_VALUE_NOTE),
 	);
 	// Beside the row-value note, under the buttons: a note about every row
 	// drawn under the last one read as that row's.
@@ -866,6 +863,22 @@ interface ColumnEntry extends Record<string, unknown> {
 	secondary?: boolean;
 	total?: boolean;
 	publish?: boolean;
+}
+
+/**
+ * The note under a rows list's **Add row value**. Exported for the same check
+ * as `modifierFootnote` below, which it sits beside.
+ */
+export const ROW_VALUE_NOTE =
+	'A row value is an expression each row defines for itself, so one column formula can serve every row, such as "ability" read as abilities.DEX on one row and abilities.WIS on the next.';
+
+/**
+ * The note under a columns list holding a modifier column, in the list's own
+ * words for an entry and its holder. A function so the help-text vocabulary
+ * check (`components/config-help.test.ts`) reads the sentence an author reads.
+ */
+export function modifierFootnote(cell: string, holder: string, count: number): string {
+	return `A modifier ${cell} holds every modifier its ${holder} applies, separated by a semicolon: each is either one this layout names or one typed on the ${holder}. This layout names ${count} of them, in its own settings, which the top row of the tree opens.`;
 }
 
 /**
@@ -1205,9 +1218,7 @@ export function renderColumnsEditor(
 	 * keeps `DEFAULT_COLUMN_TYPE` meaning one thing rather than one thing per
 	 * component (`types.ts`, `columnOptions`).
 	 */
-	const fallback = offered.some((id) => id === DEFAULT_COLUMN_TYPE)
-		? DEFAULT_COLUMN_TYPE
-		: (offered[0] as string);
+	const fallback = fallbackColumnType(offers?.types);
 	/**
 	 * What this list's own entries are called, and what holds one.
 	 *
@@ -1273,79 +1284,8 @@ export function renderColumnsEditor(
 	 */
 	const conditioned = offers?.visibleWhen === true;
 
-	/** The keys of the other entries whose conditions read `key` by name. */
-	const readersOf = (key: string): string[] =>
-		conditioned
-			? columns
-					.filter(
-						(other) =>
-							other.key !== key &&
-							typeof other.visibleWhen === 'string' &&
-							conditionReads(other.visibleWhen, key),
-					)
-					.map((other) => other.key)
-			: [];
-
-	/**
-	 * The triggers whose reset bindings read `key` by name, once each, in binding
-	 * order, and which of a binding's rows does the reading
-	 * (`docs/features/record-set-reset-scope.md`,
-	 * `docs/features/record-set-reset-field-targeting.md` Part 6).
-	 *
-	 * **Read off `record.reset`, which teaches this module nothing about any
-	 * component**: `reset` is shared config every component's record may carry,
-	 * and `where` is its key, so this is the same question `readersOf` asks of a
-	 * sibling's condition, one key over.
-	 *
-	 * **And `to`, wherever it is worked out on each entry**, which is
-	 * `resolvesResetPerPart` asked of the component this list belongs to — a
-	 * binding naming a part, on a component that checks conditions — so a Table's
-	 * column `to`, resolved once in sheet scope, adds no clause. A binding
-	 * resolving `to` once reads no record's field, so a reorder cannot change
-	 * what it reads. The predicate is the one the **Resets to** row reads, so the
-	 * row describing a per-entry `to` and this notice cannot disagree about which
-	 * bindings have one.
-	 */
-	/** The component this list belongs to, which is what says whether a `to` is per entry. */
-	const definition =
-		typeof record.type === 'string' ? getComponent(record.type) : undefined;
-	const resetsReading = (key: string): ResetReaders => {
-		const bindings = Array.isArray(record.reset)
-			? (record.reset as {
-					trigger?: unknown;
-					where?: unknown;
-					column?: unknown;
-					action?: unknown;
-					to?: unknown;
-				}[])
-			: [];
-		const readers: ResetReaders = { triggers: [], where: false, to: false };
-		for (const binding of bindings) {
-			if (typeof binding.trigger !== 'string') continue;
-			const where = heldCondition(binding.where);
-			const byWhere = typeof where === 'string' && conditionReads(where, key);
-			const byTo =
-				binding.action === 'formula' &&
-				typeof binding.to === 'string' &&
-				resolvesResetPerPart(definition, {
-					column: typeof binding.column === 'string' ? binding.column : undefined,
-				}) &&
-				conditionReads(binding.to, key);
-			if (!byWhere && !byTo) continue;
-			readers.where ||= byWhere;
-			readers.to ||= byTo;
-			if (!readers.triggers.includes(binding.trigger)) {
-				readers.triggers.push(binding.trigger);
-			}
-		}
-		return readers;
-	};
-
 	/** A level list as it stands, copied so a later edit cannot reach it. */
-	const levelList = (column: ColumnEntry): LevelList => ({
-		levels: column.levels === undefined ? undefined : [...column.levels],
-		max: column.max,
-	});
+	const levelList = (column: ColumnEntry): LevelList => levelListOf(column);
 
 	/** The label heading this component's section in a note, which the pane counts by. */
 	const sectionLabel = typeof record.label === 'string' ? record.label : '';
@@ -1363,8 +1303,9 @@ export function renderColumnsEditor(
 	const commitLevels = (column: ColumnEntry, before: LevelList): void => {
 		const key = column.key;
 		const after = levelList(column);
-		const readers = readersOf(key);
-		const resets = resetsReading(key);
+		// What reads the list is `level-reorder.ts`'s answer, the one the JSON
+		// view's Apply asks too, never this field's own.
+		const { readers, resets } = levelListReaders(record, columns, key, conditioned);
 		const sentence = (notes: number): string | null =>
 			levelReorderNotice(
 				key,
@@ -1501,7 +1442,7 @@ export function renderColumnsEditor(
 		 * its first offered type out. A Record set now offers text, so for it the
 		 * select shows **Text** for an untyped field, which is what `read` has
 		 * always meant by one (it used to draw **Number** over a field the
-		 * component refused as text).
+		 * component then refused as text, before any record could hold one).
 		 */
 		const effective = column.type ?? fallback;
 
@@ -1552,7 +1493,7 @@ export function renderColumnsEditor(
 			const names = labelled(detail, 'Level names').createEl('input', {
 				type: 'text',
 				attr: {
-					placeholder: 'From none upwards, comma separated',
+					placeholder: 'From none upward, comma separated',
 					'aria-label': `${column.key} level names`,
 				},
 			});
@@ -2121,9 +2062,7 @@ export function renderColumnsEditor(
 		 * without claiming anything is wrong.
 		 */
 		listEl.createDiv('sheetsmith-entry-footnote', (el) =>
-			el.setText(
-				`A modifier ${cell} holds every modifier its ${holder} applies — each either one this layout names or one typed on the ${holder} — separated by a semicolon. This layout names ${modifierCount} of them, in its own settings, which the top row of the tree opens.`,
-			),
+			el.setText(modifierFootnote(cell, holder, modifierCount)),
 		);
 		/*
 		 * **A second modifier column, reported and never refused.**
@@ -2178,9 +2117,9 @@ export function renderColumnsEditor(
 		context.focusAfterRedraw(`${prefix}-col-${columns.length}-key`);
 		// The first *offered* type, written out unless it *is* the shared
 		// default. Not `fallback`, which is the shared default wherever it is
-		// offered: a Record set offers text (last, as a group key) and would
-		// otherwise store every new field as "no type", read it back as text and
-		// refuse it on the first field an author created. For Table the first
+		// offered: a Record set offers text last, behind a number, and would
+		// otherwise store every new field as "no type" and read it back as a
+		// text field, its least common one. For Table the first
 		// offered type is the shared default, so it still stores `{ key }`.
 		const first = offered[0] as string;
 		columns.push(

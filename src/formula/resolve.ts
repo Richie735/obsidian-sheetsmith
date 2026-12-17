@@ -220,9 +220,13 @@ function readPath(record: Record<string, unknown>, field: string): unknown {
 export function visitFormulaFields(
 	component: Pick<ComponentDefinition, 'formulaFields'>,
 	config: ComponentConfig,
-	visit: (text: string, replace: (next: string) => void) => void,
+	/**
+	 * `path` is the concrete config path the text sits at, `*` expanded —
+	 * `max`, `columns.2.formula` — so a report can name the field it is in.
+	 */
+	visit: (text: string, replace: (next: string) => void, path: readonly string[]) => void,
 ): void {
-	const walk = (current: unknown, segments: readonly string[]): void => {
+	const walk = (current: unknown, segments: readonly string[], at: readonly string[]): void => {
 		const [head, ...rest] = segments;
 		if (head === undefined || typeof current !== 'object' || current === null) return;
 		const holder = current as Record<string, unknown>;
@@ -230,18 +234,22 @@ export function visitFormulaFields(
 			head === '*' ? Object.keys(holder) : Object.hasOwn(holder, head) ? [head] : [];
 		for (const key of keys) {
 			if (rest.length > 0) {
-				walk(holder[key], rest);
+				walk(holder[key], rest, [...at, key]);
 				continue;
 			}
 			const value = holder[key];
 			if (typeof value === 'string') {
-				visit(value, (next) => {
-					holder[key] = next;
-				});
+				visit(
+					value,
+					(next) => {
+						holder[key] = next;
+					},
+					[...at, key],
+				);
 			}
 		}
 	};
-	for (const pattern of component.formulaFields) walk(config, pattern.split('.'));
+	for (const pattern of component.formulaFields) walk(config, pattern.split('.'), []);
 }
 
 /**

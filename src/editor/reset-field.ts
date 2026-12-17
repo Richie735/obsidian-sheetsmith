@@ -185,9 +185,19 @@ function resetWhereProblem(where: string | undefined, checks: boolean): string |
 	return formulaProblem((where ?? '').trim());
 }
 
-/** Held as a constant because the examples are the names of games. */
-const BUFFER_CLEAR_DESC =
-	'Which event empties the buffer is a rule of the system, so the layout says it here: a long rest in 5e, the end of an encounter in 4e, the next score in Blades.';
+/**
+ * Held as a constant because the examples are the names of games, and exported
+ * so the help-text vocabulary check (`components/config-help.test.ts`) reads it.
+ */
+export const TEMP_CLEAR_DESC =
+	'Which event clears temporary points is a rule of the system, so the layout says it here: a long rest in 5e, the end of an encounter in 4e, the next score in Blades.';
+
+/**
+ * The line under **Resets on** once the layout declares a trigger. Exported for
+ * the same check as the one above, which it sits beside in the form.
+ */
+export const RESETS_ON_DESC =
+	'Which triggers restore this component, and what each restores it to. Where a long rest also covers the short rest, give this component a reset for each.';
 
 /**
  * The three reset actions (SPEC §6), labelled as what they do to a component
@@ -358,7 +368,7 @@ export function renderResetField(
 		'Resets on',
 		names.length === 0
 			? 'This layout declares no triggers yet. Add one below and it appears here.'
-			: 'Which triggers restore this component, and what each restores it to. A system whose long rest also covers its short rest binds to both.',
+			: RESETS_ON_DESC,
 		bindings.length,
 	);
 
@@ -443,7 +453,7 @@ export function renderResetField(
 		if (buffered) {
 			detailRow(form)
 				.setName('Also clear temporary points')
-				.setDesc(BUFFER_CLEAR_DESC)
+				.setDesc(TEMP_CLEAR_DESC)
 				.addToggle((toggle) => {
 					toggle.setValue(reset.buffer === 'clear');
 					toggle.toggleEl.dataset.sheetsmithFocus = `reset-buffer-${config.id}-${index}`;

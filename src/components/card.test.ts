@@ -23,6 +23,8 @@ import {
 } from '../formula/resolve';
 import { Layout } from '../parse/layout';
 import { faceOf } from '../test/select-face';
+import { PUBLISHED_ATTRIBUTE } from './compare-part';
+import { NAME_ATTRIBUTE } from './modifier-breakdown';
 
 const config: CardConfig = {
 	id: 'armour-class',
@@ -242,6 +244,12 @@ describe('card.render', () => {
 		value.value = '5';
 		value.dispatchEvent(new Event('input'));
 		expect(derived?.textContent).toBe('+15');
+	});
+
+	it('names the derived number by the name it publishes, never as modified', () => {
+		const derived = render({ derived: '10 + value' }).querySelector('.sheetsmith-card-derived');
+		expect(derived?.getAttribute(PUBLISHED_ATTRIBUTE)).toBe('armour-class');
+		expect(derived?.hasAttribute(NAME_ATTRIBUTE)).toBe(false);
 	});
 
 	it('shows an empty value as a blank, not a broken formula', () => {
@@ -2462,5 +2470,26 @@ describe('a card headline that does not fit', () => {
 		pill.dispatchEvent(new Event('input'));
 		expect(derived.firstChild?.textContent).toBe('+26');
 		expect(derived.querySelector('.sheetsmith-headline-mark')).not.toBeNull();
+	});
+});
+
+describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
+	const level: CardConfig = { id: 'level', type: 'card', label: 'Level', position: { col: 1, row: 1, width: 2, height: 1 } };
+
+	it('marks nothing when nothing changed, and draws what it was given', () => {
+		const data = { value: '5', note: '' };
+		expect(card.compare?.(data, data, level, level)).toEqual({ drawConfig: level, draw: data, marks: [] });
+	});
+
+	it('tags the current value where only the value moved', () => {
+		expect(card.compare?.({ value: '5' }, { value: '7' }, level, level).marks).toEqual([
+			{ part: null, kind: 'changed', now: '7' },
+		]);
+	});
+
+	it('says nothing of the value where the note line moved too', () => {
+		expect(card.compare?.({ value: '5', note: 'a' }, { value: '7', note: 'b' }, level, level).marks).toEqual([
+			{ part: null, kind: 'changed', now: null },
+		]);
 	});
 });

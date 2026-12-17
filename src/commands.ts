@@ -3,11 +3,14 @@ import type SheetsmithPlugin from './main';
 import { chooseLayoutForNewCharacter } from './characters';
 import { TEXT } from './en';
 import { convertJsonLayouts } from './layout-conversion';
-import { carriesLayoutKey } from './layout-notes';
 import { chooseStarterLayout } from './starters/picker';
 import { LayoutEditorView, openLayoutEditor } from './view/layout-editor-view';
-import { openAsSheet } from './view/open-as-sheet';
+import { LayoutJsonView } from './view/layout-json-view';
+import { toggleLayoutMode } from './view/layout-mode';
+import { drawnViewState, openAsSheet } from './view/open-as-sheet';
 import { SheetView } from './view/sheet-view';
+import { SnapshotView } from './view/snapshot-view';
+import { chooseTrigger } from './view/trigger-chooser';
 
 /**
  * How long the undo/redo confirmation stays on screen.
@@ -84,7 +87,7 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		name: TEXT.openAsSheet,
 		checkCallback: (checking) => {
 			const view = plugin.app.workspace.getActiveViewOfType(MarkdownView);
-			if (!view?.file || !carriesLayoutKey(plugin.app, view.file)) return false;
+			if (!view?.file || drawnViewState(plugin.app, view.file) === null) return false;
 			if (!checking) openAsSheet(plugin, view);
 			return true;
 		},
@@ -130,13 +133,102 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		},
 	});
 
+	// The layout editor's way to the same file as text and back
+	// (`docs/features/layout-json-view.md` §2): available while either view
+	// is active and bound to a file, with no default hotkey for the reason
+	// the undo commands above give.
+	plugin.addCommand({
+		id: 'toggle-layout-json',
+		name: 'Toggle JSON editing',
+		checkCallback: (checking) => {
+			const { workspace } = plugin.app;
+			const view =
+				workspace.getActiveViewOfType(LayoutEditorView) ??
+				workspace.getActiveViewOfType(LayoutJsonView);
+			if (!view?.file) return false;
+			if (!checking) void toggleLayoutMode(plugin, view);
+			return true;
+		},
+	});
+
+	// A command as well as the view's own Mod+S, so the chord can be rebound
+	// like any other. Offered only while there is something to apply.
+	plugin.addCommand({
+		id: 'apply-layout-json',
+		name: 'Apply layout JSON',
+		checkCallback: (checking) => {
+			const editor = plugin.app.workspace.getActiveViewOfType(LayoutJsonView)?.editor;
+			if (!editor?.dirty) return false;
+			if (!checking) void editor.apply();
+			return true;
+		},
+	});
+
 	plugin.addCommand({
 		id: 'open-as-markdown',
 		name: TEXT.openAsMarkdown,
 		checkCallback: (checking) => {
-			const view = plugin.app.workspace.getActiveViewOfType(SheetView);
+			const { workspace } = plugin.app;
+			const view =
+				workspace.getActiveViewOfType(SheetView) ?? workspace.getActiveViewOfType(SnapshotView);
 			if (!view?.file) return false;
 			if (!checking) view.openAsMarkdown();
+			return true;
+		},
+	});
+
+	// The header's **Reset triggers** menu, through a second door: the palette
+	// does not depend on the header, so it reaches a sheet docked in a sidebar,
+	// in the phone's drawer, or with **Show tab title bar** off
+	// (`docs/features/reset-triggers-command.md`). Offered exactly where the
+	// action is shown, by the one predicate the view reads for both, and hidden
+	// elsewhere rather than answered with a sentence: the reader who wants it is
+	// looking at a sheet that has triggers. One command with a chooser rather
+	// than one per trigger, whose ids would be free text that comes and goes
+	// with the active sheet. The active sheet only, with no fallback to the
+	// last one focused: the confirmation does not name the character. No
+	// default hotkey and no id prefix, as **Undo layout edit** above records.
+	plugin.addCommand({
+		id: 'start-reset-trigger',
+		name: TEXT.startResetTrigger,
+		checkCallback: (checking) => {
+			const context = plugin.app.workspace.getActiveViewOfType(SheetView)?.offeredTriggers() ?? null;
+			if (context === null) return false;
+			if (!checking) chooseTrigger(plugin.app, context);
+			return true;
+		},
+	});
+
+	// Both land in the snapshots modal (`snapshot-modal.ts`). A `checkCallback`,
+	// offered on a sheet only: the take freezes the layout that sheet loaded and
+	// reads the note it shows, and a markdown view has neither
+	// (`docs/features/character-snapshots.md`). Never on a snapshot.
+	plugin.addCommand({
+		id: 'take-snapshot',
+		name: TEXT.takeSnapshotCommand,
+		checkCallback: (checking) => {
+			const view = plugin.app.workspace.getActiveViewOfType(SheetView);
+			if (!view?.file) return false;
+			if (!checking) view.openSnapshots('label');
+			return true;
+		},
+	});
+
+	// On a sheet, its character's snapshots with the take row; on a snapshot,
+	// its character's without one, where the link back still resolves.
+	plugin.addCommand({
+		id: 'show-snapshots',
+		name: TEXT.showSnapshots,
+		checkCallback: (checking) => {
+			const { workspace } = plugin.app;
+			const sheet = workspace.getActiveViewOfType(SheetView);
+			if (sheet?.file) {
+				if (!checking) sheet.openSnapshots('list');
+				return true;
+			}
+			const snapshot = workspace.getActiveViewOfType(SnapshotView);
+			if (!snapshot?.character()) return false;
+			if (!checking) snapshot.openSnapshots();
 			return true;
 		},
 	});

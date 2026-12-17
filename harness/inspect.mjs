@@ -22,14 +22,17 @@
  *   node harness/inspect.mjs shot out.png      # screenshot the window
  *   node harness/inspect.mjs eval "<js>"       # evaluate in the renderer
  *
- * No dependencies: CDP is HTTP for discovery and a WebSocket for the session,
- * and Node has both built in.
+ * No dependencies: the session is `cdp/session.mjs`'s, shared with the harness's
+ * own Chrome, and it needs only Node's `fetch` and `WebSocket`. The port
+ * defaults to 9222 here, and only here: `attach` takes no default, so the choice
+ * of app stays with its caller.
  */
 
 import { writeFileSync } from 'node:fs';
 
+import { attach } from '../cdp/session.mjs';
+
 const PORT = process.env.OBSIDIAN_DEBUG_PORT ?? '9222';
-const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 /** Every variable the plugin's stylesheet consumes, plus the ones the harness needs. */
 const VARIABLES = [
@@ -77,73 +80,9 @@ const VARIABLES = [
 	'--file-line-width',
 ];
 
-async function mainTarget() {
-	let targets;
-	try {
-		targets = await (await fetch(`${ORIGIN}/json`)).json();
-	} catch {
-		throw new Error(
-			`No debug port on ${PORT}. Start Obsidian with:\n` +
-				'  /Applications/Obsidian.app/Contents/MacOS/Obsidian --remote-debugging-port=9222\n' +
-				'(quit the running instance first — Electron is single-instance).',
-		);
-	}
-	const page = targets.find(
-		(t) => t.type === 'page' && !t.url.startsWith('devtools://'),
-	);
-	if (!page) throw new Error('No page target. Is a vault open?');
-	return page;
-}
-
-/** One CDP session. Resolves each command by id, as the protocol requires. */
-async function connect(url) {
-	const socket = new WebSocket(url);
-	const pending = new Map();
-	let nextId = 1;
-	await new Promise((resolve, reject) => {
-		socket.addEventListener('open', resolve, { once: true });
-		socket.addEventListener('error', () => reject(new Error('CDP connect failed')), { once: true });
-	});
-	socket.addEventListener('message', (event) => {
-		const message = JSON.parse(event.data);
-		const waiter = pending.get(message.id);
-		if (!waiter) return;
-		pending.delete(message.id);
-		if (message.error) waiter.reject(new Error(message.error.message));
-		else waiter.resolve(message.result);
-	});
-	return {
-		send(method, params = {}) {
-			const id = nextId++;
-			return new Promise((resolve, reject) => {
-				pending.set(id, { resolve, reject });
-				socket.send(JSON.stringify({ id, method, params }));
-			});
-		},
-		close: () => socket.close(),
-	};
-}
-
-/** Evaluate in the renderer and return the value, not a remote handle. */
-async function evaluate(session, expression) {
-	const result = await session.send('Runtime.evaluate', {
-		expression,
-		returnByValue: true,
-		awaitPromise: true,
-	});
-	if (result.exceptionDetails) {
-		throw new Error(
-			result.exceptionDetails.exception?.description ??
-				result.exceptionDetails.text,
-		);
-	}
-	return result.result.value;
-}
-
 const COMMANDS = {
 	async vars(session) {
-		const read = await evaluate(
-			session,
+		const read = await session.evaluate(
 			`(() => {
 				const style = getComputedStyle(document.body);
 				const out = {};
@@ -172,8 +111,7 @@ const COMMANDS = {
 	},
 
 	async settings(session) {
-		const opened = await evaluate(
-			session,
+		const opened = await session.evaluate(
 			`(() => {
 				app.setting.open();
 				app.setting.openTabById('sheetsmith');
@@ -197,7 +135,7 @@ const COMMANDS = {
 	},
 
 	async eval(session, ...rest) {
-		console.log(JSON.stringify(await evaluate(session, rest.join(' ')), null, 2));
+		console.log(JSON.stringify(await session.evaluate(rest.join(' ')), null, 2));
 	},
 };
 
@@ -208,8 +146,7 @@ if (!run) {
 	process.exit(1);
 }
 
-const target = await mainTarget();
-const session = await connect(target.webSocketDebuggerUrl);
+const session = await attach(PORT);
 try {
 	await run(session, ...args);
 } finally {

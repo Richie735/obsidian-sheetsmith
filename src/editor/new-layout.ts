@@ -192,6 +192,18 @@ class NewLayoutModal extends Modal {
 		this.refreshCreate();
 	}
 
+	/**
+	 * **Name takes the focus after the app's own, not in `onOpen`**: the app's
+	 * `open` focuses the modal's first focusable element once `onOpen` returns,
+	 * which here is the **Start from** select above Name, so a focus set while
+	 * building was overridden. Found in the snapshots modal by the vault check;
+	 * the stub's `Modal` now does what the app does.
+	 */
+	open(): void {
+		super.open();
+		this.nameField?.inputEl.focus();
+	}
+
 	private renderSourceRow(): void {
 		const row = new Setting(this.contentEl).setName('Start from');
 		/*
@@ -301,7 +313,6 @@ class NewLayoutModal extends Modal {
 					// blank name.
 					if (this.canCreate()) void this.attempt();
 				});
-				text.inputEl.focus();
 			});
 	}
 

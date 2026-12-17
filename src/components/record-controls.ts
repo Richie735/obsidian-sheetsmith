@@ -29,6 +29,7 @@ import { startsRecord } from '../parse/records';
 import { startsSection } from '../parse/character';
 import { hasLink } from '../parse/wikilink';
 import { formatDerived } from './card-face';
+import { stampCompareName } from './compare-part';
 import { fencedLinkRefusal } from './fenced-link';
 import { boundedText, TypedField } from './typed-value';
 import {
@@ -65,6 +66,7 @@ import {
 } from '../ui/anchored-panel';
 import { element } from '../ui/element';
 import { flagWhileFocused } from '../interaction/field-focus-flag';
+import { markViewOnly } from '../interaction/view-only';
 import { nounInSentence } from '../ui/noun-in-sentence';
 import { spellcheckWhileFocused } from '../ui/spellcheck';
 import { revealWhenTruncated } from '../ui/truncation';
@@ -116,6 +118,9 @@ export function bindDisclosure(options: {
 	let open = options.open;
 	button.type = 'button';
 	button.setAttribute('aria-controls', region.id);
+	// Opening a region writes nothing, so a snapshot lets every caller's
+	// disclosure through (`interaction/view-only.ts`).
+	markViewOnly(button);
 	const paint = (): void => {
 		glyph.replaceChildren();
 		setIcon(glyph, open ? OPEN_ICON : CLOSED_ICON);
@@ -403,6 +408,9 @@ export function drawRecordName(
 ): HTMLInputElement | null {
 	const { context, noun, status } = host;
 	const cell = element('div', 'sheetsmith-record-name', into);
+	// Where the record's name sits, so the words a compare says of it are read
+	// with the name and never on the disclosure, whose name is its own.
+	stampCompareName(cell);
 	if (record.error !== null || options.readOnly === true) {
 		cell.classList.add('sheetsmith-record-name-plain');
 		paintLinkedText(cell, record.name, {

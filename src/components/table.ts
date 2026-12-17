@@ -45,6 +45,7 @@ import { displayText, hasLink } from '../parse/wikilink';
 import { ColumnType, PUBLISHABLE_TYPES, TOTALLED_TYPES } from './column-types';
 import { boundedText, formatComputed, typedValue, typeOf } from './typed-value';
 import {
+	CompareMark,
 	ComponentConfig,
 	ComponentDefinition,
 	FieldResolver,
@@ -63,9 +64,12 @@ import {
 	UnnamedMember,
 } from '../types';
 import { bindEditable, UNRESOLVED_DELAY } from '../interaction/editable';
+import { markWriteOnly } from '../interaction/write-only';
 import { armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
 import { levelCount, levelName, levelOf, parseLevel } from './level-ring';
 import { paintLinkedText } from './linked-text';
+import { mergeAddedParts } from './compare-merge';
+import { stampCompareName, stampComparePart, stampFrame } from './compare-part';
 import {
 	stampModifiedHost,
 	applying,
@@ -112,11 +116,13 @@ import {
 } from './member-groups';
 import {
 	AnchoredPanel,
+	anchoredPanelHolding,
 	focusFirstControl,
 	openAnchoredPanelKey,
 	reanchorAnchoredPanel,
 	showAnchoredPanel,
 } from '../ui/anchored-panel';
+import { TEXT } from '../en';
 import { element } from '../ui/element';
 import { drawSelectFace } from '../ui/select-face';
 import { showPopover } from '../ui/popover';
@@ -376,6 +382,18 @@ function rowLabel(label: string): string {
  */
 const columnType = typeOf;
 
+/*
+ * The compare keys of a column and a declared row: what `compare` names an
+ * added one by and what `render` stamps it with, spelled once so the two
+ * cannot drift and leave a mark with no box to land on (snapshot-compare.md).
+ */
+function columnPartKey(column: TableColumn): string {
+	return column.key.toLowerCase();
+}
+function rowPartKey(row: TableRow): string {
+	return (row.label ?? '').trim().toLowerCase();
+}
+
 /** Columns whose values live in the note. Computed ones are never stored. */
 function storedColumns(config: TableConfig): TableColumn[] {
 	return (config.columns ?? []).filter(
@@ -422,6 +440,31 @@ interface RowView {
 	 * the character's own: what an unnamed member's slot is keyed by (D5).
 	 */
 	position: number;
+}
+
+/**
+ * The row **Add row** drew, which the note does not hold yet. Render-local:
+ * one render's DOM is the only place it lives.
+ */
+interface Draft {
+	/** The row the card drew for it, last among the rows, once drawn. */
+	tr: HTMLElement | null;
+	/**
+	 * The note position its write lands at: the table's row count, or, where
+	 * the section holds no table yet, the count of declared rows `write` seeds
+	 * ahead of it.
+	 */
+	at: number;
+	/** Whether a commit has written it, after which it is a row on its way in. */
+	written: boolean;
+	/**
+	 * Whether it was discarded. Taking a focused field out of the document
+	 * blurs it, and a blur commits, so a discard sets this before it removes the
+	 * row and the commit that follows writes nothing.
+	 */
+	discarded: boolean;
+	/** Stop listening for focus elsewhere in the document. */
+	stopWatching: () => void;
 }
 
 /**
@@ -1040,7 +1083,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			shortLabel: true,
 			label: 'Rows',
 			description:
-				'The rows every character using this layout has. Each row may define named expressions its computed columns can read, e.g. "ability" as abilities.DEX, so one column formula serves the whole list. A row may also carry a key, which is the name a formula elsewhere reads that row\'s published value by.',
+				'The rows every character on this layout has. "Add row value" gives rows named values their computed columns read, such as ability as abilities.DEX, so one column formula serves every row. With "Publishes as" filled in and a column ticked "Publish per row", a formula elsewhere reads that row\'s cell in that column as the table\'s ID, a dot and the key.',
 			memberGroups: {
 				description: "A row's own groups add to the table's row groups.",
 				inherit: {
@@ -1056,7 +1099,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			kind: 'groups',
 			label: 'Row groups',
 			description:
-				"The groups every row is in, rows a character adds included. A modifier aimed at one changes each row's published value.",
+				'The groups every row is in, rows a character adds included. A modifier aimed at one changes each row\'s cell in the column ticked "Publish per row", and reaches nothing without one.',
 		},
 		/*
 		 * **The description says nothing about a target column, deliberately.**
@@ -1074,14 +1117,14 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			kind: 'columns',
 			label: 'Columns',
 			description:
-				"Text, number, and toggle columns hold character data. A computed column is read-only and reads the row's other cells by column key, its row values by name, and anything else on the sheet by component id. One column may be published per row, which is what lets a formula read a single row's value rather than a column's total. A column's total sums what the note stores; a formula elsewhere can sum any expression over the rows instead.",
+				'"Text", "Number", "Level" and "Yes or no" columns hold what the character types, and a "Modifier" column names the modifiers each row applies. A "Computed" column reads the row\'s cells by key and anything on the sheet by ID, and cannot be typed in. Tick "Publish per row" on one column so a formula can read a single row\'s cell.',
 		},
 		{
 			key: 'openRows',
 			kind: 'boolean',
 			label: 'Characters may add rows',
 			description:
-				'Adds a row control under the table. Rows a character adds are theirs to rename and delete, and no formula can name a row a character added — total a column, or aggregate over the rows instead. Rows declared above stay read-only and cannot be deleted from a character.',
+				'Adds an "Add row" button under the table. No formula can name a row a character adds, so read those rows with a column total or with sum() and count(). Declared rows cannot be deleted, but their cells can be typed in.',
 			default: false,
 		},
 		{
@@ -1089,7 +1132,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			kind: 'text',
 			label: 'Name column heading',
 			description:
-				'Heading of the column holding the row names, e.g. "Skill". Defaults to "Name".',
+				'Heading of the column holding the row names, such as "Skill". Defaults to "Name".',
 		},
 		{
 			key: 'namePosition',
@@ -1103,7 +1146,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Hide label',
-			description: 'Hide the component name above the table.',
+			description: "Leaves the table's name off the sheet.",
 			default: false,
 		},
 	],
@@ -1704,6 +1747,67 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 	},
 
 	/*
+	 * **Marked whole, if any cell differs, and never by row**
+	 * (`docs/features/snapshot-compare.md` § The marks): a row is identified by
+	 * its position, so a row inserted since would mark every row under it as
+	 * changed. Only the stored columns the frozen layout declares are read, so a
+	 * column added since is not a difference.
+	 *
+	 * **A column or a declared row only today's layout has is merged in**,
+	 * empty and dimmed at today's place: a column with its formula taken off,
+	 * drawn as an empty text column where it was computed, and a row with its
+	 * named values taken off, so neither works today's formula out over the
+	 * frozen sheet.
+	 */
+	compare(then, now, frozen, today) {
+		const keys = storedColumns(frozen).map((column) => column.key.toLowerCase());
+		const rowsOf = (data: TableData | null): string[] => {
+			const held = data?.rows ?? {};
+			const count = Object.keys(held).length === 0 ? 0 : Math.max(...Object.keys(held).map(Number)) + 1;
+			return Array.from({ length: count }, (_none, at) => {
+				const row = held[at];
+				return JSON.stringify([row?.name ?? '', ...keys.map((key) => row?.cells?.[key] ?? '')]);
+			});
+		};
+		const marks: CompareMark[] =
+			JSON.stringify(rowsOf(then)) === JSON.stringify(rowsOf(now))
+				? []
+				: [{ part: null, kind: 'changed', now: null }];
+		const columns = mergeAddedParts(
+			frozen.columns ?? [],
+			today.columns ?? [],
+			columnPartKey,
+			(column): TableColumn => {
+				const { formula: _formula, ...rest } = column;
+				return columnType(column) === 'computed' ? { ...rest, type: 'text' } : rest;
+			},
+		);
+		const rows = mergeAddedParts(
+			frozen.rows ?? [],
+			today.rows ?? [],
+			rowPartKey,
+			(row): TableRow => {
+				const { values: _values, ...rest } = row;
+				return rest;
+			},
+		);
+		for (const key of columns.added) marks.push({ part: `column:${key}`, kind: 'layout-added', now: null });
+		for (const key of rows.added) marks.push({ part: `row:${key}`, kind: 'layout-added', now: null });
+		return {
+			drawConfig:
+				columns.added.length === 0 && rows.added.length === 0
+					? frozen
+					: {
+							...frozen,
+							...(columns.added.length === 0 ? {} : { columns: columns.merged }),
+							...(rows.added.length === 0 ? {} : { rows: rows.merged }),
+						},
+			draw: then,
+			marks,
+		};
+	},
+
+	/*
 	 * A published row's cell and a column total draw the note mark, after the
 	 * number or the control (`docs/features/modifier-notes.md`).
 	 */
@@ -1931,6 +2035,10 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				: 'sheetsmith-table-wrapper',
 			box,
 		);
+		// The table's frame, which a whole-table mark outlines: never the cell,
+		// which also holds the label strip. An open table's border is on its box,
+		// around the scroller and the add control; a closed one's on the scroller.
+		stampFrame(open ? box : wrapper);
 		// The name cell is pinned at the scroller's start, so a control focused
 		// behind it is scrolled clear (`ui/pinned-column-focus.ts`).
 		keepFocusClearOfPinned(wrapper, '.sheetsmith-table-name');
@@ -1972,6 +2080,9 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			const column = columns[entry] as TableColumn;
 			const heading = column.name ?? column.key;
 			const cell = element('th', '', head);
+			// The place a compare marks this column by, and where its name sits.
+			stampComparePart(cell, `column:${columnPartKey(column)}`);
+			stampCompareName(cell);
 			cell.classList.add(`sheetsmith-table-${columnType(column)}`);
 			// The cell itself always stays in flow — the hidden text goes in a
 			// span, because sr-only positions absolutely and a th taken out of
@@ -2009,11 +2120,14 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 		status.setAttribute('aria-live', 'polite');
 
 		const body = element('tbody', '', grid);
+		/** The "No rows yet." line, which a draft stands in for while it is open. */
+		let emptyRow: HTMLElement | null = null;
 		if (views.length === 0) {
+			emptyRow = element('tr', '', body);
 			const empty = element(
 				'td',
 				'sheetsmith-table-empty',
-				element('tr', '', body),
+				emptyRow,
 				// On an open card the old message is precisely wrong: rows come
 				// from this note, and the control to add one is right below.
 				open
@@ -2029,6 +2143,54 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 		 * row: arming a second control has to stand the first one down.
 		 */
 		const armedRow = armRegister();
+
+		/**
+		 * The row **Add row** drew and nothing has written yet, while one is open
+		 * (`docs/features/table-add-row-draft.md`).
+		 *
+		 * **Kept here, in the DOM of this one render, and nowhere else**: not in
+		 * the data, not in the view, not in any state carried across renders. That
+		 * is the whole of how a rebuild the draft's own commit did not cause
+		 * discards it: every rebuild draws the Table from the note, and only the
+		 * draft's own commit put a row there.
+		 */
+		let draft: Draft | null = null;
+
+		/**
+		 * Report one value the draft's reader committed.
+		 *
+		 * Blank before the first write writes nothing, so a draft is never a row
+		 * until it holds something. The first non-blank commit appends the row;
+		 * every later one addresses the position that append lands at, as a real
+		 * row's commit would, so a second commit arriving before the sheet has
+		 * re-read the file fills the row rather than appending a twin.
+		 */
+		const commitDraft = (
+			open: Draft,
+			change: { name?: string; cells?: Record<string, string> },
+		): void => {
+			if (open.discarded) return;
+			if (open.written) {
+				context.onChange({ rows: { [open.at]: change } });
+				return;
+			}
+			const value =
+				change.name ?? Object.values(change.cells ?? {})[0] ?? '';
+			if (value.trim() === '') return;
+			open.written = true;
+			open.stopWatching();
+			context.onChange({
+				rows: {},
+				added: [{ name: change.name ?? '', cells: change.cells ?? {} }],
+			});
+		};
+
+		/**
+		 * Take the draft off the card, with whatever was typed into it. Silent
+		 * where focus left the Table, since the reader is already elsewhere; said,
+		 * with focus on **Add row**, where the reader asked for it.
+		 */
+		let discardDraft = (_said: boolean) => undefined as void;
 
 		/**
 		 * The rows the totals count, each reading its own drafts over the note.
@@ -2137,8 +2299,41 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 		 * by control index, which may land on another row's delete glyph, and an
 		 * armed-then-commit control cannot fire on that landing.
 		 */
-		const renderRemove = (tr: HTMLElement, rowView: RowView): void => {
+		const renderRemove = (
+			tr: HTMLElement,
+			rowView: RowView,
+			isDraft: boolean,
+		): void => {
 			const cell = element('td', 'sheetsmith-table-remove', tr);
+			/*
+			 * **A draft draws the same control in the same slot**, so Tab out of
+			 * its last value lands on a control the written row also has, and the
+			 * view's restore by index puts focus on that row's delete rather than
+			 * on **Add row** one place later. Labeled for what it does, though,
+			 * and with no arming: discarding a draft loses nothing stored, and a
+			 * focus restore can never land on one, since a draft never survives a
+			 * rebuild — which is the reason the real control arms.
+			 */
+			if (isDraft) {
+				const discard = element(
+					'button',
+					'sheetsmith-table-remove-button',
+					cell,
+				);
+				discard.type = 'button';
+				markWriteOnly(discard, 'keep');
+				setIcon(discard, REMOVE_ICON);
+				discard.setAttribute('aria-label', TEXT.discardNewRow);
+				discard.setAttribute('title', TEXT.discardNewRow);
+				// A press on it takes no focus, so the field holding typed text is
+				// not blurred, and so not committed, before the click discards it.
+				// Pointer events cover mouse and touch alike.
+				discard.addEventListener('pointerdown', (event) =>
+					event.preventDefault(),
+				);
+				discard.addEventListener('click', () => discardDraft(true));
+				return;
+			}
 			// A claimed row carries no control at all rather than a disabled one.
 			// Its absence is what says the layout owns the row, and eighteen
 			// disabled buttons down a skills card is noise. `write` refuses a
@@ -2153,6 +2348,8 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				cell,
 			);
 			button.type = 'button';
+			// Its column's width is counted on, so a snapshot keeps the space.
+			markWriteOnly(button, 'keep');
 			// The one import from `obsidian` in this folder. The convention it
 			// brushes against is about vault access (PATTERNS §5) and about staying
 			// testable under happy-dom, and this is neither: it draws an SVG, and
@@ -2178,13 +2375,25 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			});
 		};
 
-		views.forEach((rowView) => {
+		/**
+		 * Draw one row, the draft included: one code path, so a draft cannot grow
+		 * a control its written row lacks. That parity is what carries focus
+		 * through the draft's first commit, since the view restores focus by
+		 * index and the written row is drawn where the draft was.
+		 */
+		const drawRow = (rowView: RowView, rowDraft: Draft | null): HTMLElement => {
 			const rowIndex = rowView.declared;
 			const stored =
 				rowView.at === null
 					? {}
 					: (data?.rows[rowView.at]?.cells ?? {});
 			const tr = element('tr', '', body);
+			// A declared row is a part a compare can find: one only today's
+			// layout declares is drawn dimmed (`docs/features/snapshot-compare.md`).
+			const declaredRow = rowIndex === null ? undefined : config.rows?.[rowIndex];
+			if (declaredRow !== undefined) {
+				stampComparePart(tr, `row:${rowPartKey(declaredRow)}`);
+			}
 
 			/** What is being typed in this row's cells, by column key. */
 			const drafts = new Map<string, string>();
@@ -2207,7 +2416,10 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				named === undefined || readState === undefined
 					? undefined
 					: { name: named, read: readState };
-			counted.push({
+			// A draft is not a row, so no total counts it: a total that moved
+			// while one was typed and fell back when it was walked away from
+			// would be a number that lied. It moves on the commit, from the note.
+			if (rowDraft === null) counted.push({
 				label: rowView.label,
 				cell: cellText,
 				...(states === undefined
@@ -2351,6 +2563,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				const column = columns[index] as TableColumn;
 				const type = columnType(column);
 				const td = element('td', `sheetsmith-table-${type}`, tr);
+				stampComparePart(td, `column:${columnPartKey(column)}`);
 				const raw = stored[column.key.toLowerCase()] ?? '';
 				const label = `${rowLabel(rowView.label)} ${column.name ?? column.key}`;
 
@@ -2508,6 +2721,11 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				}
 
 				const commit = (next: string) => {
+					// A draft's cell writes the row it is about to be.
+					if (rowDraft !== null) {
+						commitDraft(rowDraft, { cells: { [column.key]: next } });
+						return;
+					}
 					// Delta, not snapshot: writing one cell cannot revert a
 					// sibling's fresher edit, even if two commits race one
 					// rebuild of the sheet.
@@ -2683,8 +2901,10 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					 * column's key: the three things that identify a cell across a
 					 * re-render where the layout has not changed, which is
 					 * `view/cell-focus.ts`' own bargain read on a floating surface.
+					 * A draft keys by the position its write lands at, so a panel
+					 * open across the save's rebuild is handed to the written row.
 					 */
-					const panelKey = `${config.id}:${rowView.at ?? rowView.label}:${column.key}`;
+					const panelKey = `${config.id}:${rowDraft?.at ?? rowView.at ?? rowView.label}:${column.key}`;
 
 					/**
 					 * Rewrite the cell with exactly one part replaced, added or
@@ -3044,7 +3264,8 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			const renderName = () => {
 				const cell = element('th', 'sheetsmith-table-name', tr);
 				cell.setAttribute('scope', 'row');
-				if (!rowView.owned || rowView.at === null) {
+				stampCompareName(cell);
+				if (!rowView.owned || (rowView.at === null && rowDraft === null)) {
 					// A declared row's name is static text from the layout, so it
 					// needs the display alone and no field to stack it over.
 					paintLinkedText(cell, rowView.label, {
@@ -3108,7 +3329,13 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 								: `${nameHeading} restored to ${restored}`;
 					},
 					onCommit: (next) => {
-						context.onChange({ rows: { [at]: { name: next } } });
+						if (rowDraft !== null) {
+							commitDraft(rowDraft, { name: next });
+							return;
+						}
+						if (at !== null) {
+							context.onChange({ rows: { [at]: { name: next } } });
+						}
 					},
 				});
 			};
@@ -3130,10 +3357,12 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				rowAccounts,
 				'sheetsmith-table-has-note',
 			);
-			if (open) renderRemove(tr, rowView);
+			if (open) renderRemove(tr, rowView, rowDraft !== null);
 
 			recompute(true);
-		});
+			return tr;
+		};
+		views.forEach((rowView) => drawRow(rowView, null));
 
 		if (open) {
 			// The control is the last thing in the card, below the rows and below
@@ -3146,28 +3375,158 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			// recorded in `table-add-row-pinned-bottom.md`: the control marks the
 			// card's foot, and a row stops being one the moment the cell is taller.
 			const add = element('button', 'sheetsmith-table-add-button', box);
+			markWriteOnly(add, 'remove');
 			add.type = 'button';
 			// A span rather than the button's own text, so the hover and focus
 			// treatments reach the label without reaching the rule above it.
 			element('span', 'sheetsmith-table-add-label', add, 'Add row');
+			/** The draft's name field, wherever the name column sits. */
+			const focusDraftName = (open: Draft) => {
+				open.tr
+					?.querySelector<HTMLElement>('.sheetsmith-table-name-input')
+					?.focus();
+			};
+
+			/**
+			 * Whether focus arriving at `target` is still the Table's: inside the
+			 * component, or inside the panel it anchored, which hangs off
+			 * `document.body` and so is outside it in the tree. Another
+			 * component's panel is elsewhere.
+			 */
+			const stillHere = (target: Node): boolean =>
+				box.contains(target) ||
+				(anchoredPanelHolding(target) ?? '').startsWith(`${config.id}:`);
+
+			discardDraft = (said) => {
+				const open = draft;
+				if (open === null || open.written) return;
+				draft = null;
+				open.discarded = true;
+				open.stopWatching();
+				open.tr?.remove();
+				if (emptyRow !== null) emptyRow.hidden = false;
+				if (!said) return;
+				status.textContent = 'New row discarded';
+				add.focus();
+			};
+
 			add.addEventListener('click', () => {
-				// The one place PATTERNS §5's optimistic paint cannot apply: a new
-				// row's identity is its position in the file, and the component
-				// does not know it until the file has it. Nothing else in the
-				// gesture waits on the round trip.
-				//
-				// Focus lands in the new row's name field, which falls out of how
-				// the view restores focus — by control index within the cell, and
-				// the new row's controls sit immediately before the add button
-				// that was focused. That makes it an accident rather than a
-				// design, so it has a test of its own. It survives the control
-				// moving out of the table because the button is still after every
-				// row control in document order.
-				status.textContent = 'Row added';
-				context.onChange({
-					rows: {},
-					added: [{ name: '', cells: {} }],
+				// **The press draws, it never writes** (`docs/features/
+				// table-add-row-draft.md`). It wrote an empty row here once, on
+				// the argument that a new row's identity is its position in the
+				// file; that is true of a row holding something to address, and an
+				// empty one holds nothing, so a press walked away from left an
+				// empty line in the note for good. The draft's first non-blank
+				// commit writes the row instead, and nothing is painted
+				// optimistically then either: that write always changes the file,
+				// so the rebuild always comes (PATTERNS §5), and it draws the real
+				// row where the draft was. Focus survives it by parity — the draft
+				// is drawn last among the rows with the controls its row will have
+				// — and not by accident.
+				// One draft at a time, written or not: a draft that has committed
+				// is a row on its way in, and a second drawn before the rebuild
+				// would land at the same position and write over its cells.
+				if (draft !== null) {
+					focusDraftName(draft);
+					return;
+				}
+				/*
+				 * **Focus leaving the Table discards the draft, judged by where
+				 * focus went.** On `focusout` from the Table, one task later, once
+				 * the browser has settled where focus lands: inside the Table or
+				 * the panel it anchored keeps the draft, and anywhere else in the
+				 * document discards it, the body included — unless the window lost
+				 * focus, since a reader switching to a browser to look up a weapon
+				 * has not walked away (`document.hasFocus()`). A press inside the
+				 * Table that lands on nothing focusable sends focus to the body
+				 * too, and that is not leaving either, so such a press is
+				 * remembered for the one check that follows it. Every listener is
+				 * on the Table's own elements but the one-shot release below, so
+				 * a rebuild that throws the Table away takes them with it; a
+				 * check still pending then finds the Table gone and does nothing.
+				 */
+				const view = doc.defaultView;
+				let pressedInside = false;
+				let pending: number | undefined;
+				const judge = () => {
+					pending = undefined;
+					if (!box.isConnected) return;
+					const pressed = pressedInside;
+					pressedInside = false;
+					if (!doc.hasFocus()) return;
+					const active = doc.activeElement;
+					if (active === null || active === doc.body) {
+						if (!pressed) discardDraft(false);
+						return;
+					}
+					if (!stillHere(active)) discardDraft(false);
+				};
+				const onFocusOut = () => {
+					if (view === null || pending !== undefined) return;
+					pending = view.setTimeout(judge, 0);
+				};
+				/*
+				 * Remembered until the press settles and no longer: a press that
+				 * moves no focus (a caret moved inside a field) has no check to
+				 * answer, and left set it would excuse a later fall to the body
+				 * from a press outside. Cleared one task after the release, so
+				 * the check a focus change during the press scheduled runs first.
+				 */
+				const unsettle = () => {
+					doc.removeEventListener('pointerup', settle, true);
+					doc.removeEventListener('pointercancel', settle, true);
+				};
+				const settle = () => {
+					unsettle();
+					view?.setTimeout(() => {
+						pressedInside = false;
+					}, 0);
+				};
+				const onPress = () => {
+					pressedInside = true;
+					doc.addEventListener('pointerup', settle, true);
+					doc.addEventListener('pointercancel', settle, true);
+				};
+				box.addEventListener('focusout', onFocusOut);
+				box.addEventListener('pointerdown', onPress, true);
+				const stopWatching = () => {
+					box.removeEventListener('focusout', onFocusOut);
+					box.removeEventListener('pointerdown', onPress, true);
+					unsettle();
+					if (pending !== undefined) view?.clearTimeout(pending);
+					pending = undefined;
+				};
+				const at =
+					data === null
+						? (config.rows ?? []).length
+						: rowNames(data).length;
+				const open: Draft = {
+					tr: null,
+					at,
+					written: false,
+					discarded: false,
+					stopWatching,
+				};
+				draft = open;
+				const tr = drawRow(
+					{
+						label: '',
+						declared: null,
+						at: null,
+						owned: true,
+						position: views.length,
+					},
+					open,
+				);
+				open.tr = tr;
+				if (emptyRow !== null) emptyRow.hidden = true;
+				// Escape anywhere in the draft takes it away; `editable.ts` has
+				// already put the field back and blurred it on the same keystroke.
+				tr.addEventListener('keydown', (event) => {
+					if (event.key === 'Escape') discardDraft(true);
 				});
+				status.textContent = 'New row';
+				focusDraftName(open);
 			});
 		}
 

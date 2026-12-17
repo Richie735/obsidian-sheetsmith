@@ -11,6 +11,7 @@ import { KeptLayout, UnsavedLayouts } from './unsaved-layouts';
 const ENTRY: KeptLayout = {
 	reason: 'write',
 	message: 'disk full',
+	source: 'pane',
 	base: '{"name":"A"}\n',
 	text: '{"name":"A","columns":6}\n',
 };

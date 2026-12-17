@@ -82,8 +82,9 @@ export interface RecordField {
 	/** What the field is called on the sheet, when it should differ from the key. */
 	name?: string;
 	/**
-	 * Defaults to text. Record set refuses text unless it is the group key;
-	 * Stat block takes it as a one-line field.
+	 * Defaults to text, which both components take as a one-line field: a
+	 * Record set as a short phrase on a record, the group key among them, and
+	 * Stat block as a field of its form.
 	 */
 	type?: ColumnType;
 	/** For a computed field: the expression, evaluated in the record's scope. */
@@ -477,9 +478,9 @@ export function storedLayer(
 ): Record<string, FieldValue> {
 	const stored: Record<string, FieldValue> = {};
 	for (const field of storedFields(fields)) {
-		// A text field is a group key and nothing a formula can read: the language
-		// has no strings, and a name that resolved to one would be the accident a
-		// modifier field's raw text already is.
+		// A text field, the group key or any other, is nothing a formula can
+		// read: the language has no strings, and a name that resolved to one
+		// would be the accident a modifier field's raw text already is.
 		if (fieldType(field) === 'text') continue;
 		stored[field.key] = typedValue(
 			field,

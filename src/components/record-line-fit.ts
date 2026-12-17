@@ -86,7 +86,34 @@ const DIGIT_PX = 8.125;
  * field is drawn at its 14ch whenever the line is plain, and the floor is the
  * strip's alone.
  */
-const TEXT_PX = 116.6;
+export const TEXT_PX = 116.6;
+/**
+ * The same input as a column under the heading strip, where its name is hidden:
+ * the 14ch alone (`TEXT_PX` less the field's 4px `--size-2-1` gap) plus the
+ * 6px margin each side a strip track carries, so 124.6px.
+ */
+export const TEXT_TRACK_PX = TEXT_PX - 4 + 2 * 6;
+/**
+ * The track the strip's 96px step was measured on: the widest number there is,
+ * a typed ceiling, with its margins (`sheet.css`, the strip block's header).
+ */
+export const STRIP_STEP_TRACK_PX = 88;
+
+/**
+ * **What the strip's threshold prices a summary line at: a text field counts
+ * one and a half, N + ⌊T/2⌋ for N fields of which T are text**
+ * (`docs/features/record-set-text-fields.md`). A text track is `TEXT_TRACK_PX`,
+ * 36.6px past the step's `STRIP_STEP_TRACK_PX`, so two text fields priced as
+ * two drew the strip with the name at about 75px, under the six ems it
+ * promises. Floored, not rounded up, so a list with one text field — every
+ * group-keyed list that shipped before this — keeps its threshold to the pixel.
+ * `record-line-fit.test.ts` holds the price against `TEXT_PX`, so a text field
+ * drawn wider fails there before it fails on a sheet. Unclamped: the table's
+ * eight-entry clamp is the caller's.
+ */
+export function stripPricedFields(fields: number, texts: number): number {
+	return fields + Math.floor(texts / 2);
+}
 /** Between two fields (`--size-4-5`). */
 export const GAP_PX = 20;
 /** Padding, chevron, delete glyph, its margin and the summary's gaps. */
@@ -104,9 +131,15 @@ export const STEP_PX = 16;
 export const MIN_FIT_TIER = 12;
 /**
  * The highest tier `sheet.css` tabulates, 1600px. Eight counters with typed
- * ceilings and four-letter names come to 1211px, and a list holds one text field
- * at most (the group key), so only long names reach past this; such a line
- * takes this tier, which is a residue and not a case.
+ * ceilings and four-letter names come to 1211px, and a realistic spell line of
+ * three text fields comes to 990 to 1233px. **A line past this takes this tier
+ * by design** (`docs/features/record-set-text-fields.md`): it takes five text
+ * fields beside eight other fields (1600.3px), or three beside eight counters
+ * (1628.3px), so eleven or more summary fields. Such a line stacks up to 1600px
+ * and draws plain past it, where its name narrows under its floor, clipped and
+ * revealed on hover, only in a container over 1600px wide. Raise this when a
+ * shipped starter or a reported layout estimates past it; the stylesheet's table
+ * follows the constant (`styles.test.ts`).
  */
 export const MAX_FIT_TIER = 100;
 

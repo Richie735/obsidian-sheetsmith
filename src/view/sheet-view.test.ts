@@ -386,13 +386,19 @@ describe('a text field as a list’s group key', () => {
 		expect(document.body.querySelector('.suggestion-item')).toBeNull();
 	});
 
-	it('draws the configuration error in place when the text field is not the key', async () => {
+	it('draws the records, and no error, when the text field is not the key', async () => {
+		// Formerly a configuration error naming Group by
+		// (`docs/features/record-set-text-fields.md`).
 		const { view } = await sheetOnNote([{ ...LIST, groupBy: undefined }], TEXT);
-		const error = view.containerEl.querySelector('.sheetsmith-error');
-		expect(error?.textContent).toContain(
-			'The field "Class" holds text, which a list can hold only as the field it is grouped by. Set Group by to "Class"',
-		);
+		expect(view.containerEl.querySelector('.sheetsmith-error')).toBeNull();
 		expect(view.containerEl.querySelector('.sheetsmith-record-group')).toBeNull();
+		const field = classField(view, 'Second Wind');
+		expect(field.value).toBe('Fighter');
+		// A plain text field offers nothing as it is typed: the names are the key's.
+		field.focus();
+		field.value = 'bl';
+		field.dispatchEvent(new Event('input'));
+		expect(document.body.querySelector('.suggestion-item')).toBeNull();
 	});
 });
 

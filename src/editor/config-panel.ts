@@ -102,7 +102,7 @@ import { fencedKeyProblem } from '../parse/fenced';
 import { parseModifierDefinitions } from '../parse/modifier-definitions';
 import { WalkEntry } from '../parse/layout-walk';
 import { onCommit } from './field-commit';
-import { levelReorderNotice } from './level-reorder';
+import { levelListsOf, levelReorderNotice } from './level-reorder';
 import { publishesAnything, renderPublishedNames } from './published-names';
 import { showFieldError } from './field-error';
 import { formulaProblem } from './field-formula';
@@ -938,7 +938,7 @@ export class ConfigPanel {
 			 * cutting.
 			 */
 			.setDesc(
-				'Also the section heading in character notes. Renaming it renames that heading in every character note using this layout.',
+				'Also the section heading in character notes. Renaming it renames that heading in every character note on this layout.',
 			)
 			.addText((text) => {
 				text.setValue(config.label);
@@ -1300,14 +1300,20 @@ export class ConfigPanel {
 						 * sibling conditions and no reset condition to read it.
 						 */
 						const label = config.label;
-						if (before.length > 0 && parsed.length > 0) {
+						// What names the list and what reads it is
+						// `level-reorder.ts`'s answer, which the JSON view's
+						// Apply asks too.
+						const reading = levelListsOf(record).find(
+							(candidate) => candidate.field === field.key,
+						);
+						if (before.length > 0 && parsed.length > 0 && reading !== undefined) {
 							this.host.persistReorder(label, (notes) =>
 								levelReorderNotice(
-									label,
+									reading.key,
 									{ levels: before },
-									{ levels: parsed },
-									[],
-									undefined,
+									reading.list,
+									reading.readers,
+									reading.resets,
 									{ label, notes },
 								),
 							);
@@ -1325,7 +1331,9 @@ export class ConfigPanel {
 				const options = field.options ?? [];
 				const fallback = options[0] ?? '';
 				setting.addDropdown((dropdown) => {
-					for (const option of options) dropdown.addOption(option, option);
+					for (const option of options) {
+						dropdown.addOption(option, field.optionLabels?.[option] ?? option);
+					}
 					const current = record[field.key];
 					const select = dropdown.selectEl;
 					select.dataset.sheetsmithFocus = configToken(config.id, field.key);

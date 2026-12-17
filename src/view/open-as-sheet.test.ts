@@ -255,6 +255,9 @@ describe('the way-back action', () => {
 		const view = await markdownOn(KEYED);
 		await showFile(view, SECOND);
 		app.workspace.trigger('layout-change');
+		// Auto-open's own request settles first, as it does long before a press:
+		// the leaf drops a call made while one is running (`WorkspaceLeaf.working`).
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
 		requested(view).length = 0;
 
 		wayBack(view)?.click();
@@ -350,8 +353,13 @@ describe('the pane menu', () => {
 
 			view.onPaneMenu(menu as never, source);
 
-			const [item, ...rest] = menu.items;
-			expect(rest).toEqual([]);
+			// The sheet's pane menu, in order: the way to the markdown, then
+			// the one snapshot door (`docs/features/character-snapshots.md`).
+			expect(menu.items.map((entry) => entry.dom.textContent)).toEqual([
+				TEXT.openAsMarkdown,
+				TEXT.snapshots,
+			]);
+			const item = menu.items[0];
 			expect(item?.dom.textContent).toBe(TEXT.openAsMarkdown);
 			expect(item?.dom.querySelector('svg')).not.toBeNull();
 			expect(item?.section).toBe('pane');

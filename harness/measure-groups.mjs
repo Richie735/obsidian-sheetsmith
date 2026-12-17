@@ -55,7 +55,13 @@
  *        strip's px thresholds were measured to;
  *     f. at 1300px a name under the strip is exactly as wide as the plain
  *        line's at the same width, so the cap does not move as the strip comes
- *        in (`docs/features/record-set-heading-strip.md`).
+ *        in (`docs/features/record-set-heading-strip.md`);
+ *     g. under its strip, at every width it is drawn, every summary text input
+ *        is at its 14ch, so a text field is priced at the width it draws at
+ *        (`docs/features/record-set-text-fields.md`; run it with
+ *        `text-fields`, whose headed lists hold two and three text fields).
+ *     h. at every width, in whichever regime the list draws, no summary text
+ *        input is under its 5ch floor, printed with the narrowest one met;
  *     It prints, per list, where it is stacked to, where its plain line fits
  *     from and where its strip comes in.
  *  8. At a 520px container in `populated`, beside every open table's sticky
@@ -84,6 +90,16 @@
  *     (`docs/UI.md` §4), or where
  *     the commit widened a column ahead of it: the accepted drift. It prints
  *     every offset before and after.
+ * 11. In `text-fields` only (`docs/features/record-set-text-fields.md`), at
+ *     1400 and at a 380 sheet: a. no list or list box scrolls sideways
+ *     (`scrollWidth` within `clientWidth`, printed); b. a pointer resting on
+ *     Arcane Lock's ninety-character Duration, clipped, reveals all of it
+ *     (`title`); c. Revivify's Material, opened, shows whole at 1400 with no
+ *     reveal, and at 380 is clipped to the body's width and revealed on hover;
+ *     d. no text input on the sheet as drawn is under its 5ch, printed per list;
+ *     e. at 1400, at the default size, `text=20` and `text=24`, Detect Magic's
+ *        `1 hour: see below` fits its content box, so its ellipsis does not
+ *        draw, and Arcane Lock's ninety-character Duration passes it, so it does.
  */
 import { fileURLToPath } from 'node:url';
 import { CHROME, launch, loadStaged, wait as sleep } from './cdp.mjs';
@@ -291,15 +307,17 @@ const SWEEP = `(()=>{
  const overlaps=(s)=>{const f=s.querySelector('.sheetsmith-record-fields');if(!f||![...f.children].some(x=>!x.hidden))return false;return s.querySelector('.sheetsmith-record-name').getBoundingClientRect().right>f.getBoundingClientRect().left+0.5;};
  const lines=(fs)=>{const bs=fs.map(f=>f.getBoundingClientRect()).sort((a,b)=>a.top-b.top);let n=0,bottom=-1e9;for(const b of bs){if(b.top>=bottom-1){n++;bottom=b.bottom;}else bottom=Math.max(bottom,b.bottom);}return n;};
  const blocks=[...document.querySelectorAll('.sheetsmith-view .sheetsmith-record-set')].filter(b=>b.querySelector('.sheetsmith-record-summary'));
- const out=blocks.map(b=>({name:b.querySelector('.sheetsmith-record-set-label')?.textContent??'?',em:parseFloat(getComputedStyle(b).fontSize),wrap:[],both:[],overlap:[],stripBad:[],stripName:null,plainName:null,stackedTo:null,stripFrom:null,fit:null}));
+ const out=blocks.map(b=>({name:b.querySelector('.sheetsmith-record-set-label')?.textContent??'?',em:parseFloat(getComputedStyle(b).fontSize),wrap:[],both:[],overlap:[],stripBad:[],texts:0,textShort:[],textMin:null,textFloor:null,textUnder:[],stripName:null,plainName:null,stackedTo:null,stripFrom:null,fit:null}));
  const sweep=(b,each)=>{b.style.flex='none';b.style.justifySelf='start';b.style.maxWidth='none';for(let w=150;w<=1300;w+=0.5){b.style.width=w+'px';void b.offsetWidth;if(each(w))break;}};
  blocks.forEach((b,i)=>{const o=out[i];sweep(b,(w)=>{
   const head=b.querySelector('.sheetsmith-record-strip');const strip=head!==null&&getComputedStyle(head).display!=='none';
   if(strip&&o.stripFrom===null)o.stripFrom=w;
+  for(const t of b.querySelectorAll('.sheetsmith-record-summary .sheetsmith-record-field:not([hidden]) .sheetsmith-record-input-text')){const tw=t.getBoundingClientRect().width,floor=parseFloat(getComputedStyle(t).minWidth);if(o.textMin===null||tw<o.textMin){o.textMin=Math.round(tw*10)/10;o.textFloor=Math.round(floor*10)/10;}if(tw<floor-0.5&&o.textUnder.length<4)o.textUnder.push(w);}
   let stacked=false,bad=false;
   for(const s of b.querySelectorAll('.sheetsmith-record-summary')){const f=s.querySelector('.sheetsmith-record-fields');
    if(getComputedStyle(f).gridRowStart==='2'){stacked=true;continue;}
-   if(strip){if(s.querySelector('.sheetsmith-record-name').getBoundingClientRect().width<96||pastDelete(s))o.stripBad.push(w);if(w===1300)o.stripName=Math.max(o.stripName??0,s.querySelector('.sheetsmith-record-name').getBoundingClientRect().width);continue;}
+   if(strip){if(s.querySelector('.sheetsmith-record-name').getBoundingClientRect().width<96||pastDelete(s))o.stripBad.push(w);
+    for(const t of s.querySelectorAll('.sheetsmith-record-fields > .sheetsmith-record-field:not([hidden]) .sheetsmith-record-input-text')){o.texts++;if(t.getBoundingClientRect().width<parseFloat(getComputedStyle(t).maxWidth)-0.5){o.textShort.push(w);break;}}if(w===1300)o.stripName=Math.max(o.stripName??0,s.querySelector('.sheetsmith-record-name').getBoundingClientRect().width);continue;}
    if(lines([...f.children].filter(x=>!x.hidden))>1||s.querySelector('.sheetsmith-record-name').getBoundingClientRect().width<96||pastDelete(s))bad=true;}
   if(stacked)o.stackedTo=w; if(bad)o.wrap.push(w); if(stacked&&strip)o.both.push(w); return false;});});
  const force=document.createElement('style');force.textContent='.sheetsmith-record-set-box{--sheetsmith-record-stack: initial !important}';document.head.appendChild(force);
@@ -331,8 +349,17 @@ for (const state of [...new Set(['populated', STATE])]) {
 			check(one.fit !== null && past <= PAST_PX, `${at} ${one.name}: (b) stacked no more than 2em past its fit`, `${past}px past`);
 			check(one.both.length === 0, `${at} ${one.name}: (c) never stacked under its strip`, one.both.slice(0, 4).join(','));
 			check(one.overlap.length === 0, `${at} ${one.name}: (d) no name passes its fields`, one.overlap.slice(0, 4).join(','));
+			// h. Every summary text input, at every width and in every regime, is at
+			// least its 5ch floor: printed with the narrowest one met.
+			if (one.textMin !== null) check(one.textUnder.length === 0, `${at} ${one.name}: (h) no summary text input is under its 5ch`, `narrowest ${one.textMin}px against 5ch ${one.textFloor}px${one.textUnder.length ? `, under at ${one.textUnder.join(',')}` : ''}`);
 			if (one.stripFrom !== null) {
 				check(one.stripBad.length === 0, `${at} ${one.name}: (e) under its strip no name is under 96px and no field passes the delete glyph`, one.stripBad.slice(0, 4).join(','));
+				// A text field under the strip is its 14ch input alone, so the strip
+				// must not come in before every one of them is whole: checked only
+				// where the list has one, and printed with how many were measured.
+				if (one.texts > 0) {
+					check(one.textShort.length === 0, `${at} ${one.name}: (g) under its strip every text field is at its 14ch`, `${one.texts} inputs measured${one.textShort.length ? `, short from ${one.textShort[0]} to ${one.textShort.at(-1)}` : ''}`);
+				}
 				check(one.stripName !== null && Math.abs(one.stripName - one.plainName) <= 0.5, `${at} ${one.name}: (f) under its strip a name caps where the plain line's does`, `${one.stripName} against ${one.plainName}`);
 			}
 		}
@@ -491,6 +518,75 @@ for (const [phone, text] of [[false, 0], [false, 24], [true, 0], [true, 24]]) {
 	}
 	console.log(`      ${at}: ${indices.length} scrollers, ${measured} measured scrolled`);
 	if (!phone && text === 0) check(measured > 0, '(10) at 520 at least one scroller is measured scrolled, or this check holds nothing');
+}
+
+// 11. A plain text field's narrow and reveal criteria, in `text-fields` only.
+if (STATE === 'text-fields') {
+	const NARROWEST = `[...document.querySelectorAll('.sheetsmith-view .sheetsmith-record-set')].map(b=>{const ts=[...b.querySelectorAll('.sheetsmith-record-input-text')].filter(t=>t.getClientRects().length>0);if(!ts.length)return null;const ws=ts.map(t=>[t.getBoundingClientRect().width,parseFloat(getComputedStyle(t).minWidth)]);const min=ws.reduce((a,c)=>c[0]<a[0]?c:a);return {name:b.querySelector('.sheetsmith-record-set-label')?.textContent??'?',width:Math.round(min[0]*10)/10,floor:Math.round(min[1]*10)/10}}).filter(Boolean)`;
+	// Where a pointer resting on the input reveals what it holds: scrolled into
+	// view first, since a list box scrolls and a long value sits low in it.
+	const hoverTitle = async (label) => {
+		const at = await evaluate(`(()=>{const t=document.querySelector('.sheetsmith-view input[aria-label=${JSON.stringify(label)}]');if(!t)return null;t.scrollIntoView({block:'center'});const b=t.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2,clipped:t.scrollWidth>t.clientWidth,value:t.value,width:Math.round(b.width*10)/10}})()`);
+		if (at === null) return null;
+		await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+		await sleep(150);
+		const title = await evaluate(`document.querySelector('.sheetsmith-view input[aria-label=${JSON.stringify(label)}]').getAttribute('title')`);
+		await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+		return { ...at, title };
+	};
+	// e. The mark only where the value is cut, at full width at all three type
+	// sizes. A still cannot read whether `text-overflow` drew, so the condition
+	// it draws on is measured: the value's ink, by canvas in the input's own
+	// font, against its content box. Detect Magic's `1 hour: see below` once
+	// passed its 14ch by 0.66px and drew `1 hour: see bel…` beside free space.
+	const MARKED = (label) => `(()=>{const t=document.querySelector('.sheetsmith-view input[aria-label=${JSON.stringify(label)}]');if(!t)return null;const cs=getComputedStyle(t);const c=document.createElement('canvas').getContext('2d');c.font=cs.font;const ink=c.measureText(t.value).width;const content=t.getBoundingClientRect().width-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-parseFloat(cs.borderLeftWidth)-parseFloat(cs.borderRightWidth);return {ellipsis:cs.textOverflow==='ellipsis',over:Math.round((ink-content)*100)/100,marked:cs.textOverflow==='ellipsis'&&ink>content}})()`;
+	for (const text of [0, 20, 24]) {
+		await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1900, deviceScaleFactor: 1, mobile: false });
+		await send('Page.navigate', { url: `file://${root}index.html?surface=sheet&theme=light&state=${STATE}&text=${text}` });
+		await sleep(2500);
+		const at = `1400${text ? ` text=${text}` : ''}`;
+		const near = await evaluate(MARKED('Detect Magic Duration'));
+		check(near !== null && near.ellipsis && !near.marked, `(11e) ${at} Spells: Detect Magic's "1 hour: see below" draws whole, with no mark`, near === null ? 'not found' : `${near.over}px past its content box`);
+		const far = await evaluate(MARKED('Arcane Lock Duration'));
+		check(far !== null && far.marked, `(11e) ${at} Spells: Arcane Lock's ninety-character Duration is marked`, far === null ? 'not found' : `${far.over}px past its content box`);
+	}
+	// d, again at the larger type sizes the sweep runs, at the same 380 sheet.
+	for (const text of [20, 24]) {
+		await send('Emulation.setDeviceMetricsOverride', { width: 480, height: 1900, deviceScaleFactor: 1, mobile: false });
+		await send('Page.navigate', { url: `file://${root}index.html?surface=sheet&theme=light&state=${STATE}&width=380&text=${text}` });
+		await sleep(2500);
+		for (const one of await evaluate(NARROWEST)) {
+			check(one.width >= one.floor - 0.5, `(11d) 380 text=${text} ${one.name}: no text input is under its 5ch`, `narrowest ${one.width}px against 5ch ${one.floor}px`);
+		}
+	}
+	const OPEN_MATERIAL = `document.querySelector('[aria-controls="sheetsmith-record-text_material-0"]').click()`;
+	for (const [width, viewport] of [[0, 1400], [380, 480]]) {
+		await load('light', width, viewport);
+		const at = width === 0 ? '1400' : String(width);
+		// a. Nothing scrolls sideways: every list and its box, measured.
+		const sideways = await evaluate(`[...document.querySelectorAll('.sheetsmith-view .sheetsmith-record-set')].map(b=>({name:b.querySelector('.sheetsmith-record-set-label')?.textContent??'?',parts:[...b.querySelectorAll('.sheetsmith-record-set-box, .sheetsmith-record-set-list')].map(e=>[e.scrollWidth,e.clientWidth])}))`);
+		for (const one of sideways) {
+			check(one.parts.length > 0 && one.parts.every(([sw, cw]) => sw <= cw), `(11a) ${at} ${one.name}: nothing scrolls sideways`, one.parts.map(([sw, cw]) => `${sw}/${cw}`).join(' '));
+		}
+		// d. No text input under its 5ch, on the sheet as drawn, printed per list.
+		const narrowest = await evaluate(NARROWEST);
+		for (const one of narrowest) {
+			check(one.width >= one.floor - 0.5, `(11d) ${at} ${one.name}: no text input is under its 5ch`, `narrowest ${one.width}px against 5ch ${one.floor}px`);
+		}
+		// b. The ninety-character Duration, clipped, and revealed whole on hover.
+		const long = await hoverTitle('Arcane Lock Duration');
+		check(long !== null && long.clipped && long.title === long.value, `(11b) ${at} Spells: a pointer on Arcane Lock's clipped Duration reveals all of it`, long === null ? 'not found' : `${long.value.length} characters in ${long.width}px, clipped ${long.clipped}`);
+		// c. The opened Material: whole at 1400, and at 380 shrunk to the body and
+		// revealed on hover.
+		await evaluate(OPEN_MATERIAL);
+		await sleep(250);
+		const material = await hoverTitle('Revivify Material');
+		check(
+			material !== null && (width === 0 ? !material.clipped && material.title === null : material.clipped && material.title === material.value),
+			`(11c) ${at} Material components: the opened Material ${width === 0 ? 'shows whole and carries no reveal' : 'is clipped to the body and revealed on hover'}`,
+			material === null ? 'not found' : `${material.value.length} characters in ${material.width}px, clipped ${material.clipped}`,
+		);
+	}
 }
 
 await browser.close();

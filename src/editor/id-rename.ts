@@ -57,9 +57,12 @@ export interface IdRenamed {
 export type IdRename = IdRenamed | { error: string };
 
 /** Where an expression sits, which decides what can shadow a name in it. */
-type SiteKind =
-	/** A component's own declared formula, read in that component's scope. */
-	| { kind: 'component'; config: ComponentConfig }
+export type SiteKind =
+	/**
+	 * A component's own declared formula, read in that component's scope.
+	 * `path` is the config path it sits at, which names the field holding it.
+	 */
+	| { kind: 'component'; config: ComponentConfig; path: readonly string[] }
 	/** A definition's amount or condition, read in each enrolling row's scope. */
 	| { kind: 'definition'; name: string }
 	/** A function's body, read with its own parameters nearest. */
@@ -68,7 +71,7 @@ type SiteKind =
 	| { kind: 'name' };
 
 /** One text the rename may rewrite, and how to put the rewrite back. */
-interface Site {
+export interface Site {
 	where: SiteKind;
 	source: string;
 	local: ReadonlySet<string>;
@@ -92,8 +95,12 @@ function cloneOf(layout: Layout): { clone: Layout } | { error: string } {
 /**
  * Every text the rename reaches, in walk order: each component's formulas, then
  * the modifier definitions, the promoted fields and the function library.
+ *
+ * **Exported on its second consumer** (`docs/PATTERNS.md` §1): the JSON view's
+ * Apply names every site still reading an id the edit removed
+ * (`editor/json-apply.ts`), and "which sites read an id" has one answer.
  */
-function sitesOf(layout: Layout): Site[] {
+export function sitesOf(layout: Layout): Site[] {
 	const sites: Site[] = [];
 	for (const { config } of walkLayout(layout.components)) {
 		const definition = getComponent(config.type);
@@ -101,8 +108,8 @@ function sitesOf(layout: Layout): Site[] {
 		// nothing on it is known to be an expression.
 		if (definition === undefined) continue;
 		const local = localNames(config, definition);
-		visitFormulaFields(definition, config, (source, replace) =>
-			sites.push({ where: { kind: 'component', config }, source, local, replace }),
+		visitFormulaFields(definition, config, (source, replace, path) =>
+			sites.push({ where: { kind: 'component', config, path }, source, local, replace }),
 		);
 	}
 	const text = (
@@ -159,8 +166,8 @@ function sitesOf(layout: Layout): Site[] {
 	return sites;
 }
 
-/** The references in a site that name `id`. */
-function readsOf(site: Site, id: string): ComponentReference[] {
+/** The references in a site that name `id`. Exported beside `sitesOf`. */
+export function readsOf(site: Site, id: string): ComponentReference[] {
 	return (componentReferences(site.source, site.local) ?? []).filter(
 		(reference) => reference.id === id,
 	);
@@ -176,8 +183,8 @@ function lookedUp(reference: ComponentReference): boolean {
 	return reference.slot !== true && reference.walkedBy === undefined;
 }
 
-/** How a sentence names where a site lives. */
-function siteName(where: SiteKind): string {
+/** How a sentence names where a site lives. Exported beside `sitesOf`. */
+export function siteName(where: SiteKind): string {
 	switch (where.kind) {
 		case 'component':
 			return where.config.label;

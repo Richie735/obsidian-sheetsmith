@@ -11,22 +11,10 @@
 
 import { encodeComponentCopy } from '../src/parse/component-clipboard';
 import type { ComponentConfig } from '../src/types';
+import type { Sample } from '../src/standalone/sample';
 import { entryConfig } from '../src/test/palette-entry';
 
-export interface Sample {
-	config: ComponentConfig;
-	/** Section body as it would appear in a character note. */
-	body: string | null;
-	/**
-	 * Section bodies for the components inside this one, by component id.
-	 *
-	 * A container has no section of its own, and its children's sections are
-	 * ordinary `##` headings in the same flat note — so they are keyed by id
-	 * here for the reason the harness keys everything else by id: a layout edit
-	 * must never lose a stored value.
-	 */
-	children?: Record<string, string | null>;
-}
+export type { Sample };
 
 /** The populated sheet: every component holding plausible values. */
 export const SAMPLES: Sample[] = [
@@ -4342,8 +4330,10 @@ export function recordGroupSamples(): Sample[] {
  * wide with the strip of field names over a text column and the odd values a
  * hand-edited note can hold (a colon, a link, ninety characters). Row 6: a Pool
  * under each. Row 7: Homebrew in the body (the key inside the opened record), and
- * the two half-valid configurations, a text field with no Group by and a second
- * text field. Row 10: a Tab set holding a text-keyed list.
+ * the two configurations that drew an error until a record could hold any text
+ * field (`docs/features/record-set-text-fields.md`): a text field with no Group
+ * by, and a key beside a second text field. Row 10: a Tab set holding a
+ * text-keyed list.
  */
 export function textGroupSamples(): Sample[] {
 	const record = (name: string, fence: string[] | null, prose = ''): string =>
@@ -4456,7 +4446,7 @@ export function textGroupSamples(): Sample[] {
 			config: {
 				id: 'bad_text_plain',
 				type: 'record-set',
-				label: 'Text with no Group by',
+				label: 'Text, ungrouped',
 				position: { col: 7, row: 7, width: 3, height: 3 },
 				recordName: 'Feature',
 				fields: [{ key: 'Class' }],
@@ -4467,7 +4457,7 @@ export function textGroupSamples(): Sample[] {
 			config: {
 				id: 'bad_text_second',
 				type: 'record-set',
-				label: 'Two text fields',
+				label: 'A key and a second text field',
 				position: { col: 10, row: 7, width: 3, height: 3 },
 				recordName: 'Feature',
 				groupBy: 'Class',
@@ -4525,6 +4515,138 @@ export function textGroupSamples(): Sample[] {
 				].join('\n'),
 				text_tabbed_note: '\nA second tab, so this is a real tab set.\n',
 			},
+		},
+	];
+}
+
+/**
+ * **Text fields on a record** (`docs/features/record-set-text-fields.md`): five
+ * lists, each a different case, on a sheet of their own.
+ *
+ * Rows 1-4: Spells, grouped by a numeric Level, with three plain text fields
+ * and a toggle, over the hand-edited values the spec names (a blank Duration,
+ * `Range: [[Self]]`, ninety characters, `1 hour: see below`). Rows 5-8: Spells
+ * headed, the same three under the strip with Prepared. Rows 9-11: Two headed,
+ * Range and Duration alone under the strip, the list that broke at 424, six
+ * columns wide so its threshold can be crossed; and Skills, a ring and a
+ * Specialty, four wide. Rows 12-14: Material components, three toggles on the
+ * line and a long Material placed in the body.
+ */
+export function textFieldSamples(): Sample[] {
+	const record = (name: string, fence: string[], prose = ''): string =>
+		[`### ${name}`, '```sheet', ...fence, '```', prose, ''].join('\n');
+	// Ninety characters exactly, the spec's long hand-edited Duration.
+	const longDuration =
+		'Until dispelled, or until the caster takes a long rest or a short rest, whichever is first';
+	const spells = [
+		record('Bless', ['Level: 1', 'Casting time: 1 action', 'Range: 30 feet', 'Duration: 1 minute', 'Concentration: yes']),
+		record('Shield', ['Level: 1', 'Casting time: 1 reaction', 'Range: Self', 'Duration: 1 round', 'Concentration: no']),
+		record('Fireball', ['Level: 3', 'Casting time: 1 action', 'Range: 150 feet', 'Duration: Instantaneous', 'Concentration: no']),
+		record('Mage Armour', ['Level: 1', 'Casting time: 1 action', 'Range: Touch', 'Duration: ', 'Concentration: no']),
+		record('Misty Step', ['Level: 2', 'Casting time: 1 bonus action', 'Range: [[Self]]', 'Duration: Instantaneous', 'Concentration: no']),
+		record('Arcane Lock', ['Level: 2', 'Casting time: 1 action', 'Range: Touch', `Duration: ${longDuration}`, 'Concentration: no']),
+		record('Detect Magic', ['Level: 1', 'Casting time: 1 action', 'Range: Self', 'Duration: 1 hour: see below', 'Concentration: yes']),
+	];
+	const headedSpells = (prepared: boolean): string[] =>
+		spells.slice(0, 4).map((one) =>
+			one
+				.replace(/Level: \d\n/, '')
+				.replace(/Concentration: (yes|no)/, prepared ? 'Prepared: $1' : ''),
+		);
+	return [
+		{
+			config: {
+				id: 'text_spells',
+				type: 'record-set',
+				label: 'Spells',
+				position: { col: 1, row: 1, width: 12, height: 4 },
+				recordName: 'Spell',
+				groupBy: 'Level',
+				fields: [
+					{ key: 'Level', type: 'number', max: 9 },
+					{ key: 'Casting time' },
+					{ key: 'Range' },
+					{ key: 'Duration' },
+					{ key: 'Concentration', type: 'toggle' },
+				],
+			} as ComponentConfig,
+			body: ['', ...spells].join('\n'),
+		},
+		{
+			config: {
+				id: 'text_spells_headed',
+				type: 'record-set',
+				label: 'Spells, headed',
+				position: { col: 1, row: 5, width: 12, height: 4 },
+				recordName: 'Spell',
+				fieldHeadings: true,
+				fields: [
+					{ key: 'Casting time' },
+					{ key: 'Range' },
+					{ key: 'Duration' },
+					{ key: 'Prepared', type: 'toggle' },
+				],
+			} as ComponentConfig,
+			body: ['', ...headedSpells(true)].join('\n'),
+		},
+		{
+			config: {
+				id: 'text_two_headed',
+				type: 'record-set',
+				label: 'Two headed',
+				position: { col: 1, row: 9, width: 6, height: 3 },
+				recordName: 'Spell',
+				fieldHeadings: true,
+				fields: [{ key: 'Range' }, { key: 'Duration' }],
+			} as ComponentConfig,
+			body: [
+				'',
+				...headedSpells(false).map((one) =>
+					one.replace(/Casting time: [^\n]*\n/, '').replace(/\n\n```/, '\n```'),
+				),
+			].join('\n'),
+		},
+		{
+			config: {
+				id: 'text_skills',
+				type: 'record-set',
+				label: 'Skills',
+				position: { col: 7, row: 9, width: 4, height: 3 },
+				recordName: 'Skill',
+				fields: [
+					{ key: 'Rank', type: 'level', levels: ['Untrained', 'Trained', 'Expert'] },
+					{ key: 'Specialty' },
+				],
+			} as ComponentConfig,
+			body: [
+				'',
+				record('Athletics', ['Rank: 1', 'Specialty: Climbing']),
+				record('Performance', ['Rank: 2', 'Specialty: Lute']),
+				record('Stealth', ['Rank: 0', 'Specialty: ']),
+				record('Arcana', ['Rank: 1', 'Specialty: Planar lore']),
+				record('Survival', ['Rank: 0', 'Specialty: Tracking']),
+			].join('\n'),
+		},
+		{
+			config: {
+				id: 'text_material',
+				type: 'record-set',
+				label: 'Material components',
+				position: { col: 1, row: 12, width: 8, height: 3 },
+				recordName: 'Spell',
+				fields: [
+					{ key: 'V', type: 'toggle' },
+					{ key: 'S', type: 'toggle' },
+					{ key: 'M', type: 'toggle' },
+					{ key: 'Material', placement: 'body' },
+				],
+			} as ComponentConfig,
+			body: [
+				'',
+				record('Revivify', ['V: yes', 'S: yes', 'M: yes', 'Material: a diamond worth at least 300 gp, which the spell consumes'], 'You touch a creature that has died within the last minute.'),
+				record('Identify', ['V: yes', 'S: yes', 'M: yes', 'Material: a pearl worth at least 100 gp and an owl feather']),
+				record('Shield', ['V: yes', 'S: yes', 'M: no', 'Material: ']),
+			].join('\n'),
 		},
 	];
 }
@@ -6613,6 +6735,103 @@ export function groupTargetSamples(variant: GroupTargetVariant): Sample[] {
 				...(variant === 'errors'
 					? ['| Jack of All Trades | yes | @skill += 1 where: Training == 0 |']
 					: []),
+			].join('\n'),
+		},
+	];
+}
+
+/**
+ * Round Tracks, one card per state a segment can be drawn in
+ * (`docs/features/track-segment-shape.md`, Held by eye). Every Track but the two
+ * square ones takes `shape: 'round'`, so the round and the square of the same
+ * run sit side by side and can be measured against each other:
+ *
+ * - **Round** and **Square**: five at 2, full circles beside empty ones, and the
+ *   square run of the same count, which must be the same length (state 6).
+ * - **Round (two marks)** and **Square (two marks)**: the pill against the
+ *   square segment it replaces, one and a half lit, same width (states 1, 6).
+ * - **Round (four marks)**: four pills of four marks at 6, the second half lit;
+ *   the `hold` view presses it to draw the pending ghost past the fill (state 1).
+ * - **Round (granted)**: `3 + mod.self` with the Talisman's two, at 4, so the
+ *   granted tail of two dashed circles follows a wider join, one lit (state 2).
+ * - **Round (shackled)**: `5 + mod.self` with the Shackles' −2, holding 4, so one
+ *   slashed filled circle and one slashed empty one (state 3).
+ * - **Round (over)** and **Round (far)**: a `count: 3` run holding 5, two over;
+ *   and one holding 150, whose over part is the `+147` pill (state 3).
+ * - **Round (named)**: levels carrying `E` and `☠`, at 2, so the `E` is on a lit
+ *   circle and the `☠` on an empty one, for the ink measurement (state 4).
+ * - **Round (harm)**: six at 4, deepening toward the last circle (state 5).
+ * - **Death saves**: the row set the recipe draws, successes progress and
+ *   failures harm, the class on both runs.
+ * - **Inspiration**: a checkbox, one segment of one mark, beside Death saves, so
+ *   the level ring and a round run are seen together. It carries
+ *   `shape: 'round'` too, which a flag does not read: the ring is a ring either
+ *   way.
+ */
+export function roundTrackSamples(): Sample[] {
+	const fence = (...lines: string[]) => ['```sheet', ...lines, '```'].join('\n');
+	const run = (
+		id: string,
+		label: string,
+		col: number,
+		row: number,
+		config: Record<string, unknown>,
+		value: string,
+		round = true,
+	): Sample => ({
+		config: {
+			id,
+			type: 'track',
+			label,
+			position: { col, row, width: 4, height: 1 },
+			...(round ? { shape: 'round' } : {}),
+			...config,
+		},
+		body: fence(`value: ${value}`),
+	});
+	return [
+		run('round_plain', 'Round', 1, 1, { count: 5 }, '2'),
+		run('square_plain', 'Square', 5, 1, { count: 5 }, '2', false),
+		run('round_two_marks', 'Round (two marks)', 9, 1, { count: 3, marks: 2 }, '3'),
+		run('square_two_marks', 'Square (two marks)', 1, 2, { count: 3, marks: 2 }, '3', false),
+		run('round_quartered', 'Round (four marks)', 5, 2, { count: 4, marks: 4 }, '6'),
+		run('round_granted', 'Round (granted)', 9, 2, { count: '3 + mod.self' }, '4'),
+		run('round_shackled', 'Round (shackled)', 1, 3, { count: '5 + mod.self' }, '4'),
+		run('round_over', 'Round (over)', 5, 3, { count: 3 }, '5'),
+		run('round_far', 'Round (far)', 9, 3, { count: 3 }, '150'),
+		run('round_named', 'Round (named)', 1, 4, { levels: ['Rested', 'Tired:E', 'Spent', 'Dead:☠'] }, '2'),
+		run('round_harm', 'Round (harm)', 5, 4, { count: 6, sense: 'harm' }, '4'),
+		{
+			config: {
+				id: 'round_death_saves',
+				type: 'track',
+				label: 'Death saves',
+				position: { col: 9, row: 4, width: 4, height: 2 },
+				shape: 'round',
+				count: 3,
+				rows: [
+					{ key: 'successes', name: 'Successes', sense: 'progress' },
+					{ key: 'failures', name: 'Failures', sense: 'harm' },
+				],
+			} as unknown as ComponentConfig,
+			body: fence('successes: 1', 'failures: 2'),
+		},
+		run('round_inspiration', 'Inspiration', 5, 5, { count: 1 }, 'yes'),
+		{
+			config: {
+				id: 'round_gear',
+				type: 'table',
+				label: 'Worn items',
+				position: { col: 1, row: 5, width: 4, height: 2 },
+				rowHeader: 'Worn',
+				openRows: true,
+				columns: [{ key: 'Modifiers', type: 'modifier', hideHeading: true }],
+			} as ComponentConfig,
+			body: [
+				'| Worn | Modifiers |',
+				'| --- | --- |',
+				'| Talisman of Endurance | round_granted.count += 2 |',
+				'| Shackles | round_shackled.count += -2 |',
 			].join('\n'),
 		},
 	];

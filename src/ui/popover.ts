@@ -74,6 +74,11 @@ let openEl: HTMLElement | null = null;
 let teardown: (() => void) | null = null;
 let counter = 0;
 
+/** Whether a popover is open, which a view's own Escape asks before acting. */
+export function popoverOpen(): boolean {
+	return openEl !== null;
+}
+
 /** Close whatever is open, and unhook everything it registered. */
 export function closePopover(): void {
 	teardown?.();
@@ -111,8 +116,18 @@ export function showPopover(anchor: HTMLElement, text: string): void {
 	placeAnchored(el, anchor);
 
 	const dismiss = () => closePopover();
+	/*
+	 * **An Escape spent closing the bubble goes no further.** Stopped and its
+	 * default cancelled here, in capture on the document, so a listener further
+	 * down — a view's own Escape, such as a sheet leaving a snapshot compare
+	 * (`docs/features/snapshot-compare.md` § The banner) — never sees the same
+	 * key and acts on it as well. Right without that caller: one key, one effect.
+	 */
 	const onKey = (event: KeyboardEvent) => {
-		if (event.key === 'Escape') dismiss();
+		if (event.key !== 'Escape') return;
+		event.stopPropagation();
+		event.preventDefault();
+		dismiss();
 	};
 	// The next press anywhere, a scroll, or Escape. Capture, so a press that
 	// something else swallows still counts as "the user moved on".

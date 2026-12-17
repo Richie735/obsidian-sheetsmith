@@ -427,17 +427,12 @@ export type InstallResult =
  * ours (`docs/PATTERNS.md` §4). One name because that is all a guard test over
  * the copies could ever assert — that they still say the same thing.
  *
- * **Private, with twelve anonymous copies of the same ternary outside this
- * file, and that is a known gap rather than an oversight.** They stand in
- * `characters.ts`, `parse/character.ts`, `parse/layout.ts`,
- * `formula/functions.ts`, `view/sheet-view.ts` and `editor/layout-editor.ts` —
- * four in that last one, and this module's arrival removed a thirteenth from it.
- * A shared module would be the §1-consistent answer and would have to live
- * outside `parse/` and `formula/` reach, importing nothing from `obsidian`
- * (Constraint 5), which is easy; what it costs is a pass over six files that
- * this feature has no business editing. So the extraction stops at the file that
- * needed it, and the ledger is here rather than nowhere: the row belongs in
- * `docs/BACKLOG.md` § Patterns, waiting on a pass that does only that.
+ * **Private for now, and the move is recorded rather than forgotten.** The
+ * shared module exists, `src/error-message.ts`'s `messageOf`, which imports
+ * nothing and so may serve `parse/` and `formula/` too (Constraint 5). This
+ * copy and the anonymous ternaries in eleven other files take it in the pass the
+ * `docs/BACKLOG.md` § Patterns row "The thrown-message ternary is spelled
+ * outside its shared module" names, one that does only that.
  */
 function reason(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);

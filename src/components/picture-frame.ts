@@ -51,6 +51,22 @@ import { parseEmbed } from '../parse/wikilink';
 import { spellcheckWhileFocused } from '../ui/spellcheck';
 import { EMBED_PLACEHOLDER, embedRefusal } from './embed-rule';
 
+/**
+ * The three ways a picture fills its frame, as a layout stores them, and the
+ * word the layout editor's **Fit** menu shows for each. Image and Passport
+ * declare the same field, so the words live with the frame both draw through:
+ * two copies of a menu's words is a menu that says Fitted on one component
+ * and something else on the other. The stored values are the CSS words, and
+ * the menu words are the ones each field's description explains.
+ */
+export const PICTURE_FITS = ['contain', 'cover', 'stretch'] as const;
+
+export const PICTURE_FIT_LABELS: Readonly<Record<(typeof PICTURE_FITS)[number], string>> = {
+	contain: 'Fitted',
+	cover: 'Cropped',
+	stretch: 'Stretched',
+};
+
 /** What the caller's stylesheet calls each of the three elements drawn here. */
 export interface PictureFrameClasses {
 	/** The frame: the picture, or the reason there is none. */

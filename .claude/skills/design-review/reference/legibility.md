@@ -20,6 +20,15 @@ a change touches a colour, a state mark, a control's size, or grid placement.
 > The HIG describes native apps on Apple hardware. Plenty of it does not
 > transfer to a plugin drawing DOM inside someone else's app, and §7 records
 > what was deliberately left out so the question is not reopened every pass.
+>
+> The WCAG 2.2 criteria named in §3, §4 and §5 (2.4.11, 2.4.13, 1.4.12, 2.5.7,
+> 2.5.8) are restated from the W3C Recommendation and its Understanding
+> documents, listed in `AGENTS.md` § References. They reached this file through
+> **nextlevelbuilder/ui-ux-pro-max-skill** (`data/ux-guidelines.csv` rows
+> 100–116), MIT, Copyright (c) 2024 Next Level Builder. The pixel-sampling method
+> in §3 and the graded target check in §5 are adapted from **Leonxlnx/taste-skill**
+> (`assets/backgrounds/check.mjs`, `scripts/consistency.mjs`), MIT, Copyright (c)
+> 2026 Leonxlnx. Both licences require their copyright notice to be kept.
 
 ---
 
@@ -110,6 +119,29 @@ values out of `harness/obsidian.generated.css`, run the mix the stylesheet
 declares, and compute the ratio. A ten-line script beats reading a swatch, and
 the result is a number a finding can quote.
 
+**Sample the pixels when the variables cannot answer.** A community theme, a
+snippet, or a fill stacked on a tinted row can put a background under the text
+that no single variable describes. Then measure the shot itself: cut the area
+behind the text into 8px blocks, average each block, and take the **worst**
+block's ratio against the text colour. The average over the whole area hides
+the one corner where a gradient or tint drops below the bar. Quote which method
+produced the number.
+
+**Focus has a contrast bar too.** WCAG 2.4.13 (Focus Appearance) asks for an
+indicator at least as large as a 2px outline around the control, at 3:1 between
+its focused and unfocused pixels. That criterion is AAA, so treat it as the
+target rather than a pass/fail line; the AA requirement is that focus is visible
+at all (2.4.7). Measure it against the unfocused render of the same control, not
+against the page, since a ring that matches the hover state tells the keyboard
+user nothing.
+
+**Focus must not hide behind something pinned.** WCAG 2.4.11 (Focus Not
+Obscured, AA): a focused control may not be entirely covered by content the
+plugin draws over the sheet. The snapshot banner and any other pinned bar are
+the cases to check. Tab down the sheet with the bar showing and confirm each
+control stays at least partly in view; `scroll-padding` on the scroll container
+is the usual fix.
+
 **Where a failure is not the plugin's to fix.** The plugin writes no literal
 colours (UI.md §1), so a pair inherited whole from the host — `--text-on-accent`
 on `--interactive-accent` — fails or passes as the host and the user's chosen
@@ -140,6 +172,21 @@ Two things follow for a sheet:
   not. `harness:shot` renders `sheet-large-text` for this; before it existed
   that commitment had never been looked at.
 
+Then two ways text gets lost that size alone does not catch:
+
+- **Text-spacing overrides (WCAG 1.4.12, AA).** Nothing may be clipped or
+  overlap when a user sets line height to 1.5 times the font size, paragraph
+  spacing to 2 times, letter spacing to 0.12em and word spacing to 0.16em. A box
+  with a fixed height and `overflow: hidden` is the usual failure. A cell, chip
+  or label needs a height that follows its content.
+- **Long tokens and essential text.** A long name, formula or URL must wrap
+  rather than push the grid sideways: `min-inline-size: 0` on the flex or grid
+  child and `overflow-wrap: anywhere` on the token, not `word-break: break-all`
+  on prose. Names, actions and errors are never cut to an ellipsis with no way
+  to reach the full text; a hover-only `title` is not a way, since touch and
+  keyboard users cannot reach it. A row of chips wraps, or hides its overflow
+  behind a `+n` that is itself a control.
+
 ---
 
 ## 5. Target size, and the gap beside it
@@ -164,6 +211,31 @@ below, so it does not, and `.sheetsmith-track-flags` keeps its row-gap wider
 than the target reaches instead. **When a target cannot grow, the gap has to.**
 A new stacked control inherits that obligation, and a review that checks the
 target without checking the gap has checked half of it.
+
+**The WCAG floor is lower, and it puts a number on the gap.** WCAG 2.5.8
+(Target Size Minimum, AA) asks for 24x24 CSS px. A smaller target still passes
+if a 24px circle centred on it overlaps no other target and no other target's
+circle. That is "when a target cannot grow, the gap has to" turned into a
+geometric test. The HIG numbers above are the comfort bar; 2.5.8 is the line
+that must not be crossed.
+
+To triage a shot, grade each target rather than marking everything under 44px:
+
+| Target | Grade |
+| --- | --- |
+| Under 32px tall or 24px wide, with another target less than 8px away | Finding: a fingertip lands on the wrong one |
+| Under 44px tall, isolated | Note, not a finding |
+| A transparent `::before` or `::after` extending the box | Counts towards the size, as the ring's does |
+
+### Dragging needs a single-pointer alternative
+
+WCAG 2.5.7 (Dragging Movements, AA): anything done by dragging must also be
+possible with single taps or clicks, with no drag at all. **A keyboard route does not
+satisfy this**, because the criterion is about people who can point but cannot
+hold and move. A scrub, a throw or a drag-to-reorder needs a tap-based way to
+reach the same result: a step on tap, a stepper beside the control, or tap-to-
+select then tap-to-place. Check each gesture in `src/interaction/` against it,
+and name the single-pointer route in the finding, or its absence.
 
 ---
 
@@ -232,7 +304,7 @@ Measured against Obsidian's defaults (`--font-ui-small: 13px`,
   horizontally, giving **28.8 x 36.8px**, and **36.6 x 44.6px** coarse. That
   clears macOS's 28pt default on a pointer and falls about 7px short of 44pt
   vertically under a finger, which is the vertical constraint §5 describes
-  rather than an oversight.
+  rather than an oversight. Both sizes clear WCAG 2.5.8's 24px outright.
 - **Five `color-mix` sites**, all in `sheet.css`: the ring fill and its hover
   pair, the armed delete button, the arming row tint, and Track's harm ramp.
   Every one mixes towards a background variable, none towards a literal.

@@ -43,6 +43,8 @@ neither is contradicted.**
 
 ### Scope of the reversal: only as the group key
 
+*Since widened to any number of text fields: `docs/features/record-set-text-fields.md`.*
+
 **`text` is legal for exactly one field of a Record set: the one `groupBy` names.**
 Any other `text` field, typeless fields included, is still the configuration error,
 with a message that now names the way out. This is the narrower of the two readings
@@ -677,7 +679,8 @@ implementation and every round of findings.
   which field a list groups by.** Rejected by the owner; the first changes the note
   format and makes the player create a group before using it.
 - **Text anywhere else in a Record set**, and **Table.** The narrow scope above; a
-  second text field has no consumer.
+  second text field has no consumer. *Since widened to any number of text fields:
+  `docs/features/record-set-text-fields.md`.*
 - **Bulk rename.** A rename is retyping each record, with the suggestion list making
   each one a pick. **The trigger to build a bulk rename:** a reported complaint, or a
   shipped starter layout whose text key routinely holds **12 or more records per

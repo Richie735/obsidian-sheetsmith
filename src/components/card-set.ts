@@ -10,6 +10,7 @@ import { referencesName } from '../formula/expression';
 import { entryLabel } from '../formula/name-label';
 import { readFenced, writeFenced } from '../parse/fenced';
 import {
+	CompareMark,
 	ComponentConfig,
 	ComponentDefinition,
 	ReadResult,
@@ -18,6 +19,8 @@ import {
 	showsOwnLabel,
 } from '../types';
 import { renderCardFace, toDerived } from './card-face';
+import { mergeAddedParts } from './compare-merge';
+import { stampComparePart } from './compare-part';
 import { effectiveReading } from './effective-value';
 import {
 	memberGroupsFault,
@@ -87,6 +90,12 @@ export interface CardSetData {
 	values: Record<string, string>;
 }
 
+/**
+ * What Alignment's and Label position's menus call the three edges, one map for
+ * both so the two menus cannot name the same edge two ways.
+ */
+const ALIGN_LABELS = { start: 'Start', center: 'Center', end: 'End' } as const;
+
 export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 	type: 'card-set',
 	description: 'A row of cards, one per named value, under one heading and one shared formula.',
@@ -113,29 +122,30 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 					"An entry's own groups are the ones its number is in. A modifier aimed at any of them changes that entry, and its breakdown names the group.",
 			},
 			description:
-				'Each key is the entry name in the note and the abbreviation on the card. Order is display order. Renaming a key moves that entry in every note on this layout.',
+				'Each key is the entry\'s name in the note and is shown on its card, as an abbreviation where the entry has a "Full name". Order is display order. Renaming a key moves that entry in every note on this layout.',
 		},
 		{
 			key: 'derived',
 			kind: 'formula',
 			label: 'Derived',
 			description:
-				'Formula computed per entry, where "value" is that entry\'s value, e.g. floor((value - 10) / 2).',
+				'A formula worked out for each entry, reading that entry\'s value as "value", such as floor((value - 10) / 2). Its result is each card\'s large number, and the value moves to a small field under it.',
 		},
 		{
 			key: 'effective',
 			kind: 'formula',
 			label: 'Effective value',
 			description:
-				'What the small value pill reads once modifiers are applied, e.g. value + mod.self. Leave blank and it reads the stored number. Editing the pill always edits the stored number, whatever this shows.',
+				'What each stored value shows once modifiers apply, such as value + mod.self. Focusing a field shows the stored number again, so typing always changes the stored number.',
 		},
 		{
 			key: 'direction',
 			group: 'Appearance',
 			kind: 'select',
 			label: 'Direction',
-			description: 'How the cards flow.',
+			description: '"Horizontal" sets the cards side by side, and "Vertical" stacks them one above another.',
 			options: ['horizontal', 'vertical'],
+			optionLabels: { horizontal: 'Horizontal', vertical: 'Vertical' },
 		},
 		{
 			key: 'sizing',
@@ -143,16 +153,18 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			kind: 'select',
 			label: 'Card sizing',
 			description:
-				'Fill spreads cards across the width; fixed sizes them one per grid unit of the component\'s width.',
+				'"Fill" spreads the cards across the component\'s width. "Fixed" gives each card one grid column\'s width, or 110px in a vertical set, and "Alignment" places them.',
 			options: ['fill', 'fixed'],
+			optionLabels: { fill: 'Fill', fixed: 'Fixed' },
 		},
 		{
 			key: 'align',
 			group: 'Appearance',
 			kind: 'select',
 			label: 'Alignment',
-			description: 'How the fixed-width cards align in the component.',
+			description: 'Where in the component the fixed-width cards gather: at the "Start", "Center" or "End". The set\'s name follows it while "Label position" is "Auto".',
 			options: ['start', 'center', 'end'],
+			optionLabels: ALIGN_LABELS,
 			visibleWhen: { key: 'sizing', equals: 'fixed' },
 		},
 		{
@@ -160,7 +172,7 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Hide label',
-			description: 'Hide the set\'s name above the cards.',
+			description: "Leaves the set's name off the sheet.",
 			default: false,
 		},
 		{
@@ -169,7 +181,7 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			kind: 'select',
 			label: 'Label position',
 			description:
-				'Where the set\'s name sits above the cards. Auto follows the cards\' own alignment.',
+				'Where the set\'s name sits above the cards. "Auto" follows the cards\' "Alignment", or the start while the cards fill the width.',
 			// "auto" is the first option, and the editor stores a config key
 			// only when it differs from the first — so the absent key means
 			// "follow the cards", and picking "start" stores "start" and
@@ -177,13 +189,14 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			// would delete the key and render as auto, leaving the dropdown
 			// reading one thing and the sheet showing another.
 			options: ['auto', 'start', 'center', 'end'],
+			optionLabels: { auto: 'Auto', ...ALIGN_LABELS },
 		},
 		{
 			key: 'hideValue',
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Hide values',
-			description: 'Show only the derived results.',
+			description: 'Shows only the "Derived" results. Does nothing without it, since the values are then the only numbers on the cards.',
 			default: false,
 		},
 		{
@@ -191,7 +204,7 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			group: 'Appearance',
 			kind: 'boolean',
 			label: 'Signed',
-			description: 'Prefix non-negative derived numbers with "+".',
+			description: 'Shows a "+" before each derived number of 0 or more.',
 			default: true,
 		},
 	],
@@ -310,6 +323,36 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 		return writeFenced(body, new Map(Object.entries(data.values)));
 	},
 
+	/*
+	 * Each card is a box of its own, so a compare marks only the cards whose
+	 * stored value differs, keyed by the fenced key they are stamped with, and
+	 * never a derived number (`docs/features/snapshot-compare.md` § The marks).
+	 * **A card only today's layout declares is merged in**, empty and dimmed,
+	 * where today's list puts it: a card set has no per-card formula, so there
+	 * is nothing of it to take off, and its value is absent from the snapshot,
+	 * so it draws empty with no special case.
+	 */
+	compare(then, now, frozen, today) {
+		const marks: CompareMark[] = [];
+		for (const entry of frozen.entries ?? []) {
+			const was = then?.values[entry.key] ?? '';
+			const is = now?.values[entry.key] ?? '';
+			if (was !== is) marks.push({ part: entry.key, kind: 'changed', now: is });
+		}
+		const { merged, added } = mergeAddedParts(
+			frozen.entries ?? [],
+			today.entries ?? [],
+			(entry) => entry.key,
+			(entry) => entry,
+		);
+		for (const key of added) marks.push({ part: key, kind: 'layout-added', now: null });
+		return {
+			drawConfig: added.length === 0 ? frozen : { ...frozen, entries: merged },
+			draw: then,
+			marks,
+		};
+	},
+
 	render(container, config, data, context): void {
 		container.replaceChildren();
 
@@ -422,6 +465,8 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 			/** What the note says for this entry, which is what its breakdown is about. */
 			const stored = derivedFor(entry.key)(values[entry.key] ?? '');
 			const card = strip.createDiv();
+			// The place a compare marks this card by, and where its name sits.
+			stampComparePart(card, entry.key);
 			renderCardFace(card, {
 				title: entry.name ?? entry.key,
 				publishes: `${config.id}.${entry.key}`,

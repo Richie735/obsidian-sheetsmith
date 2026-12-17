@@ -287,6 +287,37 @@ if (MAIN) mkdirSync(outDir, { recursive: true });
 const SHEET_FRAME = '1400,8800';
 
 /**
+ * The snapshots modal's states (`harness/snapshot-pane.ts`'s
+ * `SNAPSHOT_MODAL_STATES`), each shot four ways: light and dark at a laptop's
+ * 1000 by 700, and light and dark at a true 380px phone viewport. The phone's
+ * height is 800 so the many-snapshot timeline still scrolls under the top bar.
+ */
+const SNAPSHOT_MODAL_SHOTS = [
+	'empty',
+	'one',
+	'many',
+	'long',
+	'focus',
+	'create',
+	'writing',
+	'error',
+	'deleted',
+	'deleted-last',
+	'from-snapshot',
+	'delete',
+].flatMap((state) => {
+	const name = state === 'delete' ? 'delete-standin' : state;
+	const query = (theme) => `surface=snapshot&theme=${theme}&modal=${state}&bar=off`;
+	const hover = state === 'focus' ? { hover: '.sheetsmith-snapshots-row:first-child' } : {};
+	return [
+		{ name: `snapshot-modal-${name}-light`, query: query('light'), size: '1000,700', ...hover },
+		{ name: `snapshot-modal-${name}-dark`, query: query('dark'), size: '1000,700', ...hover },
+		{ name: `snapshot-modal-${name}-phone-light`, query: query('light'), size: '380,800', platform: 'phone' },
+		{ name: `snapshot-modal-${name}-phone-dark`, query: query('dark'), size: '380,800', platform: 'phone' },
+	];
+});
+
+/**
  * The `pinned-add` state at a 520px container with its wide Table scrolled to one
  * end; the caller appends `left` or `right`. `:has()` picks the one table with a
  * text column, which is the wide one.
@@ -1515,6 +1546,157 @@ export const DEFAULTS = [
 		query: 'surface=editor&theme=dark&open=traits',
 		size: EDITOR_FRAME,
 	},
+	/*
+	 * Each settings form whose help text `docs/features/config-field-descriptions.md`
+	 * rewrote most, in both themes, framed on the form: Pool's Max and Temporary
+	 * points, Passport's Name key and its Fit menu reading Fitted, Record set's
+	 * Group by, Stat block's Uses, One at a time by and Tint menu, Image's Fit,
+	 * and the menus that now show words rather than stored values: Card set's
+	 * four and Track's Sense. Card, Table and Roster follow for the shorter,
+	 * descriptive help their toggles and lists now carry. The phone view is
+	 * Passport, the longest descriptions beside the narrowest column.
+	 */
+	{
+		name: 'editor-help-pool',
+		query: 'surface=editor&theme=light&open=hit_points',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-pool-dark',
+		query: 'surface=editor&theme=dark&open=hit_points',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-passport',
+		query: 'surface=editor&theme=light&open=header',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-passport-dark',
+		query: 'surface=editor&theme=dark&open=header',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-record-set',
+		query: 'surface=editor&theme=light&open=spells',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-record-set-dark',
+		query: 'surface=editor&theme=dark&open=spells',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-stat-block',
+		query: 'surface=editor&theme=light&state=forms&open=wild_shape',
+		size: '1400,4200',
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-stat-block-dark',
+		query: 'surface=editor&theme=dark&state=forms&open=wild_shape',
+		size: '1400,4200',
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-image',
+		query: 'surface=editor&theme=light&open=portrait',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-image-dark',
+		query: 'surface=editor&theme=dark&open=portrait',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card-set',
+		query: 'surface=editor&theme=light&open=abilities',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card-set-dark',
+		query: 'surface=editor&theme=dark&open=abilities',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-track',
+		query: 'surface=editor&theme=light&open=death_saves',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-track-dark',
+		query: 'surface=editor&theme=dark&open=death_saves',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card',
+		query: 'surface=editor&theme=light&open=armour_class',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-card-dark',
+		query: 'surface=editor&theme=dark&open=armour_class',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-table',
+		query: 'surface=editor&theme=light&open=skills',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-table-dark',
+		query: 'surface=editor&theme=dark&open=skills',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-roster',
+		query: 'surface=editor&theme=light&open=stat_roster',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-roster-dark',
+		query: 'surface=editor&theme=dark&open=stat_roster',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		// Card sizing Fixed, the one state that draws Alignment and its menu.
+		name: 'editor-help-card-set-fixed',
+		query: 'surface=editor&theme=light&state=modifier-options&open=speed',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		// Card sizing Fixed, the one state that draws Alignment and its menu.
+		name: 'editor-help-card-set-fixed-dark',
+		query: 'surface=editor&theme=dark&state=modifier-options&open=speed',
+		size: EDITOR_FRAME,
+		frame: '.sheetsmith-component-form',
+	},
+	{
+		name: 'editor-help-passport-phone',
+		query: 'surface=editor&theme=light&open=header',
+		size: '380,36400',
+		platform: 'phone',
+		frame: '.sheetsmith-component-form',
+	},
 	{
 		// Framed on the form, since the stacked pane puts it 28,000px down.
 		name: 'editor-id-narrow',
@@ -2365,6 +2547,250 @@ export const DEFAULTS = [
 		name: 'editor-broken',
 		query: 'surface=editor&theme=dark&layout=broken',
 		size: '1400,420',
+	},
+	{
+		// The same state light, with **Edit as JSON** under the sentence: the
+		// in-app way to fix the file, and on a phone the only one
+		// (`docs/features/layout-json-view.md` §2). An ordinary button, not the
+		// pane's call to action.
+		name: 'editor-broken-light',
+		query: 'surface=editor&theme=light&layout=broken',
+		size: '1400,420',
+	},
+	{
+		// A JSON view's draft kept across a toggle (§5): the block in the
+		// standing slot under **Layout file**, with **Edit as JSON**, and the
+		// pane live under it.
+		name: 'editor-json-draft-light',
+		query: 'surface=editor&theme=light&kept=json&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'editor-json-draft-dark',
+		query: 'surface=editor&theme=dark&kept=json&bar=off',
+		size: '1400,500',
+	},
+	/*
+	 * The JSON view (`docs/features/layout-json-view.md` § In the harness), each
+	 * in both themes. On the Forged in the Dark starter: one screen of layout,
+	 * real formulas, so the dangling report has a formula to name.
+	 */
+	{
+		// Clean: the bar at the top, **No changes** muted, **Apply** disabled
+		// and **Discard** absent, line numbers, wrapped lines, token colors.
+		name: 'json-clean-light',
+		query: 'surface=json&theme=light&bar=off',
+		size: '1000,600',
+	},
+	{
+		name: 'json-clean-dark',
+		query: 'surface=json&theme=dark&bar=off',
+		size: '1000,600',
+	},
+	{
+		// Not parsing: a comma missing after `name`. **Does not parse**, the
+		// message line reading `Line 3: …`, and the diagnostic's gutter marker
+		// and underline on line 3.
+		name: 'json-error-light',
+		query: 'surface=json&theme=light&json=error&bar=off',
+		size: '1000,600',
+	},
+	{
+		name: 'json-error-dark',
+		query: 'surface=json&theme=dark&json=error&bar=off',
+		size: '1000,600',
+	},
+	{
+		// After an Apply that left a formula reading a removed id: the report
+		// block under the bar, which stays until the next Apply or reload.
+		name: 'json-dangling-light',
+		query: 'surface=json&theme=light&json=dangling&bar=off',
+		size: '1000,600',
+	},
+	{
+		name: 'json-dangling-dark',
+		query: 'surface=json&theme=dark&json=dangling&bar=off',
+		size: '1000,600',
+	},
+	{
+		// A phone, not parsing: the bar wraps, **Search**, **Discard** and
+		// **Apply** take the 44px floor under the coarse pointer, nothing
+		// scrolls sideways, and the message wraps in full.
+		name: 'json-phone-light',
+		query: 'surface=json&theme=light&json=error&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	{
+		name: 'json-phone-dark',
+		query: 'surface=json&theme=dark&json=error&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	{
+		// A phone with CodeMirror's search panel open through **Search**, the
+		// only route to it with no chord: the panel and its replace field fit
+		// the width.
+		name: 'json-phone-search-light',
+		query: 'surface=json&theme=light&json=error&search=open&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	{
+		name: 'json-phone-search-dark',
+		query: 'surface=json&theme=dark&json=error&search=open&bar=off',
+		size: '380,800',
+		platform: 'phone',
+	},
+	/*
+	 * Character snapshots (`docs/features/character-snapshots.md`, Harness),
+	 * through `harness/snapshot-pane.ts`: the real `SnapshotView` on a snapshot
+	 * the take wrote of the populated sheet, each in both themes. The disabled
+	 * fields' contrast is `harness/measure-snapshot-contrast.mjs`'s to measure,
+	 * not a still's.
+	 */
+	{
+		name: 'snapshot-light',
+		query: 'surface=snapshot&theme=light&bar=off',
+		size: '1400,2000',
+	},
+	{
+		name: 'snapshot-dark',
+		query: 'surface=snapshot&theme=dark&bar=off',
+		size: '1400,2000',
+	},
+	{
+		name: 'snapshot-phone-light',
+		query: 'surface=snapshot&theme=light&bar=off',
+		size: '380,1400',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-phone-dark',
+		query: 'surface=snapshot&theme=dark&bar=off',
+		size: '380,1400',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-tab-light',
+		query: 'surface=snapshot&theme=light&snapshot=tab&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-tabset',
+	},
+	{
+		name: 'snapshot-tab-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=tab&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-tabset',
+	},
+	{
+		name: 'snapshot-tab-phone-light',
+		query: 'surface=snapshot&theme=light&snapshot=tab&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-tabset',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-tab-phone-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=tab&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-tabset',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-record-light',
+		query: 'surface=snapshot&theme=light&snapshot=record&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+	},
+	{
+		name: 'snapshot-record-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=record&bar=off',
+		size: '1400,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+	},
+	{
+		name: 'snapshot-record-phone-light',
+		query: 'surface=snapshot&theme=light&snapshot=record&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-record-phone-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=record&bar=off',
+		size: '380,8800',
+		frame: '.sheetsmith-cell:has(.sheetsmith-record-disclosure[aria-expanded=\'true\'])',
+		platform: 'phone',
+	},
+	{
+		name: 'snapshot-old-light',
+		query: 'surface=snapshot&theme=light&snapshot=old&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-old-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=old&bar=off',
+		size: '1400,500',
+	},
+	/*
+	 * The snapshots modal, direction C (`docs/features/character-snapshots.md`
+	 * § The snapshots modal): every state, each in light and dark and at phone
+	 * width, 380px under a coarse pointer, in both. `focus` also rests a real
+	 * pointer on the first row at desktop width; a phone has no hover, so its
+	 * shots show the focus ring only. `delete` is the harness's stand-in for
+	 * the app's confirmation, as its name says.
+	 */
+	...SNAPSHOT_MODAL_SHOTS,
+	/*
+	 * The sheet's header with the `history` action beside **Open as Markdown**,
+	 * under a stand-in tab strip whose snapshot tab shows the same icon.
+	 */
+	{
+		name: 'snapshot-header-light',
+		query: 'surface=snapshot&theme=light&snapshot=header&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-header-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=header&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-no-tail-light',
+		query: 'surface=snapshot&theme=light&snapshot=no-tail&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-no-tail-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=no-tail&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-bad-layout-light',
+		query: 'surface=snapshot&theme=light&snapshot=bad-layout&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-bad-layout-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=bad-layout&bar=off',
+		size: '1400,500',
+	},
+	{
+		name: 'snapshot-unresolved-light',
+		query: 'surface=snapshot&theme=light&snapshot=unresolved&bar=off',
+		size: '1400,700',
+	},
+	{
+		name: 'snapshot-unresolved-dark',
+		query: 'surface=snapshot&theme=dark&snapshot=unresolved&bar=off',
+		size: '1400,700',
+	},
+	{
+		name: 'snapshot-forced-colors',
+		query: 'surface=snapshot&theme=light&bar=off',
+		size: '1400,1200',
+		flags: ['--force-high-contrast'],
 	},
 	/*
 	 * The component picker (`docs/features/component-picker.md`), every state
@@ -3646,8 +4072,10 @@ export const DEFAULTS = [
 		 * own sheet: a text key on the summary line (headed and unheaded) and
 		 * inside the opened record, a case-variant pair under one header, a blank
 		 * and an `Other` sharing one **Other**, a hand-edited link, a colon and a
-		 * ninety-character value in the strip list, and the two half-valid
-		 * configurations drawn in place.
+		 * ninety-character value in the strip list, and the two lists that were
+		 * once half-valid configurations and now draw: a text field with no Group
+		 * by, and a key beside a second text field
+		 * (`docs/features/record-set-text-fields.md`).
 		 */
 		name: 'sheet-text-groups',
 		query: 'surface=sheet&theme=light&state=text-groups',
@@ -4373,8 +4801,8 @@ export const DEFAULTS = [
 	},
 	{
 		// The editor's canvas on sample values: two groups from the first two
-		// sample records for a key, the configuration error in place for the two
-		// half-valid lists.
+		// sample records for a key, and the two lists whose text field is not the
+		// key drawing their records rather than an error.
 		name: 'editor-text-groups',
 		query: 'surface=both&theme=light&state=text-groups&open=bad_text_plain',
 		size: '1500,2400',
@@ -4421,6 +4849,69 @@ export const DEFAULTS = [
 		size: '1400,1900',
 		hover: '.sheetsmith-record-input-text',
 	},
+	/*
+	 * **A text field that is not the group key**
+	 * (`docs/features/record-set-text-fields.md`), on the `text-fields` state's
+	 * own sheet: three text fields beside a number key, headed and unheaded, a
+	 * blank, a hand-edited link, a colon and a ninety-character value; two headed
+	 * text fields alone; a level beside a specialty; and a long phrase inside the
+	 * opened record, where the field block lets a text field grow.
+	 */
+	{
+		name: 'sheet-text-fields',
+		query: 'surface=sheet&theme=light&state=text-fields',
+		size: '1400,1900',
+	},
+	{
+		name: 'sheet-text-fields-dark',
+		query: 'surface=sheet&theme=dark&state=text-fields',
+		size: '1400,1900',
+	},
+	{
+		name: 'sheet-text-fields-narrow',
+		query: 'surface=sheet&theme=light&state=text-fields&width=380',
+		size: '480,4200',
+	},
+	{
+		name: 'sheet-text-fields-text-24',
+		query: 'surface=sheet&theme=light&state=text-fields&text=24',
+		size: '1400,3200',
+	},
+	{
+		// Revivify opened: its fifty-seven-character material in the field block, the
+		// one place a text field is let past its 14ch.
+		name: 'sheet-text-fields-body-open',
+		query:
+			'surface=sheet&theme=light&state=text-fields&press=%5Baria-controls%3D%22sheetsmith-record-text_material-0%22%5D',
+		size: '1400,1900',
+	},
+	{
+		name: 'sheet-text-fields-body-open-narrow',
+		query:
+			'surface=sheet&theme=light&state=text-fields&width=380&press=%5Baria-controls%3D%22sheetsmith-record-text_material-0%22%5D',
+		size: '480,4200',
+	},
+	/*
+	 * Two headed text fields either side of the strip's threshold, which for
+	 * two text fields is 232 + 96 × (2 + 1) = 520px of container. Sheet width
+	 * 1080 gives that list a 519px block (stacked, no strip) and 1084 a 521px
+	 * one (strip), measured off the block itself. Framed, so the window is
+	 * explicit and the 520 boundary is the one shot.
+	 */
+	...[
+		['under-520', 1080],
+		['over-520', 1084],
+	].map(([which, width]) => ({
+		name: `sheet-text-fields-two-headed-${which}`,
+		query: `surface=sheet&theme=light&state=text-fields&width=${width}`,
+		size: '1200,1900',
+		frame: "[data-sheetsmith-component='text_two_headed']",
+	})),
+	{
+		name: 'editor-text-fields',
+		query: 'surface=both&theme=light&state=text-fields&open=text_spells',
+		size: '1500,2400',
+	},
 	...poolHeadlineViews(),
 	...headlineNarrowViews(),
 	...poolCeilingViews(),
@@ -4461,6 +4952,7 @@ export const DEFAULTS = [
 		size: '1400,700',
 	},
 	...selectLongValueViews(),
+	...roundTrackViews(),
 ];
 
 /**
@@ -5354,4 +5846,45 @@ for (const view of MAIN ? views : []) {
 		{ stdio: ['ignore', 'ignore', 'ignore'] },
 	);
 	console.log(`${view.name.padEnd(16)} ${out}`);
+}
+
+/**
+ * Round Tracks, one card per state (`docs/features/track-segment-shape.md`,
+ * Held by eye; `roundTrackSamples` in `samples.ts` says what each card holds).
+ * At phone width under phone staging in both themes and in forced colors, where
+ * the coarse pointer draws every segment at 1.5em; at a fine pointer at 520,
+ * where the circle is smallest and the `E` and `☠` ink has to clear the ring,
+ * once at 1x and once at 2x through `--force-device-scale-factor`, which the
+ * `--screenshot` path honours (the driven path sets its own scale of 1), so the
+ * clearance can be read in device pixels; and the four-mark pills held
+ * mid-drag, so the pending ghost is on screen past the fill. Measured off `document.body` through the phone query, harness built
+ * first: **1369**.
+ */
+function roundTrackViews() {
+	const query = 'surface=sheet&state=round-tracks&bar=off';
+	return [
+		{ name: 'sheet-round-tracks-phone', query: `${query}&theme=light`, size: '380,1700', platform: 'phone' },
+		{ name: 'sheet-round-tracks-phone-dark', query: `${query}&theme=dark`, size: '380,1700', platform: 'phone' },
+		{
+			name: 'sheet-round-tracks-phone-forced-colors',
+			query: `${query}&theme=light`,
+			size: '380,1700',
+			platform: 'phone',
+			flags: ['--force-high-contrast'],
+		},
+		{ name: 'sheet-round-tracks-fine', query: `${query}&theme=light&width=520`, size: '520,1500' },
+		{
+			name: 'sheet-round-tracks-fine-2x',
+			query: `${query}&theme=light&width=520`,
+			size: '520,1500',
+			flags: ['--force-device-scale-factor=2'],
+		},
+		{
+			name: 'sheet-round-tracks-phone-held',
+			query: `${query}&theme=light`,
+			size: '380,1700',
+			platform: 'phone',
+			hold: { at: "[aria-label^='Round (four marks)']", by: [12, 0] },
+		},
+	];
 }
