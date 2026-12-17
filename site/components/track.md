@@ -45,7 +45,7 @@ A Track can hold several rows of segments under one heading, each stored under i
 - **Level names** name each step from none upward. A name may end in a colon and one symbol, such as `Exhaustion 6:☠`, and its segment shows the symbol. On a two-name checkbox, the checked mark is the second name's symbol, or its first letter.
 - **Rows** put several rows under one heading, such as spell slots of five first-level, three second-level and one third-level. Each row's key names its entry in the note, and renaming one moves it in every note on the layout. Rows of one segment each make a checklist.
 - **Characters may add rows** lets a player name a row of their own and set its length, for a counter only that character keeps. An added row can be renamed and removed. Turning the setting off hides added rows without deleting them, and turning it back on shows them again.
-- **A reset**, such as a long rest, is a button the layout adds to the sheet. It can fill the row, empty it, or set it to a [formula](/guide/formulas).
+- **A reset**, such as a long rest, is a trigger the layout declares, and the sheet offers it under **Reset triggers** in its header and **Start a reset trigger** in the command palette. It can fill the row, empty it, or set it to a [formula](/guide/formulas).
 
 ## Names other cards can read
 
