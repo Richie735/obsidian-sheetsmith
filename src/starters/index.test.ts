@@ -193,9 +193,9 @@ const emptyNote = (name: string): string =>
 
 /**
  * The rows a twelve-column sheet spends on its header band before the columns.
- * Per sheet, since the 5e sheet's paper-shaped header is two rows (identity
- * beside armor class, initiative, speed, hit points and hit dice) and the PF2e
- * sheet's is three.
+ * Per sheet, since the 5e sheet's header is two rows (identity beside armor
+ * class, initiative, speed and inspiration, then hit points, hit dice, death
+ * saves and exhaustion) and the PF2e sheet's is three.
  */
 const HEADER_ROWS: Record<string, number> = { 'Starter 5e': 2, 'Starter PF2e': 3 };
 const headerRowsOf = (layout: Layout): number => HEADER_ROWS[layout.name] ?? 3;
@@ -1653,19 +1653,22 @@ describe('the 5e sheet is a complete system sheet', () => {
 	 * `5e.json` fails here rather than being copied into the expectation.
 	 */
 	const PINNED = [
-		'passport passport 1,1,6,2',
-		'armour_class card 7,1,2,1',
-		'initiative card 9,1,2,1',
-		'speed card 11,1,2,1',
-		'hp pool 7,2,4,1',
-		'hit_dice pool 11,2,2,1',
-		'abilities card-set 1,3,2,7',
-		'proficiency card 3,3,3,1',
+		'passport passport 1,1,4,2',
+		'armour_class card 5,1,2,1',
+		'initiative card 7,1,2,1',
+		'speed card 9,1,2,1',
+		'inspiration track 11,1,2,1',
+		'hp pool 5,2,2,1',
+		'hit_dice pool 7,2,2,1',
+		'death_saves track 9,2,2,1',
+		'exhaustion track 11,2,2,1',
+		'abilities card-set 1,3,2,8',
+		'saves table 3,3,3,3',
 		'pages tab-set 6,3,5,10',
 		'tab_combat group 1,1,5,10',
-		'defences rich-text 1,1,5,2',
-		'conditions table 1,3,5,3',
-		'attacks table 1,6,5,5',
+		'attacks table 1,1,5,5',
+		'conditions table 1,6,5,3',
+		'defences rich-text 1,9,5,2',
 		'tab_actions group 1,1,5,10',
 		'other_actions table 1,1,5,8',
 		'tab_spells group 1,1,5,10',
@@ -1682,19 +1685,16 @@ describe('the 5e sheet is a complete system sheet', () => {
 		'attuned card 1,3,5,1',
 		'inventory table 1,4,5,5',
 		'forms stat-block 1,1,5,10',
-		'inspiration track 11,3,2,1',
-		'saves table 3,4,3,3',
-		'death_saves track 11,4,2,1',
-		'exhaustion track 11,5,2,1',
-		'training rich-text 11,6,2,7',
-		'skills table 3,7,3,6',
-		'senses table 1,10,2,3',
+		'proficiency card 11,3,2,1',
+		'training rich-text 11,4,2,5',
+		'skills table 3,6,3,7',
+		'languages rich-text 11,9,2,4',
+		'senses table 1,11,2,2',
 		'details tab-set 1,13,12,6',
 		'tab_features group 1,1,12,6',
 		'features record-set 1,1,8,6',
 		'class_resource pool 9,1,4,2',
-		'species_traits rich-text 9,3,4,2',
-		'languages rich-text 9,5,4,2',
+		'species_traits rich-text 9,3,4,4',
 		'tab_description group 1,1,12,6',
 		'appearance rich-text 1,1,4,3',
 		'personality rich-text 5,1,4,3',
@@ -1712,7 +1712,7 @@ describe('the 5e sheet is a complete system sheet', () => {
 
 	it('replicates every component, its type and its placement', () => {
 		expect(walked).toHaveLength(55);
-		expect(layout.components).toHaveLength(17);
+		expect(layout.components).toHaveLength(18);
 		expect(
 			walked.map((config) => {
 				const { col, row, width, height } = config.position;
@@ -1798,10 +1798,10 @@ describe('the 5e sheet is a complete system sheet', () => {
 
 	it('stacks its middle as the paper sheet does, in four columns', () => {
 		/*
-		 * Abilities down the left edge; saving throws and skills beside them, topped
-		 * by proficiency; the play tabs in the middle; and a narrow right column for
-		 * inspiration, death saves, exhaustion and proficiencies. Read left to
-		 * right, which is the order a player who knows the paper sheet looks in.
+		 * Abilities down the left edge; saving throws and skills beside them; the
+		 * play tabs in the middle; and a narrow right column for proficiency,
+		 * proficiencies and languages. Read left to right, which is the order a
+		 * player who knows the paper sheet looks in.
 		 */
 		const bands = bandsOf(layout).sort((a, b) => a.col - b.col);
 		expect(bands.map((band) => band.width)).toEqual([2, 3, 5, 2]);

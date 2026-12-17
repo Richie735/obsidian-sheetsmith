@@ -57,7 +57,7 @@ export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const HANDLE = 'window.__sheetsmithVaultCheck';
 
 /** An expression yielding the opened sheet's root element. */
-const ROOT = `${HANDLE}.leaf.view.containerEl`;
+export const ROOT = `${HANDLE}.leaf.view.containerEl`;
 
 /**
  * Every class a component's own name is drawn in, so a component can be found
@@ -66,7 +66,7 @@ const ROOT = `${HANDLE}.leaf.view.containerEl`;
  * (`.sheetsmith-table-label`, `.sheetsmith-card-set-label`, `sheet.css`). A
  * component drawing its name in a third class is not found until it is added.
  */
-const LABELS = '.sheetsmith-component-label, .sheetsmith-table-label, .sheetsmith-card-set-label';
+export const LABELS = '.sheetsmith-component-label, .sheetsmith-table-label, .sheetsmith-card-set-label';
 
 /**
  * An expression yielding a component's element, found by its label. Scoped to
@@ -556,6 +556,36 @@ export async function setPaneSize(ctx, label, size) {
 		await frames();
 		return width;
 	})()`);
+}
+
+/**
+ * Size the window by emulation so a box on the sheet measures `target` px wide,
+ * and return the width it measures at the end. `widthExpr` is a page
+ * expression yielding that box's width, since checks size different boxes: the
+ * view's content box, which the phone query reads, or the sheet's top grid.
+ *
+ * **The sheet is the target, not the window**: the sidebars beside the sheet
+ * are fixed widths, so each pass moves the window by what the box is still off,
+ * and a pass that lands within `slack` ends it. More than one pass because the
+ * first reading is taken at the window as it was. The caller clears the
+ * emulation in a `finally` (`Emulation.clearDeviceMetricsOverride`).
+ *
+ * Two older checks still spell their own one-pass copy (`docs/BACKLOG.md`).
+ */
+export async function sizeSheet(ctx, target, widthExpr, { from = 1600, height = 1000, passes = 3, slack = 2 } = {}) {
+	const measure = async () => Math.round(Number(await ctx.evaluate(widthExpr)) || 0);
+	let width = from;
+	const emulate = () => ctx.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+	await emulate();
+	for (let pass = 0; pass < passes; pass++) {
+		await wait(500);
+		const measured = await measure();
+		if (Math.abs(measured - target) <= slack) return measured;
+		width += target - measured;
+		await emulate();
+	}
+	await wait(500);
+	return measure();
 }
 
 /**
