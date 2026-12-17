@@ -377,7 +377,10 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    refuse, back up, restore, verify. It knows no component,
                    and finds one by what every component carries. A helper
                    two checks share (a click, a key press, a wait) lives in
-                   vault-check/drive.mjs, so a check does not grow its own
+                   vault-check/drive.mjs, so a check does not grow its own.
+                   drive.mjs exports the selectors it owns (ROOT, LABELS)
+                   as well as its helpers, so a check imports them rather
+                   than copying them
 site/              the user documentation, built by VitePress and published to
                    GitHub Pages from a published release. Each component page's
                    samples live under samples/, its settings tables and code
