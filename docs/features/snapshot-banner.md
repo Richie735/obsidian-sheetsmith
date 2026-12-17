@@ -913,6 +913,62 @@ At the sheet's narrow regime (`@container sheetsmith-sheet (max-width:
      | mostly *i* | 3.7px | 9.7px |
      | *Level 5*, whole | 0 | 6px |
 
+     **A dead column gap cut the narrow desktop name a character early**
+     (`docs/BACKLOG.md` row, closed 2026-12-17). The switch had a 4px column
+     gap, a card's gap between the name and the chevron, but a grid's gap
+     stands after every track but the last, so a second 4px stood before the
+     date's track even where that track is 0px: wherever the date is
+     narrower than the name, and on a phone, where it is not drawn. Measured
+     at a 520px sheet with the label above, before the fix:
+
+     | | px |
+     | --- | --- |
+     | The switch's content box (the heading's 307.8, its 8px start margin handed back, less 16px padding) | 299.8 |
+     | The name's track | 284.98 |
+     | The chevron's track | 6.83 |
+     | The two gaps, the second before the date's 0px track | 4 + 4 |
+     | *Level 5, the night before…*, kept to the *e*: its end and the "…" | 286.8 |
+
+     So the name was cut at *befor…*, 1.8px short of keeping the *e*, and
+     the fit to 274px left 35.6px from the chevron to the chip: the
+     banner's 12px gap, 11px of empty box, the switch's 8px end padding,
+     0.6px of the chevron's box past the rect the vault check paints it at,
+     and the dead 4px. The block now has no column gap and the chevron
+     carries a card's gap as its start margin, so the name's track is 4px
+     wider where the date's track is empty, and where the date is wider its
+     track takes the difference as before, the block the date's width.
+
+     Measured after the fix, the same label at the same 520px sheet (the
+     vault check's run, 30 of 30): the switch's column gap is 0, the name's
+     track 287px, and the name keeps *before*. 22.569px from the chevron to
+     the chip, against a limit of 26.73px:
+
+     | | px |
+     | --- | --- |
+     | The banner's gap before the chip | 12 |
+     | The empty box the fit handed back, under the next character | 1.984 |
+     | The switch's end padding | 8 |
+     | The chevron's tail, its box past the painted rect | 0.586 |
+     | The limit's parts: the gap, the end padding, the next character (a space, 5.133), the tail, and one 1/64px layout unit | 12 + 8 + 5.133 + 0.586 + 0.016 |
+
+     The chevron starts a card's gap after the name's column at every width
+     the check reads: 4.001px at 380 (4.0007), at 520 (4.0012) and at 1280
+     under a wider date (4.0012), the column not moving while read (a drift
+     of 0 in all three).
+
+     The narrow desktop's vault check bounds the room by its parts, each
+     read in the step: the banner's gap, the switch's end padding, the next
+     character the cut left out, and the chevron's tail (its box past the
+     painted rect, read off the mark's computed style rather than the
+     tracks, so a date track that takes width again still fails), plus one
+     layout unit, 1/64px, Chromium's own rounding of a fractional track. The
+     "…" is not a part: it is inside the fitted width, so the room the cut
+     could not use is bounded by the next character alone. It also checks
+     that those parts, with the empty box measured, make up the whole room,
+     so no dead room hides beside them, and at 380, at the narrow desktop
+     and at 1280 under a wider date, that the chevron starts exactly a
+     card's gap after the name's column.
+
    - **So a script ends it** (owner ruling): `view/switch-fit.ts` measures
      where the "…" ends and caps the name's stack there, through
      `--sheetsmith-switch-name-width`. At exactly that width the engine cuts
@@ -1376,11 +1432,17 @@ is gone:
     way;
   - stuck, the line is 44px and the stuck card holds;
   - the long name is cut, its column fitted, the chevron within 8px of its
-    ink, and the room from the chevron to the chip no more than the banner's
-    gap, the switch's end padding and 6px of sub-pixel slack (the desktop heading has one
-    column, owner, so no gap of its own): the name is cut
-    only where it would overrun the chip (design re-check N1, which found the
-    date's grid row giving its width to the chevron's column).
+    ink and exactly a card's gap after its column, and the room from the
+    chevron to the chip made of the banner's gap, the empty box, the
+    switch's end padding and the chevron's tail and nothing else, the empty
+    box under the next character the cut left out: no more than the gap,
+    the end padding, that character and the tail, each measured in the
+    step, plus one 1/64px layout unit; not the "…", which is inside the
+    fitted width, and no column gap before the date's empty track (§ Phone
+    width, the 380px note; the desktop heading has one column, owner, so no
+    gap of its own): the name is cut only where it would overrun the chip
+    (design re-check N1, which found the date's grid row giving its width
+    to the chevron's column).
 - [x] **The line's rings by keyboard at 1280** (design re-check N2). Tab from
   the switch reaches Previous, Next and Back to now in the line, each
   `:focus-visible` with a 2px solid `--interactive-accent` outline and no
