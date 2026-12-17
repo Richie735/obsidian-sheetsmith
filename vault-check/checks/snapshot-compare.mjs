@@ -1143,41 +1143,83 @@ const HEADING_BLOCK = `(() => {
  * whole untruncated name (897px against a 248px box, measured). The ink ends
  * after the last character whose end leaves room for the "…" in the face's
  * box, plus the "…"; where the name is not cut, after its last character. The
- * "…" is measured in the face's own font, inside it, and removed at once.
- * Also returns the width `view/switch-fit.ts` set, or '' where it set none.
+ * "…" is measured in the face's own font, inside it, and removed at once, and
+ * only where the name is cut. **A probe in a whole name's face is a mutation
+ * that moves what it measures**: the face is as wide as its text there, so the
+ * probe widens it and its removal lays it out again, and a run at 1280 read
+ * the name's column 0.259px narrower after it than the chevron, placed off the
+ * column before it, had been (`lead` 4.259px). A cut name's face is capped by
+ * the fit, so a probe there moves nothing; `drift` says so, run by run.
+ * Also returns the width `view/switch-fit.ts` set, or '' where it set none;
+ * where the name is cut, `next`, the advance of the first character the cut
+ * left out, the one that with its "…" would not have fitted (null where the
+ * name is whole), unrounded, since a limit adds it; `lead`, the chevron's
+ * painted start past the name's column, both from the one read before
+ * anything is appended, beside `gapToken`, the app's `--size-2-2` it should
+ * equal (a card's gap, the chevron's start margin); and `drift`, how far the
+ * name's column moved between that read and the last, which is 0 unless the
+ * reading itself moved the layout.
  */
 const NAME_INK_GAP = `(() => {
 	const block = ${HEADING_BLOCK};
 	const face = ${SWITCH}?.closest('.sheetsmith-snapshot-switch')?.querySelector('.sheetsmith-select-face') ?? null;
 	const text = face?.firstChild ?? null;
 	if (!block?.chevron || !face || !text || text.nodeType !== 3) return null;
+	const stack = face.closest('.sheetsmith-select-stack');
+	const stackRight = stack.getBoundingClientRect().right;
 	const s = getComputedStyle(face);
 	const left = face.getBoundingClientRect().left + face.clientLeft + parseFloat(s.paddingLeft);
 	const right = left + face.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
 	const truncated = face.scrollWidth > face.clientWidth;
-	const probe = document.createElement('span');
-	probe.textContent = '\u2026';
-	face.appendChild(probe);
-	const ellipsis = probe.getBoundingClientRect().width;
-	probe.remove();
+	let ellipsis = 0;
+	if (truncated) {
+		const probe = document.createElement('span');
+		probe.textContent = '\u2026';
+		face.appendChild(probe);
+		ellipsis = probe.getBoundingClientRect().width;
+		probe.remove();
+	}
 	let ink = left;
+	let next = null;
 	const range = document.createRange();
 	for (let at = 0; at < text.length; at++) {
 		range.setStart(text, at);
 		range.setEnd(text, at + 1);
 		const end = range.getBoundingClientRect().right;
 		if (end <= right - (truncated ? ellipsis : 0) + 0.5) ink = end;
-		else break;
+		else {
+			next = end - ink;
+			break;
+		}
 	}
 	if (truncated) ink += ellipsis;
 	return {
 		truncated,
 		ink: Math.round(ink * 10) / 10,
+		next: truncated ? next : null,
+		lead: block.chevron.left - stackRight,
+		drift: stack.getBoundingClientRect().right - stackRight,
+		gapToken: parseFloat(getComputedStyle(face).getPropertyValue('--size-2-2')),
 		chevron: Math.round(block.chevron.left * 10) / 10,
 		gap: Math.round((block.chevron.left - ink) * 10) / 10,
 		fitted: ${SWITCH}.closest('.sheetsmith-snapshot-switch').style.getPropertyValue('--sheetsmith-switch-name-width'),
 	};
 })()`;
+
+/**
+ * **One layout unit**: Chromium places boxes in 1/64px, so a track width the
+ * stylesheet computes as a fraction (the chevron's `0.2071em` margin) lands up
+ * to 1/64px off the sum of its computed parts. The only slack the switch's
+ * geometry assertions allow.
+ */
+const LAYOUT_UNIT = 1 / 64;
+
+/**
+ * Whether the chevron starts a card's gap after the name's column, to one
+ * layout unit, on a reading that did not move the column while it read.
+ */
+const keepsLead = (name) =>
+	name !== null && Number.isFinite(name.gapToken) && name.gapToken > 0 && Math.abs(name.lead - name.gapToken) <= LAYOUT_UNIT && Math.abs(name.drift) <= LAYOUT_UNIT;
 
 /**
  * The accessibility tree under what `elementExpr` yields, as the app's own
@@ -2320,6 +2362,10 @@ export const checks = [
 				ctx.expect(lines.name?.truncated ?? null, true, 'the long name is cut at 380');
 				ctx.expect(lines.name?.fitted !== '' && lines.name?.fitted !== undefined, true, `the name column is fitted to its ellipsis (${lines.name?.fitted})`);
 				ctx.expect(lines.name !== null && lines.name.gap <= 8, true, `the chevron is at most 8px after the name's ink (${lines.name?.gap}px)`);
+				// **A card's gap before the chevron**, carried by its margin now
+				// the block has no column gap: the date is not drawn here, so its
+				// track is 0px and nothing may stand between them but that gap.
+				ctx.expect(keepsLead(lines.name), true, `380: the chevron starts ${lines.name?.gapToken}px after the name's column (read ${lines.name ? Math.round(lines.name.lead * 1000) / 1000 : null}px, the column moving ${lines.name ? Math.round(lines.name.drift * 1000) / 1000 : null}px while read)`);
 				// Mira has two snapshots, so the label's place holds the switch's
 				// block: its name face is what truncates, its name row is the line
 				// Back to now sits on, and its date line wraps only between parts, never before a dot
@@ -2821,12 +2867,27 @@ export const checks = [
 				ctx.expect(at.ellipsis, true, 'the name ellipsises');
 				// **Cut only where the room runs out** (design re-check N1): the
 				// name's fitted width, its ink's end, and the room from the
-				// chevron to the chip. What may lie between them is fixed, read
-				// off the stylesheet: the switch's end padding (the ring's room
-				// after the chevron) and the banner's gap before the chip, plus
-				// 6px of rounding and the rotated mark's overhang (owner: 4px
-				// was an estimate, and a run read 0.6px past it). The heading
-				// has one column on desktop (owner), so no gap of its own.
+				// chevron to the chip. What may lie between them, each read in
+				// this step (§ Phone width, the 380px note):
+				// - the banner's gap before the chip;
+				// - the room the cut could not use. The engine keeps whole
+				//   characters, so the fit hands back the empty box after the
+				//   "…", less than the next character: the "…" is already
+				//   inside the fitted width, so it is not part of this room;
+				// - the switch's end padding, the ring's room after the chevron;
+				// - the chevron's tail: its box past the rect HEADING_BLOCK
+				//   paints (a `size` square rotated about its content box,
+				//   where the box also holds its border). Read off the mark's
+				//   computed style, never off the tracks, so a date track that
+				//   takes width again (design re-check N1) still fails here.
+				// Plus one layout unit. Nothing else: the date's track is 0px
+				// here and the block has no column gap, so the 4px a gap before
+				// that track once took is not a term (owner: a dead gap, which
+				// read 35.6px against 26 at this label). And the parts are
+				// checked to make up the whole room, so no dead room hides. The
+				// next character is NAME_INK_GAP's, so the assertions read one
+				// cut. The heading has one column on desktop (owner), so no gap
+				// of its own.
 				const name = await ctx.evaluate(NAME_INK_GAP);
 				const room = await ctx.evaluate(`(() => {
 					const root = ${ROOT};
@@ -2835,15 +2896,18 @@ export const checks = [
 					const wrapper = banner.querySelector('.sheetsmith-snapshot-switch');
 					const block = ${HEADING_BLOCK};
 					const chip = banner.querySelector('.sheetsmith-snapshot-chip').getBoundingClientRect();
-					const round = (n) => Math.round(n * 10) / 10;
 					const px = (v) => parseFloat(v) || 0;
+					const after = getComputedStyle(wrapper, '::after');
+					const size = px(after.width);
+					const box = after.boxSizing === 'border-box' ? size : size + px(after.paddingLeft) + px(after.paddingRight) + px(after.borderLeftWidth) + px(after.borderRightWidth);
 					return {
-						chevronRight: block?.chevron ? round(block.chevron.right) : null,
-						chipLeft: round(chip.left),
-						space: block?.chevron ? round(chip.left - block.chevron.right) : null,
+						tail: box - size / 2 - (size * Math.SQRT2) / 2,
+						empty: heading.getBoundingClientRect().right - wrapper.getBoundingClientRect().right,
+						space: block?.chevron ? chip.left - block.chevron.right : null,
 						bannerGap: px(getComputedStyle(banner).columnGap),
-						headingColumns: getComputedStyle(heading).gridTemplateColumns,
 						switchEnd: px(getComputedStyle(wrapper).paddingRight),
+						switchGap: px(getComputedStyle(wrapper).columnGap),
+						headingColumns: getComputedStyle(heading).gridTemplateColumns,
 						columns: getComputedStyle(wrapper).gridTemplateColumns,
 					};
 				})()`);
@@ -2851,11 +2915,21 @@ export const checks = [
 				ctx.expect(name?.truncated ?? null, true, 'narrow desktop: the long name is cut');
 				ctx.expect(typeof name?.fitted === 'string' && name.fitted !== '', true, `narrow desktop: the name's column is fitted (${name?.fitted})`);
 				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `narrow desktop: the chevron is at most 8px after the name's ink (${name?.gap}px, ink ends at ${name?.ink})`);
-				const allowed = room.bannerGap + room.switchEnd + 6;
+				const r3 = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n);
+				ctx.expect(keepsLead(name), true, `narrow desktop: the chevron starts ${name?.gapToken}px after the name's column (read ${r3(name?.lead)}px, the column moving ${r3(name?.drift)}px while read)`);
+				// The parts make up the whole room: the banner's gap, the empty
+				// box, the end padding and the tail, and nothing besides.
+				const parts = room.bannerGap + room.empty + room.switchEnd + room.tail;
 				ctx.expect(
-					room.space !== null && room.space >= 0 && room.space <= allowed,
+					room.space !== null && Math.abs(room.space - parts) <= LAYOUT_UNIT,
 					true,
-					`narrow desktop: the name is cut only where it would overrun the chip: ${room.space}px from the chevron to the chip, at most ${allowed}px (the banner's ${room.bannerGap}px gap, the switch's ${room.switchEnd}px end padding, and 6px; the heading's columns ${room.headingColumns})`,
+					`narrow desktop: the room to the chip is its parts and no more: ${r3(room.space)}px against ${r3(parts)}px (the banner's ${room.bannerGap}px gap, ${r3(room.empty)}px of empty box, the switch's ${room.switchEnd}px end padding, the chevron's ${r3(room.tail)}px tail; the switch's column gap ${room.switchGap}px, its columns ${room.columns})`,
+				);
+				const allowed = name === null || name.next === null ? null : room.bannerGap + room.switchEnd + name.next + room.tail + LAYOUT_UNIT;
+				ctx.expect(
+					allowed !== null && room.space !== null && room.space >= 0 && room.space <= allowed,
+					true,
+					`narrow desktop: the name is cut only where it would overrun the chip: ${r3(room.space)}px from the chevron to the chip, at most ${r3(allowed)}px (the banner's ${room.bannerGap}px gap, the switch's ${room.switchEnd}px end padding, the next character's ${r3(name?.next)}px against ${r3(room.empty)}px of empty box, the chevron's ${r3(room.tail)}px tail, and one layout unit, ${r3(LAYOUT_UNIT)}px; the heading's columns ${room.headingColumns})`,
 				);
 				// Level 5's layout changed since, so the suffix is drawn here.
 				ctx.expect(at.suffixDrawn, true, 'the layout changed suffix is drawn at narrow desktop');
@@ -2899,6 +2973,27 @@ export const checks = [
 				// The column gap and the chevron's overhang, 6px by the stylesheet;
 				// the same bound as the phone's, so one rule holds at both widths.
 				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `the chevron is at most 8px after the name (${name?.gap}px)`);
+				// **Where the date is wider than the name and the chevron**, it
+				// is drawn under both, across the block's three tracks: the
+				// chevron keeps a card's gap after the name, and the block ends
+				// where the date does, its third track taking the difference
+				// and nothing more, the date whole.
+				ctx.expect(keepsLead(name), true, `1280: the chevron starts ${name?.gapToken}px after the name's column (read ${name ? Math.round(name.lead * 1000) / 1000 : null}px, the column moving ${name ? Math.round(name.drift * 1000) / 1000 : null}px while read)`);
+				const wide = await ctx.evaluate(`(() => {
+					const block = ${HEADING_BLOCK};
+					const wrapper = ${SWITCH}?.closest('.sheetsmith-snapshot-switch') ?? null;
+					const meta = wrapper?.querySelector(':scope > .sheetsmith-snapshot-meta') ?? null;
+					if (!block?.chevron || !wrapper || !meta) return null;
+					const end = block.wrapper.right - (parseFloat(getComputedStyle(wrapper).paddingRight) || 0);
+					return { dateRight: block.meta.right, chevronRight: block.chevron.right, contentEnd: end, dateWhole: meta.scrollWidth <= meta.clientWidth, columns: getComputedStyle(wrapper).gridTemplateColumns };
+				})()`);
+				ctx.log(`1280, the date under a short name: ${JSON.stringify(wide)}`);
+				ctx.expect(wide !== null && wide.dateRight > wide.chevronRight, true, `1280: the date reaches past the chevron, so this is the wider date's case (${wide?.dateRight} against ${wide?.chevronRight})`);
+				ctx.expect(
+					wide !== null && wide.dateWhole && Math.abs(wide.contentEnd - wide.dateRight) <= LAYOUT_UNIT,
+					true,
+					`1280: the block ends where the date does, the date whole (${wide?.contentEnd} against ${wide?.dateRight}; columns ${wide?.columns})`,
+				);
 			} finally {
 				await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
 				await wait(400);
