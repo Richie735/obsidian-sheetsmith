@@ -4052,6 +4052,87 @@ export const DEFAULTS = [
 	},
 	{
 		/*
+		 * **Sorted lists** (`docs/features/sorted-entries.md` § Held by looking), on
+		 * the `sorted` state's own sheet. Sorted gear is sorted by Worn, on first,
+		 * then Weight, high to low: arrows and ranks in two headings, the first
+		 * under Worn's hidden heading. Gear in note order is the same Table and the
+		 * same rows unsorted, so the button at rest is beside it sorted. Below,
+		 * Sorted spells by Level then Name, with its line under the list, beside a
+		 * grouped list sorted by Name inside each group.
+		 */
+		name: 'sheet-sorted-light',
+		query: 'surface=sheet&theme=light&state=sorted',
+		size: '1400,1400',
+	},
+	{
+		name: 'sheet-sorted-dark',
+		query: 'surface=sheet&theme=dark&state=sorted',
+		size: '1400,1400',
+	},
+	{
+		/*
+		 * The panel open over Sorted gear, two keys held: two lines, **Sort by**
+		 * and **Then by**, each with its column, its direction and its remove
+		 * glyph, then **Add sort** and **Clear sort**.
+		 */
+		name: 'sheet-sorted-panel',
+		query:
+			'surface=sheet&theme=light&state=sorted&bar=off&press=[data-sheetsmith-component="sorted_gear"]%20.sheetsmith-sort-button',
+		size: '1400,1400',
+	},
+	{
+		name: 'sheet-sorted-panel-dark',
+		query:
+			'surface=sheet&theme=dark&state=sorted&bar=off&press=[data-sheetsmith-component="sorted_gear"]%20.sheetsmith-sort-button',
+		size: '1400,1400',
+	},
+	{
+		/*
+		 * The panel open over a Record set nobody sorted: no line, **Add sort**
+		 * alone and focused. Pressed from the foot of the populated sheet's
+		 * Traits list, which starts unsorted, beside its add control, and framed
+		 * to the panel with room for the foot it hangs from.
+		 */
+		name: 'sheet-sorted-panel-records',
+		query: 'surface=sheet&theme=light&press=[data-sheetsmith-component="traits"]%20.sheetsmith-sort-button',
+		size: SHEET_FRAME,
+		frame: '.sheetsmith-panel',
+		pad: 120,
+	},
+	{
+		name: 'sheet-sorted-panel-records-dark',
+		query: 'surface=sheet&theme=dark&press=[data-sheetsmith-component="traits"]%20.sheetsmith-sort-button',
+		size: SHEET_FRAME,
+		frame: '.sheetsmith-panel',
+		pad: 120,
+	},
+	{
+		/*
+		 * **A true 380px viewport**, the panel open over Sorted gear: the name
+		 * heading's button must not push the heading text out, and the panel takes
+		 * the phone regime, capped against the viewport.
+		 */
+		name: 'sheet-sorted-narrow',
+		query:
+			'surface=sheet&theme=light&state=sorted&bar=off&press=[data-sheetsmith-component="sorted_gear"]%20.sheetsmith-sort-button',
+		size: '380,1800',
+	},
+	{
+		// The button, the marks and the line stay legible where forced colors
+		// repaint them.
+		name: 'sheet-sorted-forced-colors',
+		query: 'surface=sheet&theme=light&state=sorted',
+		size: '1400,1400',
+		flags: ['--force-high-contrast'],
+	},
+	{
+		name: 'sheet-sorted-contrast-more',
+		query: 'surface=sheet&theme=light&state=sorted',
+		size: '1400,1400',
+		media: { 'prefers-contrast': 'more' },
+	},
+	{
+		/*
 		 * The editor's canvas beside the sheet: it draws the layout's own components
 		 * through the same render path, so the grouped lists (groups open, on sample
 		 * values) and the problem line for a key naming nothing or a toggle show here.

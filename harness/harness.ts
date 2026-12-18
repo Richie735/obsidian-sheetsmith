@@ -23,6 +23,8 @@ import { Layout } from '../src/parse/layout';
 import { ComponentConfig, LinkContext } from '../src/types';
 import { nameAlreadyDeclared } from '../src/layouts';
 import { capturePosture, restorePosture } from '../src/view/sheet-posture';
+import { memorySortStorage, seededSortStorage, SortStore } from '../src/view/sort-store';
+import { ReaderPosture } from '../src/view/reader-posture';
 import { walkLayout } from '../src/view/grid-cells';
 import { createHeadlineFit, resizeObserverOf } from '../src/view/headline-fit';
 import { drawSheet, Promote, sheetEnv } from '../src/standalone/draw';
@@ -79,6 +81,8 @@ import {
 	GroupTargetVariant,
 	LONG_VALUE_DEFINITIONS,
 	longValueSamples,
+	SORTED_KEYS,
+	sortedSamples,
 } from './samples';
 import { renderJsonPane } from './json-pane';
 import { renderSnapshotPane, SNAPSHOT_MODAL_STATES, SnapshotPaneView } from './snapshot-pane';
@@ -141,6 +145,7 @@ type StateName =
 	| 'modifier-set-ring-mark'
 	| 'modifier-options'
 	| 'round-tracks'
+	| 'sorted'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
 type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot';
@@ -228,6 +233,7 @@ function samplesFor(name: StateName): Sample[] {
 	if (name === 'modifier-set-ring-mark') return ringMarkSamples();
 	if (name === 'modifier-options') return modifierOptionsSamples();
 	if (name === 'round-tracks') return roundTrackSamples();
+	if (name === 'sorted') return sortedSamples();
 	if (name.startsWith('group-target-')) {
 		return groupTargetSamples(name.slice('group-target-'.length) as GroupTargetVariant);
 	}
@@ -327,6 +333,10 @@ function loadState(name: StateName): void {
 		),
 	);
 	layout = layoutFor(name);
+	// A fresh store for every state, so a sort chosen on one sheet is not
+	// carried to the next, and nothing persists past the page (D14).
+	sortStore = new SortStore(name === 'sorted' ? seededSortStorage(layout.name, SORTED_KEYS) : memorySortStorage());
+	sortedEntries.clear();
 	readLive();
 }
 
@@ -569,6 +579,18 @@ const activeTab = new Map<string, number>();
 const collapsedGroups = new Map<string, Set<string>>();
 /** D8's held sentences, by component, as the view holds them (`types.ts`, `heldNotice`). */
 const heldNotices = new Map<string, string>();
+/**
+ * The reader's sort, in memory as the documentation site keeps it, so the
+ * button and the panel work here and nothing persists
+ * (`docs/features/sorted-entries.md` D14). Replaced on every state load, which
+ * seeds the `sorted` state's keys.
+ */
+let sortStore = new SortStore(memorySortStorage());
+/**
+ * A new entry held in place while focus is in it, and what a commit left to
+ * say (D10, D11): the views' own copy of those pairs, not a third.
+ */
+const sortedEntries = new ReaderPosture();
 
 /**
  * Which records the reader has opened where, exactly as the view holds them.
@@ -664,6 +686,12 @@ function renderSheet(into: HTMLElement): void {
 				if (stored === null) heldNotices.delete(config.id);
 				else heldNotices.set(config.id, stored);
 			},
+			// The view's own sort pair, over the in-memory store above, and the
+			// hold the view's posture keeps.
+			...sortStore.contextFor(layout.name, config.id, () =>
+				walkLayout(layout.components).map((entry) => entry.config.id),
+			),
+			...sortedEntries.sortedEntriesFor(config.id),
 			openRecords: [...(openRecords.get(config.id) ?? [])],
 			onToggleRecord: (index: number, open: boolean) => {
 				const held = openRecords.get(config.id) ?? new Set<number>();
@@ -1165,6 +1193,7 @@ function applyQuery(): void {
 			wanted === 'modifier-set-ring-mark' ||
 			wanted === 'modifier-options' ||
 			wanted === 'round-tracks' ||
+			wanted === 'sorted' ||
 			GROUP_TARGET_STATES.includes(wanted ?? '') ||
 			POOL_GRANT_STATES.includes(wanted ?? '')
 			? (wanted as StateName)
