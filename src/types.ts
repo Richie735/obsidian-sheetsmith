@@ -3111,6 +3111,16 @@ export interface RenderContext<TData = unknown> {
 }
 
 /**
+ * One key of a reader's sort (`docs/features/sorted-entries.md` D13): the
+ * column's or field's `key`, matched exactly, with the empty string naming the
+ * name column or the record name, which no `key` can be; and a direction.
+ */
+export interface SortKey {
+	by: string;
+	dir: 'asc' | 'desc';
+}
+
+/**
  * The five things a component implements, and the only surface the rest of
  * the system sees.
  *
