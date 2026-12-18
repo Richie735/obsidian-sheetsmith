@@ -546,7 +546,9 @@ body {
 .sheetsmith-panel .sheetsmith-panel-confirm:focus-visible,
 .sheetsmith-panel .sheetsmith-panel-cancel:focus-visible,
 .sheetsmith-panel .sheetsmith-panel-select:focus-visible,
-.sheetsmith-panel .sheetsmith-panel-input:focus-visible {
+.sheetsmith-panel .sheetsmith-panel-input:focus-visible,
+.sheetsmith-panel .sheetsmith-sort-remove:focus-visible,
+.sheetsmith-panel .sheetsmith-sort-action:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 1px;
 	/* Obsidian's own `button:focus-visible` swaps the resting shadow for a 3px
@@ -774,6 +776,105 @@ body {
 	padding: var(--size-2-2) var(--size-2-3);
 }
 
+/* The sort panel (`components/sort-control.ts`, `docs/features/sorted-entries.md`
+   D7): one line per key, **Sort by** or **Then by**, a column and a direction in
+   the app's own selects, and an `x` that removes the line. The lead is the
+   form's label column, narrower since its two words are all it ever holds. */
+.sheetsmith-sort-lines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.sheetsmith-sort-line {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-3);
+}
+
+.sheetsmith-sort-lead {
+	flex: 0 0 auto;
+	width: 4.5em;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-panel .sheetsmith-sort-line > .sheetsmith-select-stack {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* A glyph button, the group chip's remove at the pointer minimum (§7), its
+   padding on a doubled class above the tablet rule (§2). */
+.sheetsmith-panel .sheetsmith-sort-remove {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
+	margin: 0;
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove.sheetsmith-sort-remove {
+	padding: 0;
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* **Grown under a finger**, as the group chip's remove is, and held 8px from the
+   direction select beside it: under 32px tall it is a target that small, which
+   keeps that distance from its neighbour (`legibility.md` §5). */
+@media (pointer: coarse) {
+	.sheetsmith-panel .sheetsmith-sort-remove {
+		width: 28px;
+		height: 28px;
+	}
+
+	.sheetsmith-sort-line {
+		gap: var(--size-4-2);
+	}
+}
+
+/* **Add sort** and **Clear sort**, the app's buttons whole (`docs/UI.md` §2),
+   in **Save**'s clothes (the rule beside the promote row); **Clear sort** at the
+   trailing end. */
+.sheetsmith-sort-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+/* Disabled once every sortable column is in use, by the disabled-controls rule:
+   still focusable and announced, and drawn as not answering. */
+.sheetsmith-panel .sheetsmith-sort-action[aria-disabled='true'] {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+	.sheetsmith-panel .sheetsmith-sort-action[aria-disabled='true'] {
+		opacity: 1;
+		color: GrayText;
+	}
+}
+
 /* A rule above the promote row, because it is a different question from the five
    fields over it: those say what this row does, and this says whether the layout
    should learn it. */
@@ -795,7 +896,8 @@ body {
 
 .sheetsmith-panel .sheetsmith-panel-save,
 .sheetsmith-panel .sheetsmith-panel-confirm,
-.sheetsmith-panel .sheetsmith-panel-cancel {
+.sheetsmith-panel .sheetsmith-panel-cancel,
+.sheetsmith-panel .sheetsmith-sort-action {
 	flex: 0 0 auto;
 	font-size: var(--font-ui-smaller);
 	white-space: nowrap;
@@ -1509,15 +1611,16 @@ body {
 /* **Two exceptions keep the app's tooltip** (`docs/UI.md` §6). Markdown the app
    rendered: an aliased or external link there carries its target in
    `aria-label`, as in reading view, and that target is drawn nowhere else. And
-   the three glyph doors named only by `aria-label` — the note mark, Pool's door
-   and Track's door — whose name is drawn nowhere either, so the app's tooltip is
-   the one hover name they have. */
+   the glyph doors named only by `aria-label` — the note mark, Pool's door,
+   Track's door and a list's sort button — whose name is drawn nowhere either,
+   so the app's tooltip is the one hover name they have. */
 .sheetsmith-view .sheetsmith-rich-text-rendered,
 .sheetsmith-view .sheetsmith-record-body-rendered,
 .sheetsmith-view .sheetsmith-note-mark,
 .sheetsmith-view .sheetsmith-state-door,
 .sheetsmith-view .sheetsmith-pool-modifier-button,
-.sheetsmith-view .sheetsmith-track-modifier-button {
+.sheetsmith-view .sheetsmith-track-modifier-button,
+.sheetsmith-view .sheetsmith-sort-button {
 	--no-tooltip: false;
 }
 
@@ -3960,6 +4063,183 @@ body {
 .sheetsmith-view .sheetsmith-record-add:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------------------
+   A sort a reader chose (`components/sort-control.ts`,
+   `docs/features/sorted-entries.md` D7, D8): the button on a Table's name
+   heading and in a Record set's foot, the marks in a sorted Table's headings,
+   and the line at the top of a sorted Record set.
+
+   **The button is the delete glyph's shape and target**, round as both a
+   Table's and a Record set's remove glyph are, so a round control takes a round
+   ring (`docs/UI.md` §6); sized by the same token, so the coarse-pointer block
+   that grows one grows the other, with the same invisible hit target round it. **Muted at rest and full contrast on
+   hover, on focus and while sorted**, so a sort is visible on a Table whose
+   sorted column has scrolled out of view. Muted is the theme's `--text-muted`,
+   held to 3:1 since the glyph is non-text (WCAG 1.4.11), and the glyph's shape,
+   not its colour, is what says sorted: `arrow-up-down` and
+   `arrow-down-wide-narrow`.
+   --------------------------------------------------------------------------- */
+.sheetsmith-view .sheetsmith-sort-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+	width: var(--sheetsmith-inline-control, 1.6em);
+	height: var(--sheetsmith-inline-control, 1.6em);
+	/* Padding: the tablet block at this file's foot. */
+	margin: 0;
+	border: none;
+	border-radius: 50%;
+	background-color: transparent;
+	box-shadow: none;
+	font-size: var(--font-ui-small);
+	line-height: 1;
+	color: var(--text-muted);
+	cursor: pointer;
+	/* Anchors the hit target below. */
+	position: relative;
+	transition:
+		background-color 160ms ease,
+		color 160ms ease;
+}
+
+.sheetsmith-view .sheetsmith-sort-button .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.sheetsmith-view .sheetsmith-sort-button::after {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--size-2-2)) calc(-1 * var(--size-4-2));
+}
+
+.sheetsmith-view .sheetsmith-sort-button:hover,
+.sheetsmith-view .sheetsmith-sort-button:focus-visible,
+.sheetsmith-view .sheetsmith-sort-button.sheetsmith-sort-on {
+	color: var(--text-normal);
+}
+
+.sheetsmith-view .sheetsmith-sort-button:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.sheetsmith-view .sheetsmith-sort-button:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+/* **After the heading's text, without growing the heading row on a fine
+   pointer.** The heading is a line of `--font-smallest` capitals and the button
+   is a 1.6em control at the UI's small size, so it would stand a few pixels
+   taller than the line; the negative block margin gives back exactly the cell's
+   own padding, so on a fine pointer every Table's heading row keeps its height
+   and the button alone is new. **On a coarse pointer the row grows to the
+   control's coarse size**, as a row holding the delete glyph does: the target
+   cannot reach past the row instead, since the first row's pinned name cell
+   covers anything below it and the scroller clips anything above. */
+.sheetsmith-view .sheetsmith-table-name .sheetsmith-table-sort {
+	margin-block: calc(-1 * var(--size-2-2));
+	margin-inline-start: var(--size-2-2);
+}
+
+/* **Its ring whole**, against the two edges a heading cell has (`docs/UI.md`
+   §11): on the button's edge rather than off it, since the scroller clips
+   anything above the heading row, and the heading's pinned cell lifted over
+   the first row's while it holds focus, since that cell is pinned at the same
+   level and, coming later, paints over the ring's lower edge. */
+.sheetsmith-view .sheetsmith-table-name .sheetsmith-table-sort:focus-visible {
+	outline-offset: 0;
+}
+
+/* On a coarse pointer the button fills the row it grew, so a ring on its edge
+   would still lose its top to the scroller: it is drawn inside the edge there. */
+@media (pointer: coarse) {
+	.sheetsmith-view .sheetsmith-table-name .sheetsmith-table-sort:focus-visible {
+		outline-offset: -2px;
+	}
+}
+
+.sheetsmith-view .sheetsmith-table thead .sheetsmith-table-name:focus-within {
+	z-index: 2;
+}
+
+/* **In the foot, at the trailing end of the add control's line**, over the
+   control rather than beside it, since the control is a full-width line and the
+   foot's markup is unchanged by a sort. Centred on the control's height, which
+   is the app's `--input-height` for a button, or the control token where a
+   coarse pointer makes that taller. */
+.sheetsmith-record-set-sortable {
+	position: relative;
+}
+
+.sheetsmith-view .sheetsmith-record-sort {
+	position: absolute;
+	inset-inline-end: var(--size-2-2);
+	bottom: calc(
+		max(var(--input-height, 30px) - var(--sheetsmith-inline-control, 1.6em), 0px) / 2
+	);
+}
+
+/* The marks in a sorted Table's headings: an arrow per key and, past one key,
+   its rank. Full contrast against the heading's muted capitals, since the mark
+   is the state and the heading the label; `aria-hidden`, since the sentence
+   says it. Drawn in a hidden heading's cell too, which stays in flow.
+   **Without growing the heading row**, by the button's own negative block
+   margin: a 14px glyph set `middle` stood a pixel taller than the line of
+   capitals, so applying or clearing a sort moved every row under it, as no
+   compare mark may (`docs/UI.md` §9). */
+.sheetsmith-view .sheetsmith-sort-mark {
+	display: inline-flex;
+	align-items: center;
+	gap: 1px;
+	vertical-align: middle;
+	margin-block: calc(-1 * var(--size-2-2));
+	margin-inline-start: var(--size-2-1);
+	color: var(--text-normal);
+	letter-spacing: 0;
+}
+
+.sheetsmith-view .sheetsmith-sort-mark .svg-icon {
+	width: var(--icon-xs, 14px);
+	height: var(--icon-xs, 14px);
+}
+
+/* A hidden heading's cell holds the mark alone, centred over its column. */
+.sheetsmith-view .sheetsmith-sr-only + .sheetsmith-sort-mark {
+	margin-inline-start: 0;
+}
+
+/* The line at the top of a sorted Record set: the shared secondary text, in the
+   scroller like a problem line, so it never grows the box. Sentence case as
+   written, not the strip's capitals, since it is a sentence. */
+.sheetsmith-view .sheetsmith-record-sort-line {
+	min-height: 0;
+	margin: 0 0 var(--size-2-2);
+	padding-inline: var(--size-2-2);
+	overflow-wrap: anywhere;
+}
+
+/* **Brighter for a reader who asked for more**: the muted glyph at rest goes to
+   full contrast, as a faint rule does elsewhere in this file. */
+@media (prefers-contrast: more) {
+	.sheetsmith-view .sheetsmith-sort-button,
+	.sheetsmith-view .sheetsmith-record-sort-line {
+		color: var(--text-normal);
+	}
+}
+
+/* Forced colors repaint the glyph and the marks in `ButtonText` and
+   `CanvasText` on their own; what needs saying is the focus ring, an outline,
+   which survives, and the sorted state, which is the glyph's shape and so needs
+   no colour at all. The hover fill is dropped there, so a border stands in. */
+@media (forced-colors: active) {
+	.sheetsmith-view .sheetsmith-sort-button:hover {
+		outline: 1px solid ButtonText;
+	}
 }
 
 /* The last body row drops its rule because it would be a second line against
@@ -12527,7 +12807,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-record-group-toggle.sheetsmith-record-group-toggle,
 .sheetsmith-view .sheetsmith-record-disclosure.sheetsmith-record-disclosure,
 .sheetsmith-view .sheetsmith-record-modifier.sheetsmith-record-modifier,
-.sheetsmith-view .sheetsmith-record-remove.sheetsmith-record-remove {
+.sheetsmith-view .sheetsmith-record-remove.sheetsmith-record-remove,
+.sheetsmith-view .sheetsmith-sort-button.sheetsmith-sort-button {
 	padding: 0;
 }
 
@@ -12538,6 +12819,77 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-table-add-button.sheetsmith-table-add-button,
 .sheetsmith-view .sheetsmith-record-add.sheetsmith-record-add {
 	padding: var(--size-2-2);
+}
+
+/* **Room at the trailing end of a Record set's add control while its sort
+   button sits there** (`docs/features/sorted-entries.md` D7): the button's
+   width, its inset, the hit target's reach past it, and the 8px a target that
+   small keeps from its neighbour (`legibility.md` §5). **A margin, not
+   padding**, so the control's box and its hover end 8px before the button's
+   target: as padding, the box ran under the glyph, its hover fill with it, and
+   a press that missed the glyph wrote a record. At the trailing end only, so
+   the hover still fills the strip to its leading corner, as a Table's **Add
+   row** does (`docs/UI.md` §9).
+
+   **Add stays centred on the whole box** through a spacer the room's width at
+   the leading end, a flex item that gives itself up before the label does:
+   centred together, spacer and label put the label's centre on the box's. In
+   a list too narrow for both, the spacer shrinks first, so the label slides
+   towards the leading end rather than out of the control's box, and past that
+   it ends in an ellipsis, never under the button. **No side padding**, so once
+   the spacer has collapsed the label has the control's whole width: the 8px
+   before the button's target is the trailing margin's, not the padding's, and
+   a 124px list on a tablet drew `Add s…` in 61px against the 65 it needed.
+
+   The rule across the top still spans the box, drawn past the control's end by
+   a pseudo-element no press lands on; the control's own rule is kept,
+   transparent, so its height does not move. */
+.sheetsmith-view .sheetsmith-record-set-sortable {
+	--sheetsmith-record-sort-room: calc(
+		var(--sheetsmith-inline-control, 1.6em) + var(--size-2-2) + 2 * var(--size-4-2)
+	);
+}
+
+.sheetsmith-view
+	.sheetsmith-record-set-sortable
+	> .sheetsmith-record-add.sheetsmith-record-add {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: auto;
+	margin-inline-end: var(--sheetsmith-record-sort-room);
+	padding-inline: 0;
+	border-top-color: transparent;
+}
+
+.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::before {
+	content: '';
+	flex: 0 1 var(--sheetsmith-record-sort-room);
+	min-width: 0;
+}
+
+.sheetsmith-view .sheetsmith-record-set-sortable .sheetsmith-record-add-label {
+	flex: none;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::after {
+	content: '';
+	position: absolute;
+	top: -1px;
+	inset-inline: 0 calc(-1 * var(--sheetsmith-record-sort-room));
+	border-top: 1px solid var(--background-modifier-border);
+	pointer-events: none;
+}
+
+@media (prefers-contrast: more) {
+	.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::after {
+		border-top-color: var(--text-muted);
+	}
 }
 
 /* ---------------------------------------------------------------------------

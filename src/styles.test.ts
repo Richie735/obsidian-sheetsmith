@@ -1995,6 +1995,7 @@ describe('every custom property the plugin declares is its own', () => {
 		'.sheetsmith-note-mark',
 		'.sheetsmith-pool-modifier-button',
 		'.sheetsmith-track-modifier-button',
+		'.sheetsmith-sort-button',
 	])("gives the glyph door %s the app's tooltip back", (door) => {
 		// Named only by `aria-label`, so the app's tooltip is its one hover name
 		// (`docs/UI.md` §6). Per selector, so losing any one door fails alone.
@@ -4170,6 +4171,11 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-stat-block-disclosure',
 		'sheetsmith-group-chip-remove',
 		'sheetsmith-compare-list-row',
+		// A Table's and a Record set's sort button, whose class arrives through
+		// `drawSortControl`'s options and so is listed by hand, and the panel's
+		// remove mark (`docs/features/sorted-entries.md` D7).
+		'sheetsmith-sort-button',
+		'sheetsmith-sort-remove',
 	];
 	/**
 	 * Classes on a sheet `<button>` that set no padding of their own: the four
@@ -4187,6 +4193,8 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-compare-back',
 		'sheetsmith-compare-back-line',
 		'sheetsmith-compare-back-banner',
+		// The sort panel's **Add sort** and **Clear sort**, app buttons.
+		'sheetsmith-sort-action',
 	];
 	/**
 	 * The layout editor pane's own buttons that set padding

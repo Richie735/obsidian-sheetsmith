@@ -203,6 +203,13 @@ const ALLOWED = [
 	// The mark on a box marked whole, shared by Card's and Pool's `compare`.
 	"import { wholeMark } from './compare-whole';",
 	"import { wholeMark } from '../components/compare-whole';",
+	// What a cell or a field is worth to a sort, and the sort button with its
+	// panel and its words: both shared by Table and Record set, a policy each,
+	// so §1's one-step tier (`docs/features/sorted-entries.md` D2, D7).
+	"import { storedReading } from './sort-reading';",
+	"import { storedReading } from '../components/sort-reading';",
+	"import { drawSortControl } from './sort-control';",
+	"import { drawSortControl } from '../components/sort-control';",
 	"import { MODIFIED_CLASS } from '../components/modifier-breakdown';",
 	"import { paintLinkedText } from '../components/linked-text';",
 	"import { paintLevelRing } from '../components/level-ring';",
