@@ -14,12 +14,14 @@
  * these maps (`docs/BACKLOG.md` § Patterns).
  */
 
-import type { RenderContext } from '../types';
+import type { PlacementNotice, RenderContext } from '../types';
 
 /**
  * The reader's posture on one open note: which alternative is open in each
- * container, which records in each list, which groups are collapsed, and the
- * sentences a component has asked to hold — each by component id.
+ * container, which records in each list, which groups are collapsed, the
+ * sentences a component has asked to hold, the entry a sorted list holds
+ * last while it is filled in, and what its last commit left to say — each by
+ * component id.
  *
  * Held by the view rather than in the note, because it is this reader's posture
  * and not the character's data — a plugin writing its own UI state into a file
@@ -40,12 +42,30 @@ export class ReaderPosture {
 	private collapsedGroups = new Map<string, Set<string>>();
 	/** D8's held sentences (`types.ts`, `heldNotice`). */
 	private heldNotices = new Map<string, string>();
+	/**
+	 * The entry each list holds last while it is filled in, by its focus key
+	 * (`types.ts`, `heldEntry`; `docs/features/sorted-entries.md` D11).
+	 *
+	 * **Not the sort itself**, which `sort-store.ts` keeps per layout on this
+	 * device and `clear()` never touches: a hold is about one note's new row, and
+	 * another note on the same layout must not draw its own `row:8` last.
+	 */
+	private heldEntries = new Map<string, string>();
+	/**
+	 * What a sorted list's last commit left for its next render to say
+	 * (`types.ts`, `placementNotice`; D10, D11). Here and not in module state,
+	 * for the same reason as the hold: another sheet on the layout renders the
+	 * same ids.
+	 */
+	private placementNotices = new Map<string, PlacementNotice>();
 
 	clear(): void {
 		this.activeTab.clear();
 		this.openRecords.clear();
 		this.collapsedGroups.clear();
 		this.heldNotices.clear();
+		this.heldEntries.clear();
+		this.placementNotices.clear();
 	}
 
 	/**
@@ -69,6 +89,10 @@ export class ReaderPosture {
 		| 'onToggleGroup'
 		| 'heldNotice'
 		| 'onHoldNotice'
+		| 'heldEntry'
+		| 'onHoldEntry'
+		| 'placementNotice'
+		| 'onPlacementNotice'
 	> {
 		return {
 			activeTab: this.activeTab.get(id),
@@ -91,6 +115,30 @@ export class ReaderPosture {
 			onHoldNotice: (stored: string | null) => {
 				if (stored === null) this.heldNotices.delete(id);
 				else this.heldNotices.set(id, stored);
+			},
+			...this.sortedEntriesFor(id),
+		};
+	}
+
+	/**
+	 * The sorted-list half alone: the hold and the notice (D10, D11). Its own
+	 * door because the harness and the documentation site keep their own copies
+	 * of the other pairs (`docs/BACKLOG.md` § Patterns) and take these from
+	 * here, so the newest pairs have one copy.
+	 */
+	sortedEntriesFor(
+		id: string,
+	): Pick<RenderContext, 'heldEntry' | 'onHoldEntry' | 'placementNotice' | 'onPlacementNotice'> {
+		return {
+			heldEntry: this.heldEntries.get(id),
+			onHoldEntry: (key: string | null) => {
+				if (key === null) this.heldEntries.delete(id);
+				else this.heldEntries.set(id, key);
+			},
+			placementNotice: this.placementNotices.get(id),
+			onPlacementNotice: (notice: PlacementNotice | null) => {
+				if (notice === null) this.placementNotices.delete(id);
+				else this.placementNotices.set(id, notice);
 			},
 		};
 	}

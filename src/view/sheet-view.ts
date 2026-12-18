@@ -63,6 +63,7 @@ import { createHeadlineFit, HeadlineFit, resizeObserverOf } from './headline-fit
 import { createSwitchFit, SwitchFit } from './switch-fit';
 import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-ends';
 import { ReaderPosture } from './reader-posture';
+import { sortStoreFor } from './sort-store';
 import { drawSheetGrid, PreparedComponent } from './sheet-draw';
 import { FunctionLibrary } from '../formula/expression';
 import { SheetCompare } from './compare-session';
@@ -787,6 +788,13 @@ export class SheetView extends TextFileView {
 			headlineFit: this.headlineFit,
 			posture: this.posture,
 			context: ({ config, component }, { walk, library }) => ({
+				// The reader's sort, kept per layout on this device and never
+				// cleared with the posture (`sort-store.ts`). Here and nowhere else:
+				// compare took the branch above, and the snapshot view passes none
+				// (`docs/features/sorted-entries.md` D14).
+				...sortStoreFor(this.app).contextFor(note.layoutName, config.id, () =>
+					walk.map((entry) => entry.config.id),
+				),
 				onChange: (edited: unknown) => this.applyEdit(component, config, edited),
 				resource: (target) => this.resourceUrl(target),
 				suggestFile: (input, commit) => {
