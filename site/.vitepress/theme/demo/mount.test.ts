@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { Platform } from 'obsidian';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isPhone, mountExample, pictureResource } from './mount';
+import { exampleNamed } from '../../../samples';
+import { exampleSort, isPhone, mountExample, pictureResource } from './mount';
 
 /*
  * The live example's page-level staging: the first example on a page decides
@@ -169,5 +170,32 @@ describe('pictureResource', () => {
 		expect(resource('Other.png')).toBeNull();
 		expect(resource('https://example.com/Portrait.png')).toBeNull();
 		expect(pictureResource(undefined, (path) => path)('Portrait.png')).toBeNull();
+	});
+});
+
+describe('exampleSort', () => {
+	it('hands no pair to an example that offers no sort', () => {
+		const example = exampleNamed('death-saves');
+		if (example === undefined) throw new Error('No death saves recipe.');
+		expect(exampleSort(example)('death_saves')).toEqual({});
+	});
+
+	it("starts from the example's keys, and keeps a change for the page's life alone", () => {
+		const example = exampleNamed('pf2e-bulk');
+		if (example === undefined) throw new Error('No PF2e Bulk recipe.');
+		const page = exampleSort(example);
+		expect(page('inventory').sortKeys).toEqual([{ by: 'Bulk', dir: 'asc' }]);
+		page('inventory').onSort?.([{ by: '', dir: 'desc' }]);
+		expect(page('inventory').sortKeys).toEqual([{ by: '', dir: 'desc' }]);
+		// A reload is a new mount, which starts from the example again.
+		expect(exampleSort(example)('inventory').sortKeys).toEqual([{ by: 'Bulk', dir: 'asc' }]);
+	});
+
+	it('draws the button on a sortable page example when mounted', () => {
+		const sheet = document.body.createDiv();
+		const note = document.body.createDiv();
+		const mounted = mountExample(sheet, note, 'table', false);
+		expect(sheet.querySelectorAll('.sheetsmith-sort-button')).toHaveLength(1);
+		mounted.destroy();
 	});
 });

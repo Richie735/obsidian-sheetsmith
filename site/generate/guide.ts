@@ -21,7 +21,7 @@ import { exampleNamed } from '../samples';
 import { layoutFence, noteBlock, noteFence, TRY_IT } from './blocks';
 
 /** The recipes that print a layout and a note, by the fragment name each is written under. */
-const RECIPES = ['death-saves', 'mage-armor', 'rests', 'level-history'] as const;
+const RECIPES = ['death-saves', 'mage-armor', 'rests', 'level-history', 'pf2e-bulk'] as const;
 
 /** The two rests the rest recipe binds, by the fragment name each note after it is written under. */
 export const RESTS: Readonly<Record<string, string>> = {

@@ -93,3 +93,17 @@ A row per level keeps what each level added. To keep the whole sheet as it stood
 <!--@include: ../.generated/guide/recipes/level-history.layout.md-->
 
 <!--@include: ../.generated/guide/recipes/level-history.note.md-->
+
+## PF2e Bulk
+
+An inventory whose Bulk reads `—`, `L`, `1`, `2`, and sorts in that order.
+
+<LiveExample sample="pf2e-bulk" />
+
+A text column would sort `L` after every digit, and a number column cannot hold `L` at all. A ladder of names is what a **Level** column is for: Bulk is one, with the names `—`, `L`, `1`, `2` and `3`, shown as a dropdown. A level's names sort in the order they are written, so the example, sorted by Bulk with the arrows button in the Item heading, shows the ladder from `—` up, whatever order the note holds the items in.
+
+The note stores a level by its position, from 0 for `—`, which is not the arithmetic Bulk follows. The **Computed** column Load turns it back: `if(Bulk <= 1, Bulk * 0.1, Bulk - 1)` makes `—` 0, each `L` 0.1, and each digit itself. Total Bulk is `sum(inventory, Load)`, so it is 3.2 here: 2 for the chain mail, 1 for the longsword, and 0.1 for each of the rope and the torch. Set the signet ring to `L` and it becomes 3.3.
+
+<!--@include: ../.generated/guide/recipes/pf2e-bulk.layout.md-->
+
+<!--@include: ../.generated/guide/recipes/pf2e-bulk.note.md-->
