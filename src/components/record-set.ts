@@ -107,6 +107,7 @@ import {
 	RowsSource,
 	RowValues,
 	showsOwnLabel,
+	SortKey,
 } from '../types';
 import { levelCount, levelIndex, levelName, levelOf, parseLevel } from './level-ring';
 import {
@@ -151,6 +152,20 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
+import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
+import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
+import {
+	drawSortControl,
+	SortColumn,
+	SortControl,
+	sortDescriptionId,
+	sortSentence,
+	validSortKeys,
+} from './sort-control';
+import { heldKeyOf, holdEntry } from '../interaction/entry-hold';
+import { armMove, movedSentence, sayCarried, sayPlacement } from '../interaction/placement-notice';
+import { FOCUS_KEY_ATTRIBUTE, stampFocusKey } from '../ui/focus-key';
+import { moveKeepingFocus } from '../ui/move-keeping-focus';
 import { fitTier, type LineField, stripPricedFields } from './record-line-fit';
 import { bindRingControl } from './ring-control';
 import {
@@ -1431,6 +1446,82 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 						.filter((group) => group.key !== OTHER_KEY)
 						.map((group) => group.label ?? group.key);
 
+		/*
+		 * **The reader's sort** (`docs/features/sorted-entries.md`): the record's
+		 * name and every sortable field, in declared order, and the keys held, each
+		 * naming one. Drawn only where the context carries `onSort`, which the
+		 * sheet view passes outside compare and nothing else does (D14).
+		 */
+		const sorting = context.onSort !== undefined;
+		const sortColumns: SortColumn[] = [{ by: '', label: 'Name' }];
+		for (const field of fields) {
+			if (isSortable(field)) sortColumns.push({ by: field.key, label: fieldLabel(field), field });
+		}
+		/** The keys drawn now: the stored ones a field still answers to (D13). */
+		let sortKeys: SortKey[] = sorting ? validSortKeys(context.sortKeys, sortColumns) : [];
+		/** A record's stored identity while the list is sorted (D10). */
+		const recordKey = (at: number): string => `record:${at}`;
+		/**
+		 * What a record is worth at one key (D2): the stored value half, never one
+		 * a modifier adjusted, a computed field's resolved number, and nothing at
+		 * any field key for a record whose fence will not read (D3), though its
+		 * name still reads.
+		 */
+		const readingOf = (at: number, by: string): EntryReading => {
+			const record = records[at];
+			if (record === undefined) return null;
+			if (by === '') return textReading(record.name);
+			if (record.error !== null) return null;
+			const index = fields.findIndex((field) => field.key === by);
+			const field = fields[index];
+			if (field === undefined) return null;
+			if (fieldType(field) === 'computed') {
+				return field.formula === undefined
+					? null
+					: computedReading(context.resolveField(`fields.${index}.formula`, storedScope(record)));
+			}
+			return storedReading(field, storedValue(field, record.fields[field.key]));
+		};
+		/**
+		 * The record the reader has just added and is still in, drawn last in its
+		 * list or group until they leave it (D11). Only while sorted. A key no
+		 * record answers to any more is let go.
+		 */
+		let heldKey = heldKeyOf(context, sorting, (key) => records.some((_, at) => recordKey(at) === key));
+		/** One list's records in drawn order: sorted, ties in file order, held last. */
+		const orderOf = (ats: readonly number[]): number[] => {
+			if (sortKeys.length === 0) return [...ats];
+			const keys = sortKeys;
+			const ordered = orderEntries(
+				ats,
+				keys.map((key) => key.dir),
+				(at, key) => readingOf(at, (keys[key] as SortKey).by),
+			);
+			return withHeldLast(ordered, (at) => recordKey(at) === heldKey);
+		};
+		/**
+		 * Each list a sort orders on its own — the whole list, or each group's body
+		 * on a grouped one, whose groups keep their order (D6) — with its records
+		 * in file order and as drawn now.
+		 */
+		const sortLists: { ats: number[]; drawn: number[]; into: HTMLElement }[] = [];
+		/** Every record in drawn order, across the groups. */
+		const drawnAll = (): number[] => sortLists.flatMap((list) => list.drawn);
+		/** Each record's element, so a reorder moves what is already drawn. */
+		const recordElements = new Map<number, HTMLElement>();
+		/** Whether this render has reported a write whose rebuild is still to come. */
+		let wrote = false;
+		/** Note a write from record `at`, for the move it may cause (D10). */
+		const noteWrite = (at: number): void => {
+			wrote = true;
+			if (sortKeys.length > 0) armMove(context, recordKey(at), drawnAll().indexOf(at));
+		};
+		/** Report an edit to record `at`, noted first. */
+		const report = (at: number, edit: RecordSetData): void => {
+			noteWrite(at);
+			context.onChange(edit);
+		};
+
 		if (groups !== null) {
 			groups.forEach((group, ordinal) => {
 				drawGroup(group, ordinal);
@@ -1444,9 +1535,10 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				if (!drawn.has(key)) context.onToggleGroup?.(key, false);
 			}
 		} else {
-			records.forEach((record, at) => {
-				drawRecord(record, at, host);
-			});
+			const ats = records.map((_, at) => at);
+			const drawn = orderOf(ats);
+			sortLists.push({ ats, drawn, into: host });
+			for (const at of drawn) drawRecord(records[at] as RecordEntry, at, host);
 		}
 
 		/*
@@ -1516,10 +1608,117 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 					groupReading(groupField.field, {}, null)?.key ?? OTHER_KEY;
 				if (collapsedKeys.has(key)) context.onToggleGroup?.(key, false);
 			}
+			// **Held last while the reader is in it** (D11): it lands at the end of
+			// the section, which is position `records.length`.
+			if (sortKeys.length > 0) context.onHoldEntry?.(recordKey(records.length));
+			wrote = true;
 			// Named rather than blank: a `### ` with nothing after it is not a
 			// heading, so a nameless record would not survive its own first read.
 			context.onChange({ records: {}, added: [{ name: noun }] });
 		});
+
+		/*
+		 * **The sort button, in the foot at the trailing end of the add control's
+		 * row** (D7): every Record set draws that foot and it never scrolls, where
+		 * the strip is opt-in and `aria-hidden` and the label may be hidden or drawn
+		 * by a tab. After **Add** in the DOM, so the tab order follows the line; the
+		 * box's class reserves equal room at the leading end, so **Add** stays
+		 * centred on the box.
+		 */
+		let sortControl: SortControl | null = null;
+		/** The sentence while sorted, at the top of the list (D8). */
+		let sortLine: HTMLElement | null = null;
+		/** Put the line in, take it out, or reword it, and repaint the button. */
+		const paintSort = (): void => {
+			if (sortKeys.length === 0) {
+				sortLine?.remove();
+				sortLine = null;
+			} else {
+				if (sortLine === null) {
+					sortLine = element('div', 'sheetsmith-card-abbreviation sheetsmith-record-sort-line', host);
+					sortLine.id = sortDescriptionId();
+					// After any problem line, before the first record or group: the
+					// problem comes first, and the line scrolls with the list like it.
+					const last = lines[lines.length - 1];
+					if (last === undefined) host.prepend(sortLine);
+					else last.after(sortLine);
+				}
+				sortLine.textContent = sortSentence(sortKeys, sortColumns);
+			}
+			sortControl?.paint(sortKeys, sortLine);
+		};
+		/**
+		 * Put each list's records in `next` order by moving the elements already
+		 * drawn, rebuilding none (D9): an open record stays open. Moving an element
+		 * that holds focus drops it, so focus goes back.
+		 */
+		const reorder = (): void => {
+			moveKeepingFocus(doc, () => {
+				for (const list of sortLists) {
+					list.drawn = orderOf(list.ats);
+					for (const at of list.drawn) {
+						const row = recordElements.get(at);
+						if (row !== undefined) list.into.appendChild(row);
+					}
+				}
+			});
+		};
+		if (sorting) {
+			box.classList.add('sheetsmith-record-set-sortable');
+			sortControl = drawSortControl({
+				parent: box,
+				buttonClass: 'sheetsmith-sort-button sheetsmith-record-sort',
+				label: config.label,
+				panelKey: `${config.id}:sort`,
+				columns: sortColumns,
+				keys: sortKeys,
+				unsorted: "Not sorted. Records keep the note's order.",
+				onChange: (next) => {
+					sortKeys = next;
+					// A held record is let go by the panel's own press before any
+					// change in it can be made, so this order holds none.
+					reorder();
+					for (const [at, row] of recordElements) {
+						if (next.length > 0) stampFocusKey(row, recordKey(at));
+						else row.removeAttribute(FOCUS_KEY_ATTRIBUTE);
+					}
+					paintSort();
+					context.onSort?.(next);
+					status.textContent =
+						next.length === 0
+							? "Sort cleared. Records keep the note's order."
+							: sortSentence(next, sortColumns);
+				},
+			});
+			paintSort();
+		}
+
+		/**
+		 * Let the held record go (D11): move it to its sorted place in its own list
+		 * or group, in place, and say where once. Where a write from this render
+		 * is on its way, its rebuild says it instead.
+		 */
+		const releaseHeld = (): void => {
+			const key = heldKey;
+			if (key === null) return;
+			heldKey = null;
+			context.onHoldEntry?.(null);
+			const was = drawnAll().findIndex((at) => recordKey(at) === key);
+			const list = sortLists.find((one) => one.drawn.some((at) => recordKey(at) === key));
+			if (list === undefined) return;
+			const next = orderOf(list.ats);
+			const at = list.drawn.find((one) => recordKey(one) === key) as number;
+			const place = next.indexOf(at);
+			list.drawn = next;
+			const index = drawnAll().indexOf(at);
+			if (index === was) return;
+			const row = recordElements.get(at);
+			if (row === undefined) return;
+			const after = next[place + 1];
+			const before = after === undefined ? null : (recordElements.get(after) ?? null);
+			moveKeepingFocus(doc, () => list.into.insertBefore(row, before));
+			sayPlacement(context, status, movedSentence('record', index, records.length), wrote);
+		};
 
 		if (landing) {
 			const field = nameFields.get(landedAt);
@@ -1547,6 +1746,18 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 					?.focus();
 			}
 		}
+
+		// The held record's watch, after **Add**'s landing has put focus in it.
+		const heldRow =
+			heldKey === null
+				? undefined
+				: [...recordElements].find(([at]) => recordKey(at) === heldKey)?.[1];
+		if (heldRow !== undefined) holdEntry({ entry: heldRow, release: releaseHeld });
+		// What a commit before this render left: where its record went (D10), or
+		// a release's sentence (D11). Said once the region is in the tree.
+		sayCarried(context, status, sorting, 'record', records.length, (key) =>
+			drawnAll().findIndex((at) => recordKey(at) === key),
+		);
 
 		/**
 		 * One group: its header over a body holding its records, in the file's order.
@@ -1647,9 +1858,11 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// snapshot lets it through (`interaction/view-only.ts`).
 			markViewOnly(heading);
 			body.addEventListener('beforematch', () => setCollapsed(false));
-			for (const member of group.members) {
-				drawRecord(member.record, member.at, body);
-			}
+			// Sorted inside the group, and the groups keep their order (D6).
+			const ats = group.members.map((member) => member.at);
+			const drawn = orderOf(ats);
+			sortLists.push({ ats, drawn, into: body });
+			for (const at of drawn) drawRecord(records[at] as RecordEntry, at, body);
 			paintGroup();
 		}
 
@@ -1661,6 +1874,10 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		): void {
 			const named = recordLabel(record.name, noun);
 			const row = element('div', 'sheetsmith-record', into);
+			recordElements.set(at, row);
+			// Its stored identity, which focus follows across a re-sort (D10).
+			// Only while sorted, so an unsorted list's markup is today's.
+			if (sortKeys.length > 0) stampFocusKey(row, recordKey(at));
 			// The place a compare marks this record by: its position in the data
 			// this render was handed (`docs/features/snapshot-compare.md`).
 			stampComparePart(row, String(at));
@@ -1884,7 +2101,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			named: string,
 		): void {
 			const input = drawRecordName(into, controls, record, named, (next) => {
-				context.onChange({ records: { [at]: { name: next } } });
+				report(at, { records: { [at]: { name: next } } });
 			});
 			if (input !== null) nameFields.set(at, input);
 		}
@@ -1958,7 +2175,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			const isKey = groupField?.index === index;
 			const commit = (next: string): void => {
 				if (isKey) regroup(record, at, index, cell, next);
-				context.onChange({
+				report(at, {
 					records: { [at]: { fields: { [field.key]: next } } },
 				});
 			};
@@ -2272,7 +2489,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				row,
 				controls,
 				{ text: record.body, error: record.error, named },
-				(next) => context.onChange({ records: { [at]: { body: next } } }),
+				(next) => report(at, { records: { [at]: { body: next } } }),
 			);
 		}
 

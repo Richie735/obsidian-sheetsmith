@@ -33,7 +33,9 @@ import { sampleOf } from '../test/sample';
 import { closeAnchoredPanel } from '../ui/anchored-panel';
 import { closePopover, LONG_PRESS } from '../ui/popover';
 import { parseModifierPart } from '../parse/modifier-cell';
-import { hold, pressToFocus } from '../test/pointer';
+import { hold, pressDown, pressToFocus, release } from '../test/pointer';
+import { capturePosture, restorePosture } from '../view/sheet-posture';
+import type { PlacementNotice, SortKey } from '../types';
 import { installExecCommand } from '../test/exec-command';
 import { beforeinput } from '../test/beforeinput';
 import { hoverClip, setClip } from '../test/clipped';
@@ -8738,5 +8740,456 @@ describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
 		const name = first?.querySelector('[data-sheetsmith-compare-name]');
 		expect(name).not.toBeNull();
 		expect(name?.closest('.sheetsmith-record-disclosure')).toBeNull();
+	});
+});
+
+
+/*
+ * A reader's sort on a Record set (`docs/features/sorted-entries.md`): drawn
+ * order only, every action reaching the record it was drawn for, a grouped list
+ * sorted inside each group, and an added record held last while the reader is
+ * in it.
+ */
+describe('a sorted record set', () => {
+	const spells: RecordSetConfig = {
+		id: 'spells',
+		type: 'record-set',
+		label: 'Spells',
+		position: { col: 1, row: 1, width: 6, height: 4 },
+		recordName: 'Spell',
+		fields: [
+			{ key: 'Level', type: 'number' },
+			{ key: 'Prepared', type: 'toggle' },
+			{ key: 'School', type: 'text' },
+			{ key: 'Uses', type: 'number', maxSource: 'record' },
+			{ key: 'Circle', type: 'level', levels: ['Lesser', 'Greater', 'Grand'] },
+			{ key: 'Mods', type: 'modifier' },
+		],
+	};
+	// File order: Fireball 0, Shield 1, Mage Hand 2, Light 3 (no fence), Wish 4
+	// (`nine`), Broken 5 (a fence that will not read), Counter 6.
+	const SPELLS = [
+		'',
+		'### Fireball',
+		'```sheet',
+		'Level: 3',
+		'Prepared: yes',
+		'School: Evocation',
+		'Uses: 1 / 3',
+		'```',
+		'',
+		'### Shield',
+		'```sheet',
+		'Level: 1',
+		'Prepared: yes',
+		'School: Abjuration',
+		'```',
+		'',
+		'### Mage Hand',
+		'```sheet',
+		'Level: 0',
+		'```',
+		'',
+		'### Light',
+		'',
+		'### Wish',
+		'```sheet',
+		'Level: nine',
+		'```',
+		'',
+		'### Broken',
+		'```sheet',
+		'Level 3',
+		'```',
+		'',
+		'### [[Counterspell|Counter]]',
+		'```sheet',
+		'Level: 3',
+		'Mods: armour_class += 1 as item',
+		'```',
+		'',
+	].join('\n');
+	/** Drawn: Light, Mage Hand, Shield, Counter, Fireball, Broken, Wish. */
+	const BY_LEVEL: SortKey[] = [
+		{ by: 'Level', dir: 'asc' },
+		{ by: '', dir: 'asc' },
+	];
+
+	const tick = () => new Promise<void>((done) => window.setTimeout(done, 0));
+
+	afterEach(() => {
+		closeAnchoredPanel();
+		document.body.replaceChildren();
+	});
+
+	/** The list on a sheet the way the view draws it (`table.test.ts`'s twin). */
+	function sheet(
+		keys: SortKey[] | undefined,
+		cfg: RecordSetConfig = spells,
+		body = SPELLS,
+		extra: Partial<RenderContext<RecordSetData>> = {},
+	) {
+		const root = document.createElement('div');
+		document.body.replaceChildren(root);
+		const state = {
+			body,
+			keys,
+			held: undefined as string | undefined,
+			notice: undefined as PlacementNotice | undefined,
+			sorts: [] as SortKey[][],
+			changes: [] as RecordSetData[],
+			toggled: [] as [number, boolean][],
+		};
+		const draw = (): HTMLElement => {
+			const posture = capturePosture(root);
+			root.replaceChildren();
+			const cell = root.createDiv('sheetsmith-cell');
+			const result = recordSet.read(state.body, cfg);
+			const data = result.ok ? result.data : null;
+			recordSet.render(cell, cfg, data, {
+				...context,
+				modifiers: modifierContext(),
+				...extra,
+				sortKeys: state.keys,
+				onSort: (next) => {
+					state.keys = next.map((key) => ({ ...key }));
+					state.sorts.push(state.keys);
+				},
+				heldEntry: state.held,
+				onHoldEntry: (key) => {
+					state.held = key ?? undefined;
+				},
+				placementNotice: state.notice,
+				onPlacementNotice: (notice) => {
+					state.notice = notice ?? undefined;
+				},
+				onToggleRecord: (at, open) => state.toggled.push([at, open]),
+				onChange: (edit) => {
+					state.changes.push(edit);
+				},
+			});
+			restorePosture(root, posture);
+			return cell;
+		};
+		const settle = (): HTMLElement => {
+			for (const edit of state.changes.splice(0)) {
+				state.body = recordSet.write(edit, state.body, cfg);
+			}
+			return draw();
+		};
+		const records = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('.sheetsmith-record'));
+		// A record whose fence will not read draws its name as text, not a field.
+		const nameOf = (row: HTMLElement): string =>
+			row.querySelector<HTMLInputElement>('input[aria-label="Spell"]')?.value ??
+			row.querySelector('.sheetsmith-record-summary')?.textContent?.trim() ??
+			'';
+		const names = (): string[] => records().map(nameOf);
+		const status = (): string => root.querySelector('[aria-live]')?.textContent ?? '';
+		return { root, state, draw, settle, records, names, status };
+	}
+
+	function commit(field: HTMLInputElement, value: string): void {
+		field.focus();
+		field.value = value;
+		field.dispatchEvent(new Event('input'));
+		field.dispatchEvent(new Event('blur'));
+	}
+
+	function heard(status: Element): string[] {
+		const said: string[] = [];
+		const observer = new MutationObserver(() => {
+			if ((status.textContent ?? '') !== '') said.push(status.textContent ?? '');
+		});
+		observer.observe(status, { childList: true, characterData: true, subtree: true });
+		return said;
+	}
+
+	it('sorts by its keys, and an unreadable record goes in the tail with no Level', () => {
+		const drawn = sheet(BY_LEVEL);
+		drawn.draw();
+		expect(drawn.names()).toEqual([
+			'Light',
+			'Mage Hand',
+			'Shield',
+			'[[Counterspell|Counter]]',
+			'Fireball',
+			'Broken',
+			'Wish',
+		]);
+		expect(drawn.records().map((row) => row.getAttribute('data-sheetsmith-focus-key'))).toEqual([
+			'record:3',
+			'record:2',
+			'record:1',
+			'record:6',
+			'record:0',
+			'record:5',
+			'record:4',
+		]);
+	});
+
+	it('sorts inside each group and keeps the group order', () => {
+		const grouped = { ...spells, groupBy: 'Level' };
+		const drawn = sheet([{ by: '', dir: 'desc' }], grouped);
+		drawn.draw();
+		const groups = Array.from(drawn.root.querySelectorAll('.sheetsmith-record-group')).map((group) => ({
+			name: group.querySelector('.sheetsmith-record-group-name')?.textContent,
+			members: Array.from(group.querySelectorAll<HTMLElement>('.sheetsmith-record')).map(
+				(row) => row.querySelector<HTMLInputElement>('input[aria-label="Spell"]')?.value,
+			),
+		}));
+		const unsorted = sheet(undefined, grouped);
+		unsorted.draw();
+		const order = Array.from(unsorted.root.querySelectorAll('.sheetsmith-record-group-name')).map(
+			(name) => name.textContent,
+		);
+		expect(groups.map((group) => group.name)).toEqual(order);
+		const level0 = groups.find((group) => group.members.includes('Light'));
+		expect(level0?.members).toEqual(['Mage Hand', 'Light']);
+		const level3 = groups.find((group) => group.members.includes('Fireball'));
+		expect(level3?.members).toEqual(['Fireball', '[[Counterspell|Counter]]']);
+	});
+
+	it('draws the sort line only while sorted, after a Group by problem line, and the button names it', () => {
+		const unsorted = sheet(undefined);
+		unsorted.draw();
+		expect(unsorted.root.querySelector('.sheetsmith-record-sort-line')).toBeNull();
+		const button = unsorted.root.querySelector('.sheetsmith-record-sort') as HTMLElement;
+		expect(button.getAttribute('aria-label')).toBe('Sort Spells');
+		expect(button.getAttribute('aria-describedby')).toBeNull();
+		// After Add, in the foot.
+		expect(button.previousElementSibling?.classList.contains('sheetsmith-record-add')).toBe(true);
+
+		const broken = sheet(BY_LEVEL, { ...spells, groupBy: 'Nope' });
+		broken.draw();
+		const line = broken.root.querySelector('.sheetsmith-record-sort-line') as HTMLElement;
+		expect(line.textContent).toBe('Sorted by Level, low to high, then by Name, A to Z');
+		expect(line.getAttribute('aria-hidden')).toBeNull();
+		expect(line.previousElementSibling?.classList.contains('sheetsmith-error')).toBe(true);
+		expect(line.nextElementSibling?.classList.contains('sheetsmith-record')).toBe(true);
+		const sorted = broken.root.querySelector('.sheetsmith-record-sort') as HTMLElement;
+		expect(sorted.getAttribute('aria-describedby')).toBe(line.id);
+		expect(sorted.classList.contains('sheetsmith-sort-on')).toBe(true);
+	});
+
+	it('draws an unsorted list as today, plus the button, and none without onSort', () => {
+		const result = recordSet.read(SPELLS, spells);
+		const data = result.ok ? result.data : null;
+		const today = document.createElement('div');
+		recordSet.render(today, spells, data, context);
+		const now = document.createElement('div');
+		recordSet.render(now, spells, data, { ...context, onSort: () => undefined });
+		const button = now.querySelector('.sheetsmith-record-sort') as HTMLElement;
+		button.remove();
+		// The one other addition the spec names (§ Data and file model): the box
+		// stamped to place the button.
+		const box = now.querySelector('.sheetsmith-record-set-box');
+		expect(box?.classList.contains('sheetsmith-record-set-sortable')).toBe(true);
+		box?.classList.remove('sheetsmith-record-set-sortable');
+		expect(now.innerHTML).toBe(today.innerHTML);
+		expect(today.querySelector('.sheetsmith-sort-button')).toBeNull();
+	});
+
+	it('reorders in place from the panel, reports once, writes nothing and says so', () => {
+		const drawn = sheet(undefined);
+		drawn.draw();
+		const before = new Set(drawn.records());
+		(drawn.root.querySelector('.sheetsmith-record-sort') as HTMLElement).click();
+		const panel = document.querySelector('.sheetsmith-panel') as HTMLElement;
+		expect(panel.textContent).toContain("Not sorted. Records keep the note's order.");
+		const column = () => panel.querySelector('select') as HTMLSelectElement;
+		(Array.from(panel.querySelectorAll('button')).find((b) => b.textContent === 'Add sort') as HTMLElement).click();
+		expect(Array.from(column().options).map((option) => option.text)).toEqual([
+			'Name',
+			'Level',
+			'Prepared',
+			'School',
+			'Uses',
+			'Circle',
+		]);
+		column().value = 'Level';
+		column().dispatchEvent(new Event('change'));
+		expect(drawn.state.sorts).toEqual([[{ by: '', dir: 'asc' }], [{ by: 'Level', dir: 'asc' }]]);
+		expect(drawn.state.changes).toEqual([]);
+		expect(new Set(drawn.records())).toEqual(before);
+		expect(drawn.names().slice(0, 3)).toEqual(['Mage Hand', 'Light', 'Shield']);
+		expect(drawn.status()).toBe('Sorted by Level, low to high');
+		expect(drawn.root.querySelector('.sheetsmith-record-sort-line')?.textContent).toBe(
+			'Sorted by Level, low to high',
+		);
+		(Array.from(panel.querySelectorAll('button')).find((b) => b.textContent === 'Clear sort') as HTMLElement).click();
+		expect(drawn.status()).toBe("Sort cleared. Records keep the note's order.");
+		expect(drawn.root.querySelector('.sheetsmith-record-sort-line')).toBeNull();
+		expect(drawn.names()[0]).toBe('Fireball');
+	});
+
+	describe('each action reaches the record drawn', () => {
+		/** The control labelled `label` on the record drawn at `index`. */
+		const labelled = (drawn: ReturnType<typeof sheet>, index: number, label: string) =>
+			drawn.records()[index]?.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;
+
+		it('the name', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			commit(labelled(drawn, 0, 'Spell'), 'Daylight');
+			expect(drawn.state.changes).toEqual([{ records: { 3: { name: 'Daylight' } } }]);
+		});
+
+		it('a number', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			commit(labelled(drawn, 2, 'Shield Level'), '2');
+			expect(drawn.state.changes).toEqual([{ records: { 1: { fields: { Level: '2' } } } }]);
+		});
+
+		it('a ceiling', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			commit(labelled(drawn, 4, 'Fireball Uses maximum'), '4');
+			expect(Object.keys(drawn.state.changes[0]?.records ?? {})).toEqual(['0']);
+		});
+
+		it('a toggle', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			(drawn.records()[1]?.querySelector('.sheetsmith-record-field-toggle button') as HTMLElement).click();
+			expect(Object.keys(drawn.state.changes[0]?.records ?? {})).toEqual(['2']);
+		});
+
+		it('a level', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			(drawn.records()[0]?.querySelector('.sheetsmith-record-field-level button') as HTMLElement).click();
+			expect(Object.keys(drawn.state.changes[0]?.records ?? {})).toEqual(['3']);
+		});
+
+		it('a text field', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			commit(drawn.records()[3]?.querySelector('[aria-label$=" School"]') as HTMLInputElement, 'Abjuration');
+			expect(drawn.state.changes).toEqual([{ records: { 6: { fields: { School: 'Abjuration' } } } }]);
+		});
+
+		it('a modifier', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			(drawn.records()[3]?.querySelector('.sheetsmith-record-modifier') as HTMLElement).click();
+			const panel = document.querySelector('.sheetsmith-panel') as HTMLElement;
+			(panel.querySelector('.sheetsmith-panel-line') as HTMLElement).click();
+			const remove = () =>
+				Array.from(panel.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes('Remove')) as HTMLElement;
+			remove().click();
+			remove().click();
+			expect(Object.keys(drawn.state.changes[0]?.records ?? {})).toEqual(['6']);
+		});
+
+		it('a delete', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			const button = drawn.records()[1]?.querySelector('.sheetsmith-record-remove') as HTMLElement;
+			button.click();
+			button.click();
+			expect(drawn.state.changes).toEqual([{ records: {}, removed: [2] }]);
+		});
+
+		it('the open state', () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			(drawn.records()[0]?.querySelector('.sheetsmith-record-disclosure') as HTMLElement).click();
+			expect(drawn.state.toggled).toEqual([[3, true]]);
+		});
+
+		it("Add's landing, held last", () => {
+			const drawn = sheet(BY_LEVEL);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-record-add') as HTMLElement).click();
+			expect(drawn.state.held).toBe('record:7');
+			drawn.settle();
+			expect(drawn.names().at(-1)).toBe('Spell');
+			expect(document.activeElement).toBe(drawn.records().at(-1)?.querySelector('input[aria-label="Spell"]'));
+		});
+	});
+
+	describe('an added record', () => {
+		/** Sorted by name, with Aid just added and named, focus in its name. */
+		async function holding() {
+			const drawn = sheet([{ by: '', dir: 'asc' }]);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-record-add') as HTMLElement).click();
+			drawn.settle();
+			const name = document.activeElement as HTMLInputElement;
+			name.value = 'Aid';
+			name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+			drawn.settle();
+			await tick();
+			return drawn;
+		}
+
+		it('is held last while focus is inside it, last in its group on a grouped list', async () => {
+			const drawn = await holding();
+			expect(drawn.names().at(-1)).toBe('Aid');
+			expect(document.activeElement).toBe(drawn.records().at(-1)?.querySelector('input[aria-label="Spell"]'));
+
+			const grouped = sheet([{ by: '', dir: 'asc' }], { ...spells, groupBy: 'Level' });
+			grouped.draw();
+			(grouped.root.querySelector('.sheetsmith-record-add') as HTMLElement).click();
+			grouped.settle();
+			const name = document.activeElement as HTMLInputElement;
+			name.value = 'Aid';
+			name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+			grouped.settle();
+			await tick();
+			// A blank Level is 0, so it lands in the first group, held last there.
+			const first = grouped.root.querySelector('.sheetsmith-record-group') as HTMLElement;
+			const members = Array.from(first.querySelectorAll<HTMLElement>('.sheetsmith-record')).map(
+				(row) => row.querySelector<HTMLInputElement>('input[aria-label="Spell"]')?.value,
+			);
+			expect(members.at(-1)).toBe('Aid');
+		});
+
+		it('is let go after the click of a press elsewhere, said once', async () => {
+			const drawn = await holding();
+			const said = heard(drawn.root.querySelector('[aria-live]') as HTMLElement);
+			const before = new Set(drawn.records());
+			const shield = drawn.records().find((row) => row.querySelector<HTMLInputElement>('input[aria-label="Spell"]')?.value === 'Shield') as HTMLElement;
+			const level = shield.querySelector('[aria-label="Shield Level"]') as HTMLInputElement;
+			pressDown(level);
+			level.focus();
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Aid');
+			release(level);
+			level.click();
+			await tick();
+			expect(drawn.names()[0]).toBe('Aid');
+			expect(new Set(drawn.records())).toEqual(before);
+			expect(document.activeElement).toBe(level);
+			expect(drawn.state.sorts).toEqual([]);
+			await tick();
+			expect(said).toEqual(['Moved to record 1 of 8']);
+		});
+
+		it('is let go at once by a key, focus kept on Add, said once', async () => {
+			const drawn = await holding();
+			const said = heard(drawn.root.querySelector('[aria-live]') as HTMLElement);
+			const add = drawn.root.querySelector('.sheetsmith-record-add') as HTMLElement;
+			add.focus();
+			await tick();
+			expect(drawn.names()[0]).toBe('Aid');
+			expect(document.activeElement).toBe(add);
+			await tick();
+			expect(said).toEqual(['Moved to record 1 of 8']);
+		});
+	});
+
+	it('still lands a key edit that regroups through its own landing', () => {
+		const grouped = { ...spells, groupBy: 'School' };
+		const drawn = sheet([{ by: '', dir: 'asc' }], grouped);
+		drawn.draw();
+		const shield = drawn.records().find((row) => row.querySelector<HTMLInputElement>('input[aria-label="Spell"]')?.value === 'Shield') as HTMLElement;
+		const school = shield.querySelector('[aria-label="Shield School"]') as HTMLInputElement;
+		school.focus();
+		school.value = 'Evocation';
+		school.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+		drawn.settle();
+		expect(document.activeElement?.getAttribute('aria-label')).toBe('Shield School');
 	});
 });
