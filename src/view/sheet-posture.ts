@@ -24,7 +24,7 @@
  * policy extracts on the second consumer).
  */
 
-import { CapturedFocus, captureFocus, restoreFocus } from './cell-focus';
+import { CapturedFocus, captureFocus, restoreFocus, revealVertically } from './cell-focus';
 import { CapturedScroll, captureScroll, restoreScroll } from './cell-scroll';
 
 export interface SheetPosture {
@@ -50,6 +50,11 @@ export function capturePosture(root: HTMLElement): SheetPosture {
 /** Put it back once the sheet is rebuilt, in the order the header argues. */
 export function restorePosture(root: HTMLElement, saved: SheetPosture): void {
 	restoreScroll(root, saved.scroll);
-	restoreFocus(root, saved.focus);
+	const byKey = restoreFocus(root, saved.focus);
 	root.scrollTop = saved.top;
+	// **A control found by its entry's stored identity is brought into view
+	// last**, against the scroll just put back: a re-sort may have moved its row
+	// off screen (`docs/features/sorted-entries.md` D10). It moves nothing where
+	// the control is visible, and an unsorted list never returns one.
+	if (byKey !== null) revealVertically(root, byKey);
 }

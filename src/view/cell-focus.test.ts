@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 // across a popout. Imported for that side effect alone.
 import '../test/obsidian-stub';
 import { captureFocus, FOCUSABLE, restoreFocus } from './cell-focus';
+import { capturePosture, restorePosture } from './sheet-posture';
 
 /*
  * Putting focus back across a rebuild, with the one case that has a trap in it:
@@ -208,5 +209,109 @@ describe('restoreFocus', () => {
 		empty.createDiv('sheetsmith-cell');
 		expect(() => restoreFocus(empty, saved)).not.toThrow();
 		expect(empty.ownerDocument.activeElement).toBe(document.body);
+	});
+});
+
+/*
+ * A sorted list's entries carry their stored identity, and a re-sort moves
+ * them: the cell-wide index then names another entry, so the key goes first
+ * (`docs/features/sorted-entries.md` D10).
+ */
+describe('restoring by an entry\'s stored identity', () => {
+	/** One cell holding a list of keyed rows, each with two inputs, in `order`. */
+	function list(order: string[], keyed = true): { root: HTMLElement; rows: Map<string, HTMLInputElement[]> } {
+		const root = document.createElement('div');
+		document.body.replaceChildren(root);
+		const cell = root.createDiv('sheetsmith-cell');
+		const rows = new Map<string, HTMLInputElement[]>();
+		for (const key of order) {
+			const row = cell.createDiv();
+			if (keyed) row.setAttribute('data-sheetsmith-focus-key', key);
+			const first = row.createEl('input', { value: `${key} first` });
+			const second = row.createEl('input', { value: `${key} second value` });
+			rows.set(key, [first, second]);
+		}
+		return { root, rows };
+	}
+
+	it('puts focus on the same control of the moved entry, with its caret', () => {
+		const before = list(['row:0', 'row:1', 'row:2']);
+		const field = before.rows.get('row:0')?.[1] as HTMLInputElement;
+		field.focus();
+		field.setSelectionRange(3, 6);
+		const saved = captureFocus(before.root);
+		expect(saved?.keyed).toEqual({ key: 'row:0', control: 1 });
+
+		const after = list(['row:2', 'row:1', 'row:0']);
+		const restored = restoreFocus(after.root, saved);
+		const expected = after.rows.get('row:0')?.[1];
+		expect(document.activeElement).toBe(expected);
+		expect(restored).toBe(expected);
+		expect((expected as HTMLInputElement).selectionStart).toBe(3);
+		expect((expected as HTMLInputElement).selectionEnd).toBe(6);
+	});
+
+	it('falls back to the index, as today, where no keyed entry matches', () => {
+		const before = list(['row:0', 'row:1']);
+		(before.rows.get('row:1')?.[0] as HTMLInputElement).focus();
+		const saved = captureFocus(before.root);
+
+		const unkeyed = list(['row:1', 'row:0'], false);
+		expect(restoreFocus(unkeyed.root, saved)).toBeNull();
+		// Index 2 in the cell: the second row's first input, whichever it is.
+		expect(document.activeElement).toBe(unkeyed.rows.get('row:0')?.[0]);
+
+		const gone = list(['row:0', 'row:5']);
+		expect(restoreFocus(gone.root, saved)).toBeNull();
+		expect(document.activeElement).toBe(gone.rows.get('row:5')?.[0]);
+	});
+
+	it('records no key where the control sits in no keyed entry', () => {
+		const plain = list(['row:0'], false);
+		plain.rows.get('row:0')?.[0]?.focus();
+		expect(captureFocus(plain.root)?.keyed).toBeNull();
+	});
+
+	/** A rect for `getBoundingClientRect` to hand back. */
+	function rect(top: number, height: number): DOMRect {
+		return { top, bottom: top + height, left: 0, right: 100, width: 100, height, x: 0, y: top, toJSON: () => ({}) };
+	}
+
+	it('scrolls a key-restored control into view only when it is outside the scroller', () => {
+		const before = list(['row:0', 'row:1']);
+		(before.rows.get('row:0')?.[0] as HTMLInputElement).focus();
+		const posture = capturePosture(before.root);
+
+		// Visible: the sheet's scroll is put back and nothing moves it further.
+		const visible = list(['row:1', 'row:0']);
+		visible.root.getBoundingClientRect = () => rect(0, 400);
+		(visible.rows.get('row:0')?.[0] as HTMLInputElement).getBoundingClientRect = () => rect(100, 30);
+		restorePosture(visible.root, { ...posture, top: 40 });
+		expect(visible.root.scrollTop).toBe(40);
+
+		// Below the scroller's foot: brought up by exactly the overhang.
+		const below = list(['row:1', 'row:0']);
+		below.root.getBoundingClientRect = () => rect(0, 400);
+		(below.rows.get('row:0')?.[0] as HTMLInputElement).getBoundingClientRect = () => rect(420, 30);
+		restorePosture(below.root, { ...posture, top: 40 });
+		expect(below.root.scrollTop).toBe(90);
+
+		// Above its head: brought down by exactly the gap.
+		const above = list(['row:1', 'row:0']);
+		above.root.getBoundingClientRect = () => rect(0, 400);
+		(above.rows.get('row:0')?.[0] as HTMLInputElement).getBoundingClientRect = () => rect(-25, 30);
+		restorePosture(above.root, { ...posture, top: 40 });
+		expect(above.root.scrollTop).toBe(15);
+	});
+
+	it('never scrolls a control restored by index', () => {
+		const before = list(['row:0'], false);
+		(before.rows.get('row:0')?.[0] as HTMLInputElement).focus();
+		const posture = capturePosture(before.root);
+		const after = list(['row:0'], false);
+		after.root.getBoundingClientRect = () => rect(0, 400);
+		(after.rows.get('row:0')?.[0] as HTMLInputElement).getBoundingClientRect = () => rect(900, 30);
+		restorePosture(after.root, { ...posture, top: 40 });
+		expect(after.root.scrollTop).toBe(40);
 	});
 });
