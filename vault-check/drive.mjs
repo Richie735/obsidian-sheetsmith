@@ -346,15 +346,20 @@ const KEYS = {
 // Assumes Obsidian runs on the same machine as the runner.
 const MOD = process.platform === 'darwin' ? 4 : 2;
 
+/** CDP's modifier bit for Shift. */
+const SHIFT = 8;
+
 /**
  * Press and release one key: Enter, Escape, Tab, an arrow, or a letter a chord
- * needs. `mod` holds the app's Mod down with it, for a chord such as Mod+P;
- * without it the events are exactly the bare key's.
+ * needs. `mod` holds the app's Mod down with it, for a chord such as Mod+P, and
+ * `shift` holds Shift, for Shift+Tab; without either the events are exactly the
+ * bare key's.
  */
-export async function press(ctx, name, { mod = false } = {}) {
+export async function press(ctx, name, { mod = false, shift = false } = {}) {
 	const bare = KEYS[name];
 	if (bare === undefined) throw new Error(`No key "${name}"; want one of ${Object.keys(KEYS).join(', ')}.`);
-	const key = mod ? { ...bare, modifiers: MOD } : bare;
+	const modifiers = (mod ? MOD : 0) | (shift ? SHIFT : 0);
+	const key = modifiers === 0 ? bare : { ...bare, modifiers };
 	await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
 	await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
 }
