@@ -555,6 +555,25 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M12 5v14' }],
 		['path', { d: 'm19 12-7 7-7-7' }],
 	],
+	// A Table's and a Record set's sort button, unsorted and sorted, and the
+	// panel's remove mark (`docs/features/sorted-entries.md` D7). Lucide's own.
+	'arrow-up-down': [
+		['path', { d: 'm21 16-4 4-4-4' }],
+		['path', { d: 'M17 20V4' }],
+		['path', { d: 'm3 8 4-4 4 4' }],
+		['path', { d: 'M7 4v16' }],
+	],
+	'arrow-down-wide-narrow': [
+		['path', { d: 'm3 16 4 4 4-4' }],
+		['path', { d: 'M7 20V4' }],
+		['path', { d: 'M11 4h10' }],
+		['path', { d: 'M11 8h7' }],
+		['path', { d: 'M11 12h4' }],
+	],
+	x: [
+		['path', { d: 'M18 6 6 18' }],
+		['path', { d: 'm6 6 12 12' }],
+	],
 	'grip-vertical': gripDots(),
 	// The layout editor's tree row menu button (`docs/features/layout-editor-tree.md`
 	// §1): three dots stacked, Lucide's own circles.
@@ -2873,6 +2892,23 @@ export class App {
 	// initialisers run in declaration order, so the order here is load bearing.
 	fileManager = new FileManager(this.vault);
 	metadataCache = new MetadataCache(this.vault);
+
+	/**
+	 * The vault-scoped `localStorage`, held per app in memory. The real one
+	 * serialises, so this keeps a JSON copy: a caller that mutates what it saved
+	 * or what it loaded does not reach the stored value, as in the app.
+	 */
+	private localEntries = new Map<string, string>();
+
+	loadLocalStorage(key: string): unknown {
+		const held = this.localEntries.get(key);
+		return held === undefined ? null : (JSON.parse(held) as unknown);
+	}
+
+	saveLocalStorage(key: string, data: unknown): void {
+		if (data === null || data === undefined) this.localEntries.delete(key);
+		else this.localEntries.set(key, JSON.stringify(data));
+	}
 
 	/**
 	 * What the app does when the user changes its base color scheme: `body`

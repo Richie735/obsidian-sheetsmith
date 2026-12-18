@@ -559,6 +559,29 @@ export default defineConfig(
 								 * `ComponentDefinition`, importing only types.
 								 */
 								'!./compare-whole',
+								/*
+								 * **What a cell or a field is worth to a sort, by type**,
+								 * shared by Table and Record set
+								 * (`docs/features/sorted-entries.md` D2). On
+								 * `typed-value.ts`'s terms, whose readings it reuses: a
+								 * policy shared by two consumers is one copy (PATTERNS §1),
+								 * and two copies would let a sort and a `sum()` disagree
+								 * about what an entry is worth. In no registry, declaring no
+								 * `ComponentDefinition`, importing nothing from `obsidian`
+								 * and touching no file.
+								 */
+								'!./sort-reading',
+								/*
+								 * **The sort button, its panel, the direction words and the
+								 * sentence**, shared by Table and Record set (D7, D8). On
+								 * `arm-to-confirm.ts`'s and the add control's terms: its
+								 * words and the key shape are policy, so one copy for two
+								 * components, with every class name passed in by the
+								 * caller. In no registry, declaring no
+								 * `ComponentDefinition`, touching no file, and taking only
+								 * `setIcon` from `obsidian`.
+								 */
+								'!./sort-control',
 								'!../components/column-types',
 								'!../components/level-ring',
 								'!../components/card-face',
@@ -588,6 +611,8 @@ export default defineConfig(
 								'!../components/compare-part',
 								'!../components/compare-merge',
 								'!../components/compare-whole',
+								'!../components/sort-reading',
+								'!../components/sort-control',
 							],
 							message:
 								'A component must not import another component. Move the shared behaviour into a module named for what it does — a sibling painter, or src/interaction/ — and import that from both.',

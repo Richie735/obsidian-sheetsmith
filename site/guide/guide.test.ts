@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
 import { TEXT } from '../../src/en';
 import { BLANK_SOURCE_LABEL, PASTE_SOURCE_LABEL, START_FROM_LABEL } from '../generate/blocks';
+import { RECIPE_EXAMPLES } from '../samples/recipes';
 
 /*
  * The **New layout** dialog's words where a guide page's own prose names them
@@ -59,5 +60,25 @@ describe("a guide page's steps", () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);
 		}
+	});
+});
+
+describe('the PF2e Bulk recipe', () => {
+	const text = page('recipes');
+	const section = text.slice(text.indexOf('## PF2e Bulk'));
+	const inventory = RECIPE_EXAMPLES['pf2e-bulk']?.samples.find((sample) => sample.config.id === 'inventory');
+	const columns = (inventory?.config as { columns?: { key: string; type?: string; formula?: string; levels?: string[] }[] })
+		.columns;
+	const bulk = columns?.find((column) => column.key === 'Bulk');
+	const load = columns?.find((column) => column.key === 'Load');
+
+	it('names the level column and the computed column, as the example declares them', () => {
+		expect(section.startsWith('## PF2e Bulk')).toBe(true);
+		expect(bulk?.type).toBe('level');
+		expect(load?.type).toBe('computed');
+		expect(section).toContain('A ladder of names is what a **Level** column is for: Bulk is one');
+		expect(section).toContain('The **Computed** column Load');
+		expect(section).toContain(`\`${load?.formula ?? ''}\``);
+		for (const name of bulk?.levels ?? []) expect(section).toContain(`\`${name}\``);
 	});
 });

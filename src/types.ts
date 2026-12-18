@@ -3108,6 +3108,78 @@ export interface RenderContext<TData = unknown> {
 	heldNotice?: string;
 	/** Report the stored value a typed commit left under a grant, or null to clear it. */
 	onHoldNotice?: (stored: string | null) => void;
+	/**
+	 * The keys a reader sorted this component's entries by, in precedence, or
+	 * absent where they have chosen nothing (`docs/features/sorted-entries.md`).
+	 *
+	 * **The fourth member of the posture category above, and a fourth pair
+	 * rather than a reading of the other three**, on that paragraph's own rule:
+	 * the category shares where the state lives and not its shape, and an ordered
+	 * list of keys is a fourth shape. It differs from the other three in one way
+	 * only: the view keeps it per layout on this device rather than clearing it
+	 * on a file change, since a sort is how a reader likes to read every
+	 * character on the layout and a collapse is how they read one now (SPEC §13).
+	 *
+	 * Opaque to the view, which validates its shape and never reads it against a
+	 * column: a key naming no sortable column or field of the component is the
+	 * component's to ignore when drawing, never to rewrite. An empty list means
+	 * the reader chose the note's order (**Clear sort**), which a layout default
+	 * will need told apart from never choosing.
+	 */
+	sortKeys?: readonly SortKey[];
+	/**
+	 * Report the reader's new sort, every key in precedence. **Present only where
+	 * a sort may be drawn**: a component draws its sort, and the button that
+	 * changes it, only where this is supplied, so compare, a snapshot, the canvas
+	 * and the picker's preview, which pass none, draw the note's order (D14).
+	 */
+	onSort?: (keys: readonly SortKey[]) => void;
+	/**
+	 * The entry this component holds last while the reader fills it in, by its
+	 * focus key (`row:8`, `record:3`), or absent (D11).
+	 *
+	 * **The view's, on `heldNotice`'s terms and for its reason**: the entry is
+	 * written and the write rebuilds the component, so the hold cannot live in
+	 * the closure; and the view is one note where the module is every note on
+	 * the layout, so a hold kept in module state would draw another character's
+	 * `row:8` last. Ordinary per-note posture, cleared on a file change.
+	 */
+	heldEntry?: string;
+	/** Report the entry to hold last, or null to release it. */
+	onHoldEntry?: (key: string | null) => void;
+	/**
+	 * What the last commit in this component left for the render after it to
+	 * say: a move to place, or a release's sentence (D10, D11;
+	 * `interaction/placement-notice.ts`). Read once by the next render, which
+	 * clears it, so it reaches at most one render.
+	 *
+	 * **The view's, for `heldEntry`'s reason**: the commit's status region is
+	 * replaced by the rebuild the commit causes, so the sentence cannot live in
+	 * the closure; and two sheets on one layout share every component id, so
+	 * module state keyed by id would let the other sheet's render say this one's
+	 * move, or swallow it. Ordinary per-note posture, cleared on a file change.
+	 */
+	placementNotice?: PlacementNotice;
+	/** Leave a notice for the next render, or null to drop it. */
+	onPlacementNotice?: (notice: PlacementNotice | null) => void;
+}
+
+/**
+ * What a sorted list carries across one rebuild (`placementNotice`): a move,
+ * as the moved entry's focus key and its drawn index at the commit, which the
+ * next render places and says where it moved; or a sentence already composed,
+ * a release's, which the next render says as it is.
+ */
+export type PlacementNotice = { key: string; from: number } | { said: string };
+
+/**
+ * One key of a reader's sort (`docs/features/sorted-entries.md` D13): the
+ * column's or field's `key`, matched exactly, with the empty string naming the
+ * name column or the record name, which no `key` can be; and a direction.
+ */
+export interface SortKey {
+	by: string;
+	dir: 'asc' | 'desc';
 }
 
 /**

@@ -12,6 +12,8 @@
  * testable at all. `SheetView` cannot be built without a workspace around it.
  */
 
+import { FOCUS_KEY_ATTRIBUTE, keyedEntry } from '../ui/focus-key';
+
 /**
  * What counts as a control for the purpose of putting focus back.
  *
@@ -44,6 +46,39 @@ export interface CapturedFocus {
 	control: number;
 	start: number | null;
 	end: number | null;
+	/**
+	 * The nearest entry around the control that carries a stored identity, and
+	 * the control's index among that entry's controls: null where none does.
+	 * A sorted list stamps one per row or record, since a re-sort makes the
+	 * cell-wide index name another entry (`docs/features/sorted-entries.md` D10).
+	 */
+	keyed: { key: string; control: number } | null;
+}
+
+/**
+ * Where `active` sits by stored identity: its nearest keyed entry inside
+ * `scope` (`ui/focus-key.ts`), and its index among that entry's controls.
+ */
+function keyedPosition(
+	scope: Element,
+	active: Element,
+): { key: string; control: number } | null {
+	const entry = active.closest(`[${FOCUS_KEY_ATTRIBUTE}]`);
+	if (!entry || !scope.contains(entry)) return null;
+	const key = entry.getAttribute(FOCUS_KEY_ATTRIBUTE);
+	if (key === null) return null;
+	const control = Array.from(entry.querySelectorAll(FOCUSABLE)).indexOf(active);
+	return control < 0 ? null : { key, control };
+}
+
+/** The control a keyed position names inside `scope`, or null. */
+function keyedControl(
+	scope: ParentNode,
+	position: { key: string; control: number },
+): HTMLElement | null {
+	const entry = keyedEntry(scope, position.key);
+	const control = entry?.querySelectorAll(FOCUSABLE)[position.control];
+	return control && control.instanceOf(HTMLElement) ? control : null;
 }
 
 /**
@@ -92,16 +127,32 @@ export function captureFocus(root: HTMLElement): CapturedFocus | null {
 		control: controlIndex,
 		start: input ? input.selectionStart : null,
 		end: input ? input.selectionEnd : null,
+		keyed: keyedPosition(cells[cellIndex] as Element, active),
 	};
 }
 
+/**
+ * Put focus back. Returns the control where it was found **by its entry's
+ * stored identity**, which the caller brings into view once the sheet's own
+ * scroll is back (`sheet-posture.ts`), and null otherwise.
+ *
+ * **The key first, the index second.** A key is stamped only while a list is
+ * sorted, so an unsorted list never reaches the first branch and restores
+ * exactly as it always has. Where the keyed entry is gone (the row was
+ * deleted), the cell-wide index takes over, as it would have anyway.
+ */
 export function restoreFocus(
 	root: HTMLElement,
 	saved: CapturedFocus | null,
-): void {
-	if (!saved) return;
+): HTMLElement | null {
+	if (!saved) return null;
 	const cell = sheetCells(root)[saved.cell];
-	if (!cell) return;
+	if (!cell) return null;
+	const byKey = saved.keyed === null ? null : keyedControl(cell, saved.keyed);
+	if (byKey !== null) {
+		focusWithCaret(byKey, saved);
+		return byKey;
+	}
 	const controls = cell.querySelectorAll(FOCUSABLE);
 	/*
 	 * **A saved index past the end lands on the cell's last control, not on
@@ -132,9 +183,43 @@ export function restoreFocus(
 	 * is the nearest thing to where focus was.
 	 */
 	const control = controls[saved.control] ?? controls[controls.length - 1];
-	if (!control || !control.instanceOf(HTMLElement)) return;
+	if (!control || !control.instanceOf(HTMLElement)) return null;
+	focusWithCaret(control, saved);
+	return null;
+}
+
+/** Focus a restored control without scrolling, and put a field's caret back where it was. */
+function focusWithCaret(control: HTMLElement, saved: CapturedFocus): void {
 	control.focus({ preventScroll: true });
 	if (control.instanceOf(HTMLInputElement) && saved.start !== null) {
 		control.setSelectionRange(saved.start, saved.end);
+	}
+}
+
+/**
+ * Bring `control` into view vertically inside `root` and every scroller between
+ * them, by the least distance, and only where it is outside one. WCAG 2.2's
+ * Focus Not Obscured: a row a re-sort moved off screen would otherwise keep
+ * focus out of sight, since the restore above passes `preventScroll`.
+ *
+ * **Vertical only, and by hand rather than `scrollIntoView`**, whose inline
+ * axis would move a Table's sideways offset, which is
+ * `table-scroll-across-rebuild.md`'s to keep. A scroller between is one whose
+ * content overflows it; the root always counts, being the sheet's scroller.
+ */
+export function revealVertically(root: HTMLElement, control: HTMLElement): void {
+	const scrollers: HTMLElement[] = [];
+	for (let node = control.parentElement; node !== null; node = node.parentElement) {
+		if (node === root) break;
+		if (node.scrollHeight > node.clientHeight) scrollers.push(node);
+	}
+	if (root.contains(control)) scrollers.push(root);
+	for (const scroller of scrollers) {
+		const box = scroller.getBoundingClientRect();
+		const rect = control.getBoundingClientRect();
+		if (rect.top < box.top) scroller.scrollTop -= box.top - rect.top;
+		else if (rect.bottom > box.bottom) {
+			scroller.scrollTop += Math.min(rect.bottom - box.bottom, rect.top - box.top);
+		}
 	}
 }

@@ -6836,3 +6836,106 @@ export function roundTrackSamples(): Sample[] {
 		},
 	];
 }
+
+/**
+ * The sorted sheet (`docs/features/sorted-entries.md` § Held by looking): a Table
+ * sorted by two keys, the second under a hidden heading, beside the same Table in
+ * the note's order, and a Record set sorted, with its line, beside a grouped one
+ * sorted inside its groups. What each starts sorted by is `SORTED_KEYS`, which
+ * the harness hands its in-memory store.
+ */
+export function sortedSamples(): Sample[] {
+	const gearColumns = [
+		{ key: 'Qty', type: 'number', total: true },
+		{ key: 'Weight', type: 'number' },
+		{ key: 'Worn', type: 'toggle', hideHeading: true },
+		{ key: 'Load', type: 'level', levels: ['Light', 'Normal', 'Heavy'], input: 'select' },
+		{ key: 'Value', type: 'computed', formula: 'Qty * Weight' },
+	];
+	const gearBody = [
+		'| Item | Qty | Weight | Worn | Load |',
+		'| --- | --- | --- | --- | --- |',
+		'| Rations | 5 | 0.5 | no | 0 |',
+		'| Hempen rope | 1 | 10 | no | 1 |',
+		'| Dagger | 2 | 1 | yes | 0 |',
+		'| Shield | 1 | 6 | yes | 2 |',
+		'| Mystery box | 1 | heavy | no | 2 |',
+		'| Lantern | 1 | 2 | no | 0 |',
+	].join('\n');
+	const gear = (id: string, label: string, col: number): Sample => ({
+		config: {
+			id,
+			type: 'table',
+			label,
+			position: { col, row: 1, width: 6, height: 5 },
+			rowHeader: 'Item',
+			openRows: true,
+			columns: gearColumns,
+		} as ComponentConfig,
+		body: gearBody,
+	});
+	const record = (name: string, fence: string[]): string =>
+		[`### ${name}`, '```sheet', ...fence, '```', ''].join('\n');
+	const spells = [
+		['Fireball', '3', 'yes'],
+		['Shield', '1', 'yes'],
+		['Mage Hand', '0', 'no'],
+		['Magic Missile', '1', 'yes'],
+		['Wish', 'nine', 'no'],
+		['Light', '0', 'yes'],
+		['Sleep', '1', 'no'],
+	];
+	const spellBody = ['', ...spells.map(([name, level, prepared]) => record(name as string, [`Level: ${level}`, `Prepared: ${prepared}`]))].join(
+		'\n',
+	);
+	return [
+		gear('sorted_gear', 'Sorted gear', 1),
+		gear('unsorted_gear', 'Gear in note order', 7),
+		{
+			config: {
+				id: 'sorted_spells',
+				type: 'record-set',
+				label: 'Sorted spells',
+				position: { col: 1, row: 6, width: 6, height: 5 },
+				recordName: 'Spell',
+				fields: [
+					{ key: 'Level', type: 'number' },
+					{ key: 'Prepared', type: 'toggle' },
+				],
+			} as ComponentConfig,
+			body: spellBody,
+		},
+		{
+			config: {
+				id: 'grouped_sorted_spells',
+				type: 'record-set',
+				label: 'Spells by level',
+				position: { col: 7, row: 6, width: 6, height: 5 },
+				recordName: 'Spell',
+				groupBy: 'Level',
+				fields: [
+					{ key: 'Level', type: 'number' },
+					{ key: 'Prepared', type: 'toggle' },
+				],
+			} as ComponentConfig,
+			body: spellBody,
+		},
+	];
+}
+
+/**
+ * What the sorted sheet starts sorted by, by component id: Sorted gear by Worn,
+ * on first, then Weight, high to low; Sorted spells by Level, then Name; the
+ * grouped list by Name inside each group. Gear in note order holds none.
+ */
+export const SORTED_KEYS: Readonly<Record<string, readonly { by: string; dir: 'asc' | 'desc' }[]>> = {
+	sorted_gear: [
+		{ by: 'Worn', dir: 'desc' },
+		{ by: 'Weight', dir: 'desc' },
+	],
+	sorted_spells: [
+		{ by: 'Level', dir: 'asc' },
+		{ by: '', dir: 'asc' },
+	],
+	grouped_sorted_spells: [{ by: '', dir: 'asc' }],
+};

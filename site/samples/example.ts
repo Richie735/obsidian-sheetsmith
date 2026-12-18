@@ -8,7 +8,7 @@
  * character note would hold for it.
  */
 
-import type { ModifierDefinition } from '../../src/types';
+import type { ModifierDefinition, SortKey } from '../../src/types';
 import type { Sample } from '../../src/standalone/sample';
 
 /** One small layout a page draws live and prints as its two code blocks. */
@@ -48,6 +48,15 @@ export interface Example {
 	 * site's own origin and no request leaves it.
 	 */
 	pictures?: Readonly<Record<string, string>>;
+	/**
+	 * Present where the example's lists can be sorted, as a reader sorts them on
+	 * a sheet (`docs/features/sorted-entries.md` § Documentation site): the keys
+	 * each component starts sorted by, by component id, and `{}` where every list
+	 * opens in the note's order. The live example keeps the sort in memory, so
+	 * nothing persists. Absent, the example draws no sort button, as every
+	 * example but the Table and Record set pages' and the PF2e Bulk recipe's.
+	 */
+	sort?: Readonly<Record<string, readonly SortKey[]>>;
 }
 
 /** A name the documented component publishes, as its page lists it. */

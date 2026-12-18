@@ -238,3 +238,20 @@ const PUBLISHABLE: readonly ColumnType[] = [
 
 /** As above: strings, so a type read out of a layout file can be asked about. */
 export const PUBLISHABLE_TYPES: ReadonlySet<string> = new Set(PUBLISHABLE);
+
+/**
+ * Column types a reader may sort a list by (`docs/features/sorted-entries.md`
+ * D1): everything but `modifier`. A modifier cell holds a list of definition
+ * names with no order a reader could predict, so it is never offered. The name
+ * column and a record's name are sortable too, and are not a column type.
+ */
+const SORTABLE: readonly ColumnType[] = [
+	'text',
+	'number',
+	'level',
+	'toggle',
+	'computed',
+];
+
+/** As above: strings, so a type read out of a layout file can be asked about. */
+export const SORTABLE_TYPES: ReadonlySet<string> = new Set(SORTABLE);

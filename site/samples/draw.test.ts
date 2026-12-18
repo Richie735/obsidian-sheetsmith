@@ -10,6 +10,7 @@ import type { ScopeEntry } from '../../src/types';
 import type { Example } from './example';
 import { bodiesOf, layoutOf, noteText } from './files';
 import { primaryExample } from './example';
+import { exampleSort } from '../.vitepress/theme/demo/mount';
 
 /*
  * Every page sample drawn the way the live example draws it, through
@@ -340,4 +341,49 @@ describe('a page sample drawn standalone', () => {
 		applyEdit(entry('level_history'), { rows: {}, added: [{ name: '4', cells: { Class: 'Wizard', HP: '3' } }] }, bodies);
 		expect([read('level'), read('hit_points.max')]).toEqual([4, 31]);
 	});
+});
+
+/*
+ * Which examples a reader can sort (`docs/features/sorted-entries.md`
+ * § Documentation site): the Table and Record set pages' and the PF2e Bulk
+ * recipe's, through the live example's own in-memory pair. Every other example
+ * draws no button. The recipe's order is held in `recipes.test.ts`.
+ */
+describe('a sortable example', () => {
+	/** The example drawn with the live example's sort pair. */
+	function drawSorted(example: Example): HTMLElement {
+		const layout = layoutOf(example);
+		const bodies = bodiesOf(example);
+		const live = readSections(layout.components, bodies);
+		const sorting = exampleSort(example);
+		return drawSheet(document.body.createDiv(), {
+			layout,
+			live,
+			bodies,
+			headlineFit: createHeadlineFit(undefined),
+			redraw: () => undefined,
+			extras: ({ config }) => sorting(config.id),
+		});
+	}
+
+	const pageExamples = ['table', 'record-set'].flatMap((slug) => Object.entries(PAGES[slug]?.examples ?? {}));
+
+	it('is every example on the Table and Record set pages', () => {
+		expect(pageExamples.length).toBeGreaterThanOrEqual(2);
+	});
+
+	it.each(pageExamples)('%s draws the button and opens in the note order', (_name, example) => {
+		const root = drawSorted(example);
+		const documented = root.querySelector(`[data-sheetsmith-component="${example.documented}"]`);
+		expect(documented?.querySelectorAll('.sheetsmith-sort-button')).toHaveLength(1);
+		expect(root.querySelectorAll('.sheetsmith-sort-on, [aria-sort], .sheetsmith-sort-mark, .sheetsmith-record-sort-line')).toHaveLength(0);
+	});
+
+	it.each(examples.filter(([, example]) => example.sort === undefined))(
+		'%s offers no sort, so draws no button',
+		(_name, example) => {
+			expect(drawSorted(example).querySelectorAll('.sheetsmith-sort-button')).toHaveLength(0);
+		},
+	);
+
 });

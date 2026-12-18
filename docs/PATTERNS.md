@@ -394,8 +394,9 @@ site/              the user documentation, built by VitePress and published to
                    and column-types, parse/ (layout, character, zones),
                    formula/ (expression, functions, resolve, vocabulary,
                    modifier-targets), standalone/, view/ (grid-cells,
-                   reset-plan, headline-fit, sheet-posture) and editor/
-                   (new-layout, component-name, published-names). Never
+                   reset-plan, headline-fit, sheet-posture, reader-posture,
+                   sort-store) and editor/ (new-layout, component-name,
+                   published-names). Never
                    main.ts, nor a module that needs the app or the vault
 ```
 

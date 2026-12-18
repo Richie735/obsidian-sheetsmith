@@ -14,7 +14,13 @@
  * knows how to order, merge and place the leftovers, and nothing about what a
  * level or a number is — which is also why it imports nothing from a component
  * or from `obsidian`.
+ *
+ * **Its collator is `entry-order.ts`'s**, the one a reader's sort compares text
+ * with, so a group key and a sort key never order `Level 2` and `Level 10` two
+ * ways (`docs/features/sorted-entries.md` D2).
  */
+
+import { entryCollator } from './entry-order';
 
 /**
  * What two typed spellings must share to be one group: the value trimmed,
@@ -122,7 +128,7 @@ export function groupRecords<T>(
 		}
 		held.group.members.push({ record, at });
 	});
-	const collator = new Intl.Collator(options.locale, { numeric: true });
+	const collator = entryCollator(options.locale);
 	const ordered = [...found.values()]
 		.sort((left, right) => {
 			if (options.alphabetical === true) {
