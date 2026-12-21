@@ -71,13 +71,21 @@
  * - `rgb()` and `rgba()`, comma-separated or in the space-and-slash syntax,
  *   channels as numbers or percentages, alpha as a number or a percentage;
  * - `color(srgb r g b / a)`, channels 0–1 or percentages, which is how a
- *   `color-mix()` result comes back.
+ *   `color-mix()` result comes back;
+ * - `oklch(L C H / a)`, which is how a theme token written in `oklch()` comes
+ *   back, Obsidian's own `--background-modifier-hover` among them
+ *   (`oklch(0 0 none / 0.067)`): L as a number or a percentage, C as a number
+ *   or a percentage of 0.4, H in degrees, `none` in any channel read as 0,
+ *   converted through OKLab to linear sRGB and encoded. A colour outside sRGB
+ *   is clamped per channel, which is what Chromium hands back for the same
+ *   colour through `color-mix(in srgb, …)` (`docs/features/muted-text-contrast.md`).
  *
- * Anything else (`oklch()`, a keyword, a gradient, nothing) is `null`, never a
- * guess: a check that gets `null` reports the colour as unreadable rather
- * than measuring a wrong one, which is how issue 6's run once read a tag's
- * `color(srgb 0.59 0.45 0.96 / 0.85)` fill as near-black. Self-contained, so
- * it is sent into the page as its own source (`PAGE_HELPERS`).
+ * Anything else (a keyword, a gradient, another colour space, nothing) is
+ * `null`, never a guess: a check that gets `null` reports the colour as
+ * unreadable rather than measuring a wrong one, which is how issue 6's run
+ * once read a tag's `color(srgb 0.59 0.45 0.96 / 0.85)` fill as near-black.
+ * Self-contained, so it is sent into the page as its own source
+ * (`PAGE_HELPERS`).
  */
 export function readColour(css) {
 	if (typeof css !== 'string') return null;
@@ -92,6 +100,29 @@ export function readColour(css) {
 	const legacy = new RegExp(`^rgba?\\(\\s*${N}\\s*,\\s*${N}\\s*,\\s*${N}\\s*(?:,\\s*${N}\\s*)?\\)$`, 'i').exec(text);
 	const modern = legacy ?? new RegExp(`^rgba?\\(\\s*${N}\\s+${N}\\s+${N}\\s*(?:/\\s*${N}\\s*)?\\)$`, 'i').exec(text);
 	if (modern) return done([1, 2, 3].map((i) => channel(modern[i], 255)), alphaOf(modern[4]));
+	const O = '([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?%?|none)';
+	const ok = new RegExp(`^oklch\\(\\s*${O}\\s+${O}\\s+${O}(?:deg)?\\s*(?:/\\s*${O}\\s*)?\\)$`, 'i').exec(text);
+	if (ok) {
+		const num = (v, full) => (v === 'none' ? 0 : channel(v, full));
+		const L = num(ok[1], 1);
+		const C = num(ok[2], 0.4);
+		const H = (num(ok[3], 1) * Math.PI) / 180;
+		const a = C * Math.cos(H);
+		const b = C * Math.sin(H);
+		const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+		const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+		const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+		const linear = [
+			4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+			-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+			-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+		];
+		const encode = (v) => {
+			const c = Math.min(1, Math.max(0, v));
+			return (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055) * 255;
+		};
+		return done(linear.map(encode), ok[4] === undefined ? 1 : ok[4] === 'none' ? 0 : alphaOf(ok[4]));
+	}
 	return null;
 }
 

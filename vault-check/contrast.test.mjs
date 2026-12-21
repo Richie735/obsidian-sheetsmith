@@ -34,8 +34,31 @@ describe('readColour', () => {
 		expect(tag[3]).toBe(0.85);
 	});
 
+	it("reads the default theme's hover token, oklch(0 0 none / 0.067)", () => {
+		expect(readColour('oklch(0 0 none / 0.067)')).toEqual([0, 0, 0, 0.067]);
+	});
+
+	// Read once in Chrome as `color-mix(in srgb, c, c)`, within half a level a channel (Chrome
+	// converts through XYZ, a hair off the OKLab matrices): color(srgb 0.251614 0.694282 0.717111)
+	// for the first, and color(srgb 0.445569 0.289618 0.668696 / 0.5) for the second.
+	it('reads a chromatic oklch() to the sRGB the browser gives', () => {
+		const teal = readColour('oklch(0.7 0.1 200)');
+		[0.251614, 0.694282, 0.717111].forEach((v, i) => expect(teal[i]).toBeCloseTo(v * 255, 0));
+		expect(teal[3]).toBe(1);
+		const violet = readColour('oklch(0.5 0.15 300deg / 0.5)');
+		[0.445569, 0.289618, 0.668696].forEach((v, i) => expect(violet[i]).toBeCloseTo(v * 255, 0));
+		expect(violet[3]).toBe(0.5);
+	});
+
+	// Chrome: oklch(55% 0.12 145) is color(srgb 0.243679 0.51547 0.261711).
+	it('reads a percentage lightness', () => {
+		const green = readColour('oklch(55% 0.12 145)');
+		[0.243679, 0.51547, 0.261711].forEach((v, i) => expect(green[i]).toBeCloseTo(v * 255, 0));
+		expect(readColour('oklch(100% 0 0)').slice(0, 3).map(Math.round)).toEqual([255, 255, 255]);
+	});
+
 	it('is null for anything it cannot read, never a guess', () => {
-		for (const css of ['', 'transparent', 'red', 'oklch(0.7 0.1 200)', 'color(display-p3 1 0 0)', 'linear-gradient(red, blue)', 'rgb(1, 2)', undefined, null]) {
+		for (const css of ['', 'transparent', 'red', 'lab(50% 40 59)', 'oklch(0.7 0.1)', 'color(display-p3 1 0 0)', 'linear-gradient(red, blue)', 'rgb(1, 2)', undefined, null]) {
 			expect(readColour(css)).toBeNull();
 		}
 	});
@@ -117,7 +140,7 @@ describe('washOf', () => {
 	it('is null for a gradient whose stops differ, a url(), or one it cannot read', () => {
 		expect(washOf('linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.4))')).toBeNull();
 		expect(washOf('linear-gradient(to left, rgb(1, 2, 3), rgba(0, 0, 0, 0))')).toBeNull();
-		expect(washOf('linear-gradient(oklch(0.5 0.1 200), oklch(0.5 0.1 200))')).toBeNull();
+		expect(washOf('linear-gradient(lab(50% 40 59), lab(50% 40 59))')).toBeNull();
 		expect(washOf('radial-gradient(ellipse, rgb(1, 2, 3) 48%, rgba(0, 0, 0, 0) 50%)')).toBeNull();
 		expect(washOf('url("x.svg")')).toBeNull();
 		expect(washOf(undefined)).toBeNull();
