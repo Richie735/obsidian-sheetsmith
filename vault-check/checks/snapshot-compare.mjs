@@ -1222,6 +1222,51 @@ const keepsLead = (name) =>
 	name !== null && Number.isFinite(name.gapToken) && name.gapToken > 0 && Math.abs(name.lead - name.gapToken) <= LAYOUT_UNIT && Math.abs(name.drift) <= LAYOUT_UNIT;
 
 /**
+ * The most the chevron may stand after the name's ink, cut or whole
+ * (`docs/features/snapshot-banner.md` § Phone width, item 3), in px.
+ */
+const NAME_INK_ROOM = 8;
+
+/**
+ * Whether the chevron starts after the name's ink and at most
+ * `NAME_INK_ROOM` past it: never over the ink, never a glyph of empty box
+ * away. The one spelling of that bound, at every width the check reads.
+ */
+const inkGapHolds = (name) => name !== null && name.gap >= 0 && name.gap <= NAME_INK_ROOM;
+
+/**
+ * **The cut name's fit in every theme, the compare kept open**
+ * (`view/switch-fit.ts`, "When it runs"). Each combination is switched to
+ * live, which fires `css-change` and resizes nothing, so the reading straight
+ * after the switch is the view's refit on that event and nothing else; then
+ * the view redraws (`refresh`), which fits afresh in that theme, and the two
+ * must be the same width with the chevron within 8px of the "…" in both. Then
+ * the matrix puts the found theme back, live again, and the fit must be the
+ * one the step started from. Before the refit listened for `css-change`, ITS
+ * Theme at 380px read the chevron 19.7px after the "…".
+ */
+async function expectNameFitInEveryTheme(ctx, where) {
+	const gapHolds = (name) => inkGapHolds(name) && name.truncated === true && name.fitted !== '';
+	const say = (name) => `${name?.gap}px, fitted ${name?.fitted || 'none'}`;
+	const before = await ctx.evaluate(NAME_INK_GAP);
+	ctx.log(`${where}, the name's fit as the step drew it: ${JSON.stringify(before)}`);
+	await withThemeMatrix(ctx, async (combo) => {
+		const live = await ctx.evaluate(NAME_INK_GAP);
+		await ctx.evaluate(`(() => { ${SHEET}.view.refresh(); return true; })()`);
+		await wait(300);
+		const drawn = await ctx.evaluate(NAME_INK_GAP);
+		ctx.log(`${where} ${combo.name}: after the live switch ${JSON.stringify(live)}; redrawn ${JSON.stringify(drawn)}`);
+		ctx.expect(gapHolds(live), true, `${where} ${combo.name}, switched live: the name is cut and fitted, the chevron at most ${NAME_INK_ROOM}px after its ink (${say(live)})`);
+		ctx.expect(gapHolds(drawn), true, `${where} ${combo.name}, redrawn: the chevron at most ${NAME_INK_ROOM}px after the name's ink (${say(drawn)})`);
+		ctx.expect(live?.fitted ?? null, drawn?.fitted ?? null, `${where} ${combo.name}: the refit on the switch is the width a redraw fits`);
+	});
+	const after = await ctx.evaluate(NAME_INK_GAP);
+	ctx.log(`${where}, the found theme put back live: ${JSON.stringify(after)}`);
+	ctx.expect(gapHolds(after), true, `${where}, the found theme put back live: the chevron at most ${NAME_INK_ROOM}px after the name's ink (${say(after)})`);
+	ctx.expect(after?.fitted ?? null, before?.fitted ?? null, `${where}, the found theme put back live: the fit is the one the step drew`);
+}
+
+/**
  * The accessibility tree under what `elementExpr` yields, as the app's own
  * Chromium computes it: a remote handle to the element from `Runtime.evaluate`,
  * then `Accessibility.queryAXTree` for its subtree (`role` narrows it) or
@@ -2340,11 +2385,14 @@ export const checks = [
 				ctx.expect(heard.includes('Snapshot'), true, '380: Snapshot is still read');
 				ctx.expect(lines.name?.truncated ?? null, true, 'the long name is cut at 380');
 				ctx.expect(lines.name?.fitted !== '' && lines.name?.fitted !== undefined, true, `the name column is fitted to its ellipsis (${lines.name?.fitted})`);
-				ctx.expect(lines.name !== null && lines.name.gap <= 8, true, `the chevron is at most 8px after the name's ink (${lines.name?.gap}px)`);
+				ctx.expect(inkGapHolds(lines.name), true, `the chevron is at most ${NAME_INK_ROOM}px after the name's ink (${lines.name?.gap}px)`);
 				// **A card's gap before the chevron**, carried by its margin now
 				// the block has no column gap: the date is not drawn here, so its
 				// track is 0px and nothing may stand between them but that gap.
 				ctx.expect(keepsLead(lines.name), true, `380: the chevron starts ${lines.name?.gapToken}px after the name's column (read ${lines.name ? Math.round(lines.name.lead * 1000) / 1000 : null}px, the column moving ${lines.name ? Math.round(lines.name.drift * 1000) / 1000 : null}px while read)`);
+				// The same 8px in every theme of the matrix, each switched to with
+				// the compare open, which is how a reader changes theme.
+				await expectNameFitInEveryTheme(ctx, '380');
 				// Mira has two snapshots, so the label's place holds the switch's
 				// block: its name face is what truncates, its name row is the line
 				// Back to now sits on, and its date line wraps only between parts, never before a dot
@@ -2893,9 +2941,12 @@ export const checks = [
 				ctx.log(`narrow desktop: the cut name ${JSON.stringify(name)}; the room to the chip ${JSON.stringify(room)}`);
 				ctx.expect(name?.truncated ?? null, true, 'narrow desktop: the long name is cut');
 				ctx.expect(typeof name?.fitted === 'string' && name.fitted !== '', true, `narrow desktop: the name's column is fitted (${name?.fitted})`);
-				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `narrow desktop: the chevron is at most 8px after the name's ink (${name?.gap}px, ink ends at ${name?.ink})`);
+				ctx.expect(inkGapHolds(name), true, `narrow desktop: the chevron is at most ${NAME_INK_ROOM}px after the name's ink (${name?.gap}px, ink ends at ${name?.ink})`);
 				const r3 = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n);
 				ctx.expect(keepsLead(name), true, `narrow desktop: the chevron starts ${name?.gapToken}px after the name's column (read ${r3(name?.lead)}px, the column moving ${r3(name?.drift)}px while read)`);
+				// The same 8px in every theme, as at 380: a theme change is not a
+				// width, so the narrow desktop is as exposed as the phone.
+				await expectNameFitInEveryTheme(ctx, 'narrow desktop');
 				// The parts make up the whole room: the banner's gap, the empty
 				// box, the end padding and the tail, and nothing besides.
 				const parts = room.bannerGap + room.empty + room.switchEnd + room.tail;
@@ -2951,7 +3002,7 @@ export const checks = [
 				ctx.expect(name?.fitted ?? null, '', 'no width is fitted where the name is whole');
 				// The column gap and the chevron's overhang, 6px by the stylesheet;
 				// the same bound as the phone's, so one rule holds at both widths.
-				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `the chevron is at most 8px after the name (${name?.gap}px)`);
+				ctx.expect(inkGapHolds(name), true, `the chevron is at most ${NAME_INK_ROOM}px after the name (${name?.gap}px)`);
 				// **Where the date is wider than the name and the chevron**, it
 				// is drawn under both, across the block's three tracks: the
 				// chevron keeps a card's gap after the name, and the block ends
