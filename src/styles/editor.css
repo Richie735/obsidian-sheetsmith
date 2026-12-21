@@ -1470,8 +1470,18 @@
 	--text-muted: var(--sheetsmith-muted-raised);
 }
 
+/* **The hover is a second hover layer over the resting one**, not the
+   active-hover token, which is the accent in a wash in ITS Theme light and read
+   1.12:1 under the forms and 2.95 under the key. Two layers of the hover token
+   clear the key in every theme (6.46 ITS light, 4.92 ITS dark), and the forms
+   go to `--text-normal` under it, since no muted clears two layers there
+   (`docs/features/muted-text-contrast.md`). */
 .sheetsmith-copyable:hover {
-	background-color: var(--background-modifier-active-hover);
+	background-image: linear-gradient(
+		var(--background-modifier-hover),
+		var(--background-modifier-hover)
+	);
+	--text-muted: var(--text-normal);
 }
 
 /* **A `<code role="button" tabindex="0">` gets no ring from anywhere.**

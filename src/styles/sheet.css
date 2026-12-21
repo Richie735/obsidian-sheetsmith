@@ -650,11 +650,8 @@
 	background-color: var(--background-modifier-hover);
 }
 
-/* Feedback on press, not on release: no transition on the way in. */
-.sheetsmith-card-editable:active {
-	background-color: var(--background-modifier-active-hover);
-	transition-duration: 0s;
-}
+/* Feedback on press: the Pool's press rule names the card too, after the
+   Pool's hover, which it has to follow. */
 
 
 /* Always present, so cards with and without an abbreviation keep their
@@ -3045,9 +3042,24 @@ body {
 	background-color: var(--background-modifier-hover);
 }
 
-/* Feedback on press, not on release: no transition on the way in. */
+/* Feedback on press, not on release: no transition on the way in. One rule
+   for a card and a Pool, here because it has to follow the Pool's hover, which
+   outranks nothing and would otherwise win the muted back.
+
+   **A press is a second hover layer over the hover**, the published chip's
+   answer (editor.css), not the active-hover token, which is the accent in a
+   wash in ITS Theme light: the raised muted read 1.64:1 on it there and the
+   value 2.95. Two layers stay a step darker than the hover, so a press still
+   reads apart from it, and the muted goes to the value's rank under them, as
+   on every doubled layer (tokens.css, `docs/features/muted-text-contrast.md`). */
+.sheetsmith-card-editable:active,
 .sheetsmith-pool:active:not(.sheetsmith-pool-control-pressed) {
-	background-color: var(--background-modifier-active-hover);
+	--text-muted: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+	background-image: linear-gradient(
+		var(--background-modifier-hover),
+		var(--background-modifier-hover)
+	);
 	transition-duration: 0s;
 }
 
@@ -8437,8 +8449,12 @@ a.sheetsmith-notice-action {
 	transition: background-color 160ms ease;
 }
 
+/* The hover token at full strength, deepening the band's 60%. The active-hover
+   token it was is the accent in a wash, which no text clears in ITS Theme light
+   (1.12:1 muted, 2.95 the name); on this the raised muted reads 4.31 there
+   against a bar of 4.23, and the name 7.77 (`docs/features/muted-text-contrast.md`). */
 .sheetsmith-view .sheetsmith-record-group-heading:hover {
-	background-color: var(--background-modifier-active-hover);
+	background-color: var(--background-modifier-hover);
 }
 
 /* The button fills the row and carries the name; Obsidian styles a bare `button`
@@ -12962,6 +12978,19 @@ a.sheetsmith-notice-action {
    a hovered card does (tokens.css). */
 .sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):is(.sheetsmith-card-editable, .sheetsmith-pool):hover {
 	--text-muted: var(--text-normal);
+}
+
+/* **Pressed, the hover's second layer goes over the tint**, so the tint stays
+   and the press still reads: the tint's own `background-image` outranks the
+   plain press rule's, which would otherwise leave a pressed tinted box looking
+   only hovered. */
+.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):is(.sheetsmith-card-editable:active, .sheetsmith-pool:active:not(.sheetsmith-pool-control-pressed)) {
+	background-image:
+		linear-gradient(var(--background-modifier-hover), var(--background-modifier-hover)),
+		linear-gradient(
+			color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
+			color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
+		);
 }
 
 /* **A row is filled and outlined through its cells, once each, the name cell
