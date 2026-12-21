@@ -6838,6 +6838,123 @@ export function roundTrackSamples(): Sample[] {
 }
 
 /**
+ * The row-fill sheet: a Card set and a Group in sheet rows made taller than
+ * their children need, beside the same two setting their own rows, so the cards
+ * and the children are seen reaching the row's foot in both (SPEC §8;
+ * `harness/measure-row-fill.mjs` measures it). The shape is the one first seen
+ * on a vault sheet, where four ability cards stopped short of a Proficiency
+ * bonus card beside them.
+ *
+ * - **Row 1, the failing case.** Proficiency bonus is a derived card with its
+ *   value's pill under the number, which makes it the tallest thing in the row.
+ *   Beside it, Abilities is a Card set of four plain entries and Senses a Group
+ *   of two plain cards, both shorter than the row they sit in.
+ * - **Row 2, the control.** Saving throws is a Card set whose entries are
+ *   derived, so its own cards set the row, beside a plain Armor class. Its cards
+ *   reached the foot before the fix as well, which is what says the defect was
+ *   height not handed down, rather than something about the cards.
+ * - **Row 3, a level in.** Defenses is a Group holding a Group holding a card,
+ *   beside Movement, a vertical Card set of three that is taller than both, so
+ *   the depth-two case is in the same shot.
+ */
+export function rowFillSamples(): Sample[] {
+	const fence = (...lines: string[]) => ['```sheet', ...lines, '```'].join('\n');
+	const card = (
+		id: string,
+		label: string,
+		position: { col: number; row: number; width: number; height: number },
+		extra: Record<string, unknown> = {},
+	): ComponentConfig => ({ id, type: 'card', label, position, ...extra });
+	const entries = [
+		{ key: 'STR', name: 'Strength' },
+		{ key: 'DEX', name: 'Dexterity' },
+		{ key: 'CON', name: 'Constitution' },
+		{ key: 'WIS', name: 'Wisdom' },
+	];
+	return [
+		{
+			config: card('fill_prof', 'Proficiency bonus', { col: 1, row: 1, width: 2, height: 1 }, { derived: 'value + 2' }),
+			body: fence('value: 1'),
+		},
+		{
+			config: {
+				id: 'fill_abilities',
+				type: 'card-set',
+				label: 'Abilities',
+				position: { col: 3, row: 1, width: 6, height: 1 },
+				entries,
+				signed: false,
+			} as ComponentConfig,
+			body: fence('STR: 10', 'DEX: 16', 'CON: 14', 'WIS: 12'),
+		},
+		{
+			config: {
+				id: 'fill_senses',
+				type: 'group',
+				label: 'Senses',
+				position: { col: 9, row: 1, width: 4, height: 1 },
+				children: [
+					card('fill_perception', 'Perception', { col: 1, row: 1, width: 2, height: 1 }),
+					card('fill_insight', 'Insight', { col: 3, row: 1, width: 2, height: 1 }),
+				],
+			},
+			body: null,
+			children: { fill_perception: fence('value: 13'), fill_insight: fence('value: 11') },
+		},
+		{
+			config: {
+				id: 'fill_saves',
+				type: 'card-set',
+				label: 'Saving throws',
+				position: { col: 1, row: 2, width: 6, height: 1 },
+				entries: entries.slice(0, 3),
+				derived: 'value + 2',
+			} as ComponentConfig,
+			body: fence('STR: 0', 'DEX: 1', 'CON: 1'),
+		},
+		{
+			config: card('fill_ac', 'Armor class', { col: 7, row: 2, width: 2, height: 1 }),
+			body: fence('value: 15'),
+		},
+		{
+			config: {
+				id: 'fill_movement',
+				type: 'card-set',
+				label: 'Movement',
+				position: { col: 1, row: 3, width: 2, height: 1 },
+				direction: 'vertical',
+				entries: [
+					{ key: 'walk', name: 'Walk' },
+					{ key: 'climb', name: 'Climb' },
+					{ key: 'swim', name: 'Swim' },
+				],
+				signed: false,
+			} as ComponentConfig,
+			body: fence('walk: 30', 'climb: 15', 'swim: 15'),
+		},
+		{
+			config: {
+				id: 'fill_defenses',
+				type: 'group',
+				label: 'Defenses',
+				position: { col: 3, row: 3, width: 4, height: 1 },
+				children: [
+					{
+						id: 'fill_wards',
+						type: 'group',
+						label: 'Wards',
+						position: { col: 1, row: 1, width: 4, height: 1 },
+						children: [card('fill_ward', 'Ward', { col: 1, row: 1, width: 4, height: 1 })],
+					},
+				],
+			},
+			body: null,
+			children: { fill_ward: fence('value: 2') },
+		},
+	];
+}
+
+/**
  * The sorted sheet (`docs/features/sorted-entries.md` § Held by looking): a Table
  * sorted by two keys, the second under a hidden heading, beside the same Table in
  * the note's order, and a Record set sorted, with its line, beside a grouped one
