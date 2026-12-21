@@ -1855,6 +1855,24 @@ body {
 
 	display: flex;
 	flex-direction: column;
+	/* Fills the cell it was placed in, as a Tab set does (SPEC §8), and hands
+	   the height down: the body takes what the heading leaves, and the subgrid
+	   and its grid take the body (`.sheetsmith-subgrid` below). Without this
+	   chain a row made taller by a neighbour, or by the declared height's floor
+	   one level up, left the children short of the cell's foot — 31.6 to 76px
+	   in the harness — while the identical card outside the group filled it.
+
+	   It hands down extra height and adds none: every link is a percentage of a
+	   cell the grid has already sized, or a flex share of what is left, and
+	   neither is a demand the grid sizes a row from. That is the line the
+	   withdrawn `fr` rows crossed (`openSubgrid`'s header). Where the cell's
+	   height is its content — the one-column sheet, a tab's panel — each
+	   percentage is `auto` and nothing changes. */
+	height: 100%;
+}
+
+.sheetsmith-group-body {
+	flex: 1 1 auto;
 }
 
 /* Anything on a container's own grid is a level in, which the DOM already says:
@@ -1908,6 +1926,17 @@ body {
    numbers are two answers to "when is it narrow". */
 .sheetsmith-subgrid {
 	container-type: inline-size;
+	/* The last two links of the group's chain above. With a definite height the
+	   grid's content-sized rows stretch into what is left over, which is
+	   `align-content: normal` on a grid's auto tracks; the declared-height floor
+	   on the grid itself (`openSubgrid`) still holds the box open beneath an
+	   underfilling child. Percentages rather than flex, because the sheet's
+	   `margin: 0 auto` on every grid would stop a flex item stretching across. */
+	height: 100%;
+}
+
+.sheetsmith-subgrid > .sheetsmith-grid {
+	height: 100%;
 }
 
 /* When a container's own grid stops being worth having, at 40px a column.
@@ -2188,6 +2217,28 @@ body {
 	gap: var(--size-4-2);
 	width: 100%;
 	align-items: stretch;
+}
+
+/* **The strip takes the cell's height, not only its content's.** Its cards
+   are boxes, so they fill their placement as a lone Card does (SPEC §8): where
+   a neighbour makes the row taller than the cards need, the cards reach the
+   row's foot rather than stopping short with the slack under them — 39px on a
+   Proficiency bonus row, measured. The set's own box is a column, the label at
+   its natural height and the strip taking the rest, so the strip has a definite
+   height and its rows stretch into it. A share of what is left adds no demand,
+   so no row grows from this.
+
+   The host is the box the set was placed in, stamped by the component, because
+   the label is a sibling of the strip and not inside it. A Roster's card strip
+   borrows `.sheetsmith-card-set` and grows rather than fills, so it is out of
+   this by construction: its box is never the host. */
+.sheetsmith-card-set-host {
+	display: flex;
+	flex-direction: column;
+}
+
+.sheetsmith-card-set-host > .sheetsmith-card-set {
+	flex: 1 1 auto;
 }
 
 /* A component's authored name above a block of micro-labels: a Card set's
@@ -2769,13 +2820,34 @@ body {
    last one; and the note is skipped too, so the centred run ends above it. The
    form tag is the same case as a carrier (`docs/features/form-tint-colour.md`):
    absolutely positioned and appended last, so without it in the list the auto
-   margin went to the tag and a tinted lone card's number dropped about 26px. */
+   margin went to the tag and a tinted lone card's number dropped about 26px.
+
+   **A Card set's cards take the same distribution, from the same two rules.**
+   They are boxes too (SPEC §8), and once a set's strip takes its cell's height
+   (`.sheetsmith-card-set-host`) a card beside a taller neighbour is taller than
+   its face. Held at the top, the number sat over a 50px blank, the one this
+   comment's second paragraph retired for the lone card. What holds the top is
+   the label *and* the abbreviation slot under it, which every card in a set
+   reserves, so the run that centres starts after the slot; every card in a set
+   is one structure, so the numbers across a strip still share one line. Only
+   a host's cards: a Roster's card strip borrows `.sheetsmith-card-set` and is
+   not one. The bottom rule below names both through `:is()` so the carriers it
+   skips are listed once; the top is the set's own rule after the next. */
 .sheetsmith-card-single > .sheetsmith-card-label + *,
 .sheetsmith-card-single > :first-child:not(.sheetsmith-card-label) {
 	margin-top: auto;
 }
 
-.sheetsmith-card-single
+/* The set's top half, on the slot rather than on what follows it: the value
+   under the slot keeps its own `margin-top`, so a card with no slack is the
+   height it always was. Moved to the value, the auto margin replaced that
+   4px and every set card shrank by it, which re-sized rows nothing asked to
+   change. */
+.sheetsmith-card-set-host > .sheetsmith-card-set > .sheetsmith-card > .sheetsmith-card-abbreviation {
+	margin-bottom: auto;
+}
+
+:is(.sheetsmith-card-single, .sheetsmith-card-set-host > .sheetsmith-card-set > .sheetsmith-card)
 	> :nth-last-child(
 		1 of
 			:not(

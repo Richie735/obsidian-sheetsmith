@@ -295,6 +295,17 @@ describe('cardSet.render', () => {
 		expect(el.querySelector('.sheetsmith-card-input')).not.toBeNull();
 	});
 
+	it('makes the box it was placed in the host its strip fills, with the strip a direct child', () => {
+		// The stylesheet's half of a set's cards reaching the foot of a row a
+		// neighbour made taller (`styles.test.ts`, `harness/measure-row-fill.mjs`)
+		// reads `.sheetsmith-card-set-host > .sheetsmith-card-set`, so both the
+		// class and the strip's place under it are this component's to keep.
+		const el = document.createElement('div');
+		cardSet.render(el, config, { values: {} }, context);
+		expect(el.classList.contains('sheetsmith-card-set-host')).toBe(true);
+		expect(strip(el).parentElement).toBe(el);
+	});
+
 	it('flows vertically when configured', () => {
 		const el = document.createElement('div');
 		cardSet.render(
