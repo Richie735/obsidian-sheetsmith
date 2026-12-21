@@ -194,6 +194,86 @@ body {
 	--sheetsmith-sheet-max-width: 100%;
 }
 
+/* **Muted text on a ground Sheetsmith composed is raised toward the theme's
+   text** (`docs/UI.md` §1, `docs/features/muted-text-contrast.md`). Each root a
+   composed surface sits under captures the theme's muted here, at no
+   specificity, before anything below it redefines `--text-muted`, and beside it
+   the raised colour: that capture mixed 60% with `--text-normal`. The roots are
+   the sheet view, the layout editor pane and the picker, and the three that
+   hang off the body outside them: the anchored panel, the snapshots window, and
+   the **Reset triggers** menu's unbound name and reason, each its own root
+   since the menu is the app's. A composed
+   surface (a hover fill, the group band, a form tint, an arming tint, the
+   stat-block actions header) sets `--text-muted: var(--sheetsmith-muted-raised)`
+   on itself, so every muted descendant follows; a theme surface nested inside
+   one sets it back to `--sheetsmith-theme-muted`.
+
+   **Not cyclic**: a custom property inherits its resolved value, so a surface's
+   redefinition reads a variable it only inherited, and these two read the
+   `--text-muted` the root inherited from the theme. That holds only while no
+   rule declares `--text-muted` on a root element, so none may.
+
+   **60% is the lightest share that clears every single-layer composed ground**
+   in Obsidian's default theme and ITS Theme, light and dark; the lowest is
+   4.53:1 against a bar of 4.5, ITS light's hover fill on its primary. Toward
+   `--text-normal` for the tint edge's reason: the theme defines that colour
+   against its surfaces, so the mix moves away from the ground in either scheme.
+   `vault:check -- muted-text-contrast` holds it in all four combinations. */
+:where(
+		.sheetsmith-view,
+		.sheetsmith-layout-editor-pane,
+		.sheetsmith-picker,
+		.sheetsmith-panel,
+		.sheetsmith-snapshots-modal,
+		.sheetsmith-trigger-name,
+		.sheetsmith-trigger-reason
+	):not(
+		:where(
+				.sheetsmith-view,
+				.sheetsmith-layout-editor-pane,
+				.sheetsmith-picker,
+				.sheetsmith-panel,
+				.sheetsmith-snapshots-modal,
+				.sheetsmith-trigger-name,
+				.sheetsmith-trigger-reason
+			)
+			*
+	) {
+	--sheetsmith-theme-muted: var(--text-muted);
+	--sheetsmith-muted-raised: color-mix(
+		in srgb,
+		var(--sheetsmith-theme-muted) 60%,
+		var(--text-normal)
+	);
+}
+
+/* **A root inside another inherits the capture and does not take it again**,
+   so a sheet drawn inside a composed surface (a picker line's preview, under
+   the active line's hover fill) does not capture the raised colour as "the
+   theme's". It sets its own muted back to the theme's instead: its cards and
+   boxes are theme surfaces. Not cyclic, since it reads a variable it only
+   inherited. */
+:where(
+		.sheetsmith-view,
+		.sheetsmith-layout-editor-pane,
+		.sheetsmith-picker,
+		.sheetsmith-panel,
+		.sheetsmith-snapshots-modal,
+		.sheetsmith-trigger-name,
+		.sheetsmith-trigger-reason
+	)
+	:where(
+		.sheetsmith-view,
+		.sheetsmith-layout-editor-pane,
+		.sheetsmith-picker,
+		.sheetsmith-panel,
+		.sheetsmith-snapshots-modal,
+		.sheetsmith-trigger-name,
+		.sheetsmith-trigger-reason
+	) {
+	--text-muted: var(--sheetsmith-theme-muted);
+}
+
 /* Layout editor (settings) */
 /* Attribute table: header, rows, and footer are plain divs on one grid
    template — no Setting internals to fight themes over. One 4px padding

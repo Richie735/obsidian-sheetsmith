@@ -38,7 +38,7 @@ import {
 	waitForWrite,
 	WRITE_BOUND_MS,
 } from '../drive.mjs';
-import { PAGE_HELPERS } from '../contrast.mjs';
+import { isThemeMuted, LARGE_RATIO, PAGE_HELPERS } from '../contrast.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note every check opens, as a vault path. */
@@ -578,7 +578,6 @@ export const checks = [
 				// At rest is unsorted, which is when the button is muted. The glyph is
 				// non-text, so it is held to WCAG 1.4.11's 3:1, not to the 4.5:1 text
 				// takes (`docs/features/sorted-entries.md` D7).
-				const GLYPH_RATIO = 3;
 				await openPanel(ctx, SPELLS);
 				await pressAction(ctx, 'Clear sort');
 				await closePanel(ctx);
@@ -595,7 +594,18 @@ export const checks = [
 						return ink === null || ground === null ? null : contrastRatio(ink, ground);
 					})()`);
 					ctx.log(`${combo.name}: the button at rest reads ${ratio}:1`);
-					ctx.expect(ratio !== null && ratio >= GLYPH_RATIO, true, `${combo.name}: the muted button reads at least ${GLYPH_RATIO}:1`);
+					ctx.expect(ratio !== null && ratio >= LARGE_RATIO, true, `${combo.name}: the muted button reads at least ${LARGE_RATIO}:1`);
+					// The add label beside it is the theme's own muted on the
+					// record set's theme surface, so it is held to that pair and to
+					// no floor of ours (`docs/UI.md` §6, owner ruling 2026-12-19):
+					// ITS Theme light's 4.23:1 is the theme's, and passes.
+					const label = await ctx.evaluate(`(() => {
+						${PAGE_HELPERS}
+						const el = ${component(SPELLS)}?.querySelector('.sheetsmith-record-add-label');
+						return el ? readsThemeMuted(el) : null;
+					})()`);
+					ctx.log(`${combo.name}: the add label ${JSON.stringify(label)}`);
+					ctx.expect(isThemeMuted(label), true, `${combo.name}: the add label reads exactly the theme's muted`);
 					ctx.log(`shot ${await ctx.shotOf(foot, shotName('spells-button-rest', combo))}`);
 				});
 				// Focused from the keyboard, so `:focus-visible` draws: the last

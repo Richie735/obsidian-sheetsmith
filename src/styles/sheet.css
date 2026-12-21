@@ -645,14 +645,13 @@
 }
 
 .sheetsmith-card-editable:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
-/* Feedback on press, not on release: no transition on the way in. */
-.sheetsmith-card-editable:active {
-	background-color: var(--background-modifier-active-hover);
-	transition-duration: 0s;
-}
+/* Feedback on press: the Pool's press rule names the card too, after the
+   Pool's hover, which it has to follow. */
 
 
 /* Always present, so cards with and without an abbreviation keep their
@@ -1136,6 +1135,9 @@
 }
 
 .sheetsmith-view .sheetsmith-card-note-input:hover {
+	/* Under its own hover on a hovered box: two hover layers, which no muted clears
+	   in ITS Theme, so the field reads at the value's rank (tokens.css). */
+	--text-muted: var(--text-normal);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -1525,6 +1527,8 @@
 }
 
 .sheetsmith-view .sheetsmith-table tbody tr:not(.sheetsmith-table-row-arming):hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -2400,6 +2404,8 @@
    most of the way back to the page: the row still has to be read, and the error
    modifier at full strength paints over it. */
 .sheetsmith-view .sheetsmith-table tbody .sheetsmith-table-row-arming {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: color-mix(
 		in srgb,
 		var(--text-error) 12%,
@@ -2767,6 +2773,8 @@ body {
 }
 
 .sheetsmith-view .sheetsmith-table-modifier-button:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -3029,12 +3037,29 @@ body {
    asks where the press *started* — a drag from the card onto a button keeps the
    card pressed, which the `:has(...:active)` form got right for free. */
 .sheetsmith-pool:hover:not(.sheetsmith-pool-control-hot) {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
-/* Feedback on press, not on release: no transition on the way in. */
+/* Feedback on press, not on release: no transition on the way in. One rule
+   for a card and a Pool, here because it has to follow the Pool's hover, which
+   outranks nothing and would otherwise win the muted back.
+
+   **A press is a second hover layer over the hover**, the published chip's
+   answer (editor.css), not the active-hover token, which is the accent in a
+   wash in ITS Theme light: the raised muted read 1.64:1 on it there and the
+   value 2.95. Two layers stay a step darker than the hover, so a press still
+   reads apart from it, and the muted goes to the value's rank under them, as
+   on every doubled layer (tokens.css, `docs/features/muted-text-contrast.md`). */
+.sheetsmith-card-editable:active,
 .sheetsmith-pool:active:not(.sheetsmith-pool-control-pressed) {
-	background-color: var(--background-modifier-active-hover);
+	--text-muted: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+	background-image: linear-gradient(
+		var(--background-modifier-hover),
+		var(--background-modifier-hover)
+	);
 	transition-duration: 0s;
 }
 
@@ -3451,6 +3476,19 @@ body {
 	background-color: var(--background-modifier-hover);
 }
 
+.sheetsmith-view .sheetsmith-track-row-name-input:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
+}
+
+/* A ceiling field sits in its Pool, so its own hover is always the second
+   layer over the Pool's. */
+.sheetsmith-view .sheetsmith-pool-max-input:hover {
+	/* Under its own hover on a hovered box: two hover layers, which no muted clears
+	   in ITS Theme, so the field reads at the value's rank (tokens.css). */
+	--text-muted: var(--text-normal);
+}
+
 .sheetsmith-view .sheetsmith-pool-max-input:focus,
 .sheetsmith-view .sheetsmith-track-row-name-input:focus {
 	box-shadow: 0 0 0 2px var(--interactive-accent);
@@ -3514,6 +3552,9 @@ body {
 }
 
 .sheetsmith-pool-temp:hover {
+	/* Under its own hover on a hovered box: two hover layers, which no muted clears
+	   in ITS Theme, so the field reads at the value's rank (tokens.css). */
+	--text-muted: var(--text-normal);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -3682,6 +3723,9 @@ body {
    default size every card from a one-unit Pool on a 1400px sheet up holds the
    line; at `text=24` that one-unit Pool, 90.5px of content, now wraps it. */
 .sheetsmith-pool-temp {
+	/* A theme surface of its own inside the Pool, so a hovered Pool's raised
+	   muted stops here (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
@@ -4966,6 +5010,8 @@ body {
    accent, so one ring. Every state changes a colour or an outline only, so
    no mode and no track ever changes size. */
 .sheetsmith-compare-modes {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	display: flex;
 	align-items: stretch;
 	box-sizing: border-box;
@@ -5097,6 +5143,8 @@ body {
 }
 
 .sheetsmith-panel .sheetsmith-compare-list-row:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -5654,6 +5702,8 @@ a.sheetsmith-notice-action {
    rather than one glyph among several. Set from the **Remove** picker below
    rather than from a control of the row's own. */
 .sheetsmith-view .sheetsmith-track-row-arming {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: color-mix(
 		in srgb,
 		var(--text-error) 12%,
@@ -8310,6 +8360,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view
 	.sheetsmith-record:not(.sheetsmith-record-arming)
 	.sheetsmith-record-summary:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -8366,6 +8418,8 @@ a.sheetsmith-notice-action {
    heading finds the groups and not forty record names. Obsidian's heading rules
    are scoped to rendered markdown, so the size, weight and margin are set here. */
 .sheetsmith-view .sheetsmith-record-group-heading {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	display: flex;
 	align-items: center;
 	gap: var(--size-2-2);
@@ -8395,8 +8449,12 @@ a.sheetsmith-notice-action {
 	transition: background-color 160ms ease;
 }
 
+/* The hover token at full strength, deepening the band's 60%. The active-hover
+   token it was is the accent in a wash, which no text clears in ITS Theme light
+   (1.12:1 muted, 2.95 the name); on this the raised muted reads 4.31 there
+   against a bar of 4.23, and the name 7.77 (`docs/features/muted-text-contrast.md`). */
 .sheetsmith-view .sheetsmith-record-group-heading:hover {
-	background-color: var(--background-modifier-active-hover);
+	background-color: var(--background-modifier-hover);
 }
 
 /* The button fills the row and carries the name; Obsidian styles a bare `button`
@@ -8587,6 +8645,8 @@ a.sheetsmith-notice-action {
    record the reader can name rather than one glyph in a column of them. Mixed
    most of the way back to the page: the record still has to be read. */
 .sheetsmith-view .sheetsmith-record-arming {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: color-mix(
 		in srgb,
 		var(--text-error) 12%,
@@ -11546,6 +11606,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-stat-block-revert:hover,
 .sheetsmith-view .sheetsmith-stat-block-action:hover,
 .sheetsmith-view .sheetsmith-stat-block-select:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -11719,6 +11781,8 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view .sheetsmith-stat-block-table thead th {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--background-modifier-hover) 50%, transparent),
 		color-mix(in srgb, var(--background-modifier-hover) 50%, transparent)
@@ -12570,6 +12634,8 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view .sheetsmith-stat-block-brief:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -12895,12 +12961,36 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
 	);
 	outline: 1px solid var(--sheetsmith-tint-edge);
 	outline-offset: -1px;
+}
+
+/* **A tinted box under the pointer is two layers**, the hover fill over the
+   tint, and the raised muted does not clear two (4.18:1 on it in ITS Theme
+   light and 4.32 in ITS dark, 3.97 on another tint colour), so while the
+   pointer is on it its muted reads at the value's rank, as a hovered field in
+   a hovered card does (tokens.css). */
+.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):is(.sheetsmith-card-editable, .sheetsmith-pool):hover {
+	--text-muted: var(--text-normal);
+}
+
+/* **Pressed, the hover's second layer goes over the tint**, so the tint stays
+   and the press still reads: the tint's own `background-image` outranks the
+   plain press rule's, which would otherwise leave a pressed tinted box looking
+   only hovered. */
+.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):is(.sheetsmith-card-editable:active, .sheetsmith-pool:active:not(.sheetsmith-pool-control-pressed)) {
+	background-image:
+		linear-gradient(var(--background-modifier-hover), var(--background-modifier-hover)),
+		linear-gradient(
+			color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
+			color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
+		);
 }
 
 /* **A row is filled and outlined through its cells, once each, the name cell
@@ -12914,6 +13004,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view tr.sheetsmith-in-play > th,
 .sheetsmith-view tr.sheetsmith-in-play > td {
 	--sheetsmith-in-play-edge: 1px;
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
@@ -13417,6 +13509,8 @@ a.sheetsmith-notice-action {
 	.sheetsmith-view tr.sheetsmith-in-play > th,
 	.sheetsmith-view tr.sheetsmith-in-play > td {
 		background-image: none;
+		/* The fill goes, so muted is the theme's own again (tokens.css). */
+		--text-muted: var(--sheetsmith-theme-muted);
 	}
 
 	.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
@@ -13491,11 +13585,15 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-in-play:not(.sheetsmith-compare-changed):not(tr) {
+	/* The fill goes, so muted is the theme's own again (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	background-image: none;
 	outline: none;
 }
 
 .sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) tr.sheetsmith-in-play > :is(th, td) {
+	/* The fill goes, so muted is the theme's own again (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	background-image: none;
 	box-shadow: none;
 }
@@ -13514,6 +13612,8 @@ a.sheetsmith-notice-action {
 
 /* **Clean**: no compare tint and no compare tag. */
 .sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-changed:not(.sheetsmith-in-play) {
+	/* The fill goes, so muted is the theme's own again (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	background-image: none;
 	outline: none;
 }

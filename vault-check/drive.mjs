@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { adoptableLeaf } from './leaves.mjs';
+import { cropPng } from './png-crop.mjs';
 import { sha256 } from './vault-guard.mjs';
 
 /**
@@ -167,6 +168,60 @@ export async function closeSheet(ctx) {
 }
 
 /**
+ * The page-side handle on the layout editor leaf `openEditor` opened, kept on
+ * `window` for the same reason as the sheet's, and removed by `closeEditor`.
+ */
+const EDITOR_HANDLE = 'window.__sheetsmithVaultCheckEditor';
+
+/** An expression yielding the opened layout editor's root element. */
+export const EDITOR_ROOT = `${EDITOR_HANDLE}.leaf.view.containerEl`;
+
+/** Open a layout file in a tab of its own, in the layout editor, and wait for its tree. */
+export async function openEditor(ctx, path) {
+	await ctx.command('open', { path, newtab: true });
+	await until(
+		() =>
+			ctx.evaluate(`(() => {
+				const leaf = app.workspace.getMostRecentLeaf();
+				if (leaf?.view?.file?.path !== ${JSON.stringify(path)}) return null;
+				if (leaf.view.getViewType() !== 'sheetsmith-layout-editor') return null;
+				${EDITOR_HANDLE} = { leaf };
+				return leaf.view.containerEl.querySelector('.sheetsmith-tree-name') !== null;
+			})()`),
+		OPEN_BOUND_MS,
+		`${path} did not open in the layout editor.`,
+	);
+}
+
+/** Close the leaf `openEditor` opened, if it is still open. */
+export const closeEditor = (ctx) =>
+	ctx.evaluate(`(() => {
+		${EDITOR_HANDLE}?.leaf.detach();
+		delete ${EDITOR_HANDLE};
+		return true;
+	})()`);
+
+/** Choose a component in the opened editor's tree by its name, with a real press, and wait for its form. */
+export async function choose(ctx, name) {
+	const button = `[...${EDITOR_ROOT}.querySelectorAll('.sheetsmith-tree-name')].find((el) => el.textContent === ${JSON.stringify(name)})`;
+	await clickAt(ctx, button, `tree row "${name}"`);
+	await until(
+		() => ctx.evaluate(`${button}?.getAttribute('aria-current') === 'true'`),
+		OPEN_BOUND_MS,
+		`Choosing "${name}" in the tree did not select it.`,
+	);
+	await wait(300);
+}
+
+/**
+ * The Tab set tab named `name` under the element `scope` yields, the opened
+ * sheet's by default, as an expression. A check that opened its sheet its own
+ * way passes its own root.
+ */
+export const tabOf = (name, scope = ROOT) =>
+	`[...${scope}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
+
+/**
  * Every leaf in the workspace as `{ id, type, file }`, read off its view
  * state so a tab not yet loaded (a deferred view after a reload) reads as
  * what it is. `leaves.mjs` decides which of them a run watches.
@@ -243,6 +298,46 @@ export const CLICK_BOUND_MS = 10000;
  * element or something inside it; what covers it otherwise is the diagnosis.
  */
 export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+}
+
+/**
+ * **A real pointer resting on an element**, at the centre of its rect, found
+ * as `clickAt` finds it: scrolled into view, stopped moving and on top. The
+ * browser then hovers it and every ancestor, as it does for a reader's pointer,
+ * so a rule on a hovered box and one on a hovered field inside it both apply.
+ */
+export async function hoverAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+}
+
+/** Move the pointer off every control, to the window's top corner, so nothing is hovered. */
+export const pointerAway = (ctx) => ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+
+/**
+ * **A real press held down** on an element, found as `clickAt` finds it, so
+ * the browser draws it and every ancestor `:active` as it does under a
+ * reader's finger. Nothing is released: `releaseAway` lets go off every
+ * control, so no click lands and nothing the press would open opens.
+ */
+export async function holdAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+}
+
+/** Let a `holdAt` press go at the window's top corner, where no click lands on anything it pressed. */
+export async function releaseAway(ctx) {
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2, button: 'left', buttons: 1 });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 2, y: 2, button: 'left', clickCount: 1 });
+}
+
+/** Where `clickAt` and `hoverAt` put the pointer: the settled, uncovered centre of the element. */
+async function settledPoint(ctx, elementExpr, what, bound) {
 	let rect = null;
 	try {
 		rect = await until(
@@ -290,10 +385,7 @@ export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS }
 		throw new Error(`${what} did not settle.`);
 	}
 	if (rect.missing) throw new Error(`No ${what}.`);
-	const { x, y } = rect;
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+	return rect;
 }
 
 /**
@@ -699,9 +791,15 @@ export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 1
  * component on the runner's sheet: a modal, which the app draws over the
  * workspace and which `screenshot`'s label lookup cannot find. `scroll` centres
  * it first, which a component wants and a modal, fixed over the window, does
- * not.
+ * not. `pad` widens the clip by that many pixels each side, for what hangs off
+ * the element's box: a form's tag straddling a card's bottom edge.
+ *
+ * `whole` captures the whole viewport and crops it here (`png-crop.mjs`), for a
+ * state under the pointer: a clipped capture moves the hover off the element
+ * before it paints, so a hovered row with no transition was photographed at
+ * rest, while a whole capture leaves it hovered (measured in the app).
  */
-export async function screenshotElement(ctx, elementExpr, file, { scroll = false } = {}) {
+export async function screenshotElement(ctx, elementExpr, file, { scroll = false, pad = 0, whole = false } = {}) {
 	const clip = await ctx.evaluate(`(() => {
 		const el = ${elementExpr};
 		if (!el) return null;
@@ -709,16 +807,23 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 		// sits over the component and would be photographed with it.
 		if (${scroll}) el.scrollIntoView({ block: 'center' });
 		const r = el.getBoundingClientRect();
-		const x = Math.max(0, r.x);
-		const y = Math.max(0, r.y);
-		const right = Math.min(innerWidth, r.right);
-		const bottom = Math.min(innerHeight, r.bottom);
-		return { x, y, width: right - x, height: bottom - y, scale: 1 };
+		const x = Math.max(0, r.x - ${pad});
+		const y = Math.max(0, r.y - ${pad});
+		const right = Math.min(innerWidth, r.right + ${pad});
+		const bottom = Math.min(innerHeight, r.bottom + ${pad});
+		return { x, y, width: right - x, height: bottom - y, scale: 1, ratio: devicePixelRatio };
 	})()`);
 	if (clip === null) return null;
 	await wait(150);
-	const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip });
-	writeFileSync(file, Buffer.from(data, 'base64'));
+	const { ratio, ...rect } = clip;
+	if (!whole) {
+		const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: rect });
+		writeFileSync(file, Buffer.from(data, 'base64'));
+		return file;
+	}
+	const { data } = await ctx.send('Page.captureScreenshot', { format: 'png' });
+	const scaled = { x: rect.x * ratio, y: rect.y * ratio, width: rect.width * ratio, height: rect.height * ratio };
+	writeFileSync(file, cropPng(Buffer.from(data, 'base64'), scaled));
 	return file;
 }
 

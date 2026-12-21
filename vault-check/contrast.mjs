@@ -4,7 +4,9 @@
  * (`readColour`), the compositing (`over`, `flatten`), the background model
  * (`splitList`, `washOf`, `paintedBox`, `washesOver`), the ratio
  * (`contrastRatio`), and `PAGE_HELPERS`, which carries all of them into a page
- * with `groundOf`, the surface under an element. `contrastOf` in
+ * with `groundOf`, the surface under an element, and `readsThemeMuted`, the
+ * reading that holds muted text on a theme surface to the theme's own muted
+ * (`docs/features/muted-text-contrast.md`). `contrastOf` in
  * `checks/snapshot-compare.mjs` is one application. Its dropdown application
  * is `dropdownsIn` and `shortfalls`: a select's text closed and open.
  *
@@ -71,13 +73,21 @@
  * - `rgb()` and `rgba()`, comma-separated or in the space-and-slash syntax,
  *   channels as numbers or percentages, alpha as a number or a percentage;
  * - `color(srgb r g b / a)`, channels 0–1 or percentages, which is how a
- *   `color-mix()` result comes back.
+ *   `color-mix()` result comes back;
+ * - `oklch(L C H / a)`, which is how a theme token written in `oklch()` comes
+ *   back, Obsidian's own `--background-modifier-hover` among them
+ *   (`oklch(0 0 none / 0.067)`): L as a number or a percentage, C as a number
+ *   or a percentage of 0.4, H in degrees, `none` in any channel read as 0,
+ *   converted through OKLab to linear sRGB and encoded. A colour outside sRGB
+ *   is clamped per channel, which is what Chromium hands back for the same
+ *   colour through `color-mix(in srgb, …)` (`docs/features/muted-text-contrast.md`).
  *
- * Anything else (`oklch()`, a keyword, a gradient, nothing) is `null`, never a
- * guess: a check that gets `null` reports the colour as unreadable rather
- * than measuring a wrong one, which is how issue 6's run once read a tag's
- * `color(srgb 0.59 0.45 0.96 / 0.85)` fill as near-black. Self-contained, so
- * it is sent into the page as its own source (`PAGE_HELPERS`).
+ * Anything else (a keyword, a gradient, another colour space, nothing) is
+ * `null`, never a guess: a check that gets `null` reports the colour as
+ * unreadable rather than measuring a wrong one, which is how issue 6's run
+ * once read a tag's `color(srgb 0.59 0.45 0.96 / 0.85)` fill as near-black.
+ * Self-contained, so it is sent into the page as its own source
+ * (`PAGE_HELPERS`).
  */
 export function readColour(css) {
 	if (typeof css !== 'string') return null;
@@ -92,6 +102,29 @@ export function readColour(css) {
 	const legacy = new RegExp(`^rgba?\\(\\s*${N}\\s*,\\s*${N}\\s*,\\s*${N}\\s*(?:,\\s*${N}\\s*)?\\)$`, 'i').exec(text);
 	const modern = legacy ?? new RegExp(`^rgba?\\(\\s*${N}\\s+${N}\\s+${N}\\s*(?:/\\s*${N}\\s*)?\\)$`, 'i').exec(text);
 	if (modern) return done([1, 2, 3].map((i) => channel(modern[i], 255)), alphaOf(modern[4]));
+	const O = '([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?%?|none)';
+	const ok = new RegExp(`^oklch\\(\\s*${O}\\s+${O}\\s+${O}(?:deg)?\\s*(?:/\\s*${O}\\s*)?\\)$`, 'i').exec(text);
+	if (ok) {
+		const num = (v, full) => (v === 'none' ? 0 : channel(v, full));
+		const L = num(ok[1], 1);
+		const C = num(ok[2], 0.4);
+		const H = (num(ok[3], 1) * Math.PI) / 180;
+		const a = C * Math.cos(H);
+		const b = C * Math.sin(H);
+		const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+		const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+		const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+		const linear = [
+			4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+			-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+			-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+		];
+		const encode = (v) => {
+			const c = Math.min(1, Math.max(0, v));
+			return (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055) * 255;
+		};
+		return done(linear.map(encode), ok[4] === undefined ? 1 : ok[4] === 'none' ? 0 : alphaOf(ok[4]));
+	}
 	return null;
 }
 
@@ -263,8 +296,44 @@ export function contrastRatio(fore, ground) {
 	return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
 }
 
-/** The lowest ratio a dropdown's text may read at: WCAG's 4.5:1 for body text (`docs/UI.md` §6). */
+/** The lowest ratio body text may read at: WCAG's 4.5:1 (`docs/UI.md` §6), a dropdown's text among it. */
 export const MIN_RATIO = 4.5;
+
+/** WCAG's 3:1, for large text and for a glyph a reader must see (1.4.11, `docs/UI.md` §6). */
+export const LARGE_RATIO = 3;
+
+/**
+ * **Two colours, `[r, g, b, a]`, as one**: within 0.6 of a level per channel,
+ * the rounding a browser's serialising leaves, and 0.01 of alpha. The one
+ * tolerance "is this the theme's muted" is read with, in the page and here.
+ * Self-contained.
+ */
+export function sameColour(a, b) {
+	if (!a || !b) return false;
+	return [0, 1, 2, 3].every((i) => Math.abs((a[i] ?? 1) - (b[i] ?? 1)) < (i === 3 ? 0.01 : 0.6));
+}
+
+/**
+ * **The one pass test for muted text on a theme surface**: the ink is the
+ * theme's muted and reads exactly what that colour reads on the same ground,
+ * never a floor (`docs/UI.md` §6). Takes a `readsThemeMuted` reading or a
+ * theme-surface reading of `MUTED_READER`'s, both of which carry `exact` and
+ * `sameRatio`; a missing reading fails.
+ */
+export const isThemeMuted = (reading) => Boolean(reading?.exact && reading.sameRatio);
+
+/**
+ * **Every root that captures the theme's muted**, as a selector: the sheet
+ * view, the layout editor pane and the component picker, and off the body the
+ * anchored panel, the snapshots window and the **Reset triggers** menu's two
+ * lines, each of which declares `--sheetsmith-theme-muted: var(--text-muted)`
+ * at no specificity (`docs/UI.md` §1, `docs/features/muted-text-contrast.md`).
+ * A check reads the theme's muted where the stylesheet captured it, so the two
+ * cannot disagree about what "the theme's muted" is. The stylesheet's capture
+ * rule is the source: `contrast.test.mjs` reads its list and holds this to it.
+ */
+export const MUTED_ROOTS =
+	'.sheetsmith-view, .sheetsmith-layout-editor-pane, .sheetsmith-picker, .sheetsmith-panel, .sheetsmith-snapshots-modal, .sheetsmith-trigger-name, .sheetsmith-trigger-reason';
 
 /**
  * **The page's copy of this file's arithmetic**, as source: every plain
@@ -277,8 +346,26 @@ export const MIN_RATIO = 4.5;
  * any of them does not read. `groundOf(el, textEl)` measures under
  * `textEl`'s content box, `el` itself by default: a background layer that
  * misses it is set aside, one under it must be a wash, else the ground is null
- * (see the header). Put it at the top of any page expression that measures
- * contrast, so the page and `contrast.test.mjs` run the same code.
+ * (see the header). `inkOf(el)` is the colour its text is painted in,
+`sameColour` the tolerance above, `hexOf(c)` a colour as hex with any alpha
+after a slash, `colourIn(root, value)` a CSS colour value resolved where `root`
+resolves it (the body's where `root` is null), and `themeMutedIn(root)` the
+theme's muted as that root captured it, or null where it captured nothing.
+ *
+ * **`readsThemeMuted(el)`, the row 1 reading** (`docs/UI.md` §6: on a theme
+ * surface the bar is the theme's own pair): the element's ink against the
+ * theme's muted as its nearest root captured it (`MUTED_ROOTS`, read through a
+ * probe whose colour is `var(--sheetsmith-theme-muted)`), and both on the
+ * element's ground. `exact` says the ink is that colour, `sameRatio` that it
+ * reads what that colour reads there; a check asserts both and never a floor.
+ * **Outside every root** (app chrome hung off the body: Obsidian's own `Menu`,
+ * the anchored panel) the theme's muted is `--text-muted` as the body
+ * resolves it, since no Sheetsmith rule redefines it above a root. Null where
+ * a root captured nothing or a colour does not read, which a check reports
+ * rather than passes.
+ *
+ * Put it at the top of any page expression that measures contrast, so the
+ * page and `contrast.test.mjs` run the same code.
  */
 export const PAGE_HELPERS = `
 	const readColour = ${readColour.toString()};
@@ -313,6 +400,44 @@ export const PAGE_HELPERS = `
 		const body = readColour(getComputedStyle(document.body).backgroundColor);
 		return body === null ? null : flatten([...layers, body]);
 	};
+	const sameColour = ${sameColour.toString()};
+	// The colour text is painted in: the fill wins over \`color\` where it is set.
+	const inkOf = (el) => {
+		const style = getComputedStyle(el);
+		return readColour(style.getPropertyValue('-webkit-text-fill-color') || style.color);
+	};
+	const hexOf = (c) => c === null ? null : '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('') + ((c[3] ?? 1) < 1 ? '/' + Math.round(c[3] * 100) / 100 : '');
+	// A colour value resolved where \`root\` resolves it, the body's outside every root.
+	const colourIn = (root, value) => {
+		const probe = document.createElement('span');
+		probe.style.color = value;
+		(root ?? document.body).appendChild(probe);
+		const found = readColour(getComputedStyle(probe).color);
+		probe.remove();
+		return found;
+	};
+	// The theme's muted where \`root\` captured it; outside every root, the body's own.
+	const themeMutedIn = (root) => {
+		if (root && getComputedStyle(root).getPropertyValue('--sheetsmith-theme-muted').trim() === '') return null;
+		return colourIn(root, root ? 'var(--sheetsmith-theme-muted)' : 'var(--text-muted)');
+	};
+	const readsThemeMuted = (el) => {
+		const muted = themeMutedIn(el.closest(${JSON.stringify(MUTED_ROOTS)}));
+		const ink = inkOf(el);
+		const ground = groundOf(el);
+		if (muted === null || ink === null || ground === null) return null;
+		const ratio = contrastRatio(ink, ground);
+		const mutedRatio = contrastRatio(muted, ground);
+		return {
+			ink: hexOf(ink),
+			muted: hexOf(muted),
+			ground: hexOf(ground),
+			ratio,
+			mutedRatio,
+			exact: sameColour(ink, muted),
+			sameRatio: ratio === mutedRatio,
+		};
+	};
 `;
 
 /**
@@ -324,11 +449,6 @@ export const dropdownsIn = (scopeExpr) => `(() => {
 	${PAGE_HELPERS}
 	const scope = ${scopeExpr};
 	if (!scope) return null;
-	// The text colour as painted: the fill wins over \`color\` where it is set.
-	const ink = (el) => {
-		const style = getComputedStyle(el);
-		return readColour(style.getPropertyValue('-webkit-text-fill-color') || style.color);
-	};
 	// The window's Canvas in the select's own colour scheme.
 	const canvasOf = (select) => {
 		const probe = select.ownerDocument.createElement('span');
@@ -357,7 +477,7 @@ export const dropdownsIn = (scopeExpr) => `(() => {
 				color: getComputedStyle(item).color,
 				fill: getComputedStyle(item).getPropertyValue('-webkit-text-fill-color'),
 				background: getComputedStyle(item).backgroundColor,
-				ratio: ratio(ink(item), own),
+				ratio: ratio(inkOf(item), own),
 			};
 		});
 		return {
@@ -365,7 +485,7 @@ export const dropdownsIn = (scopeExpr) => `(() => {
 			name: select.getAttribute('aria-label') ?? select.closest('.setting-item')?.querySelector('.setting-item-name')?.textContent ?? '',
 			faced: faceShown,
 			shown: select.getClientRects().length > 0,
-			closed: ratio(ink(faceShown ? face : select), ground),
+			closed: ratio(inkOf(faceShown ? face : select), ground),
 			items,
 		};
 	});

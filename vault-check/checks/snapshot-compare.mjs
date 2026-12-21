@@ -104,8 +104,8 @@
 
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { clickAt, noteBytes, paneState, restorePane, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
-import { dropdownsIn, PAGE_HELPERS, readColour, shortfalls } from '../contrast.mjs';
+import { clickAt, noteBytes, paneState, restorePane, setMobileEmulation, settle, tabOf, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { dropdownsIn, isThemeMuted, PAGE_HELPERS, readColour, shortfalls } from '../contrast.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 import { sha256 } from '../vault-guard.mjs';
 import { backToNow, comparing, enterCompare, HISTORY, SNAPSHOTS_MODAL } from '../compare-drive.mjs';
@@ -1289,10 +1289,6 @@ async function pickSnapshot(ctx, label) {
 	await wait(300);
 }
 
-/** The Tab set tab named `name`, as an expression. */
-const tabOf = (name) =>
-	`[...${ROOT}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
-
 /** Photograph the sheet's visible pane in every combination of the theme matrix. */
 async function shootThemes(ctx, name) {
 	await withThemeMatrix(ctx, async (combo) => {
@@ -1319,29 +1315,16 @@ const contrastOf = (ctx, elementExpr) =>
 	})()`);
 
 /**
- * **The theme's own `--text-muted` on an element's ground**, for a named
- * exception (`docs/BACKLOG.md`, a theme's `--text-muted` under 4.5:1): the
- * element's text colour, the variable as the element resolves it, computed to
- * a colour on a throwaway probe on the body and removed at once, and both
- * ratios on the element's ground. Null where the element is missing or a
+ * **Whether an element's text is exactly the theme's muted** (`docs/UI.md` §6:
+ * on a theme surface the bar is the theme's own pair), through
+ * `readsThemeMuted` (`contrast.mjs`). Null where the element is missing or a
  * colour does not read.
  */
-const mutedOf = (ctx, elementExpr) =>
+const themeMutedOf = (ctx, elementExpr) =>
 	ctx.evaluate(`(() => {
 		${PAGE_HELPERS}
 		const el = ${elementExpr};
-		if (!el) return null;
-		const token = getComputedStyle(el).getPropertyValue('--text-muted').trim();
-		const probe = document.body.createDiv();
-		probe.style.color = token;
-		const muted = getComputedStyle(probe).color;
-		probe.remove();
-		const color = getComputedStyle(el).color;
-		const ground = groundOf(el);
-		const fore = readColour(color);
-		const theirs = readColour(muted);
-		if (token === '' || ground === null || fore === null || theirs === null) return null;
-		return { token, color, muted, ratio: contrastRatio(fore, ground), mutedRatio: contrastRatio(theirs, ground) };
+		return el ? readsThemeMuted(el) : null;
 	})()`);
 
 export const checks = [
@@ -1712,41 +1695,37 @@ export const checks = [
 			ctx.expect(new Set(edges).size, 1, 'a marked record and an unmarked one have the same box edges');
 			/*
 			 * Every combination's readings first, then the assertions, so one
-			 * shortfall never hides the rest. **ITS Theme light is a named
-			 * exception** (`docs/BACKLOG.md`, a theme's `--text-muted` under
-			 * 4.5:1): there the theme's own muted reads 4.23:1 on a record, so
-			 * the struck text must be exactly that colour and read no lower,
-			 * which still fails a further drop or a change in what is painted.
+			 * shortfall never hides the rest. **Struck text is the theme's own
+			 * muted on the record's theme surface** (`docs/UI.md` §6, owner
+			 * ruling 2026-12-19): it must be exactly that colour and read what
+			 * that pair reads, never a floor of our own, so ITS Theme light's
+			 * 4.23:1 passes and a raised colour leaking onto the record fails.
 			 */
-			const STRUCK_EXCEPTION = { combo: 'its-light', floor: 4.23 };
 			const struckName = `(() => { const name = ${cellOf('Class features')}.querySelector('.sheetsmith-compare-struck .sheetsmith-record-name'); return name?.querySelector('input') ?? name; })()`;
 			const readings = [];
 			await withThemeMatrix(ctx, async (combo) => {
 				// The struck name's own text: muted as a placeholder is, on the record's surface.
-				const struck = await contrastOf(ctx, struckName);
-				const muted = await mutedOf(ctx, struckName);
+				const muted = await themeMutedOf(ctx, struckName);
 				const tag = await contrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-mark')`);
 				const gone = await contrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-removed .sheetsmith-compare-mark')`);
-				ctx.log(`struck record text ${struck}:1, record tag text ${tag}:1, Now removed tag text ${gone}:1 (${combo.name}); muted ${JSON.stringify(muted)}`);
-				readings.push({ combo: combo.name, struck, muted, tag, gone });
+				ctx.log(`struck record text ${muted?.ratio ?? null}:1, record tag text ${tag}:1, Now removed tag text ${gone}:1 (${combo.name}); muted ${JSON.stringify(muted)}`);
+				readings.push({ combo: combo.name, muted, tag, gone });
 			});
 			ctx.expect(readings.length, 4, 'every theme combination was read');
+			ctx.expect(
+				readings.filter(({ muted }) => !isThemeMuted(muted)).map(({ combo, muted }) => `${combo} ${JSON.stringify(muted)}`),
+				[],
+				'struck record text reads exactly the theme\'s muted',
+			);
 			const missed = [];
 			const hold = (ok, what) => {
 				if (!ok) missed.push(what);
 			};
-			for (const { combo, struck, muted, tag, gone } of readings) {
-				if (combo === STRUCK_EXCEPTION.combo) {
-					hold(muted !== null && muted.color === muted.muted, `${combo} (named exception): the struck text is the theme's own --text-muted (${JSON.stringify(muted)})`);
-					hold(muted !== null && struck === muted.mutedRatio, `${combo} (named exception): the struck text reads what the theme's muted reads on that ground (${struck} against ${muted?.mutedRatio})`);
-					hold(struck !== null && struck >= STRUCK_EXCEPTION.floor, `${combo} (named exception): the struck text reads no lower than ${STRUCK_EXCEPTION.floor}:1 (${struck})`);
-				} else {
-					hold(struck !== null && struck >= 4.5, `muted struck text measures at least 4.5:1 in ${combo} (${struck})`);
-				}
+			for (const { combo, tag, gone } of readings) {
 				hold(gone !== null && gone >= 4.5, `the Now removed tag measures at least 4.5:1 on its fill in ${combo} (${gone})`);
 				hold(tag !== null && tag >= 4.5, `a record's tag measures at least 4.5:1 on its fill in ${combo} (${tag})`);
 			}
-			ctx.expect(missed, [], 'struck text and record tags in every theme combination');
+			ctx.expect(missed, [], 'record tags in every theme combination');
 			// Every record, Second wind through Indomitable, and both tags. The
 			// Record set's placed box scrolls its records inside the Book's three
 			// rows, so no one frame of the page holds all seven: the box is shot at
@@ -2190,11 +2169,11 @@ export const checks = [
 			await enterCompare(ctx);
 			// Next before Clean, since a hidden compare has no step to take.
 			for (let press = 0; press < 12; press++) {
-				if (await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') === 'true'`)) break;
+				if (await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') === 'true'`)) break;
 				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
 				await wait(200);
 			}
-			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'Next opened the Features tab');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') ?? null`), 'true', 'Next opened the Features tab');
 			await chooseMode(ctx, 'Clean');
 			ctx.expect((await chrome(ctx)).mode, 'Clean', 'Clean is checked');
 			// The history action is Back to now while comparing, so the window
@@ -2214,7 +2193,7 @@ export const checks = [
 			await wait(300);
 			ctx.expect((await chrome(ctx)).mode, 'Clean', 'Clean is still checked');
 			ctx.expect(await ctx.evaluate(`${ROOT}.classList.contains('sheetsmith-marks-hidden')`), true, 'the marks are still hidden');
-			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab is still the active one');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab is still the active one');
 		},
 	},
 	{
@@ -2615,7 +2594,7 @@ export const checks = [
 			await clickAt(ctx, `${LIST}.querySelectorAll('.sheetsmith-compare-list-row')[${feature}]`, listed.rows[feature].name);
 			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'A row press did not close the list.');
 			await wait(300);
-			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab opened');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab opened');
 			ctx.expect(await ctx.evaluate(`document.activeElement?.closest('.sheetsmith-record') != null && ${ROOT}.contains(document.activeElement)`), true, 'a record is focused');
 		},
 	},

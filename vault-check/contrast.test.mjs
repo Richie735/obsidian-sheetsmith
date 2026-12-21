@@ -3,11 +3,12 @@
  * page runs these same functions, sent in as their own source.
  */
 
+import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, dropdownsIn, flatten, MIN_RATIO, over, PAGE_HELPERS, paintedBox, readColour, shortfalls, washesOver, washOf } from './contrast.mjs';
+import { contrastRatio, dropdownsIn, flatten, isThemeMuted, MIN_RATIO, MUTED_ROOTS, over, PAGE_HELPERS, paintedBox, readColour, sameColour, shortfalls, washesOver, washOf } from './contrast.mjs';
 
 const WHITE = [255, 255, 255, 1];
 const BLACK = [0, 0, 0, 1];
@@ -34,8 +35,31 @@ describe('readColour', () => {
 		expect(tag[3]).toBe(0.85);
 	});
 
+	it("reads the default theme's hover token, oklch(0 0 none / 0.067)", () => {
+		expect(readColour('oklch(0 0 none / 0.067)')).toEqual([0, 0, 0, 0.067]);
+	});
+
+	// Read once in Chrome as `color-mix(in srgb, c, c)`, within half a level a channel (Chrome
+	// converts through XYZ, a hair off the OKLab matrices): color(srgb 0.251614 0.694282 0.717111)
+	// for the first, and color(srgb 0.445569 0.289618 0.668696 / 0.5) for the second.
+	it('reads a chromatic oklch() to the sRGB the browser gives', () => {
+		const teal = readColour('oklch(0.7 0.1 200)');
+		[0.251614, 0.694282, 0.717111].forEach((v, i) => expect(teal[i]).toBeCloseTo(v * 255, 0));
+		expect(teal[3]).toBe(1);
+		const violet = readColour('oklch(0.5 0.15 300deg / 0.5)');
+		[0.445569, 0.289618, 0.668696].forEach((v, i) => expect(violet[i]).toBeCloseTo(v * 255, 0));
+		expect(violet[3]).toBe(0.5);
+	});
+
+	// Chrome: oklch(55% 0.12 145) is color(srgb 0.243679 0.51547 0.261711).
+	it('reads a percentage lightness', () => {
+		const green = readColour('oklch(55% 0.12 145)');
+		[0.243679, 0.51547, 0.261711].forEach((v, i) => expect(green[i]).toBeCloseTo(v * 255, 0));
+		expect(readColour('oklch(100% 0 0)').slice(0, 3).map(Math.round)).toEqual([255, 255, 255]);
+	});
+
 	it('is null for anything it cannot read, never a guess', () => {
-		for (const css of ['', 'transparent', 'red', 'oklch(0.7 0.1 200)', 'color(display-p3 1 0 0)', 'linear-gradient(red, blue)', 'rgb(1, 2)', undefined, null]) {
+		for (const css of ['', 'transparent', 'red', 'lab(50% 40 59)', 'oklch(0.7 0.1)', 'color(display-p3 1 0 0)', 'linear-gradient(red, blue)', 'rgb(1, 2)', undefined, null]) {
 			expect(readColour(css)).toBeNull();
 		}
 	});
@@ -117,7 +141,7 @@ describe('washOf', () => {
 	it('is null for a gradient whose stops differ, a url(), or one it cannot read', () => {
 		expect(washOf('linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.4))')).toBeNull();
 		expect(washOf('linear-gradient(to left, rgb(1, 2, 3), rgba(0, 0, 0, 0))')).toBeNull();
-		expect(washOf('linear-gradient(oklch(0.5 0.1 200), oklch(0.5 0.1 200))')).toBeNull();
+		expect(washOf('linear-gradient(lab(50% 40 59), lab(50% 40 59))')).toBeNull();
 		expect(washOf('radial-gradient(ellipse, rgb(1, 2, 3) 48%, rgba(0, 0, 0, 0) 50%)')).toBeNull();
 		expect(washOf('url("x.svg")')).toBeNull();
 		expect(washOf(undefined)).toBeNull();
@@ -212,13 +236,32 @@ describe('over', () => {
 	});
 });
 
+describe('sameColour', () => {
+	it('allows a serialiser rounding and nothing more', () => {
+		expect(sameColour([92, 102, 112, 1], [92.4, 101.6, 112, 1])).toBe(true);
+		expect(sameColour([92, 102, 112, 1], [93, 102, 112, 1])).toBe(false);
+		expect(sameColour([92, 102, 112, 1], [92, 102, 112, 0.98])).toBe(false);
+		expect(sameColour(null, [0, 0, 0, 1])).toBe(false);
+	});
+});
+
+describe('isThemeMuted', () => {
+	it('passes the theme muted read at its own ratio, and nothing else', () => {
+		expect(isThemeMuted({ exact: true, sameRatio: true })).toBe(true);
+		expect(isThemeMuted({ exact: true, sameRatio: false })).toBe(false);
+		expect(isThemeMuted({ exact: false, sameRatio: true })).toBe(false);
+		expect(isThemeMuted(null)).toBe(false);
+	});
+});
+
 describe('the page expression', () => {
 	it('carries the parser and the arithmetic as their own source, and compiles (never run here)', () => {
 		const expression = dropdownsIn('document.body');
 		for (const name of ['readColour', 'over', 'flatten', 'splitList', 'washOf', 'paintedBox', 'washesOver', 'contrastRatio']) {
 			expect(expression).toContain(`const ${name} = function ${name}(`);
 		}
-		for (const name of ['inset', 'groundOf']) expect(expression).toContain(`const ${name} = (`);
+		expect(expression).toContain('const sameColour = function sameColour(');
+		for (const name of ['inset', 'groundOf', 'inkOf', 'hexOf', 'colourIn', 'themeMutedIn', 'readsThemeMuted']) expect(expression).toContain(`const ${name} = (`);
 		expect(() => new Script(expression)).not.toThrow();
 	});
 
@@ -226,6 +269,92 @@ describe('the page expression', () => {
 		const context = { result: null };
 		new Script(`${PAGE_HELPERS}; result = readColour('color(srgb 1 0 0.5 / 0.5)');`).runInNewContext(context);
 		expect(Array.from(context.result)).toEqual(readColour('color(srgb 1 0 0.5 / 0.5)'));
+	});
+});
+
+describe('readsThemeMuted', () => {
+	// A record name on a theme surface inside a sheet view whose root captured
+	// a muted grey (#5c6670), on a pale primary-alt (#eef3fd).
+	const run = ({ ink, capture = 'rgb(92, 102, 112)' }) => {
+		const styles = new Map();
+		const element = (style, parentElement = null, classes = []) => {
+			const el = {
+				parentElement,
+				classes,
+				getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 20 }),
+				closest: (selector) => {
+					for (let at = el; at; at = at.parentElement) if (selector.split(', ').some((one) => at.classes.includes(one.slice(1)))) return at;
+					return null;
+				},
+				appendChild: () => {},
+			};
+			styles.set(el, { backgroundImage: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', getPropertyValue: () => '', ...style });
+			return el;
+		};
+		const root = element({ backgroundColor: 'rgb(238, 243, 253)', getPropertyValue: (name) => (name === '--sheetsmith-theme-muted' && capture !== null ? capture : '') }, null, ['sheetsmith-view']);
+		const name = element({ color: ink }, root);
+		const document = {
+			body: element({ backgroundColor: 'rgb(255, 255, 255)' }),
+			createElement: () => {
+				const probe = { style: {}, remove: () => {} };
+				styles.set(probe, { get color() { return probe.style.color === 'var(--sheetsmith-theme-muted)' ? capture : 'rgb(0, 0, 0)'; } });
+				return probe;
+			},
+		};
+		const context = { name, document, getComputedStyle: (el) => styles.get(el), result: undefined };
+		new Script(`${PAGE_HELPERS}; result = readsThemeMuted(name);`).runInNewContext(context);
+		return context.result;
+	};
+
+	it("is exact where the ink is the root's captured muted, and reads what that pair reads", () => {
+		const reading = run({ ink: 'rgb(92, 102, 112)' });
+		expect(reading.exact).toBe(true);
+		expect(reading.sameRatio).toBe(true);
+		expect(reading.mutedRatio).toBe(contrastRatio([92, 102, 112, 1], [238, 243, 253, 1]));
+	});
+
+	it('is not exact where a composed surface raised the ink above a theme surface', () => {
+		const reading = run({ ink: 'rgb(82, 91, 100)' });
+		expect(reading.exact).toBe(false);
+		expect(reading.ratio).toBeGreaterThan(reading.mutedRatio);
+	});
+
+	it('is null where the root captured nothing, rather than a pass', () => {
+		expect(run({ ink: 'rgb(92, 102, 112)', capture: null })).toBeNull();
+	});
+
+	it("reads the body's --text-muted for an element outside every root, Obsidian's own menu say", () => {
+		const styles = new Map();
+		const body = { parentElement: null, appendChild: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 20 }) };
+		styles.set(body, { backgroundImage: 'none', backgroundColor: 'rgb(248, 251, 255)', getPropertyValue: () => '' });
+		const item = { parentElement: body, closest: () => null, getBoundingClientRect: body.getBoundingClientRect };
+		styles.set(item, { backgroundImage: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', color: 'rgb(92, 102, 112)', getPropertyValue: () => '' });
+		const document = {
+			body,
+			createElement: () => {
+				const probe = { style: {}, remove: () => {} };
+				styles.set(probe, { get color() { return probe.style.color === 'var(--text-muted)' ? 'rgb(92, 102, 112)' : 'rgb(0, 0, 0)'; } });
+				return probe;
+			},
+		};
+		const context = { item, document, getComputedStyle: (el) => styles.get(el), result: undefined };
+		new Script(`${PAGE_HELPERS}; result = readsThemeMuted(item);`).runInNewContext(context);
+		expect(context.result.exact).toBe(true);
+		expect(context.result.ratio).toBe(contrastRatio([92, 102, 112, 1], [248, 251, 255, 1]));
+	});
+
+	/*
+	 * The stylesheet's capture rule is the one list: its first `:where()` names
+	 * the roots (`src/styles/tokens.css`), so a root added there and not here
+	 * would read the body's muted as the theme's.
+	 */
+	it('names exactly the roots the stylesheet captures on', () => {
+		const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+		const capture = /([^{}]+)\{[^{}]*--sheetsmith-theme-muted\s*:/.exec(css);
+		expect(capture).not.toBeNull();
+		const list = /^:where\(([^()]*)\)/.exec(capture[1].trim());
+		expect(list).not.toBeNull();
+		expect(MUTED_ROOTS.split(', ')).toEqual(list[1].split(',').map((one) => one.trim()));
 	});
 });
 
