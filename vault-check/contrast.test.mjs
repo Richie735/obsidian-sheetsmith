@@ -7,7 +7,7 @@ import { Script } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, dropdownsIn, flatten, MIN_RATIO, over, PAGE_HELPERS, paintedBox, readColour, shortfalls, washesOver, washOf } from './contrast.mjs';
+import { contrastRatio, dropdownsIn, flatten, isThemeMuted, MIN_RATIO, over, PAGE_HELPERS, paintedBox, readColour, sameColour, shortfalls, washesOver, washOf } from './contrast.mjs';
 
 const WHITE = [255, 255, 255, 1];
 const BLACK = [0, 0, 0, 1];
@@ -235,13 +235,32 @@ describe('over', () => {
 	});
 });
 
+describe('sameColour', () => {
+	it('allows a serialiser rounding and nothing more', () => {
+		expect(sameColour([92, 102, 112, 1], [92.4, 101.6, 112, 1])).toBe(true);
+		expect(sameColour([92, 102, 112, 1], [93, 102, 112, 1])).toBe(false);
+		expect(sameColour([92, 102, 112, 1], [92, 102, 112, 0.98])).toBe(false);
+		expect(sameColour(null, [0, 0, 0, 1])).toBe(false);
+	});
+});
+
+describe('isThemeMuted', () => {
+	it('passes the theme muted read at its own ratio, and nothing else', () => {
+		expect(isThemeMuted({ exact: true, sameRatio: true })).toBe(true);
+		expect(isThemeMuted({ exact: true, sameRatio: false })).toBe(false);
+		expect(isThemeMuted({ exact: false, sameRatio: true })).toBe(false);
+		expect(isThemeMuted(null)).toBe(false);
+	});
+});
+
 describe('the page expression', () => {
 	it('carries the parser and the arithmetic as their own source, and compiles (never run here)', () => {
 		const expression = dropdownsIn('document.body');
 		for (const name of ['readColour', 'over', 'flatten', 'splitList', 'washOf', 'paintedBox', 'washesOver', 'contrastRatio']) {
 			expect(expression).toContain(`const ${name} = function ${name}(`);
 		}
-		for (const name of ['inset', 'groundOf']) expect(expression).toContain(`const ${name} = (`);
+		expect(expression).toContain('const sameColour = function sameColour(');
+		for (const name of ['inset', 'groundOf', 'inkOf', 'hexOf', 'colourIn', 'themeMutedIn', 'readsThemeMuted']) expect(expression).toContain(`const ${name} = (`);
 		expect(() => new Script(expression)).not.toThrow();
 	});
 
@@ -249,6 +268,78 @@ describe('the page expression', () => {
 		const context = { result: null };
 		new Script(`${PAGE_HELPERS}; result = readColour('color(srgb 1 0 0.5 / 0.5)');`).runInNewContext(context);
 		expect(Array.from(context.result)).toEqual(readColour('color(srgb 1 0 0.5 / 0.5)'));
+	});
+});
+
+describe('readsThemeMuted', () => {
+	// A record name on a theme surface inside a sheet view whose root captured
+	// a muted grey (#5c6670), on a pale primary-alt (#eef3fd).
+	const run = ({ ink, capture = 'rgb(92, 102, 112)' }) => {
+		const styles = new Map();
+		const element = (style, parentElement = null, classes = []) => {
+			const el = {
+				parentElement,
+				classes,
+				getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 20 }),
+				closest: (selector) => {
+					for (let at = el; at; at = at.parentElement) if (selector.split(', ').some((one) => at.classes.includes(one.slice(1)))) return at;
+					return null;
+				},
+				appendChild: () => {},
+			};
+			styles.set(el, { backgroundImage: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', getPropertyValue: () => '', ...style });
+			return el;
+		};
+		const root = element({ backgroundColor: 'rgb(238, 243, 253)', getPropertyValue: (name) => (name === '--sheetsmith-theme-muted' && capture !== null ? capture : '') }, null, ['sheetsmith-view']);
+		const name = element({ color: ink }, root);
+		const document = {
+			body: element({ backgroundColor: 'rgb(255, 255, 255)' }),
+			createElement: () => {
+				const probe = { style: {}, remove: () => {} };
+				styles.set(probe, { get color() { return probe.style.color === 'var(--sheetsmith-theme-muted)' ? capture : 'rgb(0, 0, 0)'; } });
+				return probe;
+			},
+		};
+		const context = { name, document, getComputedStyle: (el) => styles.get(el), result: undefined };
+		new Script(`${PAGE_HELPERS}; result = readsThemeMuted(name);`).runInNewContext(context);
+		return context.result;
+	};
+
+	it("is exact where the ink is the root's captured muted, and reads what that pair reads", () => {
+		const reading = run({ ink: 'rgb(92, 102, 112)' });
+		expect(reading.exact).toBe(true);
+		expect(reading.sameRatio).toBe(true);
+		expect(reading.mutedRatio).toBe(contrastRatio([92, 102, 112, 1], [238, 243, 253, 1]));
+	});
+
+	it('is not exact where a composed surface raised the ink above a theme surface', () => {
+		const reading = run({ ink: 'rgb(82, 91, 100)' });
+		expect(reading.exact).toBe(false);
+		expect(reading.ratio).toBeGreaterThan(reading.mutedRatio);
+	});
+
+	it('is null where the root captured nothing, rather than a pass', () => {
+		expect(run({ ink: 'rgb(92, 102, 112)', capture: null })).toBeNull();
+	});
+
+	it("reads the body's --text-muted for an element outside every root, Obsidian's own menu say", () => {
+		const styles = new Map();
+		const body = { parentElement: null, appendChild: () => {}, getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 20 }) };
+		styles.set(body, { backgroundImage: 'none', backgroundColor: 'rgb(248, 251, 255)', getPropertyValue: () => '' });
+		const item = { parentElement: body, closest: () => null, getBoundingClientRect: body.getBoundingClientRect };
+		styles.set(item, { backgroundImage: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', color: 'rgb(92, 102, 112)', getPropertyValue: () => '' });
+		const document = {
+			body,
+			createElement: () => {
+				const probe = { style: {}, remove: () => {} };
+				styles.set(probe, { get color() { return probe.style.color === 'var(--text-muted)' ? 'rgb(92, 102, 112)' : 'rgb(0, 0, 0)'; } });
+				return probe;
+			},
+		};
+		const context = { item, document, getComputedStyle: (el) => styles.get(el), result: undefined };
+		new Script(`${PAGE_HELPERS}; result = readsThemeMuted(item);`).runInNewContext(context);
+		expect(context.result.exact).toBe(true);
+		expect(context.result.ratio).toBe(contrastRatio([92, 102, 112, 1], [248, 251, 255, 1]));
 	});
 });
 

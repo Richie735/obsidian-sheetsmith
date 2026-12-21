@@ -167,6 +167,14 @@ export async function closeSheet(ctx) {
 }
 
 /**
+ * The Tab set tab named `name` under the element `scope` yields, the opened
+ * sheet's by default, as an expression. A check that opened its sheet its own
+ * way passes its own root.
+ */
+export const tabOf = (name, scope = ROOT) =>
+	`[...${scope}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
+
+/**
  * Every leaf in the workspace as `{ id, type, file }`, read off its view
  * state so a tab not yet loaded (a deferred view after a reload) reads as
  * what it is. `leaves.mjs` decides which of them a run watches.
