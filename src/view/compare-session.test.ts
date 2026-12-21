@@ -6,11 +6,14 @@ import { takeSnapshot } from '../snapshots';
 import { App, Component, Notice, Scope, TFile } from '../test/obsidian-stub';
 import { LAYOUT_FOLDER } from '../test/plugin';
 import { loadPlugin } from '../test/plugin-shell';
+import { setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
+import { CHARACTER as GLYPH, ELLIPSIS, fakeTextMetrics } from '../test/text-metrics';
 import { openView, showFile } from '../test/workspace';
 import { closeAnchoredPanel, openAnchoredPanelKey } from '../ui/anchored-panel';
 import { CompareHost, SheetCompare, SNAPSHOT_GONE } from './compare-session';
 import { SheetView } from './sheet-view';
+import { SWITCH_NAME_WIDTH } from './switch-fit';
 
 /*
  * One sheet's compare at its own boundary (`docs/features/snapshot-compare.md`):
@@ -532,6 +535,35 @@ describe('switching snapshots while comparing', () => {
 			expect(banner?.size).toBe(0);
 		} finally {
 			(window as unknown as { ResizeObserver: unknown }).ResizeObserver = real;
+		}
+	});
+
+	it("refits the banner's name on a theme change, which resizes nothing", async () => {
+		/*
+		 * A theme, snippet or font change fires the workspace's `css-change`
+		 * and resizes no view, so the observer never hears it and only the
+		 * view's listener refits (`switch-fit.ts`, "When it runs"). happy-dom
+		 * lays nothing out, so the text's widths are `test/text-metrics.ts`'s
+		 * (its `CHARACTER` imported as `GLYPH`, since this block's `CHARACTER`
+		 * is the note's path) and the face's box is set by `setClip`.
+		 */
+		const restore = fakeTextMetrics();
+		try {
+			const view = await sheet();
+			await enter(view, level5);
+			const element = root(view).querySelector<HTMLElement>('.sheetsmith-snapshot-switch') as HTMLElement;
+			const face = faceOf(select(view)) as HTMLElement;
+			const width = (): string => element.style.getPropertyValue(SWITCH_NAME_WIDTH);
+			// Drawn with the whole name in view, so nothing was fitted.
+			expect(width()).toBe('');
+			// The new theme's font cuts it: three characters and the "…" fit
+			// the box, a fourth does not.
+			setClip(face, 70, 3 * GLYPH + ELLIPSIS + 2);
+			app.switchTheme(true);
+			expect(width()).toBe(`${3 * GLYPH + ELLIPSIS}px`);
+		} finally {
+			restore();
+			app.switchTheme(false);
 		}
 	});
 

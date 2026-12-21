@@ -3,6 +3,7 @@ import type { TFile } from 'obsidian';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FoundSnapshot } from '../snapshot-scan';
 import { setClip } from '../test/clipped';
+import { fakeTextMetrics } from '../test/text-metrics';
 import { TFile as StubFile } from '../test/obsidian-stub';
 import { drawSnapshotSwitch } from './snapshot-switch';
 import { createSwitchFit, fitSwitchName, SWITCH_NAME_WIDTH } from './switch-fit';
@@ -18,19 +19,12 @@ import { createSwitchFit, fitSwitchName, SWITCH_NAME_WIDTH } from './switch-fit'
  * an update, on a resize), that it clears, and that the observer is released.
  * That the engine cuts the same characters at the measured width, and that
  * the chevron then sits within 8px of the "…", only a real engine can show:
- * the vault check measures both at 380px and at 1280px.
+ * the vault check measures both at 380px and at 1280px. The widths are
+ * `test/text-metrics.ts`'s.
  */
 
-const CHARACTER = 10;
-const ELLIPSIS = 8;
-
 beforeEach(() => {
-	vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
-		return new DOMRect(0, 0, this.endOffset * CHARACTER, 20);
-	});
-	vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-		return new DOMRect(0, 0, this.textContent === '…' ? ELLIPSIS : 0, 20);
-	});
+	fakeTextMetrics();
 });
 
 afterEach(() => {
@@ -156,6 +150,29 @@ describe('createSwitchFit', () => {
 		setClip(face, 350, 100);
 		createSwitchFit(undefined).watch(root);
 		expect(widthOf(element)).toBe('98px');
+	});
+
+	it('refits the watched view on asking, with no resize, and nothing once let go', () => {
+		/*
+		 * A theme or font change moves where the "…" ends and resizes nothing
+		 * the observer watches, so the view asks (`sheet-view.ts`, `css-change`).
+		 * The stub observer is never fired here.
+		 */
+		for (const Observer of [StubObserver, undefined]) {
+			const fit = createSwitchFit(Observer);
+			const { root, element, face } = switchOf('Level 5, the night before the siege');
+			setClip(face, 350, 100);
+			fit.watch(root);
+			expect(widthOf(element)).toBe('98px');
+			// The new theme's font: the same box, five characters and the "…".
+			setClip(face, 350, 60);
+			fit.refit();
+			expect(widthOf(element)).toBe('58px');
+			fit.disconnect();
+			setClip(face, 350, 100);
+			fit.refit();
+			expect(widthOf(element)).toBe('58px');
+		}
 	});
 });
 

@@ -24,10 +24,14 @@
  * **When it runs**: the switch refits itself on every update and every pick
  * (`snapshot-switch.ts`), and the view's one observer refits it when the
  * view is resized (`createSwitchFit`, owned by `sheet-view.ts`, on
- * `headline-fit.ts`'s lifecycle: `docs/PATTERNS.md` §5). Every other change
- * to it is a redraw, which watches afresh. The observer watches the view,
- * a scroller whose size the fit does not change, so a refit cannot trigger
- * another.
+ * `headline-fit.ts`'s lifecycle: `docs/PATTERNS.md` §5). The view also
+ * refits it on the workspace's `css-change`, through `refit`: a theme, a
+ * snippet or a font change moves where the "…" ends without resizing the
+ * view, so no observer hears it, and the width measured under the old theme
+ * would stand (ITS Theme at 380px: the chevron 19.7px after the "…"). Every
+ * other change to it is a redraw, which watches afresh. The observer watches
+ * the view, a scroller whose size the fit does not change, so a refit cannot
+ * trigger another.
  *
  * **It once also read which row the controls line had wrapped onto**
  * (`markOneRow`, the 2026-12-12 amendment's one-row panel). The 2026-12-13
@@ -99,6 +103,11 @@ function ellipsisWidth(face: HTMLElement): number {
 export interface SwitchFit {
 	/** Fit the compare in `root` now and on every resize of `root`, dropping the last one watched. */
 	watch(root: HTMLElement): void;
+	/**
+	 * Fit the compare watched now, without waiting for a resize: the view's
+	 * `css-change`. Nothing where none is watched, so after a disconnect.
+	 */
+	refit(): void;
 	/** Stop observing. Before a rebuild, on leaving a compare, and on close. */
 	disconnect(): void;
 }
@@ -106,12 +115,15 @@ export interface SwitchFit {
 /**
  * The refit for one view. `Observer` is the window's own `ResizeObserver`
  * (`resizeObserverOf`), so a popout's is used and a test can hand in a stub;
- * where there is none, `watch` still fits once.
+ * where there is none, `watch` still fits once and `refit` still refits.
  */
 export function createSwitchFit(Observer: ObserverConstructor | undefined): SwitchFit {
 	let watched: HTMLElement | null = null;
 	/** Made on the first watch and kept: a disconnected observer observes again. */
 	let observer: ResizeObserver | null = null;
+	const refit = (): void => {
+		if (watched !== null) fitBanner(watched);
+	};
 	const disconnect = (): void => {
 		observer?.disconnect();
 		watched = null;
@@ -119,14 +131,15 @@ export function createSwitchFit(Observer: ObserverConstructor | undefined): Swit
 	return {
 		watch(root) {
 			disconnect();
+			// Held before the observer is asked for, so `refit` reaches a view
+			// whose window offers none.
+			watched = root;
 			fitBanner(root);
 			if (Observer === undefined) return;
-			watched = root;
-			observer ??= new Observer(() => {
-				if (watched !== null) fitBanner(watched);
-			});
+			observer ??= new Observer(refit);
 			observer.observe(root);
 		},
+		refit,
 		disconnect,
 	};
 }
