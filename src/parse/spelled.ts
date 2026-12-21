@@ -4,9 +4,11 @@
  * are one question, how many names a sentence can carry and in what form, so
  * the series and the point where it stops being worth spelling live together.
  * A modifier definition's report, the layout editor's depth refusal, a paste's
- * notice and the kept-section report (`section-adoption.ts`) all name several
- * things at once, and one module keeps them agreeing, down to what an empty
- * list reads as and how long a list may be before it is counted.
+ * notice, the kept-section report (`section-adoption.ts`), the id rename's
+ * notice (`id-rename-report.ts`) and the undeclared modifier report
+ * (`undeclared-modifier-report.ts`) all name several things at once, and one
+ * module keeps them agreeing, down to what an empty list reads as and how long
+ * a list may be before it is counted.
  */
 
 /**
@@ -22,20 +24,30 @@ const NAMED_AT_MOST = 5;
  * share the application: three sentences in two modules make this choice (what
  * a paste depends on, which keys a configuration paste left, which kept sections
  * a paste now shows), and each spelled `length > NAMED_AT_MOST` itself. What each
- * one then *says* in either branch is its own sentence and stays with it.
+ * one then *says* in either branch is its own sentence and stays with it,
+ * except where two sentences say the same thing in both branches, which
+ * `namedOrCounted` below shares.
  */
 export function tooManyToName(names: readonly unknown[]): boolean {
 	return names.length > NAMED_AT_MOST;
 }
 
 /**
- * The names a sentence still spells out when the list is too long to name
- * whole, for one that counts the list and names a few *among them*
- * (`id-rename-report.ts`). The bound's other application, beside the
- * comparison above, so no caller writes the number.
+ * A count of notes followed by the notes it counts: `<counted>: a, b` while
+ * the list is short enough to name, and `<counted>, among them a, b, c, d and
+ * e` past the bound, naming the first few. No full stop, since what follows is
+ * each sentence's own.
+ *
+ * **The application, not only the bound** (`docs/PATTERNS.md` §1): the id
+ * rename's notice and the undeclared modifier report
+ * (`id-rename-report.ts`, `undeclared-modifier-report.ts`) both make exactly
+ * this choice, and each spelled both branches itself. `counted` is theirs, so
+ * the count's own words stay with the sentence that says them.
  */
-export function namedFew<T>(names: readonly T[]): T[] {
-	return names.slice(0, NAMED_AT_MOST);
+export function namedOrCounted(counted: string, names: readonly string[]): string {
+	return tooManyToName(names)
+		? `${counted}, among them ${series(names.slice(0, NAMED_AT_MOST))}`
+		: `${counted}: ${names.join(', ')}`;
 }
 
 /** Quote a list as an English series: `"a"`, `"a" and "b"`, `"a", "b" and "c"`; `''` for none. */
