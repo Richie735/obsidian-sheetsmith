@@ -473,9 +473,10 @@ async function main() {
 				// bar (`drive.frameShot`); `parts` name what must be in it.
 				frameShotOf: (elementExpr, suffix, parts) =>
 					drive.frameShot(ctx, elementExpr, join(SHOTS, `${slug}-${suffix}.png`), parts),
-				// Any element, a modal say, named by an expression; `suffix` as above.
-				shotOf: (elementExpr, suffix = '') =>
-					drive.screenshotElement(ctx, elementExpr, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`)),
+				// Any element, a modal say, named by an expression; `suffix` as above,
+				// `options` as `drive.screenshotElement` takes them.
+				shotOf: (elementExpr, suffix = '', options = {}) =>
+					drive.screenshotElement(ctx, elementExpr, join(SHOTS, `${slug}${suffix === '' ? '' : `-${suffix}`}.png`), options),
 				// With the run's starting leaves, so a tab a reload restored is adopted.
 				open: () => drive.openSheet(ctx, feature.note, leafBaseline),
 				close: () => drive.closeSheet(ctx),
