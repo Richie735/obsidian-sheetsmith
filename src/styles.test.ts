@@ -136,11 +136,31 @@ function inThePanel(selector: string): boolean {
  * which of two rules a plugin does not both own sets the height of a `select`.
  */
 function subjectOf(selector: string): string {
-	const compounds = selector
-		.trim()
-		.split(/[\s>+~]+/)
-		.filter((one) => one !== '');
+	const compounds = compoundsOf(selector);
 	return compounds[compounds.length - 1] ?? '';
+}
+
+/**
+ * A selector's compounds, split at the combinators outside parentheses only, so
+ * the space before the `*` in `:where(…):not(:where(…) *)` leaves the compound
+ * whole.
+ */
+function compoundsOf(selector: string): string[] {
+	const compounds: string[] = [];
+	let depth = 0;
+	let from = 0;
+	const text = selector.trim();
+	for (let at = 0; at <= text.length; at++) {
+		const char = text[at];
+		if (char === '(') depth += 1;
+		else if (char === ')') depth -= 1;
+		else if (at === text.length || (depth === 0 && /[\s>+~]/.test(char ?? ''))) {
+			const one = text.slice(from, at).trim();
+			if (one !== '') compounds.push(one);
+			from = at + 1;
+		}
+	}
+	return compounds;
 }
 
 describe('field rules outweigh Obsidian\'s input styling', () => {
@@ -1958,9 +1978,23 @@ describe('every custom property the plugin declares is its own', () => {
 	 */
 	const APP_SWITCHES = ['--no-tooltip'];
 
+	/**
+	 * **The theme's own variables the plugin sets below a root, on purpose.**
+	 * `--text-muted` is redefined on a ground Sheetsmith composed, to the
+	 * raised muted, and set back to the theme's on a theme surface nested
+	 * inside one, so every muted descendant follows without a rule of its own
+	 * (`docs/UI.md` §1, `src/styles/tokens.css`). Nesting it is the point, as
+	 * with the switch above; it is never declared on a root, which the next
+	 * test holds.
+	 */
+	const THEME_REDEFINED = ['--text-muted'];
+
 	it('prefixes every one with --sheetsmith-', () => {
 		const foreign = [...new Set(declared)].filter(
-			(name) => !name.startsWith('--sheetsmith-') && !APP_SWITCHES.includes(name),
+			(name) =>
+				!name.startsWith('--sheetsmith-') &&
+				!APP_SWITCHES.includes(name) &&
+				!THEME_REDEFINED.includes(name),
 		);
 		expect(foreign).toEqual([]);
 	});
@@ -7445,5 +7479,80 @@ describe('the Reset triggers menu', () => {
 	it('leaves no rule for the retired bar', () => {
 		const names = rules(CSS_WITHOUT_COMMENTS).flatMap((rule) => selectorList(rule.selector));
 		expect(names.filter((one) => /\.sheetsmith-trigger(s|-buttons)?(?![\w-])/.test(one))).toEqual([]);
+	});
+});
+
+describe("a root captures the theme's muted, so it never redefines it", () => {
+	/*
+	 * Each root reads `--sheetsmith-theme-muted: var(--text-muted)` from what it
+	 * inherited; a `--text-muted` declared on the same element would make the
+	 * capture read the plugin's own colour, and the raised muted a mix of itself
+	 * (`src/styles/tokens.css`, `docs/UI.md` §1). A root nested in another may
+	 * set it, since it inherits the capture rather than taking it.
+	 *
+	 * **The roots are read off the capture rule itself**, its first `:where()`
+	 * list, so this test and `vault-check/contrast.mjs`'s `MUTED_ROOTS` (whose
+	 * own test reads the same list) cannot drift from the stylesheet.
+	 */
+	const capture = rules(CSS_WITHOUT_COMMENTS).find((rule) =>
+		declarations(rule.body).some((one) => one.startsWith('--sheetsmith-theme-muted:')),
+	);
+	const roots = /^:where\(([^()]*)\)/.exec(capture?.selector ?? '')?.[1]?.split(',').map((one) => one.trim()) ?? [];
+
+	/** `:not(…)` and its argument taken out of a compound, so a root named only inside it does not count. */
+	const withoutNot = (compound: string): string => {
+		let out = '';
+		for (let at = 0; at < compound.length; at++) {
+			if (compound.startsWith(':not(', at)) {
+				let depth = 0;
+				for (; at < compound.length; at++) {
+					if (compound[at] === '(') depth += 1;
+					else if (compound[at] === ')' && --depth === 0) break;
+				}
+				continue;
+			}
+			out += compound[at];
+		}
+		return out;
+	};
+	const namesRoot = (compound: string): boolean =>
+		roots.some((root) => new RegExp(`${root.replace(/[.]/g, '\\.')}(?![-\\w])`).test(withoutNot(compound)));
+
+	/**
+	 * **Every selector declaring `--text-muted` whose subject is a root no root
+	 * encloses**, in a stylesheet's text, `@media` and `@container` included: its
+	 * last compound names a root (bare, compounded or in a `:where()`), and no
+	 * compound before it does, so it can match the root that captures.
+	 */
+	const offenders = (text: string): string[] =>
+		rules(text)
+			.filter((rule) => declarations(rule.body).some((one) => one.startsWith('--text-muted:')))
+			.flatMap((rule) => selectorList(rule.selector))
+			.filter((selector) => {
+				const parts = compoundsOf(selector);
+				const subject = parts[parts.length - 1] ?? '';
+				return namesRoot(subject) && !parts.slice(0, -1).some(namesRoot);
+			});
+
+	it('finds the capture rule and its roots', () => {
+		expect(roots).toContain('.sheetsmith-view');
+		expect(roots.length).toBeGreaterThan(2);
+	});
+
+	// §10: a scan whose right answer is empty is shown to report what it must.
+	it('reports a root declaring it plainly, under @media, and compounded, and passes a nested root and a descendant', () => {
+		const planted = `
+			.sheetsmith-view { --text-muted: red; }
+			@media (prefers-contrast: more) { .sheetsmith-picker { --text-muted: red; } }
+			.sheetsmith-view.sheetsmith-snapshot { --text-muted: red; }
+			:where(.sheetsmith-view, .sheetsmith-picker) :where(.sheetsmith-view, .sheetsmith-picker) { --text-muted: red; }
+			.sheetsmith-view .sheetsmith-pool-temp { --text-muted: red; }
+			.sheetsmith-view-tab { --text-muted: red; }
+		`;
+		expect(offenders(planted)).toEqual(['.sheetsmith-view', '.sheetsmith-picker', '.sheetsmith-view.sheetsmith-snapshot']);
+	});
+
+	it('never declares --text-muted on a root that captures it', () => {
+		expect(offenders(CSS_WITHOUT_COMMENTS)).toEqual([]);
 	});
 });

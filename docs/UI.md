@@ -84,6 +84,38 @@ the tag sits on, picked at runtime (`docs/features/form-tint-colour.md`). One
 of the two reaches 4.58:1 on any opaque colour, which no theme's own pair can
 promise, and the pick measures what the theme drew rather than assuming it.
 
+**Muted text on a ground Sheetsmith composed is raised toward `--text-normal`**
+[judgement; held by `vault:check -- muted-text-contrast`]. Each root (the view,
+the layout editor pane, the picker, and off the body the anchored panel, the
+snapshots window and the **Reset triggers** menu's unbound name and reason)
+captures the theme's muted at no specificity, `--sheetsmith-theme-muted:
+var(--text-muted)`, and beside it `--sheetsmith-muted-raised`, that capture
+mixed 60% with `--text-normal`. Every composed surface (a hover fill, the record
+group band, a form tint, an arming tint, the stat-block actions header)
+redefines `--text-muted` to the raised colour, so its muted descendants follow,
+and a theme surface nested inside resets it to `--sheetsmith-theme-muted`. The
+menu's two lines take the raised colour themselves while their item is selected:
+the app pairs that fill with muted only for a glyph, so muted text on it is the
+plugin's choice, as the tag fill under a group chip's glyph is. Neither is
+cyclic, since a custom property inherits its resolved value and no rule declares
+`--text-muted` on a root [checked: `styles.test.ts`]. A root nested inside
+another (a sheet drawn in a picker line's preview) inherits the capture rather
+than taking it again, and sets its own muted back to the theme's. Toward the
+theme's text for the edge's reason: the theme defines that colour against its
+surfaces, so the mix moves away from the ground in either scheme. 60% is the
+lightest share that clears every such ground in Obsidian's default theme and ITS
+Theme, light and dark; the lowest is 4.53:1, ITS light's hover fill. On any one
+surface there are still two greys, normal and that surface's muted, so this is
+not the third grey §6 forbids. **Where two composed layers stack under the
+pointer**, a hovered field in a hovered card or Pool, a hovered published-name
+chip, a hovered box in play or changed, a pressed card or Pool, no muted clears
+both in ITS Theme, so the muted there reads `--text-normal` while the pointer is
+on it, Obsidian's own idiom for a hovered item. A press is a second hover layer
+over the hover, never the active-hover token, which is the accent in a wash in
+ITS Theme light. A surface that the theme fills with its own pair
+(`--tag-background`) takes the theme's text for that pair (`--tag-color`), not
+muted.
+
 ---
 
 ## 2. The `.sheetsmith-view` scope rule

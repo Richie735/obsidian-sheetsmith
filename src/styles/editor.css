@@ -354,6 +354,8 @@
 }
 
 .sheetsmith-tree-row:hover:not(.sheetsmith-tree-drop-valid):not(.sheetsmith-preview-editing) {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -1464,6 +1466,8 @@
 	padding: 0 var(--size-2-2);
 	border-radius: var(--radius-s);
 	background-color: var(--background-modifier-hover);
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 }
 
 .sheetsmith-copyable:hover {
@@ -1777,11 +1781,11 @@
 	cursor: pointer;
 }
 
-.sheetsmith-picker-option:hover {
-	background-color: var(--background-modifier-hover);
-}
-
+/* Hovered or active, the one hover fill: a composed ground, so muted reads the
+   raised muted (tokens.css). */
+.sheetsmith-picker-option:hover,
 .sheetsmith-picker-option.is-active {
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 

@@ -3,11 +3,12 @@
  * page runs these same functions, sent in as their own source.
  */
 
+import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, dropdownsIn, flatten, isThemeMuted, MIN_RATIO, over, PAGE_HELPERS, paintedBox, readColour, sameColour, shortfalls, washesOver, washOf } from './contrast.mjs';
+import { contrastRatio, dropdownsIn, flatten, isThemeMuted, MIN_RATIO, MUTED_ROOTS, over, PAGE_HELPERS, paintedBox, readColour, sameColour, shortfalls, washesOver, washOf } from './contrast.mjs';
 
 const WHITE = [255, 255, 255, 1];
 const BLACK = [0, 0, 0, 1];
@@ -340,6 +341,20 @@ describe('readsThemeMuted', () => {
 		new Script(`${PAGE_HELPERS}; result = readsThemeMuted(item);`).runInNewContext(context);
 		expect(context.result.exact).toBe(true);
 		expect(context.result.ratio).toBe(contrastRatio([92, 102, 112, 1], [248, 251, 255, 1]));
+	});
+
+	/*
+	 * The stylesheet's capture rule is the one list: its first `:where()` names
+	 * the roots (`src/styles/tokens.css`), so a root added there and not here
+	 * would read the body's muted as the theme's.
+	 */
+	it('names exactly the roots the stylesheet captures on', () => {
+		const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+		const capture = /([^{}]+)\{[^{}]*--sheetsmith-theme-muted\s*:/.exec(css);
+		expect(capture).not.toBeNull();
+		const list = /^:where\(([^()]*)\)/.exec(capture[1].trim());
+		expect(list).not.toBeNull();
+		expect(MUTED_ROOTS.split(', ')).toEqual(list[1].split(',').map((one) => one.trim()));
 	});
 });
 

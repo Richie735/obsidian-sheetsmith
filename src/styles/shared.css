@@ -133,6 +133,16 @@
 	font-size: var(--font-ui-smaller);
 }
 
+/* **Selected, both lines read the raised muted** (`docs/UI.md` §1). The app's
+   selected fill is the hover token, and the app pairs it with muted only for a
+   glyph, never for text (a label item is never selected), so muted text there
+   is the plugin's choice on a theme fill: a composed ground, as the tag fill
+   under a group chip's glyph is. Each line captures the theme's muted itself
+   (tokens.css), since a menu hangs off the body, outside every other root. */
+.menu-item.selected :is(.sheetsmith-trigger-name, .sheetsmith-trigger-reason) {
+	color: var(--sheetsmith-muted-raised);
+}
+
 /* ------------------------------------------------------------------------ *
  * The anchored panel (`ui/anchored-panel.ts`).
  *
@@ -295,6 +305,8 @@
 }
 
 .sheetsmith-panel .sheetsmith-panel-line:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -1196,6 +1208,8 @@
 
 @media (hover: hover) {
 	.sheetsmith-snapshots-modal .sheetsmith-snapshots-row:hover {
+		/* A composed ground: muted reads the raised muted (tokens.css). */
+		--text-muted: var(--sheetsmith-muted-raised);
 		background-color: var(--background-modifier-hover);
 	}
 }
