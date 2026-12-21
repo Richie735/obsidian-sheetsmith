@@ -553,6 +553,32 @@ export async function settle(ctx, path) {
 	return noteBytes(ctx, path);
 }
 
+/**
+ * Write `bytes` over the layout file at `path` through the app, wait until the
+ * disk holds them, then reopen the runner's sheet so it draws from what was
+ * written. For a check whose fixture layout is a bundled starter under a
+ * scratch name: writing the bundled bytes first means the run reads the
+ * starter as built, not whatever the vault's copy last held. The runner puts
+ * the file back after the check.
+ */
+export async function installLayout(ctx, path, bytes) {
+	const done = await ctx.evaluate(`(async () => {
+		const file = app.vault.getFileByPath(${JSON.stringify(path)});
+		if (file === null) return false;
+		await app.vault.modify(file, ${JSON.stringify(bytes)});
+		return true;
+	})()`);
+	if (!done) throw new Error(`${path} is not in the vault; rebuild the fixture from the check's header.`);
+	await until(
+		() => noteBytes(ctx, path).toString('utf8') === bytes,
+		WRITE_BOUND_MS,
+		`${path} did not come to hold the bytes the check installs.`,
+	);
+	await ctx.close();
+	await ctx.open();
+	await wait(500);
+}
+
 /** The left sidebar's size and whether it is collapsed, to put back later. */
 export const paneState = (ctx) =>
 	ctx.evaluate(`({ size: app.workspace.leftSplit.size, collapsed: app.workspace.leftSplit.collapsed })`);

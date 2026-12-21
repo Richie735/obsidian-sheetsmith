@@ -816,6 +816,7 @@ async function ensureEditor(): Promise<HTMLElement> {
 			collapse: params.get('collapse') ?? undefined,
 			unsaved: unsavedParam(params.get('unsaved')),
 			keptJson: params.get('kept') === 'json',
+			undeclaredNotes: params.get('notes') === 'undeclared',
 		},
 	);
 	return pane;

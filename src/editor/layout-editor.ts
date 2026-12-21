@@ -31,6 +31,7 @@ import { writeClipboard } from '../ui/clipboard';
 import { NEW_LAYOUT_LABEL } from './new-layout';
 import { isResolvedLayout, listLayouts } from '../layouts';
 import { ListContext } from './list-fields';
+import { ReportRow } from './modifier-definitions-field';
 import { PickerChoice } from './picker-catalog';
 import type SheetsmithPlugin from '../main';
 import { Layout, parseLayout, serialiseChecked, serialiseLayout } from '../parse/layout';
@@ -56,6 +57,7 @@ import { copiedComponent, pasteComponent, pasteConfiguration } from './paste';
 import { renameComponentId } from './id-rename';
 import { renamedToken } from './renamed-token';
 import { IdReaders, idRenameMessage, notesReadingId } from '../id-rename-report';
+import { NoteEnrolments, notesEnrolling } from '../undeclared-modifier-report';
 import { copyContext } from './paste-dependencies';
 import { configurationSentence, pasteSentence } from './paste-notice';
 import { PasteBoxModal } from './paste-box';
@@ -225,6 +227,14 @@ export interface LayoutEditorHost {
 	 * replaces which is the view layer's, so the editor only asks.
 	 */
 	editAsJson(): void;
+	/**
+	 * Put a sentence in the pane's own live region, which outlives every redraw
+	 * (`docs/features/undeclared-modifier-report.md` §6). The pane rebuilds its
+	 * whole content on each one, so a region drawn inside it is a new node every
+	 * time, and a region inserted with its words already in it is often not
+	 * read out. An empty sentence clears it.
+	 */
+	say(sentence: string): void;
 }
 
 /** The two regions of the pane, and which one a thing is drawn into. */
@@ -443,6 +453,25 @@ export class LayoutEditorSection {
 		true,
 	);
 	private nudgePending = false;
+	/**
+	 * Which modifier names the notes on the open file enrol in, or null until a
+	 * scan has landed (`docs/features/undeclared-modifier-report.md` §1). Kept
+	 * for as long as the pane shows the file, so a rename, an add or an undo
+	 * shows its effect on the next paint without reading a note again.
+	 */
+	private enrolments: NoteEnrolments | null = null;
+	/**
+	 * The Modifiers report's rows as it last drew them for this file, or null
+	 * before its first draw (§6). A row not among these is said through the
+	 * pane's own live region (`LayoutEditorHost.say`), whatever redraw or landing
+	 * scan drew it; the first draw only sets them, so opening the pane reads
+	 * nothing out before a note has been read.
+	 */
+	private spokenReport: readonly ReportRow[] | null = null;
+	/** The file the scan at open was started for, so a redraw does not start another. */
+	private scannedFile: TFile | null = null;
+	/** Bumped by every scan and by a file change; a result from an older one is dropped. */
+	private scanGeneration = 0;
 
 	constructor(plugin: SheetsmithPlugin, host: LayoutEditorHost) {
 		this.plugin = plugin;
@@ -541,6 +570,11 @@ export class LayoutEditorSection {
 			persistReorder: (label, sentence) => this.persistReorder(label, sentence),
 			returnToOutline: () => this.returnToOutline(),
 			renameId: (from, to) => this.renameId(from, to),
+			modifierReport: () => ({
+				enrolments: this.enrolments,
+				announce: (text) => this.announceReport(text),
+			}),
+			namesChanged: () => void this.scanEnrolments(),
 		});
 		// The row's host, and the same mapping again. `redraw` is the wrapped one
 		// above rather than the host's, for the flush and the focus it adds, and
@@ -668,6 +702,7 @@ export class LayoutEditorSection {
 		}
 		if (file !== null && this.file === file) this.keepUnsaved(file, write, quiet);
 		this.forget();
+		this.forgetScan();
 		this.file = null;
 	}
 
@@ -763,6 +798,86 @@ export class LayoutEditorSection {
 	}
 
 	/**
+	 * Drop what the Modifiers report read about the last file's notes, and what
+	 * it last said, which belong to that file: the next file starts a scan of its
+	 * own. Apart from `forget` because a reload of the same file forgets the
+	 * layout and keeps both, so a reload says nothing it already said.
+	 */
+	private forgetScan(): void {
+		this.enrolments = null;
+		this.spokenReport = null;
+		this.host.say('');
+		this.scannedFile = null;
+		this.scanGeneration += 1;
+	}
+
+	/**
+	 * Say the Modifiers report's new rows, and only those
+	 * (`docs/features/undeclared-modifier-report.md` §6): the lines a scan
+	 * landing adds, a rename's line drawn from the cache, a definition's problem
+	 * after a blur. A row is the same row where its kind and its words are, the
+	 * comparison the report's own refill once made. Re-reading every line on
+	 * each change would read the author ten lines to tell them one.
+	 *
+	 * **A report that only lost rows says its count line**, so declaring a name
+	 * is acknowledged rather than silent: the line that went cannot be read out,
+	 * and the count is what still stands. A report that did not change says
+	 * nothing.
+	 */
+	private announceReport(rows: readonly ReportRow[]): void {
+		const before = this.spokenReport;
+		this.spokenReport = rows;
+		if (before === null) return;
+		const key = (row: ReportRow): string => `${row.kind}\n${row.text}`;
+		const had = new Set(before.map(key));
+		const fresh = rows.filter((row) => !had.has(key(row)));
+		if (fresh.length > 0) {
+			this.host.say(fresh.map((row) => row.text).join(' '));
+			return;
+		}
+		if (rows.length === before.length) return;
+		const count = rows.find((row) => row.kind === 'count');
+		if (count !== undefined) this.host.say(count.text);
+	}
+
+	/**
+	 * Read which modifier names the notes on the open layout enrol in, and
+	 * refill the Modifiers report when they land
+	 * (`docs/features/undeclared-modifier-report.md` §1). At open, and after a
+	 * definition is renamed or removed.
+	 *
+	 * **The open sheets are flushed first**, as `renameId` flushes them and for
+	 * SPEC §10's reason: a name typed on a sheet a moment before a rename is in
+	 * that sheet's pending write, not yet in its note. **Gated by `mayAdopt`**,
+	 * the rename's gate: a file that is not its name's layout has notes naming
+	 * its basename that read some other file. **Read only**: no note is written.
+	 *
+	 * A result is dropped where a newer scan started or the pane moved to
+	 * another file meanwhile. One that throws as a whole leaves no result, and
+	 * the report draws no lines: never worse than before this report existed,
+	 * where lines from an older scan could name what the notes no longer hold.
+	 */
+	private async scanEnrolments(): Promise<void> {
+		const generation = ++this.scanGeneration;
+		const file = this.file;
+		const layout = this.layout;
+		if (layout === null || !this.mayAdopt(file)) return;
+		try {
+			await this.host.flushSheets();
+			if (generation !== this.scanGeneration || this.file !== file) return;
+			const found = await notesEnrolling(this.plugin.app, layout, file.basename);
+			if (generation !== this.scanGeneration || this.file !== file) return;
+			this.enrolments = found;
+			this.panel.refillModifierReport(found);
+		} catch {
+			// A vault that would not be read: no lines, rather than stale ones.
+			if (generation !== this.scanGeneration || this.file !== file) return;
+			this.enrolments = null;
+			this.panel.refillModifierReport(null);
+		}
+	}
+
+	/**
 	 * Throw away whatever edit is still waiting to be written, and say whether
 	 * there was one.
 	 *
@@ -839,6 +954,7 @@ export class LayoutEditorSection {
 		// that the host has moved on, which is also how a first render loads.
 		if (this.file !== open) {
 			this.forget();
+			this.forgetScan();
 			this.file = open;
 		}
 
@@ -1012,6 +1128,13 @@ export class LayoutEditorSection {
 		});
 
 		this.panel.render(panel, layout, selected);
+
+		// The notes on this layout, read once the pane has drawn and never
+		// before it: the report's lines arrive when the scan lands, in place.
+		if (this.scannedFile !== open) {
+			this.scannedFile = open;
+			void this.scanEnrolments();
+		}
 
 		this.restoreFieldErrors(container);
 
