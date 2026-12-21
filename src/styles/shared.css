@@ -791,7 +791,13 @@
 	border-radius: var(--radius-s);
 	background: transparent;
 	box-shadow: none;
-	color: var(--text-muted);
+	/* **The theme's text for the fill it sits on**: the chip is `--tag-background`,
+	   which the theme pairs with `--tag-color`, and muted on it read 1.09:1 in
+	   ITS Theme light against a glyph's 3. The tag colour reads 3.58 there and
+	   3.56 or more in the default theme (`docs/UI.md` §1, "pick the text
+	   variable defined against whatever you mixed into"). Muted where a theme
+	   names no tag colour, as the chip's own fill falls back. */
+	color: var(--tag-color, var(--text-muted));
 	cursor: pointer;
 }
 
