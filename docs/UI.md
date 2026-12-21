@@ -198,10 +198,16 @@ be the control's at another font size reads the factor, never the length.
   name (Rich text, Image, Record set, Passport) — fills both axes. A component
   that grows — Table, Roster, and the containers — fills the width and takes
   the declared height as a floor, which `SPEC` §8 already says of a container's
-  rows. **So a band of columns balanced to end together holds only where every
-  column ends in a box**, and a tab set is a sound foot only with a box at the
-  foot of every tab — nor even then, since every panel is as tall as its
-  tallest sibling tab: a measured 404px void under three
+  rows. A Card set's cards are boxes, as a lone Card is. **Slack in a cell goes
+  to what is inside it**: beside a taller neighbour a Card set's cards and a
+  Group's inner rows stretch to the row's foot, by a share of the cell's
+  height that raises no row [checked: `styles.test.ts`; measured by
+  `harness/measure-row-fill.mjs`]. A shorter tab under a Tab set's stage does
+  not, which is the void below. **So a band of columns balanced to end
+  together holds only where every column ends in a box**, and a tab set is a
+  sound foot only with a box at the foot of every tab — nor even then, since
+  every panel is as tall as its tallest sibling tab: a measured 404px void
+  under three
   (`docs/features/starter-layouts.md`, "What all three share").
 - **A slot is reserved only by a component that owns the row it would align**
   [judgement]. Card set keeps an empty abbreviation slot so its cards share a

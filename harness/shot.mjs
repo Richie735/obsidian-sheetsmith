@@ -4117,6 +4117,36 @@ export const DEFAULTS = [
 	},
 	{
 		/*
+		 * **Children reach the foot of a row a neighbour made taller** (SPEC §8;
+		 * `rowFillSamples` says what each row holds, and
+		 * `harness/measure-row-fill.mjs` measures it). Abilities' four cards and
+		 * Senses' two end level with Proficiency bonus beside them; Saving throws,
+		 * whose own cards set row 2, is the control; Defenses' card, two groups
+		 * in, ends level with Movement. Narrow, the sheet is one column and every
+		 * cell is its content, so nothing has slack to fill. Measured off
+		 * `document.body`, harness built first: **996** at 1400, **1762** at 380.
+		 */
+		name: 'sheet-row-fill-light',
+		query: 'surface=sheet&theme=light&state=row-fill',
+		size: '1400,1100',
+	},
+	{
+		name: 'sheet-row-fill-dark',
+		query: 'surface=sheet&theme=dark&state=row-fill',
+		size: '1400,1100',
+	},
+	{
+		name: 'sheet-row-fill-narrow-light',
+		query: 'surface=sheet&theme=light&state=row-fill&width=380',
+		size: '520,1850',
+	},
+	{
+		name: 'sheet-row-fill-narrow-dark',
+		query: 'surface=sheet&theme=dark&state=row-fill&width=380',
+		size: '520,1850',
+	},
+	{
+		/*
 		 * The panel open over Sorted gear, two keys held: two lines, **Sort by**
 		 * and **Then by**, each with its column, its direction and its remove
 		 * glyph, then **Add sort** and **Clear sort**.

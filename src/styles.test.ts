@@ -766,10 +766,9 @@ describe('a container adds no box between the cell and its grid', () => {
 
 	it('finds the rules it is meant to be checking', () => {
 		// Named rather than counted, which is the only spelling that holds the
-		// claim: `.sheetsmith-group-body` carries no rule of its own today, so a
-		// count would have to be loose enough to pass on an extractor that had
-		// stopped matching. These two do carry one, and a rename should be a
-		// decision taken here rather than a check that quietly stops looking.
+		// claim: a count would have to be loose enough to pass on an extractor
+		// that had stopped matching. These two carry rules, and a rename should be
+		// a decision taken here rather than a check that quietly stops looking.
 		const found = chainDeclarations();
 		expect(found.length).toBeGreaterThan(2);
 		const subjects = new Set(found.map(({ selector }) => selector));
@@ -782,6 +781,89 @@ describe('a container adds no box between the cell and its grid', () => {
 			.filter(({ property }) => BOXES.includes(property))
 			.map(({ selector, property }) => `${selector} { ${property} }`);
 		expect([...new Set(boxed)]).toEqual([]);
+	});
+});
+
+describe("a Card set's cards and a Group's children take their cell's height", () => {
+	/*
+	 * SPEC §8: a component fills its placement. Where a neighbour makes a sheet
+	 * row taller than a Card set's cards or a Group's children need, the extra
+	 * height is theirs, and every element between the cell and the cards has to
+	 * hand it down. One link missing and the cards stop short of the row's foot —
+	 * 38.7px for four ability cards beside a Proficiency bonus card, 114.6px for
+	 * a nested group — which no type check or unit test sees, and which a
+	 * screenshot shows only beside a taller neighbour.
+	 *
+	 * `harness/measure-row-fill.mjs` measures the outcome in a browser; this
+	 * holds the declarations it rests on, so `npm test` fails when one goes.
+	 * Each link is a percentage of a cell the grid has already sized or a flex
+	 * share of what is left, never an `fr` row: those size a grid to its rows
+	 * times its tallest row's demand, which is what `openSubgrid`'s header
+	 * records being withdrawn.
+	 */
+	const CHAIN: [string, string][] = [
+		['.sheetsmith-group', 'height: 100%'],
+		['.sheetsmith-group-body', 'flex: 1 1 auto'],
+		['.sheetsmith-subgrid', 'height: 100%'],
+		['.sheetsmith-subgrid > .sheetsmith-grid', 'height: 100%'],
+		['.sheetsmith-card-set-host', 'display: flex'],
+		['.sheetsmith-card-set-host', 'flex-direction: column'],
+		['.sheetsmith-card-set-host > .sheetsmith-card-set', 'flex: 1 1 auto'],
+	];
+
+	it.each(CHAIN)('%s declares %s outside any at-rule', (selector, declaration) => {
+		const found = rulesNaming(selector).filter((rule) => rule.context.length === 0);
+		expect(found.length).toBeGreaterThan(0);
+		expect(found.flatMap((rule) => declarations(rule.body))).toContain(declaration);
+	});
+
+	it("centres a stretched set card's number as a lone card's is, from the shared rule", () => {
+		// Once the strip takes its cell's height, a set card beside a taller
+		// neighbour is taller than its face, and held at the top its number sat
+		// over a 50px blank: the defect SPEC §4.2 records retiring for the lone
+		// Card. The top half is the slot's own margin, so the value under it
+		// keeps its `margin-top` and a card with no slack keeps its height; the
+		// bottom half is the lone card's rule, with the set's cards named in it
+		// rather than a second copy of the carriers it skips.
+		const SET_CARD = '.sheetsmith-card-set-host > .sheetsmith-card-set > .sheetsmith-card';
+		const top = rulesNaming(`${SET_CARD} > .sheetsmith-card-abbreviation`).filter(
+			(rule) => rule.context.length === 0,
+		);
+		expect(top.flatMap((rule) => declarations(rule.body))).toContain('margin-bottom: auto');
+		const bottom = rules(CSS_WITHOUT_COMMENTS).filter(
+			(rule) =>
+				rule.context.length === 0 &&
+				rule.selector.includes('.sheetsmith-card-single') &&
+				rule.selector.replace(/\s+/g, ' ').includes(`${SET_CARD})`) &&
+				rule.selector.includes(':nth-last-child('),
+		);
+		expect(bottom).toHaveLength(1);
+		expect(declarations(bottom[0]?.body ?? '')).toContain('margin-bottom: auto');
+		// The trap the top half avoids: an auto margin on what follows the slot
+		// replaces the value's own 4px, and every set card shrinks by it.
+		const onValue = rules(CSS_WITHOUT_COMMENTS).filter((rule) =>
+			selectorList(rule.selector).some((one) => one.startsWith(SET_CARD) && one.includes('.sheetsmith-card-abbreviation +')),
+		);
+		expect(onValue).toEqual([]);
+	});
+
+	it('gives no container grid an fr row in the stylesheet', () => {
+		// The withdrawn template was an inline `gridTemplateRows` that
+		// `openSubgrid` wrote, and `view/grid-cells.test.ts` holds that half: the
+		// inner grid's inline template stays empty. This is the other route back,
+		// a rule in the stylesheet doing the same.
+		const gridRules = rules(CSS_WITHOUT_COMMENTS).filter((rule) =>
+			selectorList(rule.selector).some((one) => one.endsWith('.sheetsmith-grid')),
+		);
+		// Named rather than counted, so an extractor that stopped matching fails
+		// here instead of passing on nothing.
+		const matched = new Set(gridRules.flatMap((rule) => selectorList(rule.selector)));
+		expect(matched).toContain('.sheetsmith-grid');
+		expect(matched).toContain('.sheetsmith-subgrid > .sheetsmith-grid');
+		const rows = gridRules
+			.flatMap((rule) => declarations(rule.body))
+			.filter((one) => /^grid-(template|auto)-rows:.*fr\b/.test(one));
+		expect(rows).toEqual([]);
 	});
 });
 

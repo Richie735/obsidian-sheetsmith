@@ -75,6 +75,7 @@ import {
 	POOL_GRANT_VARIANTS,
 	modifierOptionsSamples,
 	roundTrackSamples,
+	rowFillSamples,
 	OPTION_DEFINITIONS,
 	GROUP_TARGET_GROUPS,
 	groupTargetSamples,
@@ -145,6 +146,7 @@ type StateName =
 	| 'modifier-set-ring-mark'
 	| 'modifier-options'
 	| 'round-tracks'
+	| 'row-fill'
 	| 'sorted'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
@@ -233,6 +235,7 @@ function samplesFor(name: StateName): Sample[] {
 	if (name === 'modifier-set-ring-mark') return ringMarkSamples();
 	if (name === 'modifier-options') return modifierOptionsSamples();
 	if (name === 'round-tracks') return roundTrackSamples();
+	if (name === 'row-fill') return rowFillSamples();
 	if (name === 'sorted') return sortedSamples();
 	if (name.startsWith('group-target-')) {
 		return groupTargetSamples(name.slice('group-target-'.length) as GroupTargetVariant);
@@ -1194,6 +1197,7 @@ function applyQuery(): void {
 			wanted === 'modifier-set-ring-mark' ||
 			wanted === 'modifier-options' ||
 			wanted === 'round-tracks' ||
+			wanted === 'row-fill' ||
 			wanted === 'sorted' ||
 			GROUP_TARGET_STATES.includes(wanted ?? '') ||
 			POOL_GRANT_STATES.includes(wanted ?? '')
