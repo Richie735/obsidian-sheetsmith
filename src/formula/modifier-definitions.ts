@@ -454,6 +454,24 @@ export function typedEffectOf(part: string): TypedEffect | null {
 }
 
 /**
+ * The definition name a part enrols in, trimmed, or null where the part types
+ * an effect of its own.
+ *
+ * **Here for `typedEffectOf`'s reason, the other way round**: the modifier
+ * report has to read which names a note's cells enrol in
+ * (`undeclared-modifier-report.ts`), and the name it reads has to be the one
+ * `resolveEnrolments` looks up above, or the report and the sheet would
+ * disagree about which names are unknown
+ * (`docs/features/undeclared-modifier-report.md`). An empty part names nothing:
+ * the cells drop them before a push, and a blank is no name to report.
+ */
+export function enrolledName(part: string): string | null {
+	const parsed = parseModifierPart(part);
+	if (parsed.kind !== 'named' || parsed.name === '') return null;
+	return parsed.name;
+}
+
+/**
  * What a part's condition came to, decided once however many changes it governs.
  *
  * `always` and `holds` are deliberately two: a part with no condition carries no

@@ -2265,6 +2265,52 @@ export const DEFAULTS = [
 		size: '1400,5080',
 		flags: ['--force-high-contrast'],
 	},
+	/*
+	 * The Modifiers report naming what the notes on this layout use and the
+	 * layout does not declare (`docs/features/undeclared-modifier-report.md`):
+	 * `notes=undeclared` plants seven notes in the stub vault before the pane
+	 * opens, six enrolling in "War Caster" and one in "Bless", so the scan at
+	 * open draws the more-than-five line and the one-note line above the count.
+	 * Framed on the report, padded to take in the list's **Add modifier** foot
+	 * above it, because the panel above is `editor-layout`'s whole subject and
+	 * this one's is the three lines. The page is still laid out at the frame's
+	 * height, so the frame is `editor-layout`'s own.
+	 */
+	{
+		name: 'editor-undeclared',
+		query: 'surface=editor&theme=light&open=::sheet::&notes=undeclared',
+		size: '1400,5080',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
+	{
+		name: 'editor-undeclared-dark',
+		query: 'surface=editor&theme=dark&open=::sheet::&notes=undeclared',
+		size: '1400,5080',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
+	/*
+	 * The same report in the narrow regime, at a true 380, where the lines wrap
+	 * in the problem clothes and the more-than-five line is the longest a line
+	 * can be: five names and a count. The height is the page's own, measured off
+	 * `document.body` through this view's query, harness built first:
+	 * **36959**.
+	 */
+	{
+		name: 'editor-undeclared-narrow',
+		query: 'surface=editor&theme=light&open=::sheet::&notes=undeclared',
+		size: '380,37100',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
+	{
+		name: 'editor-undeclared-narrow-dark',
+		query: 'surface=editor&theme=dark&open=::sheet::&notes=undeclared',
+		size: '380,37100',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
 	{
 		/*
 		 * The Modifiers list at the split's tightest, which is the regime the

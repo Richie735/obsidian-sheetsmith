@@ -99,11 +99,20 @@ export async function settle(pane: LayoutEditorView): Promise<void> {
 	await tick();
 }
 
-export async function open(layout: Layout = fixture()): Promise<Harness> {
+export async function open(
+	layout: Layout = fixture(),
+	/**
+	 * Run on the vault before the pane opens, for a case about what the pane
+	 * reads as it opens: the notes the Modifiers report scans
+	 * (`docs/features/undeclared-modifier-report.md`).
+	 */
+	before?: (app: App) => Promise<void> | void,
+): Promise<Harness> {
 	const app = new App();
 	await app.vault.createFolder(LAYOUT_FOLDER);
 	const path = `${LAYOUT_FOLDER}/${layout.name}.sheetsmith`;
 	await app.vault.create(path, serialiseLayout(layout));
+	await before?.(app);
 
 	const plugin = fakePlugin(app);
 	const pane = await openView(app, document.body, LayoutEditorView, plugin);

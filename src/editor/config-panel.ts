@@ -121,7 +121,12 @@ import {
 	setOptional,
 	renderRowsEditor,
 } from './list-fields';
-import { renderModifierDefinitions } from './modifier-definitions-field';
+import {
+	ModifierDefinitionsField,
+	renderModifierDefinitions,
+	ReportRow,
+} from './modifier-definitions-field';
+import { NoteEnrolments } from '../undeclared-modifier-report';
 import { renderPromotedFields } from './promoted-fields-field';
 import {
 	commitModifierTypes,
@@ -344,6 +349,22 @@ export interface ConfigPanelHost {
 	 * the control it names is in the other region.
 	 */
 	returnToOutline(): void;
+	/**
+	 * What the Modifiers report reads about the notes on this layout, and where
+	 * it hands its words to be said (`docs/features/undeclared-modifier-report.md`).
+	 * Both are the editor's: the scan result outlives a redraw, and so does the
+	 * pane's live region, which the report's own node cannot be, since every
+	 * redraw builds it again (§6).
+	 */
+	modifierReport(): {
+		enrolments: NoteEnrolments | null;
+		announce: (rows: readonly ReportRow[]) => void;
+	};
+	/**
+	 * A modifier definition was renamed or removed, so the editor reads the
+	 * notes again (§1).
+	 */
+	namesChanged(): void;
 }
 
 /**
@@ -365,6 +386,12 @@ export class ConfigPanel {
 	/** The bonus type list, read back on close for the same reason again. */
 	private modifierTypes: ModifierTypesField | null = null;
 	private modifierGroups: ModifierGroupsField | null = null;
+	/**
+	 * The modifier definitions field the last render drew, so a scan landing
+	 * refills its report without rebuilding the pane. Null while the panel
+	 * shows a component's form, where there is no report to refill.
+	 */
+	private modifierDefinitions: ModifierDefinitionsField | null = null;
 	/**
 	 * The element the last render drew into, so a gesture can write the position
 	 * fields without the pane being rebuilt around them.
@@ -392,6 +419,7 @@ export class ConfigPanel {
 	 */
 	render(panel: HTMLElement, layout: Layout, selected: WalkEntry | null): void {
 		this.panelEl = panel;
+		this.modifierDefinitions = null;
 		if (selected) {
 			this.renderComponentForm(
 				panel,
@@ -403,6 +431,17 @@ export class ConfigPanel {
 		} else {
 			this.renderLayoutSettings(panel, layout);
 		}
+	}
+
+	/**
+	 * Redraw the Modifiers report's lines for a scan that just landed, in place
+	 * (`docs/features/undeclared-modifier-report.md` §1): the rest of the panel,
+	 * and the field the author may be typing in, are left as they are. Nothing
+	 * where the panel shows a component, whose next Layout render reads the
+	 * result from the editor anyway.
+	 */
+	refillModifierReport(enrolments: NoteEnrolments | null): void {
+		this.modifierDefinitions?.refill(enrolments);
 	}
 
 	/**
@@ -673,11 +712,15 @@ export class ConfigPanel {
 		 * through, which would couple the picker's list to the parser's signature
 		 * for the sake of one pass over a handful of entries.
 		 */
-		renderModifierDefinitions(form, layout, {
+		const { enrolments, announce } = this.host.modifierReport();
+		this.modifierDefinitions = renderModifierDefinitions(form, layout, {
 			persist: () => this.host.persist(),
 			redraw: () => this.host.redraw(),
 			list: this.host.listContext(),
 			sources,
+			enrolments,
+			namesChanged: () => this.host.namesChanged(),
+			announce,
 		});
 		// Last, because it reads *from* everything above it: a promoted value may
 		// be a formula calling the library and may be a number a modifier changed,

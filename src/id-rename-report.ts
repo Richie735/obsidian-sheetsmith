@@ -8,11 +8,12 @@
  * player typed, no contract member writes a modifier cell back, and SPEC §10
  * rules that a name read inside a note's expression is reported by the sheet
  * and never migrated. So this names the notes instead, for the author to open
- * by hand, and the count is component-agnostic: each note is read the way the
- * sheet's hosts read one — its section by label, the component's own `read` —
- * and each `scopeModifiers` source is called with the inert resolver
- * `noteCandidates` uses, which reads every part's own text and evaluates
- * nothing. The editor never learns a component's storage.
+ * by hand, and the count is component-agnostic: the notes are walked by
+ * `layout-note-parts.ts`, the walk this shares with the modifier report, which
+ * reads each one the way the sheet's hosts read one — its section by label, the
+ * component's own `read` — and calls each `scopeModifiers` source with the
+ * inert resolver `noteCandidates` uses, which reads every part's own text and
+ * evaluates nothing. The editor never learns a component's storage.
  *
  * **Modifier cells only, and the sentence says so.** A typed part's target,
  * amount and condition are inside the part's own text, so the pushes show
@@ -29,16 +30,13 @@
 
 import { App } from 'obsidian';
 import { unreadableClause } from './component-rename-migration';
-import { getComponent } from './components';
 import { typedEffectOf } from './formula/modifier-definitions';
 import { componentReferences } from './formula/rename-names';
 import { localNames } from './formula/vocabulary';
-import { layoutCandidates } from './layout-notes';
-import { getSection, parseCharacter } from './parse/character';
+import { layoutNoteParts } from './layout-note-parts';
 import { Layout } from './parse/layout';
-import { namedFew, series, tooManyToName } from './parse/spelled';
-import { FieldResolver, isContainer, ModifierPush } from './types';
-import { walkLayout } from './view/grid-cells';
+import { namedOrCounted } from './parse/spelled';
+import { ModifierPush } from './types';
 
 /** What the scan found, across every note naming the layout. */
 export interface IdReaders {
@@ -81,48 +79,16 @@ export async function notesReadingId(
 	layoutName: string,
 	id: string,
 ): Promise<IdReaders> {
-	const inert: FieldResolver = () => null;
-	const sources = walkLayout(layout.components)
-		.map(({ config }) => ({ config, component: getComponent(config.type) }))
-		.filter(
-			({ component }) =>
-				component !== undefined &&
-				!isContainer(component) &&
-				component.scopeModifiers !== undefined,
-		);
-	const found: { path: string; name: string }[] = [];
-	let unreadable = 0;
-	if (sources.length === 0) return { names: [], unreadable };
-	for (const { file, certain } of layoutCandidates(app, layoutName)) {
-		let reads = false;
-		try {
-			const note = parseCharacter(await app.vault.read(file));
-			if (note.layoutName !== layoutName) continue;
-			for (const { config, component } of sources) {
-				if (component === undefined) continue;
-				const section = getSection(note, config.label);
-				if (section === undefined) continue;
-				const result = component.read(section.body, config);
-				// A section the component refuses is the sheet's to report, and it
-				// publishes nothing there, so it holds no part to count.
-				if (!result.ok) continue;
-				const pushes = component.scopeModifiers?.(result.data, config)?.(inert) ?? [];
-				const local = localNames(config, component);
-				if (pushes.some((push) => pushReads(push, id, local))) {
-					reads = true;
-					break;
-				}
-			}
-		} catch {
-			// The migration's rule: only a note whose frontmatter named this
-			// layout exactly is worth reporting as unread.
-			if (certain) unreadable += 1;
-			continue;
-		}
-		if (reads) found.push({ path: file.path, name: file.basename });
-	}
-	found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-	return { names: found.map((note) => note.name), unreadable };
+	const { notes, unreadable } = await layoutNoteParts(app, layout, layoutName);
+	const names = notes
+		.filter((note) =>
+			note.groups.some(({ source, pushes }) => {
+				const local = localNames(source.config, source.component);
+				return pushes.some((push) => pushReads(push, id, local));
+			}),
+		)
+		.map((note) => note.name);
+	return { names, unreadable };
 }
 
 /**
@@ -157,11 +123,7 @@ export function idRenameMessage(
 		const counted = `${names.length} character ${one ? 'note' : 'notes'} still ${
 			one ? 'reads' : 'read'
 		} "${from}" in modifier cells`;
-		parts.push(
-			tooManyToName(names)
-				? `${counted}, among them ${series(namedFew(names))}. Change those by hand.`
-				: `${counted}: ${names.join(', ')}. Change those by hand.`,
-		);
+		parts.push(`${namedOrCounted(counted, names)}. Change those by hand.`);
 	}
 	if (unreadable > 0) parts.push(`${unreadableClause(unreadable)}.`);
 	return parts.join(' ');

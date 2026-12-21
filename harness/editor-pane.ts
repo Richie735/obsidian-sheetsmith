@@ -151,6 +151,39 @@ export interface PaneView {
 	 * saying it is there.
 	 */
 	keptJson?: boolean;
+	/**
+	 * Character notes on the planted layout, put in the stub vault before the
+	 * pane opens, so the Modifiers report's scan at open has something to name
+	 * (`docs/features/undeclared-modifier-report.md`): one name held by more
+	 * than five notes and one held by one, in Magic items' modifier cells.
+	 */
+	undeclaredNotes?: boolean;
+}
+
+/**
+ * The notes `undeclaredNotes` plants: six whose Magic items row enrols in
+ * "War Caster" and one whose row enrols in "Bless", neither of which the
+ * harness layout declares, beside a declared name and a typed part each, which
+ * the report must not list. Named for the spec's own example lines.
+ */
+const UNDECLARED_NOTES: readonly [string, string][] = [
+	['Ilona', 'War Caster; Ring of Protection'],
+	['Mira', 'War Caster'],
+	['Ravel', 'War Caster; armour_class += 1 as item'],
+	['Sera', 'War Caster'],
+	['Thora', 'War Caster'],
+	['Ugo', 'War Caster'],
+	['Launch review', 'Bless'],
+];
+
+async function plantUndeclaredNotes(app: App, layoutName: string): Promise<void> {
+	await app.vault.createFolder('Characters');
+	for (const [name, parts] of UNDECLARED_NOTES) {
+		await app.vault.create(
+			`Characters/${name}.md`,
+			`---\nsheet-layout: ${layoutName}\n---\n\n## Magic items\n\n| Item | Modifiers | Worn | Notes |\n| --- | --- | --- | --- |\n| Keepsake | ${parts} | yes |  |\n`,
+		);
+	}
 }
 
 export interface PaneHost {
@@ -178,6 +211,10 @@ export async function renderEditorPane(
 	const app = new App();
 	watchLayoutFile(app.vault, host.onLayoutChange);
 	const path = await plantLayout(app, layout);
+	if (view.undeclaredNotes === true && path !== null) {
+		const file = app.vault.getFileByPath(path);
+		if (file !== null) await plantUndeclaredNotes(app, file.basename);
+	}
 
 	const plugin = fakePlugin(app);
 	if (view.unsaved === 'invalid' && path !== null) await keepInvalid(app, plugin, path);

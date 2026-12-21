@@ -7399,3 +7399,380 @@ describe('prose on the pane\'s canvas', () => {
 		for (const call of render.mock.calls) expect(call[3]).toBe(harness.path);
 	});
 });
+
+/*
+ * The Modifiers report naming what the notes on this layout use and the layout
+ * does not declare (`docs/features/undeclared-modifier-report.md`). Which names
+ * a scan collects is `undeclared-modifier-report.test.ts`'s, and where the lines
+ * sit in the report is `modifier-definitions-field.test.ts`'s. What is here is
+ * the half only the pane owns: when a scan runs, the flush before it, the cached
+ * result a rename and an undo read, a late result refilling the report and
+ * nothing else, and the report's live region staying one node.
+ */
+describe('names the notes use and the layout does not declare', () => {
+	const NAME = 'Undeclared';
+
+	function undeclared(): Layout {
+		return {
+			name: NAME,
+			columns: 12,
+			components: [
+				{
+					id: 'ac',
+					type: 'card',
+					label: 'Armour class',
+					position: { col: 1, row: 1, width: 2, height: 1 },
+					derived: '10 + mod.self',
+				} as ComponentConfig,
+				{
+					id: 'features',
+					type: 'record-set',
+					label: 'Features',
+					position: { col: 1, row: 2, width: 6, height: 3 },
+					recordName: 'Feature',
+					fields: [{ key: 'Modifiers', type: 'modifier' }],
+				} as ComponentConfig,
+			],
+			modifiers: [
+				{ name: 'Alert', target: 'ac', amount: '1' },
+				{ name: 'Bark Skin', target: 'ac', amount: '2' },
+			],
+		};
+	}
+
+	/** A note on the layout whose Features hold these records and their parts. */
+	function note(entries: [string, string][], layout = NAME): string {
+		const body = entries
+			.map(([name, parts]) => `### ${name}\n\`\`\`sheet\nModifiers: ${parts}\n\`\`\`\n`)
+			.join('\n');
+		return `---\nsheet-layout: ${layout}\n---\n\n## Features\n\n${body}`;
+	}
+
+	/** The two fixture notes the spec's vault check uses, as one vault. */
+	async function notes(app: App): Promise<void> {
+		await app.vault.create(
+			'Characters/Undeclared modifiers.md',
+			note([
+				['War Caster', 'War Caster'],
+				['Alert', 'Alert'],
+			]),
+		);
+		await app.vault.create(
+			'Characters/Undeclared modifiers 2.md',
+			note([['Gifts', 'War Caster; Bless; ac += 1']]),
+		);
+	}
+
+	/**
+	 * Hold every read of a note until `release`, so a case can look at the pane
+	 * with a scan in flight. The layout file's own read is never held.
+	 */
+	function holdNoteReads(app: App): { release: () => void; reads: string[] } {
+		let open: () => void = () => undefined;
+		let gate = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		const reads: string[] = [];
+		const read = app.vault.read.bind(app.vault);
+		app.vault.read = async (file) => {
+			if (file.path.endsWith('.md')) {
+				reads.push(file.path);
+				await gate;
+			}
+			return read(file);
+		};
+		return {
+			reads,
+			release: () => {
+				open();
+				gate = Promise.resolve();
+			},
+		};
+	}
+
+	const report = (from: Harness): HTMLElement =>
+		from.container.querySelector('.sheetsmith-list-modifiers ~ .sheetsmith-field-problems') as HTMLElement;
+
+	/**
+	 * The report's undeclared lines, leaving the definitions' own problems out:
+	 * each one's sentence, without the `From character notes` locator before it.
+	 */
+	const lines = (from: Harness): string[] =>
+		Array.from(report(from).querySelectorAll('.sheetsmith-field-problem'))
+			.filter((one) => one.firstElementChild?.textContent === 'From character notes')
+			.map((one) => one.lastElementChild?.textContent ?? '');
+
+	const opening = (line: string): string => line.slice(0, line.indexOf(' is not'));
+
+	/** The pane's own live region, beside the content every redraw empties (§6). */
+	const live = (from: Harness): HTMLElement =>
+		from.pane.containerEl.querySelector('.sheetsmith-editor-live') as HTMLElement;
+
+	/** Every node taken out of the pane from now on, to prove the region never is. */
+	function watchRemovals(from: Harness): { removed: Node[]; stop: () => void } {
+		const removed: Node[] = [];
+		const observer = new MutationObserver((records) => {
+			for (const record of records) removed.push(...Array.from(record.removedNodes));
+		});
+		observer.observe(from.pane.containerEl, { childList: true, subtree: true });
+		return { removed, stop: () => observer.disconnect() };
+	}
+
+	/** Whether `region`, or anything holding it, was taken out of the document. */
+	const takenOut = (removed: Node[], region: Node): boolean =>
+		removed.some((node) => node === region || node.contains(region));
+
+	async function showLayout(from: Harness): Promise<void> {
+		control(from, `edit-${SHEET_DESTINATION}`).click();
+		await settle(from.pane);
+	}
+
+	async function renameDefinition(from: Harness, index: number, to: string): Promise<void> {
+		const field = control<HTMLInputElement>(from, `modifier-${index}-name`);
+		field.focus();
+		type(field, to);
+		await settle(from.pane);
+		await tick();
+	}
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('names the undeclared names once the scan at open lands, and says them once in the pane\'s region', async () => {
+		let held: ReturnType<typeof holdNoteReads> | null = null;
+		harness = await open(undeclared(), async (app) => {
+			await notes(app);
+			held = holdNoteReads(app);
+		});
+		const say = vi.spyOn(harness.pane, 'say');
+		await showLayout(harness);
+		const region = live(harness);
+		const watch = watchRemovals(harness);
+		expect(region.getAttribute('aria-live')).toBe('polite');
+		expect(lines(harness)).toEqual([]);
+		expect(report(harness).textContent).toBe('2 modifiers defined.');
+		// The first paint sets what the report is compared against, and says nothing.
+		expect(say.mock.calls.filter(([text]) => text !== '')).toEqual([]);
+
+		(held as unknown as ReturnType<typeof holdNoteReads>).release();
+		await tick();
+		await tick();
+		expect(lines(harness)).toEqual([
+			'"Bless" is not a modifier this layout declares, and 1\u00a0character\u00a0note names it in modifier cells: Undeclared modifiers 2. Add a modifier with that name, or change that note by hand.',
+			'"War Caster" is not a modifier this layout declares, and 2\u00a0character\u00a0notes name it in modifier cells: Undeclared modifiers 2, Undeclared modifiers. Add a modifier with that name, or change those notes by hand.',
+		]);
+		// Vault-path order, `idRenameMessage`'s rule: a space sorts before the dot.
+		expect(report(harness).lastElementChild?.textContent).toBe('2 modifiers defined.');
+		expect(live(harness)).toBe(region);
+		// Only the rows that are new: the count line was there at first paint.
+		expect(region.textContent).toBe(lines(harness).join(' '));
+
+		// A redraw for any reason keeps the region where it is and says nothing again.
+		say.mockClear();
+		await harness.redraw();
+		expect(lines(harness)).toHaveLength(2);
+		expect(say).not.toHaveBeenCalled();
+		expect(takenOut(watch.removed, region)).toBe(false);
+		expect(region.isConnected).toBe(true);
+		watch.stop();
+	});
+
+	it('draws a renamed name\'s line from the cached result on the next paint, and undo takes it away', async () => {
+		harness = await open(undeclared(), notes);
+		await showLayout(harness);
+		await tick();
+		const region = live(harness);
+		expect(lines(harness).map(opening)).toEqual(['"Bless"', '"War Caster"']);
+
+		// The rescan is held, so what the paint shows is the cached result.
+		const say = vi.spyOn(harness.pane, 'say');
+		const held = holdNoteReads(harness.app);
+		await renameDefinition(harness, 0, 'Alertness');
+		expect(lines(harness).map(opening)).toEqual(['"Alert"', '"Bless"', '"War Caster"']);
+		expect(lines(harness)[0]).toContain('1\u00a0character\u00a0note names it in modifier cells: Undeclared modifiers.');
+		// Said at the paint that drew it, in the region that was already there.
+		expect(say).toHaveBeenCalledTimes(1);
+		// The one new row, not the report again.
+		expect(say.mock.calls[0]?.[0]).toBe(lines(harness)[0]);
+		expect(region.textContent).toBe(say.mock.calls[0]?.[0]);
+		held.release();
+		await tick();
+		await tick();
+		expect(lines(harness).map(opening)).toEqual(['"Alert"', '"Bless"', '"War Caster"']);
+		// The rescan found the same, so nothing more is said.
+		expect(say).toHaveBeenCalledTimes(1);
+
+		await undo(harness);
+		expect(lines(harness).map(opening)).toEqual(['"Bless"', '"War Caster"']);
+		// Only a row went, so the count line acknowledges it.
+		expect(say).toHaveBeenCalledTimes(2);
+		expect(say.mock.calls[1]?.[0]).toBe('2 modifiers defined.');
+		expect(live(harness)).toBe(region);
+	});
+
+	it('flushes the open sheets and reads the notes again after a rename or a removal, never after an add', async () => {
+		harness = await open(undeclared(), notes);
+		await showLayout(harness);
+		await tick();
+		const order: string[] = [];
+		const flush = vi.spyOn(harness.pane, 'flushSheets').mockImplementation(async () => {
+			order.push('flush');
+		});
+		const read = harness.app.vault.read.bind(harness.app.vault);
+		harness.app.vault.read = async (file) => {
+			if (file.path.endsWith('.md')) order.push(`read ${file.basename}`);
+			return read(file);
+		};
+
+		const add = Array.from(harness.container.querySelectorAll('button')).find(
+			(one) => one.textContent === 'Add modifier',
+		) as HTMLButtonElement;
+		add.click();
+		await settle(harness.pane);
+		await tick();
+		expect(flush).not.toHaveBeenCalled();
+		expect(order).toEqual([]);
+
+		// A name typed on a sheet a moment before is in the flush, then the read.
+		harness.app.vault.read = async (file) => {
+			if (file.path.endsWith('.md')) order.push(`read ${file.basename}`);
+			return read(file);
+		};
+		flush.mockImplementation(async () => {
+			order.push('flush');
+			const typed = harness.app.vault.getFileByPath('Characters/Undeclared modifiers.md')!;
+			await harness.app.vault.modify(
+				typed,
+				note([
+					['War Caster', 'War Caster; Inspired'],
+					['Alert', 'Alert'],
+				]),
+			);
+		});
+		await renameDefinition(harness, 1, 'Barkskin');
+		await tick();
+		expect(order[0]).toBe('flush');
+		expect(order.slice(1).sort()).toEqual(['read Undeclared modifiers', 'read Undeclared modifiers 2']);
+		expect(lines(harness).map(opening)).toEqual(['"Bless"', '"Inspired"', '"War Caster"']);
+
+		order.length = 0;
+		control<HTMLButtonElement>(harness, 'modifier-Alert-remove').click();
+		// It carries an amount, so the removal asks first.
+		pressModalButton('Remove');
+		await settle(harness.pane);
+		await tick();
+		await tick();
+		expect(order[0]).toBe('flush');
+		expect(order).toContain('read Undeclared modifiers');
+		expect(lines(harness).map(opening)).toEqual(['"Alert"', '"Bless"', '"Inspired"', '"War Caster"']);
+	});
+
+	it('refills only the report when a scan lands while a Name field holds typed text', async () => {
+		let held: ReturnType<typeof holdNoteReads> | null = null;
+		harness = await open(undeclared(), async (app) => {
+			await notes(app);
+			held = holdNoteReads(app);
+		});
+		await showLayout(harness);
+		const field = control<HTMLInputElement>(harness, 'modifier-0-name');
+		field.focus();
+		field.value = 'Alertn';
+		const list = harness.container.querySelector('.sheetsmith-list-modifiers');
+
+		(held as unknown as ReturnType<typeof holdNoteReads>).release();
+		await tick();
+		await tick();
+		expect(lines(harness)).toHaveLength(2);
+		expect(harness.container.ownerDocument.activeElement).toBe(field);
+		expect(field.value).toBe('Alertn');
+		expect(harness.container.querySelector('.sheetsmith-list-modifiers')).toBe(list);
+	});
+
+	it('drops a result for a file the pane no longer shows', async () => {
+		let held: ReturnType<typeof holdNoteReads> | null = null;
+		harness = await open(undeclared(), async (app) => {
+			await notes(app);
+			await app.vault.create(
+				`${LAYOUT_FOLDER}/Other.sheetsmith`,
+				serialiseLayout({ ...undeclared(), name: 'Other' }),
+			);
+			held = holdNoteReads(app);
+		});
+		await showLayout(harness);
+		await showFile(harness.pane, `${LAYOUT_FOLDER}/Other.sheetsmith`);
+		await showLayout(harness);
+		(held as unknown as ReturnType<typeof holdNoteReads>).release();
+		await tick();
+		await tick();
+		// Other's own notes are none, and Undeclared's result never lands here.
+		expect(lines(harness)).toEqual([]);
+		expect(report(harness).textContent).toBe('2 modifiers defined.');
+	});
+
+	it('never reads the notes of a file that is not its name\'s layout', async () => {
+		harness = await open(undeclared(), notes);
+		await harness.app.vault.create(
+			`Elsewhere/${NAME}.sheetsmith`,
+			serialiseLayout({ ...undeclared(), modifiers: [] }),
+		);
+		const read = vi.spyOn(harness.app.vault, 'read');
+		await showFile(harness.pane, `Elsewhere/${NAME}.sheetsmith`);
+		await showLayout(harness);
+		await tick();
+		expect(read.mock.calls.map(([file]) => file.path).filter((path) => path.endsWith('.md'))).toEqual([]);
+		expect(lines(harness)).toEqual([]);
+	});
+
+	it('keeps the pane\'s region in the document across a rescan, a rename\'s redraw and a component\'s form', async () => {
+		harness = await open(undeclared(), notes);
+		await showLayout(harness);
+		await tick();
+		const region = live(harness);
+		const watch = watchRemovals(harness);
+		await renameDefinition(harness, 0, 'Alertness');
+		await tick();
+		expect(lines(harness).map(opening)).toEqual(['"Alert"', '"Bless"', '"War Caster"']);
+		control(harness, 'edit-ac').click();
+		await settle(harness.pane);
+		await showLayout(harness);
+		expect(live(harness)).toBe(region);
+		expect(region.isConnected).toBe(true);
+		expect(takenOut(watch.removed, region)).toBe(false);
+		// The report itself is rebuilt with every redraw, which is why it is not the region.
+		expect(watch.removed.length).toBeGreaterThan(0);
+		watch.stop();
+	});
+
+	it('draws no lines once a whole scan throws, at open and on a rescan', async () => {
+		harness = await open(undeclared(), notes);
+		await showLayout(harness);
+		await tick();
+		expect(lines(harness)).toHaveLength(2);
+
+		// A rescan that throws takes the lines away rather than leaving stale ones.
+		const flush = vi.spyOn(harness.pane, 'flushSheets').mockRejectedValue(new Error('no vault'));
+		await renameDefinition(harness, 0, 'Alertness');
+		await tick();
+		await tick();
+		expect(flush).toHaveBeenCalled();
+		expect(lines(harness)).toEqual([]);
+		expect(report(harness).textContent).toBe('2 modifiers defined.');
+	});
+
+	it('draws no lines where the scan at open throws', async () => {
+		harness = await open(undeclared(), async (app) => {
+			await notes(app);
+			// Not a note that will not read, which is counted and reported, but
+			// the walk itself failing.
+			app.vault.getMarkdownFiles = () => {
+				throw new Error('no vault');
+			};
+		});
+		await showLayout(harness);
+		await tick();
+		await tick();
+		expect(lines(harness)).toEqual([]);
+		expect(report(harness).textContent).toBe('2 modifiers defined.');
+	});
+});

@@ -93,6 +93,13 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	private toggling = false;
 	/** The header's **Edit as JSON**, shown only while a file is bound. */
 	private jsonAction: HTMLElement | null = null;
+	/**
+	 * The pane's live region, on `containerEl` beside `contentEl` rather than in
+	 * it, because `redraw` empties `contentEl` and a region inside would be a
+	 * new node on every redraw. The sheet view's `viewLive` is the same thing for
+	 * the same reason.
+	 */
+	private editorLive: HTMLElement | null = null;
 	/** What the panel is configuring. Ephemeral state. */
 	private selected: string = SHEET_DESTINATION;
 	/**
@@ -166,6 +173,10 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 		// layout included: a file too broken to edit here is what it is for.
 		this.jsonAction = this.addAction('braces', TEXT.editAsJson, () => this.editAsJson());
 		this.jsonAction.hidden = true;
+		this.editorLive = this.containerEl.createDiv({
+			cls: 'sheetsmith-sr-only sheetsmith-editor-live',
+			attr: { 'aria-live': 'polite' },
+		});
 	}
 
 	getIcon(): string {
@@ -393,6 +404,11 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	 */
 	refreshSheets(): void {
 		refreshSheets(this.app);
+	}
+
+	/** A sentence in the pane's own live region, content only. */
+	say(sentence: string): void {
+		this.editorLive?.setText(sentence);
 	}
 
 	/** Every open sheet writes what it holds, before the editor rewrites notes. */

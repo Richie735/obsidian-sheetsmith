@@ -298,9 +298,16 @@ src/
                    gesture that opens it
   component-rename-migration.ts
                    carrying a component rename across every note on the layout
+  layout-note-parts.ts
+                   the modifier parts each note on a layout holds, and how
+                   many of those notes would not read: the walk the two
+                   report-only readers below share
   id-rename-report.ts
                    naming the notes whose modifier cells still read a renamed
                    component id, and the sentence that names them
+  undeclared-modifier-report.ts
+                   which modifier names the notes on a layout enrol in, and
+                   the layout editor's lines for those it does not declare
   section-adoption.ts
                    counting the notes that already hold a section under a label
                    a component has just taken, a scan the level reorder report

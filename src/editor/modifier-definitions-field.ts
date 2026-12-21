@@ -110,6 +110,8 @@ import {
 	phaseOf,
 } from '../types';
 import { parseModifierDefinitions } from '../parse/modifier-definitions';
+import { definitionTable } from '../formula/modifier-definitions';
+import { NoteEnrolments, undeclaredLines } from '../undeclared-modifier-report';
 import { parseModifierTypes } from '../parse/modifier-types';
 import { reasonMessage } from './field-reason';
 import { showFieldError } from './field-error';
@@ -184,6 +186,51 @@ export interface ModifierDefinitionsContext {
 	 * function.
 	 */
 	sources: readonly ModifierTargetSource[];
+	/**
+	 * Which modifier names the character notes on this layout enrol in, or null
+	 * where they have not been read (`docs/features/undeclared-modifier-report.md`).
+	 * Null draws no line, so the report is exactly what it was before the notes
+	 * were read; absent is the same, for a context assembled by a test or the
+	 * harness that is about something else.
+	 */
+	enrolments?: NoteEnrolments | null;
+	/**
+	 * A definition was renamed or removed: the moments a name a note holds can
+	 * stop being declared, so the editor flushes the open sheets and reads the
+	 * notes again (§1). Not called on an add, a reorder or an edit to a change,
+	 * none of which can make a note's name undeclared.
+	 */
+	namesChanged?: () => void;
+	/**
+	 * Where the report's rows go to be said, each time it is drawn or refilled
+	 * (§6). The pane says, through its own live region, only the rows it has
+	 * not said for this file. The report's node cannot be that region: the pane
+	 * rebuilds this form on every redraw, and a region inserted with its words
+	 * already in it is often not read out. Absent, nothing is said, which is
+	 * every caller but the pane.
+	 */
+	announce?: (rows: readonly ReportRow[]) => void;
+}
+
+/** One row of the report, as the pane compares and says it (§6). */
+export interface ReportRow {
+	/** `count` for the count line, `line` for every problem or undeclared line. */
+	kind: 'line' | 'count';
+	/**
+	 * Its words as a screen reader is given them: a definition's locator and
+	 * its message with a space between, and a hidden locator left out.
+	 */
+	text: string;
+}
+
+/** What the editor keeps of one render of the field, to refill its report. */
+export interface ModifierDefinitionsField {
+	/**
+	 * Redraw the report's lines for this scan result, in the node it already
+	 * is, and nothing else: a scan landing must not take the field the author
+	 * is typing in, which a full redraw would.
+	 */
+	refill(enrolments: NoteEnrolments | null): void;
 }
 
 /**
@@ -197,7 +244,7 @@ export function renderModifierDefinitions(
 	container: HTMLElement,
 	layout: Layout,
 	context: ModifierDefinitionsContext,
-): void {
+): ModifierDefinitionsField {
 	/*
 	 * Held locally where the layout has no list yet, and attached by the add
 	 * control below. Materialising it here instead would write `"modifiers": []`
@@ -431,6 +478,10 @@ export function renderModifierDefinitions(
 			definition.name = next;
 			context.persist();
 			context.redraw();
+			// A rename is one of the two moments a name a note holds can stop
+			// being declared, so the notes are read again (§1 of
+			// `docs/features/undeclared-modifier-report.md`).
+			if (next !== named) context.namesChanged?.();
 		});
 
 		addControls(
@@ -482,6 +533,17 @@ export function renderModifierDefinitions(
 						: `Its ${count} changes and its condition are lost.`;
 				return `Remove the modifier "${named}"? ${lost} Every character's row that names it keeps the name and changes nothing until it is pointed at another modifier.`;
 			},
+			true,
+			/*
+			 * The other moment a note's name can stop being declared, so the
+			 * notes are read again. Run after the splice and *before* the persist
+			 * and redraw (`addControls`), which is harmless: the rescan is
+			 * asynchronous, its first step awaits the open sheets' flush, and by
+			 * then the persist and the redraw have run in this same handler, so
+			 * it reads the notes against the layout as written and refills the
+			 * report the redraw drew.
+			 */
+			() => context.namesChanged?.(),
 		);
 
 		/*
@@ -1260,33 +1322,90 @@ export function renderModifierDefinitions(
 	 * same report the function library, the triggers and the bonus types draw. One
 	 * unusable definition must not stop every sheet on the layout rendering.
 	 *
-	 * `polite`, because the moment a definition is judged is the moment a field
-	 * blurs and a screen reader is looking elsewhere by then.
+	 * **Not a live region itself, unlike its siblings' reports**
+	 * (`docs/features/undeclared-modifier-report.md` §6). Its words reach a
+	 * screen reader through `announce`, which the pane says in a region of its
+	 * own that outlives every redraw: this node is built again with each one, so
+	 * a rename's line would arrive in a freshly inserted region, which is often
+	 * not read out, and the scan landing after it would change nothing. Being a
+	 * region as well would say the same words twice wherever the fresh one is.
 	 */
-	const problemsEl = container.createDiv('sheetsmith-field-problems');
-	problemsEl.setAttribute('role', 'status');
+	const reportEl = container.createDiv('sheetsmith-field-problems');
 	const { definitions: usable, problems } = parseModifierDefinitions(
 		layout,
 		context.sources,
 	);
-	for (const problem of problems) {
-		problemsEl.createDiv('sheetsmith-field-problem', (el) => {
-			if (problem.definition !== undefined) {
+	const declared = definitionTable(usable);
+	const fill = (enrolments: NoteEnrolments | null): void => {
+		const fresh = createDiv();
+		for (const problem of problems) {
+			fresh.createDiv('sheetsmith-field-problem', (el) => {
+				if (problem.definition !== undefined) {
+					el.createSpan({
+						cls: 'sheetsmith-field-problem-line',
+						text: problem.definition,
+					});
+				}
+				el.createSpan({ text: problem.message });
+			});
+		}
+		/*
+		 * The names the notes enrol in and this layout does not declare, after
+		 * the definitions' own problems, each under a locator of its own in the
+		 * definitions' locator style (`docs/features/undeclared-modifier-report.md`
+		 * §2). Without one they sat straight under the last definition's
+		 * problem and read as more of it. Worded as where the line comes from,
+		 * so it cannot be taken for a definition's name, and on **every** line,
+		 * as a definition's name is on every problem it has: with the rows as
+		 * close as they are, a locator on the first alone leaves the rest to
+		 * read as the problem above. The unreadable notes' line is in the group.
+		 *
+		 * **Hidden from a screen reader**, so the pane's live region does not say
+		 * it either: every sentence already says "character note", and the
+		 * locator read before each would only repeat it. "Declared" is the
+		 * sheet's own table, so the two cannot disagree about which are unknown.
+		 */
+		const undeclared = enrolments === null ? [] : undeclaredLines(enrolments, declared);
+		for (const line of undeclared) {
+			fresh.createDiv('sheetsmith-field-problem', (el) => {
 				el.createSpan({
 					cls: 'sheetsmith-field-problem-line',
-					text: problem.definition,
+					text: 'From character notes',
+					attr: { 'aria-hidden': 'true' },
 				});
-			}
-			el.createSpan({ text: problem.message });
-		});
-	}
-	// The only confirmation a working list gets, and the only way to tell that
-	// the good definitions survived a bad one.
-	if (usable.length > 0 || problems.length > 0) {
-		problemsEl.createDiv('setting-item-description', (el) =>
-			el.setText(
-				`${usable.length} modifier${usable.length === 1 ? '' : 's'} defined.`,
-			),
+				el.createSpan({ text: line });
+			});
+		}
+		// The only confirmation a working list gets, and the only way to tell that
+		// the good definitions survived a bad one. Under any line at all, so a
+		// layout declaring nothing still shows `0 modifiers defined.` under the
+		// names its notes use; its words do not change, since it counts what the
+		// layout declares and the lines above say what the notes use.
+		if (usable.length > 0 || problems.length > 0 || undeclared.length > 0) {
+			fresh.createDiv('setting-item-description', (el) =>
+				el.setText(
+					`${usable.length} modifier${usable.length === 1 ? '' : 's'} defined.`,
+				),
+			);
+		}
+		reportEl.replaceChildren(...Array.from(fresh.childNodes));
+		// Handed over every time, and the pane decides which rows are new: the
+		// first draw for a file sets what it compares against (§6).
+		context.announce?.(
+			Array.from(reportEl.children, (child) => ({
+				kind: child.classList.contains('setting-item-description') ? 'count' : 'line',
+				// What a screen reader is given of the row: a problem's spans, less a
+				// hidden locator, or the count line's own text.
+				text:
+					child.childElementCount === 0
+						? (child.textContent ?? '')
+						: Array.from(child.children)
+								.filter((span) => span.getAttribute('aria-hidden') !== 'true')
+								.map((span) => span.textContent)
+								.join(' '),
+			})),
 		);
-	}
+	};
+	fill(context.enrolments ?? null);
+	return { refill: fill };
 }

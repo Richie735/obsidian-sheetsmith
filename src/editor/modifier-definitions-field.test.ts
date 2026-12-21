@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ListContext } from './list-fields';
-import { renderModifierDefinitions } from './modifier-definitions-field';
+import {
+	ModifierDefinitionsContext,
+	ModifierDefinitionsField,
+	renderModifierDefinitions,
+	ReportRow,
+} from './modifier-definitions-field';
+import { NoteEnrolments } from '../undeclared-modifier-report';
 import { ModifierTargetSource } from '../formula/modifier-targets';
 import { Layout } from '../parse/layout';
 import { ModifierChange, ModifierDefinition } from '../types';
@@ -685,15 +691,27 @@ describe('what the field reports under itself', () => {
 		expect(count(el)).toBe('2 modifiers defined.');
 	});
 
-	it('reports the field as a status region, so a screen reader is told', () => {
+	it('hands what it reports to the pane to be said, so a screen reader is told', () => {
 		// Blurring a field is the moment a definition is judged, and a screen
-		// reader is looking elsewhere by then. Polite, so it waits for a pause.
-		const el = render(layout([{ ...RING }]));
-		expect(
-			el
-				.querySelector('.sheetsmith-field-problems')
-				?.getAttribute('role'),
-		).toBe('status');
+		// reader is looking elsewhere by then. Said through the pane's own live
+		// region, which outlives the redraw that judgement causes; this node is
+		// built again by it, so it is not a region itself
+		// (`docs/features/undeclared-modifier-report.md` §6).
+		const said: (readonly ReportRow[])[] = [];
+		const el = document.createElement('div');
+		renderModifierDefinitions(el, layout([{ ...RING, name: 'Belt', target: 'nowhere' }]), {
+			persist: () => undefined,
+			redraw: () => undefined,
+			list,
+			sources: SOURCES,
+			announce: (rows) => {
+				said.push(rows);
+			},
+		});
+		expect(said).toHaveLength(1);
+		expect(said[0]?.map((row) => row.kind)).toEqual(['line', 'count']);
+		expect(said[0]?.[0]?.text).toMatch(/^Belt .*nowhere/);
+		expect(el.querySelector('.sheetsmith-field-problems')?.hasAttribute('role')).toBe(false);
 	});
 });
 
@@ -1530,5 +1548,155 @@ describe('a change aimed at modifier groups (docs/features/table-row-modifier-ta
 		const value = control<HTMLSelectElement>(el, 'modifier-Cloak-0-target');
 		expect(value.selectedOptions[0]?.textContent).toBe('saves (not declared)');
 		expect(chips(el)).toEqual(['saves (not declared)']);
+	});
+});
+
+/*
+ * The names the notes on this layout use and the layout does not declare
+ * (`docs/features/undeclared-modifier-report.md`).
+ *
+ * The scan itself is `undeclared-modifier-report.test.ts`'s, and when it runs
+ * is the pane's. What the field owns is where the lines go in its report, the
+ * count line under them, the two moments it asks for a rescan, and that the
+ * report is refilled in the node it is handed rather than built again.
+ */
+describe('names the notes use and the layout does not declare', () => {
+	const enrolments = (
+		enrolled: Record<string, string[]>,
+		unreadable = 0,
+	): NoteEnrolments => ({ enrolled: new Map(Object.entries(enrolled)), unreadable });
+
+	/** Render with the report's extra context, and say what it handed back. */
+	function renderWith(
+		from: Layout,
+		extra: Partial<ModifierDefinitionsContext>,
+	): { el: HTMLElement; field: ModifierDefinitionsField } {
+		const el = document.createElement('div');
+		document.body.replaceChildren(el);
+		const field = renderModifierDefinitions(el, from, {
+			persist: () => {
+				recorded.persists++;
+			},
+			redraw: () => {
+				recorded.redraws++;
+			},
+			list,
+			sources: SOURCES,
+			...extra,
+		});
+		return { el, field };
+	}
+
+	const report = (el: HTMLElement): HTMLElement =>
+		el.querySelector('.sheetsmith-field-problems') as HTMLElement;
+
+	it('draws the report it drew before the notes were read, where none were, as plain text', () => {
+		// Byte for byte, written out, so the null case cannot drift along with
+		// the code it is compared against. No `role`: the pane says the words in
+		// a region of its own (§6), so this node is not one.
+		const { el } = renderWith(layout([{ ...RING }]), { enrolments: null });
+		expect(report(el).outerHTML).toBe(
+			'<div class="sheetsmith-field-problems"><div class="setting-item-description">1 modifier defined.</div></div>',
+		);
+		const empty = renderWith(layout(), { enrolments: null }).el;
+		expect(report(empty).outerHTML).toBe('<div class="sheetsmith-field-problems"></div>');
+	});
+
+	it('puts a line per undeclared name after the definitions\' own problems, before the count', () => {
+		const { el } = renderWith(
+			layout([{ ...RING, target: 'passive_perception' }]),
+			{
+				enrolments: enrolments({
+					'War Caster': ['Ilona', 'Sera'],
+					'Ring of Protection': ['Ilona'],
+				}),
+			},
+		);
+		const lines = problems(el);
+		expect(lines).toHaveLength(2);
+		expect(lines[0]).toContain('reads no modifier');
+		expect(lines[1]).toBe(
+			'From character notes"War Caster" is not a modifier this layout declares, and 2\u00a0character\u00a0notes name it in modifier cells: Ilona, Sera. Add a modifier with that name, or change those notes by hand.',
+		);
+		// A locator of its own, worded for where the line comes from, in the
+		// definitions' locator style, and hidden from a screen reader, which the
+		// sentence already tells which notes.
+		const locator = el
+			.querySelectorAll('.sheetsmith-field-problem')[1]
+			?.querySelector('.sheetsmith-field-problem-line');
+		expect(locator?.textContent).toBe('From character notes');
+		expect(locator?.getAttribute('aria-hidden')).toBe('true');
+		expect(report(el).lastElementChild?.textContent).toBe('1 modifier defined.');
+	});
+
+	it('keeps the count line\'s words, and draws it under the lines where nothing is declared', () => {
+		const { el } = renderWith(layout(), {
+			enrolments: enrolments({ 'War Caster': ['Ilona'] }),
+		});
+		expect(problems(el)).toHaveLength(1);
+		expect(count(el)).toBe('0 modifiers defined.');
+	});
+
+	it('asks for a rescan on a rename and a removal, never on an add or an unchanged name', () => {
+		let rescans = 0;
+		const namesChanged = () => {
+			rescans++;
+		};
+		const from = layout([{ ...RING }, { ...RING, name: 'Belt' }]);
+		const { el } = renderWith(from, { namesChanged });
+		const name = control<HTMLInputElement>(el, 'modifier-0-name');
+		name.value = '  Ring of Protection  ';
+		name.dispatchEvent(new Event('change'));
+		expect(rescans).toBe(0);
+		name.value = 'Amulet';
+		name.dispatchEvent(new Event('change'));
+		expect(rescans).toBe(1);
+
+		const again = renderWith(from, { namesChanged }).el;
+		const add = Array.from(again.querySelectorAll('button')).find(
+			(one) => one.textContent === 'Add modifier',
+		);
+		add?.click();
+		expect(rescans).toBe(1);
+
+		const removing = renderWith(from, { namesChanged }).el;
+		control<HTMLButtonElement>(removing, 'modifier-Belt-remove').click();
+		expect(rescans).toBe(2);
+		expect(from.modifiers?.map((one) => one.name)).toEqual(['Amulet', 'New modifier']);
+	});
+
+	it('refills its own node in place, leaving the rest of the field alone', () => {
+		const from = layout([{ ...RING }]);
+		const { el, field } = renderWith(from, { enrolments: null });
+		const node = report(el);
+		const name = control<HTMLInputElement>(el, 'modifier-0-name');
+		field.refill(enrolments({ 'War Caster': ['Ilona'] }));
+		expect(report(el)).toBe(node);
+		expect(problems(el)).toHaveLength(1);
+		expect(control<HTMLInputElement>(el, 'modifier-0-name')).toBe(name);
+	});
+
+	it('hands its rows to announce on every draw and refill, locator and message apart', () => {
+		const said: (readonly ReportRow[])[] = [];
+		const announce = (rows: readonly ReportRow[]) => {
+			said.push(rows);
+		};
+		const from = layout([{ ...RING, target: 'passive_perception' }]);
+		const { field } = renderWith(from, { enrolments: null, announce });
+		field.refill(enrolments({ Bless: ['Ilona'] }));
+		field.refill(enrolments({ Bless: ['Ilona'] }));
+		expect(said).toHaveLength(3);
+		expect(said[0]?.map((row) => row.kind)).toEqual(['line', 'count']);
+		expect(said[0]?.[0]?.text).toMatch(/^Ring of Protection ".+reads no modifier/);
+		expect(said[1]).toEqual([
+			said[0]?.[0],
+			{
+				kind: 'line',
+				text: '"Bless" is not a modifier this layout declares, and 1\u00a0character\u00a0note names it in modifier cells: Ilona. Add a modifier with that name, or change that note by hand.',
+			},
+			{ kind: 'count', text: '1 modifier defined.' },
+		]);
+		// Unchanged rows are handed on again; which to say is the pane's.
+		expect(said[2]).toEqual(said[1]);
 	});
 });

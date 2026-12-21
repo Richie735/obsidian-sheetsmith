@@ -220,9 +220,12 @@ export function addControls<T>(
 	 */
 	removable = true,
 	/**
-	 * What else the removal changes in the config, run after the entry leaves
-	 * the list and before the one persist, so the two are one write and one
-	 * undo step: a Stat block zone's `keyReferences` (`zones-field.ts`).
+	 * What else the removal changes or sets off, run after the entry leaves
+	 * the list and before the one persist, so a change to the config is in the
+	 * same write and undo step: a Stat block zone's `keyReferences`
+	 * (`zones-field.ts`). Or work that follows from the removal, started here
+	 * and finished asynchronously, after the persist: the Modifiers report's
+	 * rescan (`modifier-definitions-field.ts`).
 	 */
 	onRemoved?: () => void,
 ): void {
