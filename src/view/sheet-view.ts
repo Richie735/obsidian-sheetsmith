@@ -251,10 +251,10 @@ export class SheetView extends TextFileView {
 	private headlineFit: HeadlineFit | null = null;
 	/**
 	 * The second observer this view owns: a compare banner switch's name
-	 * column, refit as the heading is resized (`view/switch-fit.ts`). The same
-	 * lifecycle as `headlineFit`: made on the first compare draw, disconnected
-	 * before every rebuild (which is how leaving a compare drops it), on a file
-	 * change and on close.
+	 * column, refit as the heading is resized (`view/switch-fit.ts`), and on
+	 * the workspace's `css-change`. The same lifecycle as `headlineFit`: made
+	 * on the first compare draw, disconnected before every rebuild (which is
+	 * how leaving a compare drops it), on a file change and on close.
 	 */
 	private switchFit: SwitchFit | null = null;
 	/**
@@ -357,10 +357,18 @@ export class SheetView extends TextFileView {
 		// Registered through the view, so unloading it removes them: the compared
 		// snapshot's own file events and the stuck line's scroll listener.
 		this.compare.register(this);
-		// A form tag's text is picked against the fill the theme drew, so a theme
-		// or snippet change measures it again rather than waiting for a render
-		// (`placement-decorations.ts`, `pickTagText`).
-		this.registerEvent(this.app.workspace.on('css-change', () => pickTagText(this.contentEl)));
+		// A theme or snippet change measures again what was measured against the
+		// last theme, rather than waiting for a render: a form tag's text, picked
+		// against the fill the theme drew (`placement-decorations.ts`,
+		// `pickTagText`), and a compare switch's name column, ended where the
+		// name's "…" ends in the theme's font, which a theme moves without
+		// resizing the view its observer watches (`switch-fit.ts`).
+		this.registerEvent(
+			this.app.workspace.on('css-change', () => {
+				pickTagText(this.contentEl);
+				this.switchFit?.refit();
+			}),
+		);
 	}
 
 	/**

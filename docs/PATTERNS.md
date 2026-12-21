@@ -888,7 +888,12 @@ letters, leaving up to a glyph of empty box after the "…", so a column sized
 by layout alone put the chevron 9.7 to 21.8px from the ink at the 26px title,
 and the flex form of the same 4.5 to 21.8px. Only a measurement of where the
 ellipsis ends, written as a width, closes that gap, and a width depends on
-the room, so it is redone on every resize. **It observes the view**, a
+the room, so it is redone on every resize. **A fit that measures a font
+also refits on the workspace's `css-change`** [judgement], because a resize
+observer never hears a theme, snippet or font change: the ink moves and no box
+does. The switch fit's `refit`, called from the sheet view's one listener, is
+the case (`compare-session.test.ts`); the headline fit does not yet, a
+`docs/BACKLOG.md` § UI row. **It observes the view**, a
 scroller whose size the width it writes does not change, never the banner or
 the switch, so its callback cannot loop. The sheet view makes it on the first
 compare draw and disconnects it wherever it disconnects `headlineFit`. **Two
