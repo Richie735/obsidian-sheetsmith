@@ -661,8 +661,10 @@ is a step, not a check, and it says so.
   their three gates as they were. The `/release` diff step stays either way.
 - **`site/**/*.ts` and `site/.vitepress/**/*.ts` join `tsconfig.json`'s
   `include`.** The second is spelled out, because a `**` include skips
-  dot-directories. eslint covers both. `obsidianmd/no-nodejs-modules` is off for
-  `site/.vitepress/config.ts` only, which needs `node:url` for the alias path.
+  dot-directories. eslint covers both, and only the site's tests have rules
+  switched off. `site/.vitepress/config.ts` builds the alias path from
+  `import.meta.dirname` rather than `node:url`, because Obsidian's plugin review
+  reports the import whatever `eslint.config.mts` says (its review of 0.13.0).
   `site/*.mjs` joins the ignore list beside `harness/*.mjs`, on the same
   BACKLOG row. So do `site/.vitepress/dist`, `site/.vitepress/cache`,
   `site/.generated` and `site/shots`, which also join `.gitignore`.
