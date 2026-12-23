@@ -2471,6 +2471,8 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 					panelKey: `${config.id}:${at}:${field.key}`,
 					values: () =>
 						recordValues(config.fields, noun, record, context.resolveField),
+					// Every record pushes, as `scopeModifiers` has it.
+					pushed: true,
 				},
 				commit,
 			);

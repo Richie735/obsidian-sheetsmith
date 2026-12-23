@@ -2283,9 +2283,22 @@ export interface ModifierOutcome {
 	/**
 	 * Why it is not applying, where the reason is not the condition: a larger
 	 * bonus of its type, a higher override, an amount that will not resolve.
-	 * Null where it applies, and null where the condition is what stopped it.
+	 * Null where it applies, and null where the condition is what stopped it or
+	 * where its row pushed nothing (`unpushed`).
 	 */
 	suppressed: string | null;
+	/**
+	 * Set where the one thing stopping this part is that its row pushed nothing,
+	 * as a Stat block's form that is off pushes nothing: `applies` is then false
+	 * and `suppressed` null, because the part lost no contest it never entered.
+	 * Absent on a row that pushed, and on a part something of its own stops — a
+	 * false condition, a missing amount, a target that takes no modifiers —
+	 * which says that instead. On a part aimed at groups it is set where that is
+	 * so of any member, on `applies`' own any-not-every rule: a member with a
+	 * reason of its own is then `reach.missed`, and `reach.unpushed` counts the
+	 * rest.
+	 */
+	unpushed?: true;
 	/**
 	 * What this part's note is doing, where the amount's verdict does not say it
 	 * (`docs/features/modifier-notes.md`): why it is not shown, at a name that
@@ -2336,6 +2349,12 @@ export interface GroupReach {
 	values: number;
 	/** How many of those it is changing now. */
 	changed: number;
+	/**
+	 * How many it would change were its row pushed (`ModifierOutcome.unpushed`),
+	 * where that is any: `changed` is then 0, and these are not among `missed`
+	 * and `more`. Absent everywhere else.
+	 */
+	unpushed?: number;
 	/**
 	 * The first value it reaches and does not change, and why, where its
 	 * condition holds and some refused or suppressed it. Null where none did.
@@ -2489,6 +2508,16 @@ export interface ModifierContext {
 		 * host cannot leave it out and have the popup disagree with the walk.
 		 */
 		source: string,
+		/**
+		 * Whether this row's parts are among what its component pushed. **The
+		 * component's to say, since choosing which rows enrol is its job**
+		 * (`scopeModifiers`), and the walk keeps no list a row could be looked up
+		 * in: two rows may share a component and a label. True for a component that
+		 * pushes every row; false judges the part alone (`ModifierOutcome.unpushed`).
+		 * Required on `source`'s terms: a host that left it out would give a row it
+		 * never pushed a rival's reason.
+		 */
+		pushed: boolean,
 	): readonly ModifierOutcome[];
 	/**
 	 * What applies at this name, in declaration order, and what it comes to. No

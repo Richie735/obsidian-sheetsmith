@@ -321,26 +321,46 @@ describe('the walk: a grant is a fourth reduction', () => {
 	it('words a grant on the row’s own popup', () => {
 		const { modifiers } = sheetOf(['hp.temp >= 10', 'hp.temp >= 4']);
 		const row = { label: 'Row 2', values: { Worn: true } };
-		const [outcome] = modifiers.outcomes('hp.temp >= 4', row, 'Gear');
+		const [outcome] = modifiers.outcomes('hp.temp >= 4', row, 'Gear', true);
 		expect(outcome).toMatchObject({ grant: true, amount: 4, applies: false, suppressed: 'a higher grant applies' });
 		// And where the pool's own points beat it, it says so, as the door does.
-		const beaten = sheetOf(['hp.temp >= 5'], '6').modifiers.outcomes('hp.temp >= 5', { label: 'Row 1', values: { Worn: true } }, 'Gear');
+		const beaten = sheetOf(['hp.temp >= 5'], '6').modifiers.outcomes('hp.temp >= 5', { label: 'Row 1', values: { Worn: true } }, 'Gear', true);
 		expect(beaten[0]).toMatchObject({ applies: false, suppressed: 'already higher' });
-		const [refused] = modifiers.outcomes('hp.temp += 4', row, 'Gear');
+		const [refused] = modifiers.outcomes('hp.temp += 4', row, 'Gear', true);
 		expect(refused).toMatchObject({ applies: false, suppressed: BUFFER_TAKES_AT_LEAST });
+	});
+
+	it.each([
+		['nothing active', [], '0'],
+		['a higher grant active', ['hp.temp >= 9'], '0'],
+		['more points stored', [], '9'],
+		['the buffer refused by another row', ['hp.temp >= nowhere'], '0'],
+	])('gives a row that pushed nothing no reason about another, with %s', (_, active, stored) => {
+		const { modifiers } = sheetOf(active, stored);
+		const row = { label: 'Wolf', values: {} };
+		expect(modifiers.outcomes('hp.temp >= 5', row, 'Forms', false)[0]).toMatchObject({
+			amount: 5,
+			applies: false,
+			suppressed: null,
+			unpushed: true,
+		});
+		// A refusal of its own is still said.
+		const [refused] = modifiers.outcomes('hp.temp += 5', row, 'Forms', false);
+		expect(refused?.suppressed).toBe(BUFFER_TAKES_AT_LEAST);
+		expect(refused?.unpushed).toBeUndefined();
 	});
 
 	it('words a text amount on the row’s popup as the door does, and an unresolved one as the walk refuses it', () => {
 		const { modifiers } = sheetOf(['hp.temp >= Points', 'hp.temp >= 6']);
 		const row = { label: 'Row 1', values: { Worn: true, Points: 'lots' } };
-		const [text] = modifiers.outcomes('hp.temp >= Points', row, 'Gear');
+		const [text] = modifiers.outcomes('hp.temp >= Points', row, 'Gear', true);
 		expect(text).toMatchObject({
 			grant: true,
 			applies: false,
 			suppressed:
 				'"lots" is not a whole number of points, so this row\'s own modifier grants nothing.',
 		});
-		const [unknown] = modifiers.outcomes('hp.temp >= nowhere', row, 'Gear');
+		const [unknown] = modifiers.outcomes('hp.temp >= nowhere', row, 'Gear', true);
 		expect(unknown).toMatchObject({ applies: false, suppressed: 'Unknown name "nowhere".' });
 	});
 });
@@ -423,7 +443,7 @@ describe('the row’s popup and the walk agree on every grant', () => {
 			const { modifiers } = sheetOf(parts, stored, spent, [], true, source);
 			const account = modifiers.buffer?.('hp.temp', stored, spent);
 			parts.forEach(([part, label], at) => {
-				const [outcome] = modifiers.outcomes(part, { label, values: { Worn: true } }, source);
+				const [outcome] = modifiers.outcomes(part, { label, values: { Worn: true } }, source, true);
 				const line = account?.grants[at];
 				expect(outcome?.applies).toBe(line?.suppressed === null);
 				expect(outcome?.suppressed ?? null).toBe(line?.suppressed ?? null);
@@ -440,9 +460,9 @@ describe('the row’s popup and the walk agree on every grant', () => {
 	it('puts the ring in effect when the bear is spent below it, on the row and at the door', () => {
 		const spent = { 'Gear · Brown Bear': '9' };
 		const { modifiers } = sheetOf([['hp.temp >= 10', 'Brown Bear'], ['hp.temp >= 5', 'Ring']], '0', spent);
-		const [ring] = modifiers.outcomes('hp.temp >= 5', { label: 'Ring', values: { Worn: true } }, 'Gear');
+		const [ring] = modifiers.outcomes('hp.temp >= 5', { label: 'Ring', values: { Worn: true } }, 'Gear', true);
 		expect(ring).toMatchObject({ applies: true, suppressed: null, amount: 5 });
-		const [bear] = modifiers.outcomes('hp.temp >= 10', { label: 'Brown Bear', values: { Worn: true } }, 'Gear');
+		const [bear] = modifiers.outcomes('hp.temp >= 10', { label: 'Brown Bear', values: { Worn: true } }, 'Gear', true);
 		expect(bear?.suppressed).toBe('a higher grant applies');
 		expect(modifiers.buffer?.('hp.temp', '0', spent)?.inEffect?.label).toBe('Ring');
 	});

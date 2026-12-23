@@ -4948,6 +4948,25 @@ describe('table renders a modifier cell', () => {
 		expect(button.getAttribute('title')).toBe('Armour class — sets to 18');
 	});
 
+	it('pushes every row, so a beaten modifier keeps its reason and nothing more', () => {
+		const { button, lines: read } = opened('Plate armour', {
+			modifiers: modifierContext({
+				definitions: [RING, PLATE],
+				// As the sheet answers it: a row that did not push has no reason.
+				outcomes: (_part, _row, _source, pushed) => [
+					named(PLATE, {
+						applies: false,
+						amount: 18,
+						...(pushed ? { suppressed: 'a higher override applies' } : { unpushed: true }),
+					}),
+				],
+			}),
+		});
+		expect(button.getAttribute('aria-label')).toBe('Ring Modifiers: Plate armour, changes nothing');
+		expect(button.getAttribute('title')).toBe('Armour class — sets to 18\nNot applied: a higher override applies');
+		expect(read()[0]?.name).toBe('Plate armour · Armour class — sets to 18, Not applied: a higher override applies');
+	});
+
 	it('summarises several in the title, marking the line that changes nothing', () => {
 		// One line each, with the reason left to the popup and the fact of it
 		// inline, so the block stays bounded however many the row applies.

@@ -260,15 +260,35 @@ describe('the refusals', () => {
 		const sentence =
 			'"large" is not an option of Size, so the modifier "Brown bear" chooses nothing. Choose Tiny, Small, Medium, Large, Huge or Gargantuan.';
 		expect(modifiers.choice?.('size', 'Medium')?.error).toBe(`Row "Brown bear": ${sentence}`);
-		const outcome = modifiers.outcomes('Brown bear', { label: 'Brown bear', values: {} }, 'Wild Shape')[0];
+		const outcome = modifiers.outcomes('Brown bear', { label: 'Brown bear', values: {} }, 'Wild Shape', true)[0];
 		expect(outcome?.applies).toBe(false);
 		expect(outcome?.suppressed).toBe(sentence);
+	});
+
+	it.each([
+		['nothing active', []],
+		['another option chosen', ['size = option: Huge']],
+		['the same option chosen by another row', ['size = option: Large']],
+		['two rows disagreeing', ['size = option: Huge', 'size = option: Tiny']],
+		['the choice refused by another row', ['size += option: Huge']],
+	])('gives a row that pushed nothing no reason about another, with %s', (_, active) => {
+		const { modifiers } = sheetOf(active);
+		const row = { label: 'Wolf', values: {} };
+		expect(modifiers.outcomes('size = option: Large', row, 'Forms', false)[0]).toMatchObject({
+			applies: false,
+			suppressed: null,
+			unpushed: true,
+		});
+		// A refusal of its own is still said.
+		const [vast] = modifiers.outcomes('size = option: Vast', row, 'Forms', false);
+		expect(vast?.suppressed).toContain('"Vast" is not an option of Size');
+		expect(vast?.unpushed).toBeUndefined();
 	});
 
 	it('strays at a name that shows no options, and changes nothing there (D7)', () => {
 		const { env, modifiers } = sheetOf(['speed = option: Fast']);
 		expect(env.sheet('speed')).toBe(30);
-		const outcome = modifiers.outcomes('speed = option: Fast', { label: 'Row', values: {} }, '')[0];
+		const outcome = modifiers.outcomes('speed = option: Fast', { label: 'Row', values: {} }, '', true)[0];
 		expect(outcome?.applies).toBe(false);
 		expect(outcome?.suppressed).toBe(
 			'Speed shows no options, so this change has none to choose. Give it an amount instead.',
@@ -292,7 +312,7 @@ describe('the refusals', () => {
 			},
 		];
 		const { modifiers } = sheetOf(['hidden = option: Large', 'move.walk = option: Large'], placed);
-		const at = (part: string) => modifiers.outcomes(part, { label: 'Row', values: {} }, '')[0]?.suppressed;
+		const at = (part: string) => modifiers.outcomes(part, { label: 'Row', values: {} }, '', true)[0]?.suppressed;
 		expect(at('hidden = option: Large')).toBe(
 			'Hidden shows no options, so this change has none to choose. Give it an amount instead.',
 		);
@@ -303,7 +323,7 @@ describe('the refusals', () => {
 		const { modifiers } = sheetOf(['size = option: Large in Training']);
 		expect(modifiers.choice?.('size', 'Medium')).toBeNull();
 		expect(
-			modifiers.outcomes('size = option: Large in Training', { label: 'Row', values: {} }, '')[0]?.suppressed,
+			modifiers.outcomes('size = option: Large in Training', { label: 'Row', values: {} }, '', true)[0]?.suppressed,
 		).toBe('Size is a dropdown, so this change needs no column. Clear it.');
 	});
 

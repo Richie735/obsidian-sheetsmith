@@ -2879,6 +2879,37 @@ describe('the modifiers a record pushes', () => {
 		).toBeUndefined();
 	});
 
+	it('pushes every record, so a beaten modifier keeps its reason and nothing more', () => {
+		closeAnchoredPanel();
+		const el = render({}, BODY, {
+			modifiers: {
+				...modifierContext(),
+				// As the sheet answers it: a record that did not push has no reason.
+				outcomes: (part, _row, _source, pushed) => {
+					const read = parseModifierPart(part);
+					return [
+						outcomeView({
+							typed: read.kind === 'typed' ? read.effect : null,
+							target: 'armour_class',
+							targetLabel: 'Armour class',
+							applies: false,
+							amount: 1,
+							...(pushed ? { suppressed: 'a larger item bonus applies' } : { unpushed: true }),
+						}),
+					];
+				},
+			},
+		});
+		const glyph = records(el)[1]?.querySelector('.sheetsmith-record-modifier') as HTMLButtonElement;
+		expect(glyph.getAttribute('aria-label')).toBe('Blessed Armour Modifiers: Armour class — item +1, changes nothing');
+		expect(glyph.title).toBe('Armour class — item +1\nNot applied: a larger item bonus applies');
+		glyph.click();
+		expect(document.querySelector('.sheetsmith-panel-line')?.getAttribute('aria-label')).toBe(
+			'Armour class — item +1, Not applied: a larger item bonus applies',
+		);
+		closeAnchoredPanel();
+	});
+
 	it('spends the Escape that closes its modifier form, so nothing after it hears the key', () => {
 		// The shared panel's Escape stop, through this component's own door
 		// (`ui/anchored-panel.ts`, `docs/features/snapshot-banner.md`).

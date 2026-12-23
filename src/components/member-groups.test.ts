@@ -263,7 +263,7 @@ describe("the source row's reach line", () => {
 	/** Gear's first row's first outcome, and its text. */
 	function reach(cell: string, worn = 'yes', extra: string[][] = []) {
 		const sheet = sheetOf([['Charm', worn, cell], ...extra]);
-		const outcome = sheet.modifiers.outcomes?.(cell, { label: 'Charm', values: { Worn: worn === 'yes' } }, 'Gear')[0];
+		const outcome = sheet.modifiers.outcomes?.(cell, { label: 'Charm', values: { Worn: worn === 'yes' } }, 'Gear', true)[0];
 		if (outcome === undefined) throw new Error('no outcome');
 		return { outcome, text: modifierOutcomeText(cell, outcome) };
 	}
@@ -283,6 +283,34 @@ describe("the source row's reach line", () => {
 		]);
 		expect(outcome.applies).toBe(true);
 		expect(text.split('\n')[1]).toMatch(/^Changes 5 of 6 values\. Not Saves · STR: /);
+	});
+
+	it('names no member as missed for a rival, on a row that pushed nothing', () => {
+		const ask = (cell: string, pushed: boolean) =>
+			sheetOf([['Ring', 'yes', 'saves.str += 2 as item']]).modifiers.outcomes(
+				cell,
+				{ label: 'Wolf', values: {} },
+				'Forms',
+				pushed,
+			)[0];
+		expect(ask('@save += 1 as item', false)).toMatchObject({
+			applies: false,
+			suppressed: null,
+			unpushed: true,
+			reach: { values: 6, changed: 0, missed: null },
+		});
+		// A member that holds no such column refuses on its own account, and the
+		// one that does is what the row would change.
+		const mixed = ask('@skill, @check = 1 in Training', false);
+		expect(mixed).toMatchObject({ applies: false, suppressed: null, unpushed: true, reach: { values: 4, changed: 0, unpushed: 1 } });
+		expect(mixed === undefined ? '' : modifierOutcomeText('', mixed).split('\n')[1]).toMatch(
+			/^Reaches 1 of 4 values\. Not .+ and 2 more: .+\.$/,
+		);
+		// Where every member refuses, the reason is the part's own.
+		const none = ask('@check = 1 in Training', false);
+		expect(none?.suppressed).toBe(ask('@check = 1 in Training', true)?.suppressed);
+		expect(none?.unpushed).toBeUndefined();
+		expect(none === undefined ? '' : modifierOutcomeText('', none).split('\n')[1]).toMatch(/^Changes 0 of 2 values\. Not /);
 	});
 
 	it('says why an undeclared group, an empty group and a member condition change nothing', () => {
@@ -337,7 +365,7 @@ describe("the source row's reach line", () => {
 		// Athletics holds Training and is set; Climbing has no name, so its
 		// levels are unaddressable, and the two Checks cards hold no Training.
 		const sheet = sheetOf([['Charm', 'yes', '@skill, @check = 1 in Training']]);
-		const outcome = sheet.modifiers.outcomes?.('@skill, @check = 1 in Training', { label: 'Charm', values: { Worn: true } }, 'Gear')[0];
+		const outcome = sheet.modifiers.outcomes?.('@skill, @check = 1 in Training', { label: 'Charm', values: { Worn: true } }, 'Gear', true)[0];
 		expect(outcome?.applies).toBe(true);
 		expect(outcome?.reach).toMatchObject({ values: 4, changed: 1, more: 2 });
 		const state = sheet.env.states?.('skills.athletics', 'Training');

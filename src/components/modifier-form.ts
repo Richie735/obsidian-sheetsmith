@@ -790,9 +790,15 @@ export function renderModifierForm(
 					? 'typed'
 					: 'named';
 		// The modifier's own words plus its state, which is the whole of what a
-		// sighted reader gets from the line and its reason together.
+		// sighted reader gets from the line and its reason together. The mark is
+		// hidden, and a row that pushed nothing has no reason to say its state
+		// instead, so the name says it: once for the part, as there is one mark.
+		const idle =
+			!applying(outcomes) &&
+			outcomes.some((outcome) => outcome.unpushed === true);
 		const spoken = [
 			...said.flatMap(({ said: one, why }) => [one, why]),
+			idle ? 'changes nothing' : null,
 			repeat ? `one of ${takes} lines naming it` : null,
 		]
 			.filter((one): one is string => one !== null && one !== '')
