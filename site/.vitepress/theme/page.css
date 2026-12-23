@@ -37,13 +37,15 @@
 		border-top: 1px solid var(--vp-c-divider);
 	}
 
-	/* Visually hidden rather than gone, for a reader that still walks it. */
+	/* Visually hidden rather than gone, for a reader that still walks it. By
+	   `clip` and not `clip-path`, for the reason above `.sheetsmith-sr-only` in
+	   `src/styles/sheet.css`. */
 	.vp-doc .sheetsmith-docs-settings thead {
 		position: absolute;
 		width: 1px;
 		height: 1px;
 		overflow: hidden;
-		clip-path: inset(50%);
+		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
 	}
 
