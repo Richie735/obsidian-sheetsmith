@@ -680,6 +680,11 @@ is a step, not a check, and it says so.
   | `package-lock.json` lines | 6,375 | 8,808 (+2,433) |
 
   It brings `vite` 5.4.21 and `vue` 3.5.47, beside vitest's own `vite` 8.2.1.
+  **`vue` is a devDependency of its own too, pinned exactly to that version.**
+  The theme imports it, and Obsidian's plugin review of 0.13.0 reported an
+  import `package.json` does not list. The cost is a second version to keep in
+  step, so `site/vue-version.test.ts` fails when the pin and the version
+  VitePress resolves differ.
   `npm audit` gains two moderate advisories, `esbuild` ≤ 0.24.2 (via Vite 5)
   and `vitepress` (via that `vite`). Both concern the dev server and neither
   reaches the built site.
