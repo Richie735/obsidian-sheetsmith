@@ -417,13 +417,15 @@ be the control's at another font size reads the factor, never the length.
 - **Cascade order is load-bearing.** `@container` adds no specificity, so an
   override must sit *below* the rule it overrides. An equal selector placed
   above it simply loses.
-- **A gap is always the `gap` shorthand, never `column-gap`** [judgement]. On a
-  flex or grid box the long-hand is perfectly supported, but caniuse files
-  `column-gap` under multi-column layout, so a browser-support linter reads any
-  such box as using multicol — and Obsidian's plugin directory runs one over
-  every release. Three rules have reached for the long-hand and been rewritten;
-  the shorthand spells the same pair, row then column, at no cost but the
-  obvious word. `row-gap` alone is unaffected and needs no shorthand.
+- **A gap is always the `gap` shorthand, never `column-gap`** [checked:
+  `styles.test.ts`, "nothing Obsidian's plugin review reports in the CSS", over
+  the plugin's stylesheet and the documentation site's]. On a flex or grid box
+  the long-hand is perfectly supported, but caniuse files `column-gap` under
+  multi-column layout, so a browser-support linter reads any such box as using
+  multicol — and Obsidian's plugin directory runs one over every release. Four
+  rules have reached for the long-hand and been rewritten; the shorthand spells
+  the same pair, row then column, at no cost but the obvious word. `row-gap`
+  alone is unaffected and needs no shorthand.
 - **What the plugin review reports is replaced by a spelling it accepts, at no
   visible cost where one exists** [checked: `styles.test.ts`, "nothing
   Obsidian's plugin review reports in the CSS"]. The review of 0.11.0 judged the
