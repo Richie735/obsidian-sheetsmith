@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { series, spelled, tooManyToName } from './spelled';
+import { namedOrCounted, series, spelled, tooManyToName } from './spelled';
 
 describe('tooManyToName', () => {
 	it('names five and counts six', () => {
@@ -23,5 +23,15 @@ describe('series', () => {
 		expect(series(['Short rest'])).toBe('Short rest');
 		expect(series(['Short rest', 'Long rest'])).toBe('Short rest and Long rest');
 		expect(series(['a', 'b', 'c'])).toBe('a, b and c');
+	});
+});
+
+describe('namedOrCounted', () => {
+	it('names every note while the list is short enough, and the first five past it', () => {
+		expect(namedOrCounted('2 notes', ['A', 'B'])).toBe('2 notes: A, B');
+		expect(namedOrCounted('5 notes', ['A', 'B', 'C', 'D', 'E'])).toBe('5 notes: A, B, C, D, E');
+		expect(namedOrCounted('6 notes', ['A', 'B', 'C', 'D', 'E', 'F'])).toBe(
+			'6 notes, among them A, B, C, D and E',
+		);
 	});
 });

@@ -979,10 +979,17 @@ At the sheet's narrow regime (`@container sheetsmith-sheet (max-width:
      switch's own), and on a resize of the heading line, through the view's
      second `ResizeObserver` on `headline-fit.ts`'s lifecycle (`docs/PATTERNS.md`
      §5): made on the first compare draw, disconnected before every rebuild,
-     on a file change and on close. A whole name sets no width.
+     on a file change and on close. The same owner also refits it on the
+     workspace's `css-change` (its `refit`, called from the sheet view's one
+     listener), since a theme, snippet or font change moves where the "…"
+     ends without resizing the view: before it did, ITS Theme at 380px left
+     the chevron 19.7px after the "…". A whole name sets no width.
    - The vault check measures the gap from the name's ink end to the
      chevron's painted start: **at most 8px with the name cut at 380px, and
-     at most 8px with a short, whole name at 1280px**. The ink end is read per
+     at most 8px with a short, whole name at 1280px**; with the name cut, at
+     380px and at the narrow desktop, in every theme of the matrix, each read
+     straight after a live theme switch with the compare open and again after
+     a redraw, the two fitted widths equal. The ink end is read per
      character, never by one Range over the face's text, which reports the
      whole untruncated name: the last character whose end leaves room for the
      "…" in the face's box, plus the "…".
@@ -1322,7 +1329,7 @@ is gone:
 | *Hide marks shows the snapshot as it was* | presses `.sheetsmith-compare-hide`; count reads *Marks hidden*; Level and the strip heading do not move; the key keeps its line, unseen | chooses *Clean*: *Clean* is checked; the count still reads *10 changes*; Level's top and the panel's bottom do not move; the region says *Marks hidden*; no key exists. The Bear-tint assertions are kept |
 | *the banner's switch …* | Shift+Tab from Previous lands on the select | Shift+Tab from Changes, now the line's first control, lands on the select; the switch's other assertions are kept as written |
 | *a switch from the window keeps Hide marks* | Hide marks still pressed | *Clean* still checked |
-| *at 380px under mobile emulation* | the controls line one row (Previous, count, Next, Hide marks icon), all targets 44px; Back to now beside a truncated label | the same row and size assertions over Changes, Previous, Next and the two modes; the Changes text is *10 changes* and is not clipped (`scrollWidth ≤ clientWidth` on the count span); with the count text set to *999 changes* the line is still one row; the chip and the date line each one line box; the name is cut, its column fitted (`--sheetsmith-switch-name-width` set), and the chevron at most 8px after the name's ink, read per character (§ Phone width, item 3); Back to now is unchanged |
+| *at 380px under mobile emulation* | the controls line one row (Previous, count, Next, Hide marks icon), all targets 44px; Back to now beside a truncated label | the same row and size assertions over Changes, Previous, Next and the two modes; the Changes text is *10 changes* and is not clipped (`scrollWidth ≤ clientWidth` on the count span); with the count text set to *999 changes* the line is still one row; the chip and the date line each one line box; the name is cut, its column fitted (`--sheetsmith-switch-name-width` set), and the chevron at most 8px after the name's ink, read per character (§ Phone width, item 3), in every theme of the matrix and again straight after each live theme switch with the compare open; Back to now is unchanged |
 | *a snapshot of now reads No differences* | count *No differences*, steppers disabled | *No changes* is a `span`, not a button: the Changes button not drawn, no popup, no chevron, the line's first tab stop Previous, and the words read before Previous and Next; the steppers are disabled (design wave, D3) |
 | `character-snapshots`: the snapshot view's banner | meta contains ` · Read-only · ` | the chip contains *Read-only*; the meta reads the date · *Snapshot of* the link; the link press is kept as written |
 
@@ -1333,7 +1340,7 @@ is gone:
 | *a window row enters compare* | the footer's edges line up with the banner's, the first control at the panel's content | read per row count: on two rows, as before; on one row, the footer starts where the banner ends, the line is centred in the banner's row and its `::before` spans the row's full height, the footer draws the top edge and the banner no end edge, and the last control ends the panel's padding short of its end. The count is read off `.sheetsmith-compare-changes-count` |
 | the footer reading (`footer`) and the 380 step's order | Changes is the button, a direct child of the line | Changes is the slot holding it |
 | *at 380px under mobile emulation* | the chip one line, the date line one line box under the name, its parts each one line with no line starting on a dot; the count's sizers set to 999 | **three rows**, by bands and as 2 to 3.6 controls lines tall; the line 44px at rest and stuck; the chip and its date one line box, the date drawn there and the meta not, *Snapshot* out of sight and still read, the date read once; the heading line one row, Back to now's height; the 999 count written into the button and the slot's copies (`countAt`); the 44px targets skip the hidden copies |
-| *a narrow desktop sheet of about 520px* | the sizers set to 999 | the button and the slot's copies set to 999; every other assertion kept, the name still ellipsising, now on the chip's line |
+| *a narrow desktop sheet of about 520px* | the sizers set to 999 | the button and the slot's copies set to 999; every other assertion kept, the name still ellipsising, now on the chip's line; the chevron's 8px after the name's ink read in every theme of the matrix and again straight after each live theme switch with the compare open |
 
 **Rewritten by the design wave (2026-12-12)**, each keeping its intent:
 

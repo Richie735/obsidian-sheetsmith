@@ -60,6 +60,7 @@ import {
 	ScopeEntry,
 	ScopeValues,
 	showsOwnLabel,
+	SortKey,
 	StateReader,
 	UnnamedMember,
 } from '../types';
@@ -104,6 +105,20 @@ import {
 } from './state-ring';
 import { columnState, overlayRowStates, refusalFirst, rowStateShapes, stateColumn } from './row-states';
 import { flagText } from './stored-flag';
+import { orderEntries, EntryReading, withHeldLast } from '../parse/entry-order';
+import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
+import {
+	drawSortControl,
+	SortColumn,
+	SortControl,
+	sortDescriptionId,
+	sortSentence,
+	validSortKeys,
+} from './sort-control';
+import { heldKeyOf, holdEntry } from '../interaction/entry-hold';
+import { armMove, movedSentence, sayCarried, sayPlacement } from '../interaction/placement-notice';
+import { FOCUS_KEY_ATTRIBUTE, stampFocusKey } from '../ui/focus-key';
+import { moveKeepingFocus } from '../ui/move-keeping-focus';
 import {
 	groupsFault,
 	memberGroupsFault,
@@ -2071,15 +2086,67 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			if (i < columns.length) order.push(i);
 		}
 
+		/*
+		 * **The reader's sort** (`docs/features/sorted-entries.md`): which columns
+		 * it may name, in display order, and the keys it holds, each naming one of
+		 * them. Drawn only where the context carries `onSort`, which the sheet view
+		 * passes outside compare and nothing else does (D14), so a compare, a
+		 * snapshot, the canvas and the picker draw today's table with no button.
+		 */
+		const sorting = context.onSort !== undefined;
+		const sortColumns: SortColumn[] = [];
+		for (const entry of order) {
+			if (entry === null) {
+				sortColumns.push({ by: '', label: nameHeading });
+				continue;
+			}
+			const column = columns[entry] as TableColumn;
+			if (isSortable(column)) {
+				sortColumns.push({ by: column.key, label: column.name ?? column.key, field: column });
+			}
+		}
+		/** The keys drawn now: the stored ones a column still answers to (D13). */
+		let sortKeys: SortKey[] = sorting ? validSortKeys(context.sortKeys, sortColumns) : [];
+		/** Each sortable column's heading cell, by what a key names it. */
+		const sortHeadings = new Map<string, HTMLElement>();
+		let sortControl: SortControl | null = null;
+		/**
+		 * What a change in the panel does. Assigned once the rows are drawn, since
+		 * it moves them; until then a change is only reported.
+		 */
+		let applySort = (next: SortKey[]): void => {
+			sortKeys = next;
+			sortControl?.paint(next, null);
+			context.onSort?.(next);
+		};
+
 		const head = element('tr', '', element('thead', '', grid));
 		for (const entry of order) {
 			if (entry === null) {
-				element('th', 'sheetsmith-table-name', head, nameHeading);
+				const cell = element('th', 'sheetsmith-table-name', head, nameHeading);
+				sortHeadings.set('', cell);
+				// **Inside the name heading, after its text**: every Table draws
+				// it, it is pinned while the table scrolls sideways, and it sits
+				// where the APG puts a sort, in the heading row before the rows
+				// in tab order (D7).
+				if (sorting) {
+					sortControl = drawSortControl({
+						parent: cell,
+						buttonClass: 'sheetsmith-sort-button sheetsmith-table-sort',
+						label: config.label,
+						panelKey: `${config.id}:sort`,
+						columns: sortColumns,
+						keys: sortKeys,
+						unsorted: 'Not sorted. Rows keep the order of the layout and the note.',
+						onChange: (next) => applySort(next),
+					});
+				}
 				continue;
 			}
 			const column = columns[entry] as TableColumn;
 			const heading = column.name ?? column.key;
 			const cell = element('th', '', head);
+			if (isSortable(column)) sortHeadings.set(column.key, cell);
 			// The place a compare marks this column by, and where its name sits.
 			stampComparePart(cell, `column:${columnPartKey(column)}`);
 			stampCompareName(cell);
@@ -2106,12 +2173,127 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 		// over its values when a lane is set aside (`stampRowEnd`).
 		stampRowEnd(lastValueCell(head));
 
+		/** The sentence the button's description holds, while a sort is on. */
+		let sortSaid: HTMLElement | null = null;
+		/**
+		 * Paint what shows the sort (D8): each sorted column's arrow and, past one
+		 * key, its rank; `aria-sort` on the first key's heading alone, since ARIA
+		 * has no form for several; the button's glyph and its description. Again
+		 * after every change in the panel, since a change rebuilds nothing.
+		 */
+		const paintSort = (): void => {
+			for (const cell of sortHeadings.values()) {
+				for (const old of Array.from(cell.children)) {
+					if (old.classList.contains('sheetsmith-sort-mark')) old.remove();
+				}
+				cell.removeAttribute('aria-sort');
+			}
+			sortKeys.forEach((key, rank) => {
+				const cell = sortHeadings.get(key.by);
+				if (cell === undefined) return;
+				if (rank === 0) cell.setAttribute('aria-sort', key.dir === 'asc' ? 'ascending' : 'descending');
+				// In flow even in a hidden heading's cell, since that cell stays in
+				// flow (§4.2's `hideHeading`); hidden from assistive tech, which
+				// hears the sentence instead.
+				const mark = element('span', 'sheetsmith-sort-mark', cell);
+				mark.setAttribute('aria-hidden', 'true');
+				const ascending = key.dir === 'asc';
+				setIcon(mark, ascending ? 'arrow-up' : 'arrow-down');
+				if (sortKeys.length > 1) element('span', 'sheetsmith-sort-rank', mark, String(rank + 1));
+				// Before the button in the name heading, so the button stays last.
+				if (sortControl !== null && cell.contains(sortControl.button)) {
+					cell.insertBefore(mark, sortControl.button);
+				}
+			});
+			if (sortKeys.length === 0) {
+				sortSaid?.remove();
+				sortSaid = null;
+			} else {
+				if (sortSaid === null) {
+					sortSaid = element('span', 'sheetsmith-sr-only', container);
+					sortSaid.id = sortDescriptionId();
+				}
+				sortSaid.textContent = sortSentence(sortKeys, sortColumns);
+			}
+			sortControl?.paint(sortKeys, sortSaid);
+		};
+		if (sorting) paintSort();
+
 		/** Every column the table draws, the name and the delete glyph included. */
 		const width = columns.length + 1 + (open ? 1 : 0);
 
 		// Declared rows, then the character's own. The same list the totals
 		// count, so the number under a column always counts the rows above it.
 		const views = rowViews(config, data);
+
+		/**
+		 * A row's stored identity while the table is sorted (D10): a declared row
+		 * by its place in the layout, whether or not the note holds its line yet,
+		 * and a character's row by its position in the note.
+		 */
+		const viewKey = (view: RowView): string =>
+			view.declared !== null ? `declared:${view.declared}` : `row:${view.at ?? ''}`;
+
+		/**
+		 * What a row is worth at one key (D2): the stored value, never one a
+		 * modifier adjusted, and for a computed column the number it resolved to,
+		 * through the same scope its cell draws from.
+		 */
+		const readingOf = (view: RowView, by: string): EntryReading => {
+			if (by === '') return textReading(view.label);
+			const index = columns.findIndex((column) => column.key === by);
+			const column = columns[index];
+			if (column === undefined) return null;
+			const cell = storedCells(data, view);
+			if (columnType(column) !== 'computed') return storedReading(column, cell(column));
+			if (column.formula === undefined) return null;
+			const name = rowName(config, view);
+			const states =
+				name === undefined || context.readState === undefined
+					? undefined
+					: { name, read: context.readState };
+			const scope = rowScope(config, view.declared, cell, context.resolveField, states, new Map());
+			return computedReading(
+				context.resolveField(`columns.${index}.formula`, scope, publishedName(config, view, index)),
+			);
+		};
+
+		/**
+		 * The row a reader has just added and is still in, by its stored identity,
+		 * which is drawn last whatever the sort until they leave it (D11). Only
+		 * while sorted: unsorted, a new row is last anyway. A key no row answers to
+		 * any more (the row was deleted) is let go.
+		 */
+		let heldKey = heldKeyOf(context, sorting, (key) => views.some((view) => viewKey(view) === key));
+
+		/**
+		 * The rows in the order they are drawn (D6): the views sorted by the keys,
+		 * ties in their unsorted order (D4), and a held row last. Unsorted, the
+		 * views as they are, which is today's order exactly.
+		 */
+		const drawnOrder = (): RowView[] => {
+			if (sortKeys.length === 0) return views;
+			const keys = sortKeys;
+			const ordered = orderEntries(
+				views,
+				keys.map((key) => key.dir),
+				(view, at) => readingOf(view, (keys[at] as SortKey).by),
+			);
+			return withHeldLast(ordered, (view) => viewKey(view) === heldKey);
+		};
+		/** The order on screen now, which a panel change and a release update in place. */
+		let drawn = drawnOrder();
+		/** Each row's element, so a reorder moves the rows it already drew. */
+		const rowElements = new Map<RowView, HTMLElement>();
+		/**
+		 * Whether this render has reported a write, whose rebuild has not come yet
+		 * since this render is still on screen: a release then carries its sentence
+		 * to that rebuild's status region, which is about to replace this one (D11).
+		 */
+		let wrote = false;
+		/** The draft's element, which a reorder keeps last (D6), and where it writes. */
+		let draftRow: HTMLElement | null = null;
+		let openDraftAt: number | null = null;
 
 		// Announces once per commit. Built before the rows so it is in the
 		// document by the time any of them speaks; a live region has to be
@@ -2165,12 +2347,23 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 		 * row's commit would, so a second commit arriving before the sheet has
 		 * re-read the file fills the row rather than appending a twin.
 		 */
+		/**
+		 * Note a write from the row keyed `key`, drawn at `from`: the render it
+		 * causes says where a sorted row moved to (D10), and a release until then
+		 * carries its sentence to that render (D11).
+		 */
+		const noteWrite = (key: string, from: number): void => {
+			wrote = true;
+			if (sortKeys.length > 0) armMove(context, key, from);
+		};
+
 		const commitDraft = (
 			open: Draft,
 			change: { name?: string; cells?: Record<string, string> },
 		): void => {
 			if (open.discarded) return;
 			if (open.written) {
+				noteWrite(`row:${open.at}`, drawn.length);
 				context.onChange({ rows: { [open.at]: change } });
 				return;
 			}
@@ -2179,6 +2372,10 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			if (value.trim() === '') return;
 			open.written = true;
 			open.stopWatching();
+			// **The written row is held last while the reader is in it** (D11),
+			// from this first write: the rebuild draws it where the draft was.
+			if (sortKeys.length > 0) context.onHoldEntry?.(`row:${open.at}`);
+			noteWrite(`row:${open.at}`, drawn.length);
 			context.onChange({
 				rows: {},
 				added: [{ name: change.name ?? '', cells: change.cells ?? {} }],
@@ -2388,6 +2585,18 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					? {}
 					: (data?.rows[rowView.at]?.cells ?? {});
 			const tr = element('tr', '', body);
+			if (rowDraft === null) rowElements.set(rowView, tr);
+			// Its stored identity, which focus follows across a re-sort (D10), and
+			// for a draft the row its first write becomes. Only while sorted, so an
+			// unsorted table's markup is today's.
+			if (sortKeys.length > 0) {
+				stampFocusKey(tr, rowDraft === null ? viewKey(rowView) : `row:${rowDraft.at}`);
+			}
+			/** Report an edit to this row, noting it for the move it may cause. */
+			const report = (edit: TableData): void => {
+				noteWrite(viewKey(rowView), drawn.indexOf(rowView));
+				context.onChange(edit);
+			};
 			// A declared row is a part a compare can find: one only today's
 			// layout declares is drawn dimmed (`docs/features/snapshot-compare.md`).
 			const declaredRow = rowIndex === null ? undefined : config.rows?.[rowIndex];
@@ -2730,7 +2939,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					// sibling's fresher edit, even if two commits race one
 					// rebuild of the sheet.
 					if (rowView.at !== null) {
-						context.onChange({
+						report({
 							rows: {
 								[rowView.at]: { cells: { [column.key]: next } },
 							},
@@ -2741,7 +2950,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					// address, so its first edit appends the row. `write` claims
 					// it back by name, which is what keeps a second commit
 					// arriving before the re-read from appending a twin.
-					context.onChange({
+					report({
 						rows: {},
 						added: [
 							{
@@ -2856,7 +3065,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					 * the same reason the breakdown is.
 					 */
 					const ask = (part: string) =>
-						context.modifiers?.outcomes(part, noteRow(), config.label) ?? [];
+						context.modifiers?.outcomes(part, noteRow(), config.label, true) ?? [];
 					const applied = rowModifiers(enrolled, ask);
 					// Through the shared predicate, which is where "a part applies if
 					// any of its changes does" lives: the glyph here, the glyph on a
@@ -3334,7 +3543,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 							return;
 						}
 						if (at !== null) {
-							context.onChange({ rows: { [at]: { name: next } } });
+							report({ rows: { [at]: { name: next } } });
 						}
 					},
 				});
@@ -3362,7 +3571,92 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			recompute(true);
 			return tr;
 		};
-		views.forEach((rowView) => drawRow(rowView, null));
+		drawn.forEach((rowView) => drawRow(rowView, null));
+
+		/**
+		 * Put the drawn rows in `next`'s order by moving the elements already
+		 * drawn, rebuilding none (D9): a draft keeps its text, and the draft stays
+		 * last. Moving an element that holds focus drops it, so focus goes back.
+		 */
+		const reorder = (next: RowView[]): void => {
+			drawn = next;
+			moveKeepingFocus(doc, () => {
+				for (const view of next) {
+					const tr = rowElements.get(view);
+					if (tr !== undefined) body.appendChild(tr);
+				}
+				if (draftRow !== null) body.appendChild(draftRow);
+			});
+		};
+		/** Stamp each drawn row's stored identity, or take it off when unsorted. */
+		const stampKeys = (): void => {
+			for (const [view, tr] of rowElements) {
+				if (sortKeys.length > 0) stampFocusKey(tr, viewKey(view));
+				else tr.removeAttribute(FOCUS_KEY_ATTRIBUTE);
+			}
+			if (draftRow !== null && openDraftAt !== null) {
+				if (sortKeys.length > 0) stampFocusKey(draftRow, `row:${openDraftAt}`);
+				else draftRow.removeAttribute(FOCUS_KEY_ATTRIBUTE);
+			}
+		};
+		if (sorting) {
+			applySort = (next) => {
+				sortKeys = next;
+				// A held row is let go by the panel's own press before any change
+				// in it can be made, so this order has no row held.
+				reorder(drawnOrder());
+				stampKeys();
+				paintSort();
+				context.onSort?.(next);
+				// Not every screen reader announces a re-sort, and the panel's
+				// controls do not say the list moved (D9).
+				status.textContent =
+					next.length === 0
+						? 'Sort cleared. Rows keep the order of the layout and the note.'
+						: sortSentence(next, sortColumns);
+			};
+		}
+
+		/**
+		 * Let the held row go (D11): move it to its sorted place in place, and say
+		 * where once. Nothing is rebuilt and nothing reaches the view's sort,
+		 * which did not change. Where a write from this render is on its way, the
+		 * rebuild it causes replaces this status region, so the sentence goes to
+		 * that one instead.
+		 */
+		const releaseHeld = (): void => {
+			const key = heldKey;
+			if (key === null) return;
+			heldKey = null;
+			context.onHoldEntry?.(null);
+			const next = drawnOrder();
+			const index = next.findIndex((view) => viewKey(view) === key);
+			const was = drawn.findIndex((view) => viewKey(view) === key);
+			if (index < 0 || index === was) {
+				drawn = next;
+				return;
+			}
+			const view = next[index] as RowView;
+			const tr = rowElements.get(view);
+			const after = next[index + 1];
+			const before = after === undefined ? draftRow : (rowElements.get(after) ?? null);
+			drawn = next;
+			if (tr === undefined) return;
+			// The held row alone moves, and it no longer holds focus, so the
+			// control the reader moved to keeps it; put back if a move dropped it.
+			moveKeepingFocus(doc, () => body.insertBefore(tr, before));
+			sayPlacement(context, status, movedSentence('row', index, next.length), wrote);
+		};
+		const heldRow =
+			heldKey === null
+				? undefined
+				: [...rowElements].find(([view]) => viewKey(view) === heldKey)?.[1];
+		if (heldRow !== undefined) holdEntry({ entry: heldRow, release: releaseHeld });
+		// What a commit before this render left: where its row went (D10), or a
+		// release's sentence (D11). Said once the region is in the tree.
+		sayCarried(context, status, sorting, 'row', drawn.length, (key) =>
+			drawn.findIndex((view) => viewKey(view) === key),
+		);
 
 		if (open) {
 			// The control is the last thing in the card, below the rows and below
@@ -3404,6 +3698,8 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 				open.discarded = true;
 				open.stopWatching();
 				open.tr?.remove();
+				draftRow = null;
+				openDraftAt = null;
 				if (emptyRow !== null) emptyRow.hidden = false;
 				if (!said) return;
 				status.textContent = 'New row discarded';
@@ -3519,6 +3815,8 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					open,
 				);
 				open.tr = tr;
+				draftRow = tr;
+				openDraftAt = at;
 				if (emptyRow !== null) emptyRow.hidden = true;
 				// Escape anywhere in the draft takes it away; `editable.ts` has
 				// already put the field back and blurred it on the same keystroke.

@@ -18,6 +18,9 @@ export const TABLE_PAGE: ComponentPage = {
 			layoutName: 'Inventory example',
 			columns: 8,
 			documented: 'inventory',
+			// Sortable, and opened in the note's order: the reader presses the
+			// button to see the order change (`Example['sort']`).
+			sort: {},
 			samples: [
 				{
 					config: {

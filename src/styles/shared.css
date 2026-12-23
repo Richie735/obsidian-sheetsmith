@@ -133,6 +133,16 @@
 	font-size: var(--font-ui-smaller);
 }
 
+/* **Selected, both lines read the raised muted** (`docs/UI.md` §1). The app's
+   selected fill is the hover token, and the app pairs it with muted only for a
+   glyph, never for text (a label item is never selected), so muted text there
+   is the plugin's choice on a theme fill: a composed ground, as the tag fill
+   under a group chip's glyph is. Each line captures the theme's muted itself
+   (tokens.css), since a menu hangs off the body, outside every other root. */
+.menu-item.selected :is(.sheetsmith-trigger-name, .sheetsmith-trigger-reason) {
+	color: var(--sheetsmith-muted-raised);
+}
+
 /* ------------------------------------------------------------------------ *
  * The anchored panel (`ui/anchored-panel.ts`).
  *
@@ -295,6 +305,8 @@
 }
 
 .sheetsmith-panel .sheetsmith-panel-line:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -319,7 +331,9 @@
 .sheetsmith-panel .sheetsmith-panel-confirm:focus-visible,
 .sheetsmith-panel .sheetsmith-panel-cancel:focus-visible,
 .sheetsmith-panel .sheetsmith-panel-select:focus-visible,
-.sheetsmith-panel .sheetsmith-panel-input:focus-visible {
+.sheetsmith-panel .sheetsmith-panel-input:focus-visible,
+.sheetsmith-panel .sheetsmith-sort-remove:focus-visible,
+.sheetsmith-panel .sheetsmith-sort-action:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 1px;
 	/* Obsidian's own `button:focus-visible` swaps the resting shadow for a 3px
@@ -547,6 +561,105 @@
 	padding: var(--size-2-2) var(--size-2-3);
 }
 
+/* The sort panel (`components/sort-control.ts`, `docs/features/sorted-entries.md`
+   D7): one line per key, **Sort by** or **Then by**, a column and a direction in
+   the app's own selects, and an `x` that removes the line. The lead is the
+   form's label column, narrower since its two words are all it ever holds. */
+.sheetsmith-sort-lines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.sheetsmith-sort-line {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-3);
+}
+
+.sheetsmith-sort-lead {
+	flex: 0 0 auto;
+	width: 4.5em;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-panel .sheetsmith-sort-line > .sheetsmith-select-stack {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* A glyph button, the group chip's remove at the pointer minimum (§7), its
+   padding on a doubled class above the tablet rule (§2). */
+.sheetsmith-panel .sheetsmith-sort-remove {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
+	margin: 0;
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove.sheetsmith-sort-remove {
+	padding: 0;
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* **Grown under a finger**, as the group chip's remove is, and held 8px from the
+   direction select beside it: under 32px tall it is a target that small, which
+   keeps that distance from its neighbour (`legibility.md` §5). */
+@media (pointer: coarse) {
+	.sheetsmith-panel .sheetsmith-sort-remove {
+		width: 28px;
+		height: 28px;
+	}
+
+	.sheetsmith-sort-line {
+		gap: var(--size-4-2);
+	}
+}
+
+/* **Add sort** and **Clear sort**, the app's buttons whole (`docs/UI.md` §2),
+   in **Save**'s clothes (the rule beside the promote row); **Clear sort** at the
+   trailing end. */
+.sheetsmith-sort-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+/* Disabled once every sortable column is in use, by the disabled-controls rule:
+   still focusable and announced, and drawn as not answering. */
+.sheetsmith-panel .sheetsmith-sort-action[aria-disabled='true'] {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+	.sheetsmith-panel .sheetsmith-sort-action[aria-disabled='true'] {
+		opacity: 1;
+		color: GrayText;
+	}
+}
+
 /* A rule above the promote row, because it is a different question from the five
    fields over it: those say what this row does, and this says whether the layout
    should learn it. */
@@ -568,7 +681,8 @@
 
 .sheetsmith-panel .sheetsmith-panel-save,
 .sheetsmith-panel .sheetsmith-panel-confirm,
-.sheetsmith-panel .sheetsmith-panel-cancel {
+.sheetsmith-panel .sheetsmith-panel-cancel,
+.sheetsmith-panel .sheetsmith-sort-action {
 	flex: 0 0 auto;
 	font-size: var(--font-ui-smaller);
 	white-space: nowrap;
@@ -677,7 +791,13 @@
 	border-radius: var(--radius-s);
 	background: transparent;
 	box-shadow: none;
-	color: var(--text-muted);
+	/* **The theme's text for the fill it sits on**: the chip is `--tag-background`,
+	   which the theme pairs with `--tag-color`, and muted on it read 1.09:1 in
+	   ITS Theme light against a glyph's 3. The tag colour reads 3.58 there and
+	   3.56 or more in the default theme (`docs/UI.md` §1, "pick the text
+	   variable defined against whatever you mixed into"). Muted where a theme
+	   names no tag colour, as the chip's own fill falls back. */
+	color: var(--tag-color, var(--text-muted));
 	cursor: pointer;
 }
 
@@ -1094,6 +1214,8 @@
 
 @media (hover: hover) {
 	.sheetsmith-snapshots-modal .sheetsmith-snapshots-row:hover {
+		/* A composed ground: muted reads the raised muted (tokens.css). */
+		--text-muted: var(--sheetsmith-muted-raised);
 		background-color: var(--background-modifier-hover);
 	}
 }

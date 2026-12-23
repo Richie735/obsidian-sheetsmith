@@ -234,4 +234,44 @@ export const RECIPE_EXAMPLES: Readonly<Record<string, Example>> = {
 			},
 		],
 	},
+
+	/*
+	 * PF2e's Bulk ladder as a `level` column: its names sort in the order they
+	 * are written, `—` before `L` before the digits, where a text column would put
+	 * `L` after every digit. A computed column turns each step back into
+	 * arithmetic, and a card adds them up. The items are out of order in the
+	 * note, and the example starts sorted by Bulk, so the page shows the ladder.
+	 */
+	'pf2e-bulk': {
+		layoutName: 'PF2e Bulk recipe',
+		columns: 8,
+		sort: { inventory: [{ by: 'Bulk', dir: 'asc' }] },
+		samples: [
+			{
+				config: {
+					id: 'inventory',
+					type: 'table',
+					label: 'Inventory',
+					rowHeader: 'Item',
+					openRows: true,
+					columns: [
+						{ key: 'Bulk', type: 'level', input: 'select', levels: ['—', 'L', '1', '2', '3'] },
+						{ key: 'Load', type: 'computed', formula: 'if(Bulk <= 1, Bulk * 0.1, Bulk - 1)' },
+					],
+					position: { col: 1, row: 1, width: 6, height: 3 },
+				} as ComponentConfig,
+				body: [
+					'',
+					'| Item | Bulk |',
+					'|---|---|',
+					'| Chain mail | 3 |',
+					'| Signet ring | 0 |',
+					'| Longsword | 2 |',
+					'| Rope | 1 |',
+					'| Torch | 1 |',
+				].join('\n'),
+			},
+			computed('total_bulk', 'Total Bulk', 'sum(inventory, Load)', { col: 7, row: 1, width: 2, height: 1 }),
+		],
+	},
 };

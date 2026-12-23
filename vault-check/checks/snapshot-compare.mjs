@@ -104,8 +104,8 @@
 
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { clickAt, noteBytes, paneState, restorePane, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
-import { dropdownsIn, PAGE_HELPERS, readColour, shortfalls } from '../contrast.mjs';
+import { clickAt, noteBytes, paneState, restorePane, setMobileEmulation, settle, tabOf, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { dropdownsIn, isThemeMuted, PAGE_HELPERS, readColour, shortfalls } from '../contrast.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 import { sha256 } from '../vault-guard.mjs';
 import { backToNow, comparing, enterCompare, HISTORY, SNAPSHOTS_MODAL } from '../compare-drive.mjs';
@@ -1222,6 +1222,51 @@ const keepsLead = (name) =>
 	name !== null && Number.isFinite(name.gapToken) && name.gapToken > 0 && Math.abs(name.lead - name.gapToken) <= LAYOUT_UNIT && Math.abs(name.drift) <= LAYOUT_UNIT;
 
 /**
+ * The most the chevron may stand after the name's ink, cut or whole
+ * (`docs/features/snapshot-banner.md` § Phone width, item 3), in px.
+ */
+const NAME_INK_ROOM = 8;
+
+/**
+ * Whether the chevron starts after the name's ink and at most
+ * `NAME_INK_ROOM` past it: never over the ink, never a glyph of empty box
+ * away. The one spelling of that bound, at every width the check reads.
+ */
+const inkGapHolds = (name) => name !== null && name.gap >= 0 && name.gap <= NAME_INK_ROOM;
+
+/**
+ * **The cut name's fit in every theme, the compare kept open**
+ * (`view/switch-fit.ts`, "When it runs"). Each combination is switched to
+ * live, which fires `css-change` and resizes nothing, so the reading straight
+ * after the switch is the view's refit on that event and nothing else; then
+ * the view redraws (`refresh`), which fits afresh in that theme, and the two
+ * must be the same width with the chevron within 8px of the "…" in both. Then
+ * the matrix puts the found theme back, live again, and the fit must be the
+ * one the step started from. Before the refit listened for `css-change`, ITS
+ * Theme at 380px read the chevron 19.7px after the "…".
+ */
+async function expectNameFitInEveryTheme(ctx, where) {
+	const gapHolds = (name) => inkGapHolds(name) && name.truncated === true && name.fitted !== '';
+	const say = (name) => `${name?.gap}px, fitted ${name?.fitted || 'none'}`;
+	const before = await ctx.evaluate(NAME_INK_GAP);
+	ctx.log(`${where}, the name's fit as the step drew it: ${JSON.stringify(before)}`);
+	await withThemeMatrix(ctx, async (combo) => {
+		const live = await ctx.evaluate(NAME_INK_GAP);
+		await ctx.evaluate(`(() => { ${SHEET}.view.refresh(); return true; })()`);
+		await wait(300);
+		const drawn = await ctx.evaluate(NAME_INK_GAP);
+		ctx.log(`${where} ${combo.name}: after the live switch ${JSON.stringify(live)}; redrawn ${JSON.stringify(drawn)}`);
+		ctx.expect(gapHolds(live), true, `${where} ${combo.name}, switched live: the name is cut and fitted, the chevron at most ${NAME_INK_ROOM}px after its ink (${say(live)})`);
+		ctx.expect(gapHolds(drawn), true, `${where} ${combo.name}, redrawn: the chevron at most ${NAME_INK_ROOM}px after the name's ink (${say(drawn)})`);
+		ctx.expect(live?.fitted ?? null, drawn?.fitted ?? null, `${where} ${combo.name}: the refit on the switch is the width a redraw fits`);
+	});
+	const after = await ctx.evaluate(NAME_INK_GAP);
+	ctx.log(`${where}, the found theme put back live: ${JSON.stringify(after)}`);
+	ctx.expect(gapHolds(after), true, `${where}, the found theme put back live: the chevron at most ${NAME_INK_ROOM}px after the name's ink (${say(after)})`);
+	ctx.expect(after?.fitted ?? null, before?.fitted ?? null, `${where}, the found theme put back live: the fit is the one the step drew`);
+}
+
+/**
  * The accessibility tree under what `elementExpr` yields, as the app's own
  * Chromium computes it: a remote handle to the element from `Runtime.evaluate`,
  * then `Accessibility.queryAXTree` for its subtree (`role` narrows it) or
@@ -1289,10 +1334,6 @@ async function pickSnapshot(ctx, label) {
 	await wait(300);
 }
 
-/** The Tab set tab named `name`, as an expression. */
-const tabOf = (name) =>
-	`[...${ROOT}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
-
 /** Photograph the sheet's visible pane in every combination of the theme matrix. */
 async function shootThemes(ctx, name) {
 	await withThemeMatrix(ctx, async (combo) => {
@@ -1319,29 +1360,16 @@ const contrastOf = (ctx, elementExpr) =>
 	})()`);
 
 /**
- * **The theme's own `--text-muted` on an element's ground**, for a named
- * exception (`docs/BACKLOG.md`, a theme's `--text-muted` under 4.5:1): the
- * element's text colour, the variable as the element resolves it, computed to
- * a colour on a throwaway probe on the body and removed at once, and both
- * ratios on the element's ground. Null where the element is missing or a
+ * **Whether an element's text is exactly the theme's muted** (`docs/UI.md` §6:
+ * on a theme surface the bar is the theme's own pair), through
+ * `readsThemeMuted` (`contrast.mjs`). Null where the element is missing or a
  * colour does not read.
  */
-const mutedOf = (ctx, elementExpr) =>
+const themeMutedOf = (ctx, elementExpr) =>
 	ctx.evaluate(`(() => {
 		${PAGE_HELPERS}
 		const el = ${elementExpr};
-		if (!el) return null;
-		const token = getComputedStyle(el).getPropertyValue('--text-muted').trim();
-		const probe = document.body.createDiv();
-		probe.style.color = token;
-		const muted = getComputedStyle(probe).color;
-		probe.remove();
-		const color = getComputedStyle(el).color;
-		const ground = groundOf(el);
-		const fore = readColour(color);
-		const theirs = readColour(muted);
-		if (token === '' || ground === null || fore === null || theirs === null) return null;
-		return { token, color, muted, ratio: contrastRatio(fore, ground), mutedRatio: contrastRatio(theirs, ground) };
+		return el ? readsThemeMuted(el) : null;
 	})()`);
 
 export const checks = [
@@ -1712,41 +1740,37 @@ export const checks = [
 			ctx.expect(new Set(edges).size, 1, 'a marked record and an unmarked one have the same box edges');
 			/*
 			 * Every combination's readings first, then the assertions, so one
-			 * shortfall never hides the rest. **ITS Theme light is a named
-			 * exception** (`docs/BACKLOG.md`, a theme's `--text-muted` under
-			 * 4.5:1): there the theme's own muted reads 4.23:1 on a record, so
-			 * the struck text must be exactly that colour and read no lower,
-			 * which still fails a further drop or a change in what is painted.
+			 * shortfall never hides the rest. **Struck text is the theme's own
+			 * muted on the record's theme surface** (`docs/UI.md` §6, owner
+			 * ruling 2026-12-19): it must be exactly that colour and read what
+			 * that pair reads, never a floor of our own, so ITS Theme light's
+			 * 4.23:1 passes and a raised colour leaking onto the record fails.
 			 */
-			const STRUCK_EXCEPTION = { combo: 'its-light', floor: 4.23 };
 			const struckName = `(() => { const name = ${cellOf('Class features')}.querySelector('.sheetsmith-compare-struck .sheetsmith-record-name'); return name?.querySelector('input') ?? name; })()`;
 			const readings = [];
 			await withThemeMatrix(ctx, async (combo) => {
 				// The struck name's own text: muted as a placeholder is, on the record's surface.
-				const struck = await contrastOf(ctx, struckName);
-				const muted = await mutedOf(ctx, struckName);
+				const muted = await themeMutedOf(ctx, struckName);
 				const tag = await contrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-mark')`);
 				const gone = await contrastOf(ctx, `${cellOf('Class features')}.querySelector('.sheetsmith-compare-removed .sheetsmith-compare-mark')`);
-				ctx.log(`struck record text ${struck}:1, record tag text ${tag}:1, Now removed tag text ${gone}:1 (${combo.name}); muted ${JSON.stringify(muted)}`);
-				readings.push({ combo: combo.name, struck, muted, tag, gone });
+				ctx.log(`struck record text ${muted?.ratio ?? null}:1, record tag text ${tag}:1, Now removed tag text ${gone}:1 (${combo.name}); muted ${JSON.stringify(muted)}`);
+				readings.push({ combo: combo.name, muted, tag, gone });
 			});
 			ctx.expect(readings.length, 4, 'every theme combination was read');
+			ctx.expect(
+				readings.filter(({ muted }) => !isThemeMuted(muted)).map(({ combo, muted }) => `${combo} ${JSON.stringify(muted)}`),
+				[],
+				'struck record text reads exactly the theme\'s muted',
+			);
 			const missed = [];
 			const hold = (ok, what) => {
 				if (!ok) missed.push(what);
 			};
-			for (const { combo, struck, muted, tag, gone } of readings) {
-				if (combo === STRUCK_EXCEPTION.combo) {
-					hold(muted !== null && muted.color === muted.muted, `${combo} (named exception): the struck text is the theme's own --text-muted (${JSON.stringify(muted)})`);
-					hold(muted !== null && struck === muted.mutedRatio, `${combo} (named exception): the struck text reads what the theme's muted reads on that ground (${struck} against ${muted?.mutedRatio})`);
-					hold(struck !== null && struck >= STRUCK_EXCEPTION.floor, `${combo} (named exception): the struck text reads no lower than ${STRUCK_EXCEPTION.floor}:1 (${struck})`);
-				} else {
-					hold(struck !== null && struck >= 4.5, `muted struck text measures at least 4.5:1 in ${combo} (${struck})`);
-				}
+			for (const { combo, tag, gone } of readings) {
 				hold(gone !== null && gone >= 4.5, `the Now removed tag measures at least 4.5:1 on its fill in ${combo} (${gone})`);
 				hold(tag !== null && tag >= 4.5, `a record's tag measures at least 4.5:1 on its fill in ${combo} (${tag})`);
 			}
-			ctx.expect(missed, [], 'struck text and record tags in every theme combination');
+			ctx.expect(missed, [], 'record tags in every theme combination');
 			// Every record, Second wind through Indomitable, and both tags. The
 			// Record set's placed box scrolls its records inside the Book's three
 			// rows, so no one frame of the page holds all seven: the box is shot at
@@ -2190,11 +2214,11 @@ export const checks = [
 			await enterCompare(ctx);
 			// Next before Clean, since a hidden compare has no step to take.
 			for (let press = 0; press < 12; press++) {
-				if (await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') === 'true'`)) break;
+				if (await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') === 'true'`)) break;
 				await clickAt(ctx, `${ROOT}.querySelector('[aria-label="Next change"]')`, 'Next change');
 				await wait(200);
 			}
-			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'Next opened the Features tab');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') ?? null`), 'true', 'Next opened the Features tab');
 			await chooseMode(ctx, 'Clean');
 			ctx.expect((await chrome(ctx)).mode, 'Clean', 'Clean is checked');
 			// The history action is Back to now while comparing, so the window
@@ -2214,7 +2238,7 @@ export const checks = [
 			await wait(300);
 			ctx.expect((await chrome(ctx)).mode, 'Clean', 'Clean is still checked');
 			ctx.expect(await ctx.evaluate(`${ROOT}.classList.contains('sheetsmith-marks-hidden')`), true, 'the marks are still hidden');
-			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab is still the active one');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab is still the active one');
 		},
 	},
 	{
@@ -2361,11 +2385,14 @@ export const checks = [
 				ctx.expect(heard.includes('Snapshot'), true, '380: Snapshot is still read');
 				ctx.expect(lines.name?.truncated ?? null, true, 'the long name is cut at 380');
 				ctx.expect(lines.name?.fitted !== '' && lines.name?.fitted !== undefined, true, `the name column is fitted to its ellipsis (${lines.name?.fitted})`);
-				ctx.expect(lines.name !== null && lines.name.gap <= 8, true, `the chevron is at most 8px after the name's ink (${lines.name?.gap}px)`);
+				ctx.expect(inkGapHolds(lines.name), true, `the chevron is at most ${NAME_INK_ROOM}px after the name's ink (${lines.name?.gap}px)`);
 				// **A card's gap before the chevron**, carried by its margin now
 				// the block has no column gap: the date is not drawn here, so its
 				// track is 0px and nothing may stand between them but that gap.
 				ctx.expect(keepsLead(lines.name), true, `380: the chevron starts ${lines.name?.gapToken}px after the name's column (read ${lines.name ? Math.round(lines.name.lead * 1000) / 1000 : null}px, the column moving ${lines.name ? Math.round(lines.name.drift * 1000) / 1000 : null}px while read)`);
+				// The same 8px in every theme of the matrix, each switched to with
+				// the compare open, which is how a reader changes theme.
+				await expectNameFitInEveryTheme(ctx, '380');
 				// Mira has two snapshots, so the label's place holds the switch's
 				// block: its name face is what truncates, its name row is the line
 				// Back to now sits on, and its date line wraps only between parts, never before a dot
@@ -2615,7 +2642,7 @@ export const checks = [
 			await clickAt(ctx, `${LIST}.querySelectorAll('.sheetsmith-compare-list-row')[${feature}]`, listed.rows[feature].name);
 			await until(() => ctx.evaluate(`${LIST} === null`), OPEN_BOUND_MS, 'A row press did not close the list.');
 			await wait(300);
-			ctx.expect(await ctx.evaluate(`${tabOf('Features')}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab opened');
+			ctx.expect(await ctx.evaluate(`${tabOf('Features', ROOT)}?.getAttribute('aria-selected') ?? null`), 'true', 'the Features tab opened');
 			ctx.expect(await ctx.evaluate(`document.activeElement?.closest('.sheetsmith-record') != null && ${ROOT}.contains(document.activeElement)`), true, 'a record is focused');
 		},
 	},
@@ -2914,9 +2941,12 @@ export const checks = [
 				ctx.log(`narrow desktop: the cut name ${JSON.stringify(name)}; the room to the chip ${JSON.stringify(room)}`);
 				ctx.expect(name?.truncated ?? null, true, 'narrow desktop: the long name is cut');
 				ctx.expect(typeof name?.fitted === 'string' && name.fitted !== '', true, `narrow desktop: the name's column is fitted (${name?.fitted})`);
-				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `narrow desktop: the chevron is at most 8px after the name's ink (${name?.gap}px, ink ends at ${name?.ink})`);
+				ctx.expect(inkGapHolds(name), true, `narrow desktop: the chevron is at most ${NAME_INK_ROOM}px after the name's ink (${name?.gap}px, ink ends at ${name?.ink})`);
 				const r3 = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n);
 				ctx.expect(keepsLead(name), true, `narrow desktop: the chevron starts ${name?.gapToken}px after the name's column (read ${r3(name?.lead)}px, the column moving ${r3(name?.drift)}px while read)`);
+				// The same 8px in every theme, as at 380: a theme change is not a
+				// width, so the narrow desktop is as exposed as the phone.
+				await expectNameFitInEveryTheme(ctx, 'narrow desktop');
 				// The parts make up the whole room: the banner's gap, the empty
 				// box, the end padding and the tail, and nothing besides.
 				const parts = room.bannerGap + room.empty + room.switchEnd + room.tail;
@@ -2972,7 +3002,7 @@ export const checks = [
 				ctx.expect(name?.fitted ?? null, '', 'no width is fitted where the name is whole');
 				// The column gap and the chevron's overhang, 6px by the stylesheet;
 				// the same bound as the phone's, so one rule holds at both widths.
-				ctx.expect(name !== null && name.gap >= 0 && name.gap <= 8, true, `the chevron is at most 8px after the name (${name?.gap}px)`);
+				ctx.expect(inkGapHolds(name), true, `the chevron is at most ${NAME_INK_ROOM}px after the name (${name?.gap}px)`);
 				// **Where the date is wider than the name and the chevron**, it
 				// is drawn under both, across the block's three tracks: the
 				// chevron keeps a card's gap after the name, and the block ends

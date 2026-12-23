@@ -5806,7 +5806,8 @@ function npcRoster(): Sample {
  *
  * - `active`: Brown Bear in play, its body in zones: a picture, an Attacks table
  *   with an aliased link, Actions features with a usage and a list, collapsed
- *   Traits, and a Reactions block no zone owns; Wolf a 0.9.0 body; the mook empty;
+ *   Traits, and a Reactions block no zone owns; Wolf a 0.9.0 body, off and setting
+ *   an armour class; the mook empty;
  * - `none`: no form active, so the empty state, *Choosing one spends a use* and
  *   a brief of each form to press (`docs/features/stat-block-in-play-polish.md`);
  * - `none-one`: the same with Brown Bear the only form, so one brief at the
@@ -5920,6 +5921,12 @@ export function formsSamples(variant: FormsVariant = 'active'): Sample[] {
 	 * carries the form's tag like a row whose number a form set.
 	 */
 	const bandLevel = variant === 'roster-band' ? '; checks.endurance >= 1 in Prof' : '';
+	/*
+	 * A number the Wolf sets while it is off, so its closed line under Every form
+	 * says it. On `active` alone: a state that turns the Wolf on would move the
+	 * Armour class card the bear sets, which its tint and tag are measured on.
+	 */
+	const wolfArmour = variant === 'active' ? 'armour_class = 13; ' : '';
 	const mook = variant === 'mook' || variant === 'tint-error' ? 'yes' : 'no';
 	/*
 	 * Two-on with a target both forms add to, so one card is reached by two
@@ -6234,7 +6241,7 @@ export function formsSamples(variant: FormsVariant = 'active'): Sample[] {
 						`Active: ${wolf}`,
 						'HP: 11 / 11',
 						variant === 'none-long' ? 'Speed:' : 'Speed: 40 ft.',
-						`Modifiers: abilities.DEX = 2; skills.stealth >= 4${variant === 'tint-two' ? '; initiative += 2' : ''}${scoreOnly ? '; checks.CON += 2' : ''}${
+						`Modifiers: ${wolfArmour}abilities.DEX = 2; skills.stealth >= 4${variant === 'tint-two' ? '; initiative += 2' : ''}${scoreOnly ? '; checks.CON += 2' : ''}${
 							variant === 'none-long'
 								? '; abilities.STR = 3; abilities.CON = 2; skills.perception >= 5; skills.athletics >= 4; saves.DEX = 4; saves.CON = 3'
 								: ''
@@ -6836,3 +6843,223 @@ export function roundTrackSamples(): Sample[] {
 		},
 	];
 }
+
+/**
+ * The row-fill sheet: a Card set and a Group in sheet rows made taller than
+ * their children need, beside the same two setting their own rows, so the cards
+ * and the children are seen reaching the row's foot in both (SPEC §8;
+ * `harness/measure-row-fill.mjs` measures it). The shape is the one first seen
+ * on a vault sheet, where four ability cards stopped short of a Proficiency
+ * bonus card beside them.
+ *
+ * - **Row 1, the failing case.** Proficiency bonus is a derived card with its
+ *   value's pill under the number, which makes it the tallest thing in the row.
+ *   Beside it, Abilities is a Card set of four plain entries and Senses a Group
+ *   of two plain cards, both shorter than the row they sit in.
+ * - **Row 2, the control.** Saving throws is a Card set whose entries are
+ *   derived, so its own cards set the row, beside a plain Armor class. Its cards
+ *   reached the foot before the fix as well, which is what says the defect was
+ *   height not handed down, rather than something about the cards.
+ * - **Row 3, a level in.** Defenses is a Group holding a Group holding a card,
+ *   beside Movement, a vertical Card set of three that is taller than both, so
+ *   the depth-two case is in the same shot.
+ */
+export function rowFillSamples(): Sample[] {
+	const fence = (...lines: string[]) => ['```sheet', ...lines, '```'].join('\n');
+	const card = (
+		id: string,
+		label: string,
+		position: { col: number; row: number; width: number; height: number },
+		extra: Record<string, unknown> = {},
+	): ComponentConfig => ({ id, type: 'card', label, position, ...extra });
+	const entries = [
+		{ key: 'STR', name: 'Strength' },
+		{ key: 'DEX', name: 'Dexterity' },
+		{ key: 'CON', name: 'Constitution' },
+		{ key: 'WIS', name: 'Wisdom' },
+	];
+	return [
+		{
+			config: card('fill_prof', 'Proficiency bonus', { col: 1, row: 1, width: 2, height: 1 }, { derived: 'value + 2' }),
+			body: fence('value: 1'),
+		},
+		{
+			config: {
+				id: 'fill_abilities',
+				type: 'card-set',
+				label: 'Abilities',
+				position: { col: 3, row: 1, width: 6, height: 1 },
+				entries,
+				signed: false,
+			} as ComponentConfig,
+			body: fence('STR: 10', 'DEX: 16', 'CON: 14', 'WIS: 12'),
+		},
+		{
+			config: {
+				id: 'fill_senses',
+				type: 'group',
+				label: 'Senses',
+				position: { col: 9, row: 1, width: 4, height: 1 },
+				children: [
+					card('fill_perception', 'Perception', { col: 1, row: 1, width: 2, height: 1 }),
+					card('fill_insight', 'Insight', { col: 3, row: 1, width: 2, height: 1 }),
+				],
+			},
+			body: null,
+			children: { fill_perception: fence('value: 13'), fill_insight: fence('value: 11') },
+		},
+		{
+			config: {
+				id: 'fill_saves',
+				type: 'card-set',
+				label: 'Saving throws',
+				position: { col: 1, row: 2, width: 6, height: 1 },
+				entries: entries.slice(0, 3),
+				derived: 'value + 2',
+			} as ComponentConfig,
+			body: fence('STR: 0', 'DEX: 1', 'CON: 1'),
+		},
+		{
+			config: card('fill_ac', 'Armor class', { col: 7, row: 2, width: 2, height: 1 }),
+			body: fence('value: 15'),
+		},
+		{
+			config: {
+				id: 'fill_movement',
+				type: 'card-set',
+				label: 'Movement',
+				position: { col: 1, row: 3, width: 2, height: 1 },
+				direction: 'vertical',
+				entries: [
+					{ key: 'walk', name: 'Walk' },
+					{ key: 'climb', name: 'Climb' },
+					{ key: 'swim', name: 'Swim' },
+				],
+				signed: false,
+			} as ComponentConfig,
+			body: fence('walk: 30', 'climb: 15', 'swim: 15'),
+		},
+		{
+			config: {
+				id: 'fill_defenses',
+				type: 'group',
+				label: 'Defenses',
+				position: { col: 3, row: 3, width: 4, height: 1 },
+				children: [
+					{
+						id: 'fill_wards',
+						type: 'group',
+						label: 'Wards',
+						position: { col: 1, row: 1, width: 4, height: 1 },
+						children: [card('fill_ward', 'Ward', { col: 1, row: 1, width: 4, height: 1 })],
+					},
+				],
+			},
+			body: null,
+			children: { fill_ward: fence('value: 2') },
+		},
+	];
+}
+
+/**
+ * The sorted sheet (`docs/features/sorted-entries.md` § Held by looking): a Table
+ * sorted by two keys, the second under a hidden heading, beside the same Table in
+ * the note's order, and a Record set sorted, with its line, beside a grouped one
+ * sorted inside its groups. What each starts sorted by is `SORTED_KEYS`, which
+ * the harness hands its in-memory store.
+ */
+export function sortedSamples(): Sample[] {
+	const gearColumns = [
+		{ key: 'Qty', type: 'number', total: true },
+		{ key: 'Weight', type: 'number' },
+		{ key: 'Worn', type: 'toggle', hideHeading: true },
+		{ key: 'Load', type: 'level', levels: ['Light', 'Normal', 'Heavy'], input: 'select' },
+		{ key: 'Value', type: 'computed', formula: 'Qty * Weight' },
+	];
+	const gearBody = [
+		'| Item | Qty | Weight | Worn | Load |',
+		'| --- | --- | --- | --- | --- |',
+		'| Rations | 5 | 0.5 | no | 0 |',
+		'| Hempen rope | 1 | 10 | no | 1 |',
+		'| Dagger | 2 | 1 | yes | 0 |',
+		'| Shield | 1 | 6 | yes | 2 |',
+		'| Mystery box | 1 | heavy | no | 2 |',
+		'| Lantern | 1 | 2 | no | 0 |',
+	].join('\n');
+	const gear = (id: string, label: string, col: number): Sample => ({
+		config: {
+			id,
+			type: 'table',
+			label,
+			position: { col, row: 1, width: 6, height: 5 },
+			rowHeader: 'Item',
+			openRows: true,
+			columns: gearColumns,
+		} as ComponentConfig,
+		body: gearBody,
+	});
+	const record = (name: string, fence: string[]): string =>
+		[`### ${name}`, '```sheet', ...fence, '```', ''].join('\n');
+	const spells = [
+		['Fireball', '3', 'yes'],
+		['Shield', '1', 'yes'],
+		['Mage Hand', '0', 'no'],
+		['Magic Missile', '1', 'yes'],
+		['Wish', 'nine', 'no'],
+		['Light', '0', 'yes'],
+		['Sleep', '1', 'no'],
+	];
+	const spellBody = ['', ...spells.map(([name, level, prepared]) => record(name as string, [`Level: ${level}`, `Prepared: ${prepared}`]))].join(
+		'\n',
+	);
+	return [
+		gear('sorted_gear', 'Sorted gear', 1),
+		gear('unsorted_gear', 'Gear in note order', 7),
+		{
+			config: {
+				id: 'sorted_spells',
+				type: 'record-set',
+				label: 'Sorted spells',
+				position: { col: 1, row: 6, width: 6, height: 5 },
+				recordName: 'Spell',
+				fields: [
+					{ key: 'Level', type: 'number' },
+					{ key: 'Prepared', type: 'toggle' },
+				],
+			} as ComponentConfig,
+			body: spellBody,
+		},
+		{
+			config: {
+				id: 'grouped_sorted_spells',
+				type: 'record-set',
+				label: 'Spells by level',
+				position: { col: 7, row: 6, width: 6, height: 5 },
+				recordName: 'Spell',
+				groupBy: 'Level',
+				fields: [
+					{ key: 'Level', type: 'number' },
+					{ key: 'Prepared', type: 'toggle' },
+				],
+			} as ComponentConfig,
+			body: spellBody,
+		},
+	];
+}
+
+/**
+ * What the sorted sheet starts sorted by, by component id: Sorted gear by Worn,
+ * on first, then Weight, high to low; Sorted spells by Level, then Name; the
+ * grouped list by Name inside each group. Gear in note order holds none.
+ */
+export const SORTED_KEYS: Readonly<Record<string, readonly { by: string; dir: 'asc' | 'desc' }[]>> = {
+	sorted_gear: [
+		{ by: 'Worn', dir: 'desc' },
+		{ by: 'Weight', dir: 'desc' },
+	],
+	sorted_spells: [
+		{ by: 'Level', dir: 'asc' },
+		{ by: '', dir: 'asc' },
+	],
+	grouped_sorted_spells: [{ by: '', dir: 'asc' }],
+};

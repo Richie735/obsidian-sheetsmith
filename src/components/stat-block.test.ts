@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { statBlock, StatBlockConfig, StatBlockData } from './stat-block';
-import { ModifierPush, NameLabel, RenderContext } from '../types';
+import { card, CardConfig } from './card';
+import { pool, PoolConfig } from './pool';
+import { table, TableConfig } from './table';
+import { ComponentConfig, ComponentDefinition, ModifierPush, NameLabel, RenderContext } from '../types';
+import { buildSheet, ReadComponent } from '../formula/sheet';
+import { makeFieldResolver } from '../formula/resolve';
 import { nameText } from '../formula/name-label';
 import { ModifierTargetSource, publishedEntries } from '../formula/modifier-targets';
 import { closeAnchoredPanel } from '../ui/anchored-panel';
@@ -1224,7 +1229,7 @@ describe('the changes list', () => {
 		return {
 			...modifiers,
 			outcomes: (part, row) =>
-				modifiers.outcomes(part, row, '').map((outcome) => ({
+				modifiers.outcomes(part, row, '', true).map((outcome) => ({
 					...outcome,
 					targetLabel: labels[outcome.target] ?? outcome.target,
 				})),
@@ -1263,7 +1268,7 @@ describe('the changes list', () => {
 		const idle = {
 			...base,
 			outcomes: (part: string, row: Parameters<typeof base.outcomes>[1]) =>
-				base.outcomes(part, row, '').map((outcome) =>
+				base.outcomes(part, row, '', true).map((outcome) =>
 					outcome.target === 'skills.perception'
 						? { ...outcome, applies: false, suppressed: 'already higher' }
 						: outcome,
@@ -1314,7 +1319,7 @@ describe('the changes list', () => {
 			...base,
 			outcomes: (part: string, row: Parameters<typeof base.outcomes>[1]) => {
 				const typed = parseModifierPart(part);
-				if (typed.kind !== 'typed' || typed.effect.option === undefined) return base.outcomes(part, row, '');
+				if (typed.kind !== 'typed' || typed.effect.option === undefined) return base.outcomes(part, row, '', true);
 				const size = typed.effect.target === 'size';
 				return [
 					outcomeView({
@@ -1354,7 +1359,7 @@ describe('the changes list', () => {
 		const idle = {
 			...base,
 			outcomes: (part: string, row: Parameters<typeof base.outcomes>[1]) =>
-				base.outcomes(part, row, '').map((outcome) =>
+				base.outcomes(part, row, '', true).map((outcome) =>
 					outcome.target === 'armour_class'
 						? { ...outcome, applies: false, condition: false }
 						: outcome,
@@ -1604,7 +1609,7 @@ describe('a closed form in the library', () => {
 		const labelled = {
 			...modifiers,
 			outcomes: (part: string, row: Parameters<typeof modifiers.outcomes>[1]) =>
-				modifiers.outcomes(part, row, '').map((outcome) => ({
+				modifiers.outcomes(part, row, '', true).map((outcome) => ({
 					...outcome,
 					targetLabel: outcome.target === 'armour_class' ? 'Armour class' : `Skills · ${outcome.target}`,
 				})),
@@ -2716,7 +2721,7 @@ describe('the briefs with no form on', () => {
 		const labelled = {
 			...modifiers,
 			outcomes: (part: string, row: Parameters<typeof modifiers.outcomes>[1]) =>
-				modifiers.outcomes(part, row, '').map((outcome) => ({
+				modifiers.outcomes(part, row, '', true).map((outcome) => ({
 					...outcome,
 					targetLabel: outcome.target === 'armour_class' ? 'Armour class' : `Skills · ${outcome.target}`,
 				})),
@@ -2742,7 +2747,7 @@ describe('the briefs with no form on', () => {
 		const idle = {
 			...modifiers,
 			outcomes: (part: string, row: Parameters<typeof modifiers.outcomes>[1]) =>
-				modifiers.outcomes(part, row, '').map((outcome) => ({
+				modifiers.outcomes(part, row, '', true).map((outcome) => ({
 					...outcome,
 					targetLabel: outcome.target === 'armour_class' ? 'Armour class' : `Skills · ${outcome.target}`,
 					applies: false,
@@ -3117,6 +3122,334 @@ describe('the brief zone', () => {
 			statBlock.render(el, { ...SCORED, briefZone: 'score' }, null, context);
 			expect(el.querySelector('.sheetsmith-error')?.textContent).toContain('which no zone declares');
 			expect(el.querySelector('.sheetsmith-stat-block-briefs')).toBeNull();
+		});
+	});
+});
+
+/*
+ * **Through a real sheet**, never a stubbed `suppressed`: a form that is off
+ * pushes nothing, and what the modifier context then says of its parts is the
+ * whole question, which a stub answers for itself.
+ */
+describe('a form that is off, on a real sheet', () => {
+	const at = { col: 1, row: 1, width: 2, height: 1 };
+	const armourClass: CardConfig = { id: 'armour_class', type: 'card', label: 'Armor class', position: at, derived: '10 + mod.self', groups: ['defence'] };
+	const stealth: CardConfig = { id: 'stealth', type: 'card', label: 'Stealth', position: at, derived: '6 + mod.self', groups: ['odds'] };
+	/** Takes no modifiers: its formula never reads `mod.self`. */
+	const luck: CardConfig = { id: 'luck', type: 'card', label: 'Luck', position: at, derived: '3', groups: ['odds'] };
+	const size: CardConfig = {
+		id: 'size',
+		type: 'card',
+		label: 'Size',
+		position: at,
+		options: [{ value: 'Medium' }, { value: 'Large' }, { value: 'Huge' }],
+	};
+	const hp: PoolConfig = { id: 'hp', type: 'pool', label: 'HP', position: at, max: '30', hasTemp: true };
+	const skills: TableConfig = {
+		id: 'skills',
+		type: 'table',
+		label: 'Skills',
+		position: at,
+		rowHeader: 'Skill',
+		columns: [
+			{ key: 'Training', type: 'level', levels: ['Untrained', 'Proficient', 'Expertise'] },
+			{ key: 'Bonus', type: 'computed', formula: 'Training + mod.self', publish: true },
+		],
+		rows: [{ label: 'Athletics', key: 'athletics' }],
+	};
+	const gear: TableConfig = {
+		id: 'gear',
+		type: 'table',
+		label: 'Gear',
+		position: at,
+		rowHeader: 'Item',
+		openRows: true,
+		columns: [{ key: 'Modifiers', type: 'modifier' }],
+	};
+
+	/** What each form is, on or off, and the parts its modifier field holds. */
+	type Forms = Readonly<Record<string, { on: boolean; parts: string }>>;
+
+	/** The block over a sheet its forms and a worn item push at. */
+	function sheet(forms: Forms, worn = '', overrides: Partial<StatBlockConfig> = {}): HTMLElement {
+		const block: StatBlockConfig = { ...config, uses: '', ...overrides };
+		const body = [
+			'',
+			...Object.entries(forms).flatMap(([name, { on, parts }]) => [
+				`### ${name}`,
+				'```sheet',
+				`Active: ${on ? 'yes' : 'no'}`,
+				'HP: 11 / 11',
+				`Modifiers: ${parts}`,
+				'```',
+				'',
+			]),
+		].join('\n');
+		const data = read(body, block);
+		const placed: readonly [ComponentConfig, ComponentDefinition, string | null][] = [
+			[armourClass, card, null],
+			[stealth, card, null],
+			[luck, card, null],
+			[size, card, '```sheet\nvalue: Medium\n```'],
+			[hp, pool, '```sheet\ncurrent: 20\n```'],
+			[skills, table, '| Skill | Training | Bonus |\n| --- | --- | --- |\n| Athletics | 0 | |'],
+			[gear, table, `| Item | Modifiers |\n| --- | --- |\n| Ring | ${worn} |`],
+		];
+		const prepared: ReadComponent[] = placed.map(([one, component, text]) => {
+			const held = text === null ? null : component.read(text, one);
+			if (held?.ok === false) throw new Error(held.error);
+			return { config: one, component, error: null, data: held?.data ?? null };
+		});
+		const { env, modifiers } = buildSheet(
+			{
+				name: 'L',
+				components: [...placed.map(([one]) => one), block],
+				modifierTypes: ['item'],
+				modifiers: [
+					{ name: 'Hide', changes: [{ target: 'armour_class', operator: 'override', amount: '13' }, { target: 'stealth', operator: 'upgrade', amount: '9' }] },
+					{ name: 'Fur', changes: [{ target: 'armour_class', operator: 'override', amount: '13' }, { target: 'luck', operator: 'override', amount: '7' }] },
+				],
+				modifierGroups: [
+					{ name: 'defence', label: 'Defenses' },
+					{ name: 'odds', label: 'Odds' },
+				],
+			},
+			[...prepared, { config: block, component: statBlock, data, error: null }],
+		);
+		const el = document.createElement('div');
+		document.body.appendChild(el);
+		statBlock.render(el, block, data, {
+			resolved: {},
+			resolveField: makeFieldResolver(statBlock, block, data, env),
+			onChange: () => undefined,
+			modifiers,
+		});
+		if (block.exclusive !== undefined) toLibrary(el);
+		return el;
+	}
+
+	const texts = (el: HTMLElement, selector: string) =>
+		Array.from(el.querySelectorAll(selector)).map((one) => one.textContent);
+	/** The closed line of each form, in file order. */
+	const closed = (el: HTMLElement) => texts(el, '.sheetsmith-stat-block-summary');
+	/** The set numbers' and options' tiles. */
+	const tiles = (el: HTMLElement) => texts(el, '.sheetsmith-stat-block-vital-set');
+	/** The changes list's items. */
+	const changes = (el: HTMLElement) => texts(el, '.sheetsmith-stat-block-change-item');
+	const idle = (el: HTMLElement) => el.querySelectorAll('.sheetsmith-stat-block-change-idle').length;
+
+	it('says the number it sets on its closed line while off, with nothing on and with another form on', () => {
+		const wolf = { on: false, parts: 'armour_class = 13' };
+		expect(closed(sheet({ Wolf: wolf }))).toEqual(['HP 11/11 · Armor class 13']);
+		document.body.replaceChildren();
+		const el = sheet({ Bear: { on: true, parts: 'armour_class = 18' }, Wolf: wolf });
+		expect(closed(el)).toEqual(['HP 11/11 · Armor class 18', 'HP 11/11 · Armor class 13']);
+	});
+
+	it('says what it would change with no reason about another modifier, whatever is active', () => {
+		const wolf = { on: false, parts: 'armour_class = 13; stealth >= 4; armour_class += 1 as item' };
+		for (const worn of ['', 'armour_class = 18; armour_class += 2 as item; stealth >= 9']) {
+			const el = sheet({ Wolf: wolf }, worn);
+			expect(tiles(el)).toEqual(['Armor class13']);
+			expect(changes(el)).toEqual(['Stealth at least 4', 'Armor class item +1']);
+			expect(idle(el)).toBe(0);
+			document.body.replaceChildren();
+		}
+	});
+
+	it('says a level, an option, temporary points and a group\'s change the same way', () => {
+		const wolf = {
+			on: false,
+			parts: 'skills.athletics >= 1 in Training; size = option: Large; hp.temp >= 5; @defence += 1 as item',
+		};
+		for (const worn of [
+			'',
+			'skills.athletics >= 2 in Training; size = option: Huge; hp.temp >= 9; armour_class += 2 as item',
+			// Each lookup an error, which another row's part caused.
+			'skills.athletics >= nowhere in Training; size += option: Huge; hp.temp >= nowhere; armour_class += nowhere',
+		]) {
+			const el = sheet({ Wolf: wolf }, worn);
+			expect(tiles(el)).toEqual(['SizeLarge']);
+			expect(closed(el)).toEqual(['HP 11/11 · Size Large']);
+			expect(changes(el)).toEqual([
+				'Athletics · Training at least Proficient',
+				'Temporary grants 5',
+				'Defenses item +1',
+			]);
+			expect(idle(el)).toBe(0);
+			document.body.replaceChildren();
+		}
+	});
+
+	it('keeps every reason that is about the part itself', () => {
+		const el = sheet({
+			Wolf: { on: false, parts: 'luck = 7; armour_class = 13 when false; stealth >= ; stealth += 0; size = option: Vast; Lost charm' },
+		});
+		expect(tiles(el)).toEqual([
+			'Luck7 (Luck does not take modifiers, so nothing changes. Its own formula has to ask for them, which is a layout edit.)',
+			'Armor class13 (its condition does not hold now)',
+		]);
+		expect(changes(el)).toEqual([
+			'Stealth sets a floor (it needs an amount.)',
+			'Stealth 0 (it adds nothing)',
+			expect.stringMatching(/^Size sets to Vast \(.*Vast.*\)$/),
+			'Lost charm',
+		]);
+		expect(idle(el)).toBe(6);
+		expect(closed(el)).toEqual(['HP 11/11']);
+	});
+
+	it('leaves a form that is on beaten by a higher override its reason, and off its closed line', () => {
+		const el = sheet({ Bear: { on: true, parts: 'armour_class = 13; stealth >= 4' } }, 'armour_class = 18');
+		expect(tiles(el)).toEqual(['Armor class13 (a higher override applies)']);
+		expect(changes(el)).toEqual(['Stealth at least 4 (already higher)']);
+		expect(closed(el)).toEqual(['HP 11/11']);
+	});
+
+	it('leaves two forms on by hand each its verdict against the other', () => {
+		const el = sheet({
+			Bear: { on: true, parts: 'armour_class = 18' },
+			Wolf: { on: true, parts: 'armour_class = 13' },
+		});
+		expect(tiles(el)).toEqual(['Armor class18', 'Armor class13 (a higher override applies)']);
+	});
+
+	it('leaves a block with no picker its reasons, since every record pushes', () => {
+		const el = sheet(
+			{ Hawk: { on: false, parts: 'armour_class = 18' }, Owl: { on: false, parts: 'armour_class = 13' } },
+			'',
+			{ exclusive: undefined },
+		);
+		expect(tiles(el)).toEqual(['Armor class18', 'Armor class13 (a higher override applies)']);
+	});
+
+	describe('its glyph', () => {
+		const glyphOf = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.sheetsmith-record-modifier') as HTMLButtonElement;
+		const iconOf = (el: Element) => el.querySelector<HTMLElement>('[data-icon]')?.dataset.icon;
+		/** The glyph's mark, its words and its panel's one line. */
+		function said(el: HTMLElement) {
+			const glyph = glyphOf(el);
+			glyph.click();
+			const line = document.querySelector('.sheetsmith-panel-line') as HTMLElement;
+			return {
+				icon: iconOf(glyph),
+				name: glyph.getAttribute('aria-label'),
+				title: glyph.title,
+				line: line.getAttribute('aria-label'),
+				lineIcon: iconOf(line),
+				why: document.querySelector('.sheetsmith-panel-why')?.textContent ?? null,
+			};
+		}
+
+		it.each([
+			['a set', 'armour_class = 13', 'Armor class — sets to 13'],
+			['a level', 'skills.athletics >= 1 in Training', 'Skills · Athletics · Training — at least Proficient'],
+			['an option', 'size = option: Large', 'Size — sets to Large'],
+			['temporary points', 'hp.temp >= 5', 'HP · Temporary — grants 5'],
+		])('changes nothing and gives no reason, for %s', (_, parts, words) => {
+			expect(said(sheet({ Wolf: { on: false, parts } }))).toEqual({
+				icon: 'zap-off',
+				name: `Edit changes. Wolf Modifiers: ${words}, changes nothing`,
+				title: `${words} (changes nothing)`,
+				line: `${words}, changes nothing`,
+				lineIcon: 'zap-off',
+				why: null,
+			});
+		});
+
+		it('says how far a group\'s change reaches, and that nothing changes now', () => {
+			expect(said(sheet({ Wolf: { on: false, parts: '@defence += 1' } }))).toMatchObject({
+				icon: 'zap-off',
+				title: 'Defenses — +1 (changes nothing)\nReaches 1 value',
+				line: 'Defenses — +1, Reaches 1 value, changes nothing',
+				why: 'Reaches 1 value',
+			});
+		});
+
+		it.each([
+			[false, 'HP > 5', 'Only while HP > 5', true],
+			[false, 'HP > 50', 'Only while HP > 50, which does not hold now', false],
+			[true, 'HP > 5', 'Only while HP > 5, which holds now', false],
+			[true, 'HP > 50', 'Only while HP > 50, which does not hold now', false],
+		])('says a condition holds only where the change it governs is made: on %s, %s', (on, when, line, idle) => {
+			const clause = idle ? ' (changes nothing)' : '';
+			expect(said(sheet({ Wolf: { on, parts: `armour_class = 13 when ${when}` } }))).toMatchObject({
+				icon: on && when === 'HP > 5' ? 'zap' : 'zap-off',
+				title: `Armor class — sets to 13${clause}\n${line}`,
+				line: `Armor class — sets to 13, ${line}${idle ? ', changes nothing' : ''}`,
+				why: line,
+			});
+			closeAnchoredPanel();
+			document.body.replaceChildren();
+			expect(said(sheet({ Wolf: { on, parts: `@defence += 1 when ${when}` } })).title).toBe(
+				`Defenses — +1${clause}\nReaches 1 value, ${line.replace('Only', 'only')}`,
+			);
+		});
+
+		it('gives a group\'s member that refuses its own reason, and not the others', () => {
+			const parts = '@odds += 1';
+			const refusal =
+				'Not Luck: Luck does not take modifiers, so nothing changes. Its own formula has to ask for them, which is a layout edit.';
+			const off = sheet({ Wolf: { on: false, parts } });
+			expect(changes(off)).toEqual(['Odds +1']);
+			expect(said(off)).toMatchObject({ icon: 'zap-off', title: `Odds — +1 (changes nothing)\nReaches 1 of 2 values. ${refusal}` });
+			closeAnchoredPanel();
+			document.body.replaceChildren();
+			expect(said(sheet({ Wolf: { on: true, parts } }))).toMatchObject({
+				icon: 'zap',
+				title: `Odds — +1\nChanges 1 of 2 values. ${refusal}`,
+			});
+		});
+
+		it('says once that a named modifier changes nothing, however many changes it holds', () => {
+			expect(said(sheet({ Wolf: { on: false, parts: 'Hide' } }))).toMatchObject({
+				title: 'Armor class — sets to 13 (changes nothing)\nStealth — at least 9 (changes nothing)',
+				line: 'Hide · Armor class — sets to 13, Stealth — at least 9, changes nothing',
+				lineIcon: 'zap-off',
+				why: null,
+			});
+			closeAnchoredPanel();
+			document.body.replaceChildren();
+			// One change refused on its own account, so the part still changes nothing.
+			const { line } = said(sheet({ Wolf: { on: false, parts: 'Fur' } }));
+			expect(line).toMatch(/^Fur · Armor class — sets to 13, Luck — sets to 7, Not applied: Luck does not take modifiers, .+, changes nothing$/);
+		});
+
+		it('leaves a form that is on its words, applying, beaten or half beaten', () => {
+			const on = (parts: string, worn: string) => {
+				closeAnchoredPanel();
+				document.body.replaceChildren();
+				return said(sheet({ Wolf: { on: true, parts } }, worn));
+			};
+			expect(on('armour_class = 13', '')).toEqual({
+				icon: 'zap',
+				name: 'Edit changes. Wolf Modifiers: Armor class — sets to 13',
+				title: 'Armor class — sets to 13',
+				line: 'Armor class — sets to 13',
+				lineIcon: 'zap',
+				why: null,
+			});
+			expect(on('armour_class = 13', 'armour_class = 18')).toEqual({
+				icon: 'zap-off',
+				name: 'Edit changes. Wolf Modifiers: Armor class — sets to 13, changes nothing',
+				title: 'Armor class — sets to 13\nNot applied: a higher override applies',
+				line: 'Armor class — sets to 13, Not applied: a higher override applies',
+				lineIcon: 'zap-off',
+				why: 'Not applied: a higher override applies',
+			});
+			expect(on('Hide', 'armour_class = 18')).toMatchObject({
+				title: 'Armor class — sets to 13 (changes nothing)\nStealth — at least 9',
+				line: 'Hide · Armor class — sets to 13, Not applied: a higher override applies, Stealth — at least 9',
+				lineIcon: 'zap',
+			});
+		});
+
+		it('is a bolt again once the form is on', () => {
+			expect(said(sheet({ Wolf: { on: true, parts: 'armour_class = 13' } }))).toMatchObject({
+				icon: 'zap',
+				name: 'Edit changes. Wolf Modifiers: Armor class — sets to 13',
+				lineIcon: 'zap',
+			});
 		});
 	});
 });

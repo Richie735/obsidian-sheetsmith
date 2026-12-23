@@ -749,6 +749,16 @@ function isOn(config: StatBlockConfig, record: RecordEntry): boolean {
 	return record.error === null && isFlagSet(record.fields[field.key] ?? '');
 }
 
+/**
+ * Whether this record's modifiers are pushed: one whose fence reads, and, where
+ * a toggle is exclusive, only one that is on. **The one answer `scopeModifiers` and the
+ * render both read**, so what a form says of its changes cannot disagree with
+ * what it pushed.
+ */
+function pushesModifiers(config: StatBlockConfig, record: RecordEntry): boolean {
+	return record.error === null && (exclusiveField(config) === null || isOn(config, record));
+}
+
 /** The stored uses count as a number, or null where the note holds none or text. */
 function storedUses(data: StatBlockData | null): number | null {
 	const raw = (data?.uses ?? '').trim();
@@ -1101,8 +1111,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 		return (resolve) => {
 			const pushes: ModifierPush[] = [];
 			for (const record of records) {
-				if (record.error !== null) continue;
-				if (gated && !isOn(config, record)) continue;
+				if (!pushesModifiers(config, record)) continue;
 				let row: RowValues | null = null;
 				for (const field of enrolling) {
 					// The accent is written as absence, which is every push before this.
@@ -1841,9 +1850,9 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			return {
 				at,
 				named: recordLabel(record.name, noun),
-				// What the form changes, in In play's words and without In play's
-				// reasons: a form that is off pushes nothing, so every change would
-				// read as not applying, which says nothing about choosing it.
+				// What the form changes, in In play's words and without its reasons:
+				// one that is off has none about another modifier, and one of its own,
+				// such as a condition not holding, is the open form's to say.
 				// Grouped and led as the open list leads them, so the ability's CON
 				// and the save's CON read apart here too, on one line.
 				changes: changeLines(allChanges(record))
@@ -2330,10 +2339,11 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 		function formChanges(field: RecordField, record: StatBlockEntry): FormChange[] {
 			const raw = record.fields[field.key] ?? '';
 			const values = (): RowValues => recordValues(config.fields, noun, record, context.resolveField);
+			const pushed = pushesModifiers(config, record);
 			const said: FormChange[] = [];
 			let held: RowValues | null = null;
 			for (const part of cellParts(raw)) {
-				const outcomes = context.modifiers?.outcomes(part, (held ??= values()), config.label) ?? [];
+				const outcomes = context.modifiers?.outcomes(part, (held ??= values()), config.label, pushed) ?? [];
 				if (outcomes.length === 0) {
 					said.push({ group: part, lead: null, ownWord: false, label: part, text: part, applies: true, why: null, vital: false });
 					continue;
@@ -2345,6 +2355,8 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 					 * so the difference survives forced colors and a reader not seeing
 					 * colour: the stacking rule's own reason, the one the breakdown and
 					 * the form give (`already higher`), or the condition not holding.
+					 * A form that is off pushed nothing, so it has only the reasons
+					 * that are about the part itself.
 					 */
 					const why = outcome.applies
 						? null
@@ -2362,7 +2374,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 						...(caption !== null && usesShort(caption) ? { labelTitle: nameText(caption, 'full') } : {}),
 						text: option ?? (vital ? String(outcome.amount) : item.text),
 						...(vital || item.title === undefined ? {} : { title: item.title }),
-						applies: outcome.applies,
+						applies: outcome.applies || outcome.unpushed === true,
 						why,
 						vital,
 					});
@@ -2420,7 +2432,14 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 				glyphCell,
 				into,
 				controls,
-				{ raw, named, fieldName: fieldLabel(field), panelKey: `${config.id}:${at}:${field.key}`, values },
+				{
+					raw,
+					named,
+					fieldName: fieldLabel(field),
+					panelKey: `${config.id}:${at}:${field.key}`,
+					values,
+					pushed: pushesModifiers(config, record),
+				},
 				(next) => context.onChange({ records: { [at]: { fields: { [field.key]: next } } } }),
 			);
 			if (editing) labelGlyph(glyphCell);
@@ -2646,6 +2665,11 @@ interface FormChange {
 	text: string;
 	/** The item at full width, where `text` drew an author's short. */
 	title?: string;
+	/**
+	 * Whether it reads as a change the form makes, at full strength: one that is
+	 * applying, or one only its form's being off stops, since a form that is off
+	 * says what it would change.
+	 */
 	applies: boolean;
 	/** Why it is not applying, in words, or null. */
 	why: string | null;
@@ -2700,10 +2724,11 @@ function labelGlyph(cell: HTMLElement): void {
 /**
  * A closed form's vitals on one line, **mirroring its tiles in their order**:
  * each number field as the layout declares them — a ceilinged one as
- * `HP 22/34` — then each `=` the form sets on a component's single number that
- * applies, `Armour class 11`, so the library can be scanned without opening
- * each form. A text field, a toggle, and a set number that is not applying are
- * left to the open form, which can say them in full.
+ * `HP 22/34` — then each `=` the form sets on a component's single number,
+ * `Armour class 11`, so the library can be scanned without opening each form. A
+ * form that is off says the number it would set. A text field, a toggle, and a
+ * set number something is stopping are left to the open form, which can say them
+ * in full.
  */
 function vitalsSummary(
 	fields: readonly RecordField[],

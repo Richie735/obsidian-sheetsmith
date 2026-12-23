@@ -23,8 +23,11 @@ import './demo.css';
 import { Platform } from 'obsidian';
 import { drawSheet } from '../../../../src/standalone/draw';
 import { readSections } from '../../../../src/standalone/sections';
+import { walkLayout } from '../../../../src/view/grid-cells';
 import { createHeadlineFit, resizeObserverOf } from '../../../../src/view/headline-fit';
 import { capturePosture, restorePosture } from '../../../../src/view/sheet-posture';
+import { seededSortStorage, SortStore } from '../../../../src/view/sort-store';
+import { ReaderPosture } from '../../../../src/view/reader-posture';
 import { exampleNamed } from '../../../samples';
 import type { Example } from '../../../samples/example';
 import type { RenderContext } from '../../../../src/types';
@@ -106,7 +109,16 @@ export function pictureResource(
 /** The reader's place a component asks the view to hold, and the callbacks that move it. */
 type Posture = Pick<
 	RenderContext,
-	'activeTab' | 'onActivateTab' | 'openRecords' | 'onToggleRecord' | 'collapsedGroups' | 'onToggleGroup'
+	| 'activeTab'
+	| 'onActivateTab'
+	| 'openRecords'
+	| 'onToggleRecord'
+	| 'collapsedGroups'
+	| 'onToggleGroup'
+	| 'heldEntry'
+	| 'onHoldEntry'
+	| 'placementNotice'
+	| 'onPlacementNotice'
 >;
 
 /**
@@ -124,6 +136,8 @@ export function readerPosture(): (id: string) => Posture {
 	const activeTab = new Map<string, number>();
 	const openRecords = new Map<string, Set<number>>();
 	const collapsedGroups = new Map<string, Set<string>>();
+	// The sorted-list pairs are the views' own (D10, D11), not a copy.
+	const sortedEntries = new ReaderPosture();
 	/** A held set with one member added or taken away. */
 	const toggle = <T>(held: Map<string, Set<T>>, id: string, member: T, on: boolean): void => {
 		const set = held.get(id) ?? new Set<T>();
@@ -138,7 +152,26 @@ export function readerPosture(): (id: string) => Posture {
 		onToggleRecord: (index: number, open: boolean) => toggle(openRecords, id, index, open),
 		collapsedGroups: [...(collapsedGroups.get(id) ?? [])],
 		onToggleGroup: (key: string, collapsed: boolean) => toggle(collapsedGroups, id, key, collapsed),
+		...sortedEntries.sortedEntriesFor(id),
 	});
+}
+
+/** The sort pair a component's context carries, or nothing. */
+type Sorting = Pick<RenderContext, 'sortKeys' | 'onSort'>;
+
+/**
+ * The reader's sort on an example that offers one (`Example['sort']`), held in
+ * memory for the page's life, starting from the keys the example names: the
+ * sheet view's own store over a storage that keeps nothing, so a reload starts
+ * from the note's order again (`docs/features/sorted-entries.md` D14). An
+ * example that offers none gets no pair, and so no button.
+ */
+export function exampleSort(example: Example): (id: string) => Sorting {
+	const keys = example.sort;
+	if (keys === undefined) return () => ({});
+	const store = new SortStore(seededSortStorage(example.layoutName, keys));
+	const ids = (): string[] => walkLayout(layoutOf(example).components).map((entry) => entry.config.id);
+	return (id) => store.contextFor(example.layoutName, id, ids);
 }
 
 /**
@@ -168,6 +201,7 @@ export function mountExample(
 	const headlineFit = createHeadlineFit(resizeObserverOf(sheet));
 	const resource = pictureResource(example.pictures, withBase);
 	const posture = readerPosture();
+	const sorting = exampleSort(example);
 
 	const disclosure = noteHost.createEl('details');
 	disclosure.createEl('summary', { text: 'What the note holds now' });
@@ -186,7 +220,7 @@ export function mountExample(
 			bodies,
 			headlineFit,
 			redraw: draw,
-			extras: ({ config }) => ({ resource, ...posture(config.id) }),
+			extras: ({ config }) => ({ resource, ...posture(config.id), ...sorting(config.id) }),
 		});
 		if (focus !== null) restorePosture(root, focus);
 		noteCode.setText(noteText(example, bodies));

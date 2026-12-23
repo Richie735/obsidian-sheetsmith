@@ -22,6 +22,9 @@ export const RECORD_SET_PAGE: ComponentPage = {
 			columns: 8,
 			triggers: ['Short rest', 'Long rest'],
 			documented: 'features',
+			// Sortable, and opened in the note's order: the reader presses the
+			// button to see the order change (`Example['sort']`).
+			sort: {},
 			samples: [
 				{
 					config: {

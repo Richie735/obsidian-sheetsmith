@@ -41,8 +41,8 @@
  * the native-menus setting and never writes it.
  */
 
-import { PAGE_HELPERS } from '../contrast.mjs';
-import { clickAt, inComponent, noteBytes, press, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { isThemeMuted, PAGE_HELPERS } from '../contrast.mjs';
+import { clickAt, inComponent, noteBytes, press, settle, tabOf, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
 import { combinations, shotName, THEMES, withThemeMatrix } from '../theme-matrix.mjs';
 import { backToNow, enterCompare, SNAPSHOTS_MODAL } from '../compare-drive.mjs';
 import { apply, APPLY, confirmation, MODAL, REASON, stored, TRIGGERS, undo, UNDO } from '../trigger-drive.mjs';
@@ -158,8 +158,8 @@ const closeOwn = (ctx) => ctx.evaluate(`${HANDLE}?.leaf?.detach(); delete ${HAND
 
 /**
  * The menu's unbound name and reason against the surface under them, off
- * computed styles: their colours, `--text-muted` as the item resolves it, and
- * each ratio on the item's ground.
+ * computed styles: each one's `readsThemeMuted` reading (`contrast.mjs`), so
+ * "is the theme's muted" is read as every check reads it, and their sizes.
  */
 const unboundReading = (ctx) =>
 	ctx.evaluate(`(() => {
@@ -168,24 +168,11 @@ const unboundReading = (ctx) =>
 		if (!item) return null;
 		const name = item.querySelector('.sheetsmith-trigger-name');
 		const reason = item.querySelector('.sheetsmith-trigger-reason');
-		const probe = document.createElement('span');
-		probe.style.color = 'var(--text-muted)';
-		item.appendChild(probe);
-		const muted = getComputedStyle(probe).color;
-		probe.remove();
-		const ratio = (el) => {
-			const ground = groundOf(el);
-			const fore = readColour(getComputedStyle(el).color);
-			return ground === null || fore === null ? null : contrastRatio(fore, ground);
-		};
 		return {
-			muted,
-			name: getComputedStyle(name).color,
-			reason: getComputedStyle(reason).color,
+			name: readsThemeMuted(name),
+			reason: readsThemeMuted(reason),
 			nameSize: getComputedStyle(name).fontSize,
 			reasonSize: getComputedStyle(reason).fontSize,
-			nameRatio: ratio(name),
-			reasonRatio: ratio(reason),
 		};
 	})()`);
 
@@ -286,12 +273,12 @@ export const checks = [
 					ctx.log(`shot ${item}`);
 					const reading = await unboundReading(ctx);
 					ctx.log(`${combo.name} Unbound: ${JSON.stringify(reading)}`);
-					ctx.expect([reading.name, reading.reason], [reading.muted, reading.muted], `${combo.name}: the name and the reason are both --text-muted`);
+					ctx.expect([isThemeMuted(reading.name), isThemeMuted(reading.reason)], [true, true], `${combo.name}: the name and the reason both read the theme's muted, at its ratio`);
 					ctx.expect(parseFloat(reading.reasonSize) < parseFloat(reading.nameSize), true, `${combo.name}: the reason is smaller than the name`);
 					// The bar is the default theme's (§ Seen); a community theme's
-					// `--text-muted` is logged, its own business (`docs/BACKLOG.md`).
+					// `--text-muted` is the theme's own pair (`docs/UI.md` §6), logged.
 					if (combo.theme === 'default') {
-						ctx.expect((reading.nameRatio ?? 0) >= 4.5 && (reading.reasonRatio ?? 0) >= 4.5, true, `${combo.name}: both read at 4.5:1 or better (${reading.nameRatio}, ${reading.reasonRatio})`);
+						ctx.expect((reading.name?.ratio ?? 0) >= 4.5 && (reading.reason?.ratio ?? 0) >= 4.5, true, `${combo.name}: both read at 4.5:1 or better (${reading.name?.ratio}, ${reading.reason?.ratio})`);
 					}
 				});
 			} finally {
@@ -440,15 +427,13 @@ export const checks = [
 	{
 		name: 'Downtime, with Main showing: resets Healing clock and Coin on the unopened tab',
 		async run(ctx) {
-			const tab = (name) =>
-				`[...${ROOT}.querySelectorAll('.sheetsmith-tabset-tab')].find((tab) => tab.textContent.trim() === ${JSON.stringify(name)})`;
-			ctx.expect(await ctx.evaluate(`${tab('Main')}?.getAttribute('aria-selected')`), 'true', 'Main is the tab showing');
+			ctx.expect(await ctx.evaluate(`${tabOf('Main', ROOT)}?.getAttribute('aria-selected')`), 'true', 'Main is the tab showing');
 			const asked = await choose(ctx, 'Downtime');
 			ctx.expect(asked.includes('Healing clock') && asked.includes('Coin'), true, `the confirmation lists Healing clock and Coin (${asked})`);
 			await apply(ctx);
 			ctx.expect([stored(ctx, 'Healing clock', 'value'), stored(ctx, 'Coin', 'value')], ['0', '0'], 'both read 0 on disk');
-			await clickAt(ctx, tab('Downtime'), 'the Downtime tab');
-			await until(() => ctx.evaluate(`${tab('Downtime')}?.getAttribute('aria-selected') === 'true'`), OPEN_BOUND_MS, 'The Downtime tab did not open.');
+			await clickAt(ctx, tabOf('Downtime', ROOT), 'the Downtime tab');
+			await until(() => ctx.evaluate(`${tabOf('Downtime', ROOT)}?.getAttribute('aria-selected') === 'true'`), OPEN_BOUND_MS, 'The Downtime tab did not open.');
 			const shown = await until(
 				() => inComponent(ctx, 'Coin', `return component?.closest('[inert]') === null ? component.querySelector('[aria-valuenow]')?.getAttribute('aria-valuenow') ?? null : null;`),
 				OPEN_BOUND_MS,

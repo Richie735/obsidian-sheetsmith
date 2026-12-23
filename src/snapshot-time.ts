@@ -12,12 +12,34 @@
 import { moment } from 'obsidian';
 import { TAKEN_FORMAT } from './parse/snapshot';
 
+/** What this module reads off a moment. */
+interface ReadMoment {
+	isValid(): boolean;
+	format(pattern: string): string;
+	fromNow(): string;
+}
+
+/**
+ * The app's moment, typed here rather than by its own declarations.
+ *
+ * **The cast looks redundant and is not.** Obsidian's plugin review lints this
+ * file where `moment` types as `any`, and reported every call through it as
+ * unsafe on 0.13.0. Its types do resolve in this repository, so `npm run lint`
+ * passes without the cast and only the next review would say so. An
+ * `eslint-disable` was no way out: the review does not run this configuration.
+ */
+const momentFrom = moment as unknown as (
+	from: Date | string,
+	format?: string,
+	strict?: boolean,
+) => ReadMoment;
+
 /** How much of the date is spelled: in full, or with the month shortened. */
 export type TimeLength = 'long' | 'short';
 
 /** A time for a reader, from a `Date` or a stored stamp; null where the stamp does not read. */
 export function readableTime(taken: Date | string, length: TimeLength = 'long'): string | null {
-	const at = taken instanceof Date ? moment(taken) : moment(taken, TAKEN_FORMAT, true);
+	const at = taken instanceof Date ? momentFrom(taken) : momentFrom(taken, TAKEN_FORMAT, true);
 	return at.isValid() ? at.format(length === 'long' ? 'LL, LT' : 'll, LT') : null;
 }
 
@@ -27,8 +49,8 @@ export function readableTime(taken: Date | string, length: TimeLength = 'long'):
  * the stamp is missing or does not read, which is the list's own fallback.
  */
 export function monthOf(taken: string | null, created: number): string {
-	const stamped = taken === null ? null : moment(taken, TAKEN_FORMAT, true);
-	const at = stamped?.isValid() ? stamped : moment(new Date(created));
+	const stamped = taken === null ? null : momentFrom(taken, TAKEN_FORMAT, true);
+	const at = stamped?.isValid() ? stamped : momentFrom(new Date(created));
 	return at.format('MMMM YYYY');
 }
 
@@ -40,6 +62,6 @@ export function monthOf(taken: string | null, created: number): string {
  */
 export function snapshotAge(taken: string | undefined): string | null {
 	if (taken === undefined) return null;
-	const at = moment(taken, TAKEN_FORMAT, true);
+	const at = momentFrom(taken, TAKEN_FORMAT, true);
 	return at.isValid() ? at.fromNow() : null;
 }

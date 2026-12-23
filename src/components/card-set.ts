@@ -355,6 +355,12 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 
 	render(container, config, data, context): void {
 		container.replaceChildren();
+		// The box this set was placed in becomes a column the strip can take the
+		// rest of, so the cards reach the cell's foot when a neighbour makes the
+		// row taller than they need (SPEC §8). A class on the container, as an
+		// open Table stamps one, because the strip is not the container's only
+		// child: the label sits above it.
+		container.classList.add('sheetsmith-card-set-host');
 
 		// Legacy layouts carried sizing inside align ('stretch' meant fill,
 		// any alignment meant fixed); an explicit sizing wins when present.

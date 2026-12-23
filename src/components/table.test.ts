@@ -29,6 +29,9 @@ import { sampleOf } from '../test/sample';
 import { hoverClip, setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
 import { escapeHeardAfter } from '../test/escape';
+import { capturePosture, restorePosture } from '../view/sheet-posture';
+import { ReaderPosture } from '../view/reader-posture';
+import type { PlacementNotice, SortKey } from '../types';
 
 /** The slot lookup of one walk, which is what these cases ask about. */
 const slotsOf = (...args: Parameters<typeof buildModifierTables>) => buildModifierTables(...args).slots;
@@ -4945,6 +4948,25 @@ describe('table renders a modifier cell', () => {
 		expect(button.getAttribute('title')).toBe('Armour class — sets to 18');
 	});
 
+	it('pushes every row, so a beaten modifier keeps its reason and nothing more', () => {
+		const { button, lines: read } = opened('Plate armour', {
+			modifiers: modifierContext({
+				definitions: [RING, PLATE],
+				// As the sheet answers it: a row that did not push has no reason.
+				outcomes: (_part, _row, _source, pushed) => [
+					named(PLATE, {
+						applies: false,
+						amount: 18,
+						...(pushed ? { suppressed: 'a higher override applies' } : { unpushed: true }),
+					}),
+				],
+			}),
+		});
+		expect(button.getAttribute('aria-label')).toBe('Ring Modifiers: Plate armour, changes nothing');
+		expect(button.getAttribute('title')).toBe('Armour class — sets to 18\nNot applied: a higher override applies');
+		expect(read()[0]?.name).toBe('Plate armour · Armour class — sets to 18, Not applied: a higher override applies');
+	});
+
 	it('summarises several in the title, marking the line that changes nothing', () => {
 		// One line each, with the reason left to the popup and the fact of it
 		// inline, so the block stays bounded however many the row applies.
@@ -7967,5 +7989,735 @@ describe('compare with a snapshot (docs/features/snapshot-compare.md)', () => {
 		const el = render(stored(BODY));
 		expect(el.querySelectorAll('[data-sheetsmith-compare-part="column:bonus"]').length).toBeGreaterThan(1);
 		expect(el.querySelector('[data-sheetsmith-compare-part="row:perception"]')).not.toBeNull();
+	});
+});
+
+
+/*
+ * A reader's sort (`docs/features/sorted-entries.md`). Display only: every
+ * action below must still write the row it was drawn for, the note's order
+ * never changes, and a row the reader has just added stays last until they
+ * leave it.
+ */
+describe('a sorted table', () => {
+	const gear: TableConfig = {
+		id: 'gear',
+		type: 'table',
+		label: 'Gear',
+		position: { col: 1, row: 1, width: 12, height: 5 },
+		rowHeader: 'Item',
+		openRows: true,
+		rows: [{ label: 'Rations' }],
+		columns: [
+			{ key: 'Qty', type: 'number', total: true },
+			{ key: 'Weight', type: 'number' },
+			{ key: 'Bulk', type: 'text' },
+			{ key: 'Worn', type: 'toggle', hideHeading: true },
+			{ key: 'Load', type: 'level', levels: ['Light', 'Normal', 'Heavy'] },
+			{ key: 'Value', type: 'computed', formula: 'Qty * Weight' },
+			{ key: 'Mods', type: 'modifier', hideHeading: true },
+		],
+	};
+	// Note order: Rations (declared, at 0), Rope (1), Dagger (2), Shield (3).
+	const GEAR = `
+| Item | Qty | Weight | Bulk | Worn | Load | Mods |
+|---|---|---|---|---|---|---|
+| Rations | 5 | 0.5 | L | no | 0 |  |
+| Rope | 1 | 10 | 1 | no | 1 |  |
+| Dagger | 2 | 1 | L | yes | 0 |  |
+| Shield | 1 | 6 | 1 | yes | 2 | Ring of Protection |
+`;
+	/** Drawn: Rope (at 1), Shield (at 3), Dagger (at 2), Rations (at 0). */
+	const BY_WEIGHT: SortKey[] = [{ by: 'Weight', dir: 'desc' }];
+	/** Drawn: Dagger, Rations, Rope, Shield. */
+	const BY_NAME: SortKey[] = [{ by: '', dir: 'asc' }];
+
+	/** One task, for what fires after a press or a render has finished. */
+	const tick = () => new Promise<void>((done) => window.setTimeout(done, 0));
+
+	afterEach(() => {
+		closeAnchoredPanel();
+		document.body.replaceChildren();
+	});
+
+	/**
+	 * The table on a sheet the way the view draws it: read from a body, the
+	 * reader's sort and hold kept across rebuilds, every write applied by
+	 * `write` and followed by a rebuild through the view's own posture path.
+	 */
+	function sheet(
+		keys: SortKey[] | undefined,
+		body = GEAR,
+		cfg: TableConfig = gear,
+		extra: Partial<RenderContext> = {},
+	) {
+		const root = document.createElement('div');
+		document.body.replaceChildren(root);
+		const state = {
+			body,
+			keys,
+			held: undefined as string | undefined,
+			notice: undefined as PlacementNotice | undefined,
+			sorts: [] as SortKey[][],
+			changes: [] as TableData[],
+		};
+		const draw = (): HTMLElement => {
+			const posture = capturePosture(root);
+			root.replaceChildren();
+			const cell = root.createDiv('sheetsmith-cell');
+			const result = table.read(state.body, cfg);
+			const data = result.ok ? result.data : null;
+			table.render(cell, cfg, data, {
+				...contextFor(data, cfg),
+				...extra,
+				sortKeys: state.keys,
+				onSort: (next) => {
+					state.keys = next.map((key) => ({ ...key }));
+					state.sorts.push(state.keys);
+				},
+				heldEntry: state.held,
+				onHoldEntry: (key) => {
+					state.held = key ?? undefined;
+				},
+				placementNotice: state.notice,
+				onPlacementNotice: (notice) => {
+					state.notice = notice ?? undefined;
+				},
+				onChange: (edit) => {
+					state.changes.push(edit);
+				},
+			});
+			restorePosture(root, posture);
+			return cell;
+		};
+		/** Write what was reported, then rebuild, as the view does after a commit. */
+		const settle = (): HTMLElement => {
+			for (const edit of state.changes.splice(0)) {
+				state.body = table.write(edit, state.body, cfg);
+			}
+			return draw();
+		};
+		const rows = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('tbody tr'));
+		const nameOf = (tr: HTMLElement): string =>
+			tr.querySelector<HTMLInputElement>('.sheetsmith-table-name-input')?.value ??
+			tr.querySelector('th')?.textContent ??
+			'';
+		const names = (): string[] => rows().map(nameOf);
+		/** A row's input under a column heading's key. */
+		const input = (tr: HTMLElement | undefined, key: string): HTMLInputElement => {
+			const index = (cfg.columns ?? []).findIndex((column) => column.key === key);
+			return tr?.querySelectorAll('td')[index]?.querySelector('input') as HTMLInputElement;
+		};
+		const status = (): string => root.querySelector('[aria-live]')?.textContent ?? '';
+		return { root, state, draw, settle, rows, names, input, status, nameOf };
+	}
+
+	/** Type into a field and commit it by blurring. */
+	function commit(field: HTMLInputElement, value: string): void {
+		field.focus();
+		field.value = value;
+		field.dispatchEvent(new Event('input'));
+		field.dispatchEvent(new Event('blur'));
+	}
+
+	/** Every text a status region was given, in order, from now on. */
+	function heard(status: Element): string[] {
+		const said: string[] = [];
+		const observer = new MutationObserver(() => {
+			if ((status.textContent ?? '') !== '') said.push(status.textContent ?? '');
+		});
+		observer.observe(status, { childList: true, characterData: true, subtree: true });
+		return said;
+	}
+
+	describe('drawing', () => {
+		it('sorts declared and character rows as one list, in DOM order', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			expect(drawn.names()).toEqual(['Rope', 'Shield', 'Dagger', 'Rations']);
+			const named = sheet(BY_NAME);
+			named.draw();
+			expect(named.names()).toEqual(['Dagger', 'Rations', 'Rope', 'Shield']);
+		});
+
+		it('draws the Add row draft last, whatever the sort', () => {
+			const drawn = sheet(BY_NAME);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-add-button') as HTMLElement).click();
+			expect(drawn.names()).toEqual(['Dagger', 'Rations', 'Rope', 'Shield', '']);
+		});
+
+		it('puts aria-sort on the first key heading only, and a rank only past one key', () => {
+			const two = sheet([{ by: 'Weight', dir: 'desc' }, { by: '', dir: 'asc' }]);
+			two.draw();
+			const heads = Array.from(two.root.querySelectorAll('thead th'));
+			const weight = heads[2] as HTMLElement;
+			const name = heads[0] as HTMLElement;
+			expect(weight.getAttribute('aria-sort')).toBe('descending');
+			expect(name.getAttribute('aria-sort')).toBeNull();
+			expect(two.root.querySelectorAll('[aria-sort]')).toHaveLength(1);
+			const ranks = Array.from(two.root.querySelectorAll('.sheetsmith-sort-mark')).map(
+				(mark) => mark.textContent,
+			);
+			expect(ranks.sort()).toEqual(['1', '2']);
+			for (const mark of Array.from(two.root.querySelectorAll('.sheetsmith-sort-mark'))) {
+				expect(mark.getAttribute('aria-hidden')).toBe('true');
+			}
+
+			const one = sheet(BY_WEIGHT);
+			one.draw();
+			const marks = one.root.querySelectorAll('.sheetsmith-sort-mark');
+			expect(marks).toHaveLength(1);
+			expect(marks[0]?.textContent).toBe('');
+			expect(marks[0]?.querySelector('svg')).not.toBeNull();
+		});
+
+		it('draws the mark in a hidden heading, which stays in flow', () => {
+			const drawn = sheet([{ by: 'Worn', dir: 'desc' }]);
+			drawn.draw();
+			const worn = drawn.root.querySelectorAll('thead th')[4] as HTMLElement;
+			expect(worn.querySelector('.sheetsmith-sr-only')?.textContent).toBe('Worn');
+			expect(worn.querySelector('.sheetsmith-sort-mark')).not.toBeNull();
+			// On first: Dagger and Shield, in their unsorted order, then the rest.
+			expect(drawn.names()).toEqual(['Dagger', 'Shield', 'Rations', 'Rope']);
+		});
+
+		it('ignores a key naming no column, and applies the rest', () => {
+			const drawn = sheet([{ by: 'Nope', dir: 'asc' }, { by: 'Weight', dir: 'desc' }]);
+			drawn.draw();
+			expect(drawn.names()).toEqual(['Rope', 'Shield', 'Dagger', 'Rations']);
+			expect((drawn.root.querySelectorAll('thead th')[2] as HTMLElement).getAttribute('aria-sort')).toBe(
+				'descending',
+			);
+		});
+
+		it('describes the button by the sentence, in a span the button names', () => {
+			const drawn = sheet([{ by: 'Load', dir: 'asc' }, { by: '', dir: 'asc' }]);
+			drawn.draw();
+			const button = drawn.root.querySelector('.sheetsmith-table-sort') as HTMLElement;
+			expect(button.getAttribute('aria-label')).toBe('Sort Gear');
+			const said = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+			expect(said?.textContent).toBe('Sorted by Load, Light to Heavy, then by Item, A to Z');
+			expect(said?.classList.contains('sheetsmith-sr-only')).toBe(true);
+			expect(button.classList.contains('sheetsmith-sort-on')).toBe(true);
+		});
+
+		it('draws an unsorted table as today, plus the button and no focus key', () => {
+			const data = stored(GEAR, gear);
+			const today = document.createElement('div');
+			table.render(today, gear, data, contextFor(data, gear));
+			const now = document.createElement('div');
+			table.render(now, gear, data, { ...contextFor(data, gear), onSort: () => undefined });
+			const button = now.querySelector('.sheetsmith-table-sort') as HTMLElement;
+			expect(button).not.toBeNull();
+			expect(button.getAttribute('aria-describedby')).toBeNull();
+			expect(button.classList.contains('sheetsmith-sort-on')).toBe(false);
+			button.remove();
+			expect(now.innerHTML).toBe(today.innerHTML);
+			expect(now.querySelector('[data-sheetsmith-focus-key]')).toBeNull();
+		});
+
+		it('draws no button where the context carries no onSort', () => {
+			const data = stored(GEAR, gear);
+			const el = document.createElement('div');
+			table.render(el, gear, data, { ...contextFor(data, gear), sortKeys: BY_WEIGHT });
+			expect(el.querySelector('.sheetsmith-sort-button')).toBeNull();
+			// And no sort either: compare and a snapshot draw the note's order.
+			expect(el.querySelector('tbody tr th')?.textContent).toBe('Rations');
+		});
+
+		it('stamps each row with its stored identity while sorted', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			expect(drawn.rows().map((tr) => tr.getAttribute('data-sheetsmith-focus-key'))).toEqual([
+				'row:1',
+				'row:3',
+				'row:2',
+				'declared:0',
+			]);
+		});
+	});
+
+	describe('the panel', () => {
+		it('offers every sortable column in display order, and never a modifier column', () => {
+			const drawn = sheet([{ by: 'Weight', dir: 'desc' }]);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-sort') as HTMLElement).click();
+			const panel = document.querySelector('.sheetsmith-panel') as HTMLElement;
+			expect(panel.getAttribute('aria-label')).toBe('Sort Gear');
+			const column = panel.querySelector('select') as HTMLSelectElement;
+			expect(Array.from(column.options).map((option) => option.text)).toEqual([
+				'Item',
+				'Qty',
+				'Weight',
+				'Bulk',
+				'Worn',
+				'Load',
+				'Value',
+			]);
+			expect(document.activeElement).toBe(column);
+		});
+
+		it("words each column's directions by its type, and starts a toggle at On first", () => {
+			const drawn = sheet([{ by: 'Weight', dir: 'asc' }]);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-sort') as HTMLElement).click();
+			const pickers = (): HTMLSelectElement[] =>
+				Array.from(document.querySelectorAll<HTMLSelectElement>('.sheetsmith-panel select'));
+			const directions = (): string[] => Array.from(pickers()[1]?.options ?? []).map((option) => option.text);
+			expect(directions()).toEqual(['Low to high', 'High to low']);
+
+			// A changed column starts from its own type's direction: a toggle's
+			// options lead with On first, which is descending (D2).
+			const column = pickers()[0] as HTMLSelectElement;
+			column.value = 'Worn';
+			column.dispatchEvent(new Event('change'));
+			expect(drawn.state.sorts.at(-1)).toEqual([{ by: 'Worn', dir: 'desc' }]);
+			expect(directions()).toEqual(['On first', 'Off first']);
+			expect(pickers()[1]?.value).toBe('desc');
+
+			// The panel redraws on a change, so the picker is found again.
+			const again = pickers()[0] as HTMLSelectElement;
+			again.value = '';
+			again.dispatchEvent(new Event('change'));
+			expect(directions()).toEqual(['A to Z', 'Z to A']);
+			expect(pickers()[1]?.value).toBe('asc');
+		});
+
+		it('reorders the rows in place, reports once, writes nothing and says the sentence', () => {
+			const drawn = sheet(undefined);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-add-button') as HTMLElement).click();
+			const draftName = drawn.rows().at(-1)?.querySelector('input') as HTMLInputElement;
+			draftName.value = 'Anv';
+			const before = new Set(drawn.rows());
+			(drawn.root.querySelector('.sheetsmith-table-sort') as HTMLElement).click();
+			const panel = document.querySelector('.sheetsmith-panel') as HTMLElement;
+			expect(panel.textContent).toContain('Not sorted. Rows keep the order of the layout and the note.');
+			// Opening the panel takes focus out of the draft, whose blur commits its
+			// name, as leaving it any other way would; the panel itself writes nothing.
+			const written = drawn.state.changes.length;
+			(Array.from(panel.querySelectorAll('button')).find((b) => b.textContent === 'Add sort') as HTMLElement).click();
+			expect(drawn.state.sorts).toEqual([[{ by: '', dir: 'asc' }]]);
+			expect(drawn.state.changes).toHaveLength(written);
+			expect(drawn.names()).toEqual(['Dagger', 'Rations', 'Rope', 'Shield', 'Anv']);
+			expect(new Set(drawn.rows())).toEqual(before);
+			expect((drawn.rows().at(-1)?.querySelector('input') as HTMLInputElement).value).toBe('Anv');
+			expect(drawn.status()).toBe('Sorted by Item, A to Z');
+			// The new line's column select has focus, and the marks are painted.
+			expect(document.activeElement?.tagName).toBe('SELECT');
+			expect(drawn.root.querySelector('thead th')?.getAttribute('aria-sort')).toBe('ascending');
+			expect(drawn.rows()[0]?.getAttribute('data-sheetsmith-focus-key')).toBe('row:2');
+
+			// A direction change, then Clear sort.
+			const direction = document.querySelectorAll<HTMLSelectElement>('.sheetsmith-panel select')[1] as HTMLSelectElement;
+			direction.value = 'desc';
+			direction.dispatchEvent(new Event('change'));
+			expect(drawn.names()).toEqual(['Shield', 'Rope', 'Rations', 'Dagger', 'Anv']);
+			const clear = Array.from(document.querySelectorAll<HTMLElement>('.sheetsmith-panel button')).find(
+				(b) => b.textContent === 'Clear sort',
+			) as HTMLElement;
+			clear.click();
+			expect(drawn.state.sorts.at(-1)).toEqual([]);
+			expect(drawn.status()).toBe('Sort cleared. Rows keep the order of the layout and the note.');
+			expect(drawn.names()).toEqual(['Rations', 'Rope', 'Dagger', 'Shield', 'Anv']);
+			expect(drawn.root.querySelector('[data-sheetsmith-focus-key]')).toBeNull();
+			expect(drawn.root.querySelector('[aria-sort]')).toBeNull();
+			expect(drawn.state.changes).toHaveLength(written);
+			// Focus goes to Add sort.
+			expect(document.activeElement?.textContent).toBe('Add sort');
+		});
+
+		it('disables Add sort once every sortable column is in use', () => {
+			const small: TableConfig = { ...gear, columns: [{ key: 'Qty', type: 'number' }] };
+			const drawn = sheet([{ by: '', dir: 'asc' }, { by: 'Qty', dir: 'asc' }], '\n| Item | Qty |\n|---|---|\n| Rations | 1 |\n', small);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-sort') as HTMLElement).click();
+			const add = Array.from(document.querySelectorAll<HTMLElement>('.sheetsmith-panel button')).find(
+				(b) => b.textContent === 'Add sort',
+			) as HTMLElement;
+			expect(add.getAttribute('aria-disabled')).toBe('true');
+			add.click();
+			expect(drawn.state.sorts).toEqual([]);
+		});
+
+		it('removing a line moves focus to the next line or to Add sort', () => {
+			const drawn = sheet([{ by: 'Weight', dir: 'desc' }, { by: '', dir: 'asc' }]);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-sort') as HTMLElement).click();
+			const first = document.querySelector<HTMLElement>('.sheetsmith-sort-remove') as HTMLElement;
+			expect(first.getAttribute('aria-label')).toBe('Remove sort by Weight');
+			first.click();
+			expect(drawn.state.sorts.at(-1)).toEqual([{ by: '', dir: 'asc' }]);
+			expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove sort by Item');
+			(document.activeElement as HTMLElement).click();
+			expect(drawn.state.sorts.at(-1)).toEqual([]);
+			expect(document.activeElement?.textContent).toBe('Add sort');
+		});
+	});
+
+	describe('each action writes the row it was drawn for', () => {
+		it('a text cell', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			commit(drawn.input(drawn.rows()[0], 'Bulk'), 'heavy');
+			expect(drawn.state.changes).toEqual([{ rows: { 1: { cells: { Bulk: 'heavy' } } } }]);
+		});
+
+		it('a number cell', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			commit(drawn.input(drawn.rows()[1], 'Qty'), '4');
+			expect(drawn.state.changes).toEqual([{ rows: { 3: { cells: { Qty: '4' } } } }]);
+		});
+
+		it('the name', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			commit(drawn.rows()[0]?.querySelector('.sheetsmith-table-name-input') as HTMLInputElement, 'Silk rope');
+			expect(drawn.state.changes).toEqual([{ rows: { 1: { name: 'Silk rope' } } }]);
+		});
+
+		it('a toggle press', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			(drawn.rows()[1]?.querySelectorAll('td')[3]?.querySelector('button') as HTMLElement).click();
+			expect(drawn.state.changes).toHaveLength(1);
+			expect(Object.keys(drawn.state.changes[0]?.rows ?? {})).toEqual(['3']);
+			expect(drawn.state.changes[0]?.rows[3]?.cells).toHaveProperty('Worn');
+		});
+
+		it('a level press', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			(drawn.rows()[0]?.querySelectorAll('td')[4]?.querySelector('button') as HTMLElement).click();
+			expect(drawn.state.changes).toEqual([{ rows: { 1: { cells: { Load: '2' } } } }]);
+		});
+
+		it('a modifier form save', () => {
+			const drawn = sheet(BY_WEIGHT, GEAR, gear, { modifiers: modifierContext() });
+			drawn.draw();
+			// Shield is drawn second and is the note's fourth row.
+			(drawn.rows()[1]?.querySelector('.sheetsmith-table-modifier-button') as HTMLElement).click();
+			const panel = document.querySelector('.sheetsmith-panel') as HTMLElement;
+			(panel.querySelector('.sheetsmith-panel-line') as HTMLElement).click();
+			const remove = () =>
+				Array.from(panel.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes('Remove')) as HTMLElement;
+			remove().click();
+			remove().click();
+			expect(drawn.state.changes).toEqual([{ rows: { 3: { cells: { Mods: '' } } } }]);
+		});
+
+		it('a delete, armed then committed', () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			const button = drawn.rows()[0]?.querySelector('.sheetsmith-table-remove-button') as HTMLElement;
+			button.click();
+			button.click();
+			expect(drawn.state.changes).toEqual([{ rows: {}, removed: [1] }]);
+		});
+
+		it("a draft's first commit, and the one after it", () => {
+			const drawn = sheet(BY_NAME);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-add-button') as HTMLElement).click();
+			const draft = drawn.rows().at(-1) as HTMLElement;
+			expect(draft.getAttribute('data-sheetsmith-focus-key')).toBe('row:4');
+			commit(draft.querySelector('.sheetsmith-table-name-input') as HTMLInputElement, 'Anvil');
+			commit(drawn.input(draft, 'Qty'), '1');
+			expect(drawn.state.changes).toEqual([
+				{ rows: {}, added: [{ name: 'Anvil', cells: {} }] },
+				{ rows: { 4: { cells: { Qty: '1' } } } },
+			]);
+			expect(drawn.state.held).toBe('row:4');
+		});
+	});
+
+	describe('an edit that re-sorts', () => {
+		it('announces where the row moved, after the render, and focus follows it', async () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			// Dagger is drawn third; it weighs 20 now, so it moves first.
+			const dagger = drawn.rows()[2] as HTMLElement;
+			const weight = drawn.input(dagger, 'Weight');
+			weight.focus();
+			weight.value = '20';
+			weight.dispatchEvent(new Event('input'));
+			// Tab to Bulk: the blur commits, and focus lands in the same row.
+			drawn.input(dagger, 'Bulk').focus();
+			drawn.settle();
+			expect(drawn.names()).toEqual(['Dagger', 'Rope', 'Shield', 'Rations']);
+			expect(document.activeElement).toBe(drawn.input(drawn.rows()[0], 'Bulk'));
+			expect(drawn.status()).toBe('');
+			await tick();
+			expect(drawn.status()).toBe('Moved to row 1 of 4');
+		});
+
+		it('says nothing new for an edit that does not move its row', async () => {
+			const drawn = sheet(BY_WEIGHT);
+			drawn.draw();
+			commit(drawn.input(drawn.rows()[0], 'Qty'), '3');
+			drawn.settle();
+			await tick();
+			expect(drawn.status()).toBe('');
+		});
+	});
+
+	describe('a new row', () => {
+		/** A sorted table with Anvil just added and held, focus in its Qty. */
+		function holding() {
+			const drawn = sheet(BY_NAME);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-add-button') as HTMLElement).click();
+			const draft = drawn.rows().at(-1) as HTMLElement;
+			const name = draft.querySelector('.sheetsmith-table-name-input') as HTMLInputElement;
+			name.value = 'Anvil';
+			name.dispatchEvent(new Event('input'));
+			// Tab to Qty: the blur commits the name, which writes the row.
+			drawn.input(draft, 'Qty').focus();
+			drawn.settle();
+			return drawn;
+		}
+
+		it('is drawn last through two commits and their renders while focus is inside it', async () => {
+			const drawn = holding();
+			expect(drawn.names()).toEqual(['Dagger', 'Rations', 'Rope', 'Shield', 'Anvil']);
+			const anvil = drawn.rows().at(-1) as HTMLElement;
+			expect(document.activeElement).toBe(drawn.input(anvil, 'Qty'));
+			const qty = drawn.input(anvil, 'Qty');
+			qty.value = '3';
+			qty.dispatchEvent(new Event('input'));
+			drawn.input(anvil, 'Weight').focus();
+			drawn.settle();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			expect(document.activeElement).toBe(drawn.input(drawn.rows().at(-1), 'Weight'));
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			expect(drawn.state.held).toBe('row:4');
+		});
+
+		it('is let go after the click of the press that took focus away, moved and not rebuilt', async () => {
+			const drawn = holding();
+			await tick();
+			const status = drawn.root.querySelector('[aria-live]') as HTMLElement;
+			const said = heard(status);
+			const before = new Set(drawn.rows());
+			const rope = drawn.input(drawn.rows()[2], 'Qty');
+			pressDown(rope);
+			rope.focus();
+			// Through the pointerdown and the focusout, the row stays.
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			release(rope);
+			rope.click();
+			await tick();
+			expect(drawn.names()).toEqual(['Anvil', 'Dagger', 'Rations', 'Rope', 'Shield']);
+			expect(new Set(drawn.rows())).toEqual(before);
+			expect(document.activeElement).toBe(rope);
+			expect(drawn.state.sorts).toEqual([]);
+			expect(drawn.state.held).toBeUndefined();
+			await tick();
+			expect(said).toEqual(['Moved to row 1 of 5']);
+		});
+
+		it('is let go at the pointerup of a press that slides off', async () => {
+			const drawn = holding();
+			await tick();
+			const rope = drawn.input(drawn.rows()[2], 'Qty');
+			pressDown(rope);
+			rope.focus();
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			release(document.body);
+			await tick();
+			expect(drawn.names()[0]).toBe('Anvil');
+		});
+
+		it('is let go at once by a key that leaves it, with focus kept where the key went', async () => {
+			const drawn = holding();
+			await tick();
+			const status = drawn.root.querySelector('[aria-live]') as HTMLElement;
+			// Back to the held row's name first, which keeps it held: focus is
+			// still inside it.
+			const anvil = drawn.rows().at(-1) as HTMLElement;
+			(anvil.querySelector('.sheetsmith-table-name-input') as HTMLInputElement).focus();
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			const said = heard(status);
+			// Shift+Tab from the name: the row above's last control.
+			const shield = drawn.rows()[3] as HTMLElement;
+			const last = Array.from(shield.querySelectorAll<HTMLElement>(FOCUSABLE)).at(-1) as HTMLElement;
+			last.focus();
+			await tick();
+			expect(drawn.names()).toEqual(['Anvil', 'Dagger', 'Rations', 'Rope', 'Shield']);
+			expect(document.activeElement).toBe(last);
+			expect(last.isConnected).toBe(true);
+			await tick();
+			expect(said).toEqual(['Moved to row 1 of 5']);
+			// A later rebuild draws it in its place and says nothing more.
+			drawn.draw();
+			await tick();
+			expect(drawn.names()[0]).toBe('Anvil');
+			expect(drawn.status()).toBe('');
+		});
+
+		it('is not let go while focus stays in it, or comes back to it', async () => {
+			const drawn = holding();
+			await tick();
+			const anvil = drawn.rows().at(-1) as HTMLElement;
+			const qty = drawn.input(anvil, 'Qty');
+			// The window losing focus: a focusout, and focus still in the row.
+			qty.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null }));
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			// A rebuild that replaces the row's controls puts focus back in it.
+			drawn.draw();
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+			// A press that ends back inside.
+			const weight = drawn.input(drawn.rows().at(-1), 'Weight');
+			pressDown(weight);
+			weight.focus();
+			release(weight);
+			weight.click();
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Anvil');
+		});
+
+		it('moves nothing and says nothing where its sorted place is last', async () => {
+			const drawn = sheet(BY_NAME);
+			drawn.draw();
+			(drawn.root.querySelector('.sheetsmith-table-add-button') as HTMLElement).click();
+			const draft = drawn.rows().at(-1) as HTMLElement;
+			const name = draft.querySelector('.sheetsmith-table-name-input') as HTMLInputElement;
+			name.value = 'Zither';
+			name.dispatchEvent(new Event('input'));
+			drawn.input(draft, 'Qty').focus();
+			drawn.settle();
+			await tick();
+			const said = heard(drawn.root.querySelector('[aria-live]') as HTMLElement);
+			drawn.input(drawn.rows()[0], 'Qty').focus();
+			await tick();
+			await tick();
+			expect(drawn.names().at(-1)).toBe('Zither');
+			expect(drawn.state.held).toBeUndefined();
+			expect(said).toEqual([]);
+		});
+
+		it('says it once, in the rebuilt region, where a commit on the way out rebuilds', async () => {
+			const drawn = holding();
+			await tick();
+			const old = drawn.root.querySelector('[aria-live]') as HTMLElement;
+			const anvil = drawn.rows().at(-1) as HTMLElement;
+			const qty = drawn.input(anvil, 'Qty');
+			qty.value = '2';
+			qty.dispatchEvent(new Event('input'));
+			// The key out commits Qty, which writes; then the release fires.
+			const shield = drawn.rows()[3] as HTMLElement;
+			(Array.from(shield.querySelectorAll<HTMLElement>(FOCUSABLE)).at(-1) as HTMLElement).focus();
+			await tick();
+			expect(drawn.names()[0]).toBe('Anvil');
+			expect(old.textContent).not.toContain('Moved to');
+			drawn.settle();
+			const rebuilt = drawn.root.querySelector('[aria-live]') as HTMLElement;
+			const said = heard(rebuilt);
+			await tick();
+			await tick();
+			expect(said).toEqual(['Moved to row 1 of 5']);
+			expect(drawn.names()[0]).toBe('Anvil');
+		});
+	});
+
+	/*
+	 * Two sheets on one layout: a split pane with two characters, or a note open
+	 * twice. Every component id is shared, so a hold or a notice kept by id
+	 * outside the view would let one sheet's render end the other's watch or say
+	 * its move (`types.ts`, `placementNotice`).
+	 */
+	describe('two sheets on one layout', () => {
+		/** One sheet: its own root, its own posture, its own note body. */
+		function pane(host: HTMLElement) {
+			const root = host.createDiv();
+			const posture = new ReaderPosture();
+			const state = { body: GEAR, changes: [] as TableData[] };
+			const draw = (): void => {
+				const kept = capturePosture(root);
+				root.replaceChildren();
+				const cell = root.createDiv('sheetsmith-cell');
+				const result = table.read(state.body, gear);
+				const data = result.ok ? result.data : null;
+				table.render(cell, gear, data, {
+					...contextFor(data, gear),
+					...posture.sortedEntriesFor(gear.id),
+					sortKeys: BY_NAME,
+					onSort: () => undefined,
+					onChange: (edit) => {
+						state.changes.push(edit);
+					},
+				});
+				restorePosture(root, kept);
+			};
+			const settle = (): void => {
+				for (const edit of state.changes.splice(0)) state.body = table.write(edit, state.body, gear);
+				draw();
+			};
+			const rows = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('tbody tr'));
+			const names = (): string[] =>
+				rows().map(
+					(tr) => tr.querySelector<HTMLInputElement>('.sheetsmith-table-name-input')?.value ?? tr.querySelector('th')?.textContent ?? '',
+				);
+			const field = (tr: HTMLElement | undefined, key: string): HTMLInputElement => {
+				const index = (gear.columns ?? []).findIndex((column) => column.key === key);
+				return tr?.querySelectorAll('td')[index]?.querySelector('input') as HTMLInputElement;
+			};
+			return { root, draw, settle, rows, names, field };
+		}
+
+		it("keeps one sheet's held row watched while the other sheet renders", async () => {
+			const host = document.body.createDiv();
+			const one = pane(host);
+			const two = pane(host);
+			one.draw();
+			two.draw();
+			(one.root.querySelector('.sheetsmith-table-add-button') as HTMLElement).click();
+			const draft = one.rows().at(-1) as HTMLElement;
+			const name = draft.querySelector('.sheetsmith-table-name-input') as HTMLInputElement;
+			name.value = 'Anvil';
+			name.dispatchEvent(new Event('input'));
+			one.field(draft, 'Qty').focus();
+			one.settle();
+			await tick();
+			expect(one.names().at(-1)).toBe('Anvil');
+			// The other sheet renders, holding nothing.
+			two.draw();
+			await tick();
+			// This sheet's reader leaves the held row: it goes to its place.
+			one.field(one.rows()[0], 'Qty').focus();
+			await tick();
+			expect(one.names()[0]).toBe('Anvil');
+		});
+
+		it("says one sheet's move in that sheet, even where the other renders first", async () => {
+			const host = document.body.createDiv();
+			const one = pane(host);
+			const two = pane(host);
+			one.draw();
+			two.draw();
+			// Rename Rope, drawn third, to Axe, which sorts first.
+			const rope = one.rows()[2] as HTMLElement;
+			const name = rope.querySelector('.sheetsmith-table-name-input') as HTMLInputElement;
+			name.focus();
+			name.value = 'Axe';
+			name.dispatchEvent(new Event('input'));
+			name.dispatchEvent(new Event('blur'));
+			// The other sheet renders between the commit and this sheet's rebuild.
+			two.draw();
+			await tick();
+			expect(two.root.querySelector('[aria-live]')?.textContent).toBe('');
+			one.settle();
+			await tick();
+			expect(one.names()[0]).toBe('Axe');
+			expect(one.root.querySelector('[aria-live]')?.textContent).toBe('Moved to row 1 of 4');
+		});
 	});
 });

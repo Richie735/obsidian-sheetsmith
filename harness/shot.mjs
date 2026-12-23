@@ -2265,6 +2265,52 @@ export const DEFAULTS = [
 		size: '1400,5080',
 		flags: ['--force-high-contrast'],
 	},
+	/*
+	 * The Modifiers report naming what the notes on this layout use and the
+	 * layout does not declare (`docs/features/undeclared-modifier-report.md`):
+	 * `notes=undeclared` plants seven notes in the stub vault before the pane
+	 * opens, six enrolling in "War Caster" and one in "Bless", so the scan at
+	 * open draws the more-than-five line and the one-note line above the count.
+	 * Framed on the report, padded to take in the list's **Add modifier** foot
+	 * above it, because the panel above is `editor-layout`'s whole subject and
+	 * this one's is the three lines. The page is still laid out at the frame's
+	 * height, so the frame is `editor-layout`'s own.
+	 */
+	{
+		name: 'editor-undeclared',
+		query: 'surface=editor&theme=light&open=::sheet::&notes=undeclared',
+		size: '1400,5080',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
+	{
+		name: 'editor-undeclared-dark',
+		query: 'surface=editor&theme=dark&open=::sheet::&notes=undeclared',
+		size: '1400,5080',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
+	/*
+	 * The same report in the narrow regime, at a true 380, where the lines wrap
+	 * in the problem clothes and the more-than-five line is the longest a line
+	 * can be: five names and a count. The height is the page's own, measured off
+	 * `document.body` through this view's query, harness built first:
+	 * **36959**.
+	 */
+	{
+		name: 'editor-undeclared-narrow',
+		query: 'surface=editor&theme=light&open=::sheet::&notes=undeclared',
+		size: '380,37100',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
+	{
+		name: 'editor-undeclared-narrow-dark',
+		query: 'surface=editor&theme=dark&open=::sheet::&notes=undeclared',
+		size: '380,37100',
+		frame: '.sheetsmith-list-modifiers ~ .sheetsmith-field-problems',
+		pad: 64,
+	},
 	{
 		/*
 		 * The Modifiers list at the split's tightest, which is the regime the
@@ -4049,6 +4095,117 @@ export const DEFAULTS = [
 		query:
 			'surface=sheet&theme=light&state=record-groups&press=.sheetsmith-record-group-toggle',
 		size: '1400,1900',
+	},
+	{
+		/*
+		 * **Sorted lists** (`docs/features/sorted-entries.md` § Held by looking), on
+		 * the `sorted` state's own sheet. Sorted gear is sorted by Worn, on first,
+		 * then Weight, high to low: arrows and ranks in two headings, the first
+		 * under Worn's hidden heading. Gear in note order is the same Table and the
+		 * same rows unsorted, so the button at rest is beside it sorted. Below,
+		 * Sorted spells by Level then Name, with its line under the list, beside a
+		 * grouped list sorted by Name inside each group.
+		 */
+		name: 'sheet-sorted-light',
+		query: 'surface=sheet&theme=light&state=sorted',
+		size: '1400,1400',
+	},
+	{
+		name: 'sheet-sorted-dark',
+		query: 'surface=sheet&theme=dark&state=sorted',
+		size: '1400,1400',
+	},
+	{
+		/*
+		 * **Children reach the foot of a row a neighbour made taller** (SPEC §8;
+		 * `rowFillSamples` says what each row holds, and
+		 * `harness/measure-row-fill.mjs` measures it). Abilities' four cards and
+		 * Senses' two end level with Proficiency bonus beside them; Saving throws,
+		 * whose own cards set row 2, is the control; Defenses' card, two groups
+		 * in, ends level with Movement. Narrow, the sheet is one column and every
+		 * cell is its content, so nothing has slack to fill. Measured off
+		 * `document.body`, harness built first: **996** at 1400, **1762** at 380.
+		 */
+		name: 'sheet-row-fill-light',
+		query: 'surface=sheet&theme=light&state=row-fill',
+		size: '1400,1100',
+	},
+	{
+		name: 'sheet-row-fill-dark',
+		query: 'surface=sheet&theme=dark&state=row-fill',
+		size: '1400,1100',
+	},
+	{
+		name: 'sheet-row-fill-narrow-light',
+		query: 'surface=sheet&theme=light&state=row-fill&width=380',
+		size: '520,1850',
+	},
+	{
+		name: 'sheet-row-fill-narrow-dark',
+		query: 'surface=sheet&theme=dark&state=row-fill&width=380',
+		size: '520,1850',
+	},
+	{
+		/*
+		 * The panel open over Sorted gear, two keys held: two lines, **Sort by**
+		 * and **Then by**, each with its column, its direction and its remove
+		 * glyph, then **Add sort** and **Clear sort**.
+		 */
+		name: 'sheet-sorted-panel',
+		query:
+			'surface=sheet&theme=light&state=sorted&bar=off&press=[data-sheetsmith-component="sorted_gear"]%20.sheetsmith-sort-button',
+		size: '1400,1400',
+	},
+	{
+		name: 'sheet-sorted-panel-dark',
+		query:
+			'surface=sheet&theme=dark&state=sorted&bar=off&press=[data-sheetsmith-component="sorted_gear"]%20.sheetsmith-sort-button',
+		size: '1400,1400',
+	},
+	{
+		/*
+		 * The panel open over a Record set nobody sorted: no line, **Add sort**
+		 * alone and focused. Pressed from the foot of the populated sheet's
+		 * Traits list, which starts unsorted, beside its add control, and framed
+		 * to the panel with room for the foot it hangs from.
+		 */
+		name: 'sheet-sorted-panel-records',
+		query: 'surface=sheet&theme=light&press=[data-sheetsmith-component="traits"]%20.sheetsmith-sort-button',
+		size: SHEET_FRAME,
+		frame: '.sheetsmith-panel',
+		pad: 120,
+	},
+	{
+		name: 'sheet-sorted-panel-records-dark',
+		query: 'surface=sheet&theme=dark&press=[data-sheetsmith-component="traits"]%20.sheetsmith-sort-button',
+		size: SHEET_FRAME,
+		frame: '.sheetsmith-panel',
+		pad: 120,
+	},
+	{
+		/*
+		 * **A true 380px viewport**, the panel open over Sorted gear: the name
+		 * heading's button must not push the heading text out, and the panel takes
+		 * the phone regime, capped against the viewport.
+		 */
+		name: 'sheet-sorted-narrow',
+		query:
+			'surface=sheet&theme=light&state=sorted&bar=off&press=[data-sheetsmith-component="sorted_gear"]%20.sheetsmith-sort-button',
+		size: '380,1800',
+	},
+	{
+		// The button, the marks and the line stay legible where forced colors
+		// repaint them.
+		name: 'sheet-sorted-forced-colors',
+		query: 'surface=sheet&theme=light&state=sorted',
+		size: '1400,1400',
+		flags: ['--force-high-contrast'],
+	},
+	{
+		name: 'sheet-sorted-contrast-more',
+		query: 'surface=sheet&theme=light&state=sorted',
+		size: '1400,1400',
+		media: { 'prefers-contrast': 'more' },
 	},
 	{
 		/*

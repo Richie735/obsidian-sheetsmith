@@ -2229,9 +2229,60 @@ describe('an at least where it lands', () => {
 			enrolling('forms', [enrol('stealth >= 4', 'Wolf')]),
 		]);
 		env.sheet('stealth');
-		const [outcome] = context.outcomes('stealth >= 4', { label: 'Wolf', values: {} }, '');
+		const [outcome] = context.outcomes('stealth >= 4', { label: 'Wolf', values: {} }, '', true);
 		expect(outcome?.applies).toBe(false);
 		expect(outcome?.suppressed).toBe('already higher');
+	});
+
+	/*
+	 * **A part whose row pushed nothing lost no contest**, so what it says is
+	 * about the part and never about a rival: each row is one a form that is off
+	 * once gave a false reason on.
+	 */
+	describe('a part whose row pushed nothing', () => {
+		const wolf = { label: 'Wolf', values: {} };
+		/** The part asked of a sheet holding these pushes, none of them its own. */
+		const unpushed = (part: string, ...active: string[]) => {
+			const { context } = both([
+				computed('armour_class', '10 + mod.self'),
+				enrolling('items', active.map((one) => enrol(one, 'Rival'))),
+			]);
+			return context.outcomes(part, wolf, 'Forms', false)[0];
+		};
+
+		it.each([
+			['sets 13, with nothing active', 'armour_class = 13', []],
+			['at least 16, with nothing active', 'armour_class >= 16', []],
+			['sets 20, with an override to 18', 'armour_class = 20', ['armour_class = 18']],
+			['at least 16, with an at least of 14', 'armour_class >= 16', ['armour_class >= 14']],
+			['+3 item, with a +2 item bonus', 'armour_class += 3 as item', ['armour_class += 2 as item']],
+			['sets 13, with an override to 18', 'armour_class = 13', ['armour_class = 18']],
+			['at least 4, under the number the formula comes to', 'armour_class >= 4', []],
+			['sets 13, at a slot another row refused', 'armour_class = 13', ['armour_class += nowhere']],
+		])('changes nothing and gives no reason: %s', (_, part, active) => {
+			expect(unpushed(part, ...active)).toMatchObject({ applies: false, suppressed: null, unpushed: true });
+		});
+
+		it('says what is true of the part itself, and only that', () => {
+			const adds = unpushed('armour_class += 0');
+			expect(adds).toMatchObject({ applies: false, suppressed: 'it adds nothing' });
+			expect(adds?.unpushed).toBeUndefined();
+			const inactive = unpushed('armour_class = 13 when false', 'armour_class = 18');
+			expect(inactive).toMatchObject({ applies: false, condition: false, suppressed: null });
+			expect(inactive?.unpushed).toBeUndefined();
+			const unreadable = unpushed('armour_class = nowhere');
+			expect(unreadable?.suppressed).toContain('nowhere');
+			expect(unreadable?.unpushed).toBeUndefined();
+		});
+
+		it('leaves a row that pushed its verdict', () => {
+			const { context } = both([
+				computed('armour_class', '10 + mod.self'),
+				enrolling('items', [enrol('armour_class = 18'), enrol('armour_class = 13', 'Wolf')]),
+			]);
+			const beaten = context.outcomes('armour_class = 13', wolf, 'Forms', true)[0];
+			expect(beaten).toMatchObject({ applies: false, suppressed: 'a higher override applies' });
+		});
 	});
 });
 

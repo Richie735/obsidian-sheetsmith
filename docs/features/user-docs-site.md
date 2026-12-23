@@ -661,8 +661,10 @@ is a step, not a check, and it says so.
   their three gates as they were. The `/release` diff step stays either way.
 - **`site/**/*.ts` and `site/.vitepress/**/*.ts` join `tsconfig.json`'s
   `include`.** The second is spelled out, because a `**` include skips
-  dot-directories. eslint covers both. `obsidianmd/no-nodejs-modules` is off for
-  `site/.vitepress/config.ts` only, which needs `node:url` for the alias path.
+  dot-directories. eslint covers both, and only the site's tests have rules
+  switched off. `site/.vitepress/config.ts` builds the alias path from
+  `import.meta.dirname` rather than `node:url`, because Obsidian's plugin review
+  reports the import whatever `eslint.config.mts` says (its review of 0.13.0).
   `site/*.mjs` joins the ignore list beside `harness/*.mjs`, on the same
   BACKLOG row. So do `site/.vitepress/dist`, `site/.vitepress/cache`,
   `site/.generated` and `site/shots`, which also join `.gitignore`.
@@ -678,6 +680,11 @@ is a step, not a check, and it says so.
   | `package-lock.json` lines | 6,375 | 8,808 (+2,433) |
 
   It brings `vite` 5.4.21 and `vue` 3.5.47, beside vitest's own `vite` 8.2.1.
+  **`vue` is a devDependency of its own too, pinned exactly to that version.**
+  The theme imports it, and Obsidian's plugin review of 0.13.0 reported an
+  import `package.json` does not list. The cost is a second version to keep in
+  step, so `site/vue-version.test.ts` fails when the pin and the version
+  VitePress resolves differ.
   `npm audit` gains two moderate advisories, `esbuild` ≤ 0.24.2 (via Vite 5)
   and `vitepress` (via that `vite`). Both concern the dev server and neither
   reaches the built site.

@@ -63,6 +63,7 @@ import { createHeadlineFit, HeadlineFit, resizeObserverOf } from './headline-fit
 import { createSwitchFit, SwitchFit } from './switch-fit';
 import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-ends';
 import { ReaderPosture } from './reader-posture';
+import { sortStoreFor } from './sort-store';
 import { drawSheetGrid, PreparedComponent } from './sheet-draw';
 import { FunctionLibrary } from '../formula/expression';
 import { SheetCompare } from './compare-session';
@@ -250,10 +251,10 @@ export class SheetView extends TextFileView {
 	private headlineFit: HeadlineFit | null = null;
 	/**
 	 * The second observer this view owns: a compare banner switch's name
-	 * column, refit as the heading is resized (`view/switch-fit.ts`). The same
-	 * lifecycle as `headlineFit`: made on the first compare draw, disconnected
-	 * before every rebuild (which is how leaving a compare drops it), on a file
-	 * change and on close.
+	 * column, refit as the heading is resized (`view/switch-fit.ts`), and on
+	 * the workspace's `css-change`. The same lifecycle as `headlineFit`: made
+	 * on the first compare draw, disconnected before every rebuild (which is
+	 * how leaving a compare drops it), on a file change and on close.
 	 */
 	private switchFit: SwitchFit | null = null;
 	/**
@@ -356,10 +357,18 @@ export class SheetView extends TextFileView {
 		// Registered through the view, so unloading it removes them: the compared
 		// snapshot's own file events and the stuck line's scroll listener.
 		this.compare.register(this);
-		// A form tag's text is picked against the fill the theme drew, so a theme
-		// or snippet change measures it again rather than waiting for a render
-		// (`placement-decorations.ts`, `pickTagText`).
-		this.registerEvent(this.app.workspace.on('css-change', () => pickTagText(this.contentEl)));
+		// A theme or snippet change measures again what was measured against the
+		// last theme, rather than waiting for a render: a form tag's text, picked
+		// against the fill the theme drew (`placement-decorations.ts`,
+		// `pickTagText`), and a compare switch's name column, ended where the
+		// name's "…" ends in the theme's font, which a theme moves without
+		// resizing the view its observer watches (`switch-fit.ts`).
+		this.registerEvent(
+			this.app.workspace.on('css-change', () => {
+				pickTagText(this.contentEl);
+				this.switchFit?.refit();
+			}),
+		);
 	}
 
 	/**
@@ -787,6 +796,13 @@ export class SheetView extends TextFileView {
 			headlineFit: this.headlineFit,
 			posture: this.posture,
 			context: ({ config, component }, { walk, library }) => ({
+				// The reader's sort, kept per layout on this device and never
+				// cleared with the posture (`sort-store.ts`). Here and nowhere else:
+				// compare took the branch above, and the snapshot view passes none
+				// (`docs/features/sorted-entries.md` D14).
+				...sortStoreFor(this.app).contextFor(note.layoutName, config.id, () =>
+					walk.map((entry) => entry.config.id),
+				),
 				onChange: (edited: unknown) => this.applyEdit(component, config, edited),
 				resource: (target) => this.resourceUrl(target),
 				suggestFile: (input, commit) => {

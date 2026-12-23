@@ -1057,6 +1057,11 @@ export function withFloorVerdict(
 /**
  * Why one enrolment is not applying at its target, or null where it is.
  *
+ * **The enrolment must be among the ones `result` was stacked from.** The answer
+ * is read by comparing its amount with what won, so one that was never there
+ * reads as beaten by a rival that need not exist. A row that pushed nothing is
+ * asked against a result of its own (`formula/sheet.ts`, `judged`).
+ *
  * **Answered by value rather than by identity, and the difference is a decision
  * rather than an approximation.** Two rows enrolling in the same definition at the
  * same amount tie: the breakdown has to attribute the number to exactly one of

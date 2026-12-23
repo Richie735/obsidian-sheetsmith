@@ -136,11 +136,31 @@ function inThePanel(selector: string): boolean {
  * which of two rules a plugin does not both own sets the height of a `select`.
  */
 function subjectOf(selector: string): string {
-	const compounds = selector
-		.trim()
-		.split(/[\s>+~]+/)
-		.filter((one) => one !== '');
+	const compounds = compoundsOf(selector);
 	return compounds[compounds.length - 1] ?? '';
+}
+
+/**
+ * A selector's compounds, split at the combinators outside parentheses only, so
+ * the space before the `*` in `:where(…):not(:where(…) *)` leaves the compound
+ * whole.
+ */
+function compoundsOf(selector: string): string[] {
+	const compounds: string[] = [];
+	let depth = 0;
+	let from = 0;
+	const text = selector.trim();
+	for (let at = 0; at <= text.length; at++) {
+		const char = text[at];
+		if (char === '(') depth += 1;
+		else if (char === ')') depth -= 1;
+		else if (at === text.length || (depth === 0 && /[\s>+~]/.test(char ?? ''))) {
+			const one = text.slice(from, at).trim();
+			if (one !== '') compounds.push(one);
+			from = at + 1;
+		}
+	}
+	return compounds;
 }
 
 describe('field rules outweigh Obsidian\'s input styling', () => {
@@ -746,10 +766,9 @@ describe('a container adds no box between the cell and its grid', () => {
 
 	it('finds the rules it is meant to be checking', () => {
 		// Named rather than counted, which is the only spelling that holds the
-		// claim: `.sheetsmith-group-body` carries no rule of its own today, so a
-		// count would have to be loose enough to pass on an extractor that had
-		// stopped matching. These two do carry one, and a rename should be a
-		// decision taken here rather than a check that quietly stops looking.
+		// claim: a count would have to be loose enough to pass on an extractor
+		// that had stopped matching. These two carry rules, and a rename should be
+		// a decision taken here rather than a check that quietly stops looking.
 		const found = chainDeclarations();
 		expect(found.length).toBeGreaterThan(2);
 		const subjects = new Set(found.map(({ selector }) => selector));
@@ -762,6 +781,89 @@ describe('a container adds no box between the cell and its grid', () => {
 			.filter(({ property }) => BOXES.includes(property))
 			.map(({ selector, property }) => `${selector} { ${property} }`);
 		expect([...new Set(boxed)]).toEqual([]);
+	});
+});
+
+describe("a Card set's cards and a Group's children take their cell's height", () => {
+	/*
+	 * SPEC §8: a component fills its placement. Where a neighbour makes a sheet
+	 * row taller than a Card set's cards or a Group's children need, the extra
+	 * height is theirs, and every element between the cell and the cards has to
+	 * hand it down. One link missing and the cards stop short of the row's foot —
+	 * 38.7px for four ability cards beside a Proficiency bonus card, 114.6px for
+	 * a nested group — which no type check or unit test sees, and which a
+	 * screenshot shows only beside a taller neighbour.
+	 *
+	 * `harness/measure-row-fill.mjs` measures the outcome in a browser; this
+	 * holds the declarations it rests on, so `npm test` fails when one goes.
+	 * Each link is a percentage of a cell the grid has already sized or a flex
+	 * share of what is left, never an `fr` row: those size a grid to its rows
+	 * times its tallest row's demand, which is what `openSubgrid`'s header
+	 * records being withdrawn.
+	 */
+	const CHAIN: [string, string][] = [
+		['.sheetsmith-group', 'height: 100%'],
+		['.sheetsmith-group-body', 'flex: 1 1 auto'],
+		['.sheetsmith-subgrid', 'height: 100%'],
+		['.sheetsmith-subgrid > .sheetsmith-grid', 'height: 100%'],
+		['.sheetsmith-card-set-host', 'display: flex'],
+		['.sheetsmith-card-set-host', 'flex-direction: column'],
+		['.sheetsmith-card-set-host > .sheetsmith-card-set', 'flex: 1 1 auto'],
+	];
+
+	it.each(CHAIN)('%s declares %s outside any at-rule', (selector, declaration) => {
+		const found = rulesNaming(selector).filter((rule) => rule.context.length === 0);
+		expect(found.length).toBeGreaterThan(0);
+		expect(found.flatMap((rule) => declarations(rule.body))).toContain(declaration);
+	});
+
+	it("centres a stretched set card's number as a lone card's is, from the shared rule", () => {
+		// Once the strip takes its cell's height, a set card beside a taller
+		// neighbour is taller than its face, and held at the top its number sat
+		// over a 50px blank: the defect SPEC §4.2 records retiring for the lone
+		// Card. The top half is the slot's own margin, so the value under it
+		// keeps its `margin-top` and a card with no slack keeps its height; the
+		// bottom half is the lone card's rule, with the set's cards named in it
+		// rather than a second copy of the carriers it skips.
+		const SET_CARD = '.sheetsmith-card-set-host > .sheetsmith-card-set > .sheetsmith-card';
+		const top = rulesNaming(`${SET_CARD} > .sheetsmith-card-abbreviation`).filter(
+			(rule) => rule.context.length === 0,
+		);
+		expect(top.flatMap((rule) => declarations(rule.body))).toContain('margin-bottom: auto');
+		const bottom = rules(CSS_WITHOUT_COMMENTS).filter(
+			(rule) =>
+				rule.context.length === 0 &&
+				rule.selector.includes('.sheetsmith-card-single') &&
+				rule.selector.replace(/\s+/g, ' ').includes(`${SET_CARD})`) &&
+				rule.selector.includes(':nth-last-child('),
+		);
+		expect(bottom).toHaveLength(1);
+		expect(declarations(bottom[0]?.body ?? '')).toContain('margin-bottom: auto');
+		// The trap the top half avoids: an auto margin on what follows the slot
+		// replaces the value's own 4px, and every set card shrinks by it.
+		const onValue = rules(CSS_WITHOUT_COMMENTS).filter((rule) =>
+			selectorList(rule.selector).some((one) => one.startsWith(SET_CARD) && one.includes('.sheetsmith-card-abbreviation +')),
+		);
+		expect(onValue).toEqual([]);
+	});
+
+	it('gives no container grid an fr row in the stylesheet', () => {
+		// The withdrawn template was an inline `gridTemplateRows` that
+		// `openSubgrid` wrote, and `view/grid-cells.test.ts` holds that half: the
+		// inner grid's inline template stays empty. This is the other route back,
+		// a rule in the stylesheet doing the same.
+		const gridRules = rules(CSS_WITHOUT_COMMENTS).filter((rule) =>
+			selectorList(rule.selector).some((one) => one.endsWith('.sheetsmith-grid')),
+		);
+		// Named rather than counted, so an extractor that stopped matching fails
+		// here instead of passing on nothing.
+		const matched = new Set(gridRules.flatMap((rule) => selectorList(rule.selector)));
+		expect(matched).toContain('.sheetsmith-grid');
+		expect(matched).toContain('.sheetsmith-subgrid > .sheetsmith-grid');
+		const rows = gridRules
+			.flatMap((rule) => declarations(rule.body))
+			.filter((one) => /^grid-(template|auto)-rows:.*fr\b/.test(one));
+		expect(rows).toEqual([]);
 	});
 });
 
@@ -1958,9 +2060,23 @@ describe('every custom property the plugin declares is its own', () => {
 	 */
 	const APP_SWITCHES = ['--no-tooltip'];
 
+	/**
+	 * **The theme's own variables the plugin sets below a root, on purpose.**
+	 * `--text-muted` is redefined on a ground Sheetsmith composed, to the
+	 * raised muted, and set back to the theme's on a theme surface nested
+	 * inside one, so every muted descendant follows without a rule of its own
+	 * (`docs/UI.md` §1, `src/styles/tokens.css`). Nesting it is the point, as
+	 * with the switch above; it is never declared on a root, which the next
+	 * test holds.
+	 */
+	const THEME_REDEFINED = ['--text-muted'];
+
 	it('prefixes every one with --sheetsmith-', () => {
 		const foreign = [...new Set(declared)].filter(
-			(name) => !name.startsWith('--sheetsmith-') && !APP_SWITCHES.includes(name),
+			(name) =>
+				!name.startsWith('--sheetsmith-') &&
+				!APP_SWITCHES.includes(name) &&
+				!THEME_REDEFINED.includes(name),
 		);
 		expect(foreign).toEqual([]);
 	});
@@ -1995,6 +2111,7 @@ describe('every custom property the plugin declares is its own', () => {
 		'.sheetsmith-note-mark',
 		'.sheetsmith-pool-modifier-button',
 		'.sheetsmith-track-modifier-button',
+		'.sheetsmith-sort-button',
 	])("gives the glyph door %s the app's tooltip back", (door) => {
 		// Named only by `aria-label`, so the app's tooltip is its one hover name
 		// (`docs/UI.md` §6). Per selector, so losing any one door fails alone.
@@ -2723,6 +2840,24 @@ function specificity(selector: string): [number, number, number] {
 const propertyDeclarations = (text: string, property: string): string[] =>
 	text.match(new RegExp(`(?:^|[;{\\s])(?:${property})\\s*:[^;}]*`, 'gm')) ?? [];
 
+/** The documentation site's theme, whose stylesheets the plugin review reads too. */
+const SITE_THEME = new URL('../site/.vitepress/theme/', import.meta.url);
+
+/**
+ * The stylesheets Obsidian's plugin review reads, by name, comments blanked: the
+ * plugin's own and the documentation site's, at any depth of its theme.
+ */
+const REVIEWED_SHEETS: [name: string, text: string][] = [
+	['styles.css', CSS_WITHOUT_COMMENTS],
+	...readdirSync(SITE_THEME, { recursive: true, encoding: 'utf8' })
+		.filter((name) => name.endsWith('.css'))
+		.sort()
+		.map((name): [string, string] => [
+			name,
+			readFileSync(new URL(name, SITE_THEME), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' '),
+		]),
+];
+
 /** Whether `a` beats `b` on weight alone. */
 const heavier = (a: [number, number, number], b: [number, number, number]) =>
 	a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
@@ -2746,13 +2881,20 @@ describe('no rule clips with `clip-path`', () => {
 	 * SVG references, not `inset()` — so the stylesheet clips with `clip` there
 	 * and with an element's own box everywhere else. A granted temporary-points
 	 * field reached for it once, to inset its dotted rule, and was refused at the
-	 * land stop (`docs/features/granted-temporary-points.md`).
+	 * land stop (`docs/features/granted-temporary-points.md`). The site's
+	 * stylesheets are read here too, because the review reads them: 0.13.0 was
+	 * reported for one in `page.css`.
 	 */
-	it('declares no `clip-path` anywhere in the stylesheet', () => {
-		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, 'clip-path')).toEqual([]);
+	it.each(REVIEWED_SHEETS)('declares no `clip-path` anywhere in %s', (_name, text) => {
+		expect(propertyDeclarations(text, 'clip-path')).toEqual([]);
 	});
 
 	it('would notice one', () => {
+		// The site's sheets were found, and each holds rules to read.
+		expect(REVIEWED_SHEETS.map(([name]) => name)).toEqual(
+			expect.arrayContaining(['styles.css', 'demo/demo.css', 'example.css', 'page.css']),
+		);
+		for (const [name, text] of REVIEWED_SHEETS) expect(rules(text).length, name).toBeGreaterThan(0);
 		// The same scan finds the `clip` the visually-hidden rule does declare,
 		// so the empty list above is a finding, and one planted in an at-rule.
 		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, 'clip').length).toBeGreaterThan(0);
@@ -2770,8 +2912,10 @@ describe("nothing Obsidian's plugin review reports in the CSS", () => {
 	 * fallback, which now sits in an `@supports not` rule of its own), `:has()`,
 	 * `display: contents`, a container style query and `text-indent`, the last
 	 * three judged against an older Obsidian than the manifest's floor, so a
-	 * `minAppVersion` bump would not clear them. A rule worth having is worth
-	 * checking: each is a shape the next obvious solution reaches for.
+	 * `minAppVersion` bump would not clear them. `column-gap` is a sixth, the
+	 * fourth rule to declare one reported by the review of 0.13.0, and it is held
+	 * over the site's stylesheets as well (`docs/UI.md` §4). A rule worth having
+	 * is worth checking: each is a shape the next obvious solution reaches for.
 	 */
 	const all = rules(CSS_WITHOUT_COMMENTS);
 
@@ -2806,6 +2950,10 @@ describe("nothing Obsidian's plugin review reports in the CSS", () => {
 		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, 'text-indent')).toEqual([]);
 	});
 
+	it.each(REVIEWED_SHEETS)('declares no `column-gap` in %s', (_name, text) => {
+		expect(propertyDeclarations(text, 'column-gap')).toEqual([]);
+	});
+
 	it('would notice each of them', () => {
 		// The cases above assert empty lists, which read the same over a scan that
 		// finds nothing at all; driven here over the shape each one rejects.
@@ -2817,6 +2965,9 @@ describe("nothing Obsidian's plugin review reports in the CSS", () => {
 		expect(styleQuery('@container x (max-width: 10px) { .b { color: red; } }')).toHaveLength(0);
 		expect(contents('.a { display: contents; }')).toHaveLength(1);
 		expect(propertyDeclarations('.a { text-indent: -1em; }', 'text-indent')).toHaveLength(1);
+		expect(propertyDeclarations('@media print { .a { display: grid; column-gap: 1px; } }', 'column-gap')).toHaveLength(1);
+		// A custom property named for a gap is not one.
+		expect(propertyDeclarations('.a { --x-column-gap: 1px; gap: 0 var(--x-column-gap); }', 'column-gap')).toEqual([]);
 	});
 });
 
@@ -4170,6 +4321,11 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-stat-block-disclosure',
 		'sheetsmith-group-chip-remove',
 		'sheetsmith-compare-list-row',
+		// A Table's and a Record set's sort button, whose class arrives through
+		// `drawSortControl`'s options and so is listed by hand, and the panel's
+		// remove mark (`docs/features/sorted-entries.md` D7).
+		'sheetsmith-sort-button',
+		'sheetsmith-sort-remove',
 	];
 	/**
 	 * Classes on a sheet `<button>` that set no padding of their own: the four
@@ -4187,6 +4343,8 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-compare-back',
 		'sheetsmith-compare-back-line',
 		'sheetsmith-compare-back-banner',
+		// The sort panel's **Add sort** and **Clear sort**, app buttons.
+		'sheetsmith-sort-action',
 	];
 	/**
 	 * The layout editor pane's own buttons that set padding
@@ -7437,5 +7595,80 @@ describe('the Reset triggers menu', () => {
 	it('leaves no rule for the retired bar', () => {
 		const names = rules(CSS_WITHOUT_COMMENTS).flatMap((rule) => selectorList(rule.selector));
 		expect(names.filter((one) => /\.sheetsmith-trigger(s|-buttons)?(?![\w-])/.test(one))).toEqual([]);
+	});
+});
+
+describe("a root captures the theme's muted, so it never redefines it", () => {
+	/*
+	 * Each root reads `--sheetsmith-theme-muted: var(--text-muted)` from what it
+	 * inherited; a `--text-muted` declared on the same element would make the
+	 * capture read the plugin's own colour, and the raised muted a mix of itself
+	 * (`src/styles/tokens.css`, `docs/UI.md` §1). A root nested in another may
+	 * set it, since it inherits the capture rather than taking it.
+	 *
+	 * **The roots are read off the capture rule itself**, its first `:where()`
+	 * list, so this test and `vault-check/contrast.mjs`'s `MUTED_ROOTS` (whose
+	 * own test reads the same list) cannot drift from the stylesheet.
+	 */
+	const capture = rules(CSS_WITHOUT_COMMENTS).find((rule) =>
+		declarations(rule.body).some((one) => one.startsWith('--sheetsmith-theme-muted:')),
+	);
+	const roots = /^:where\(([^()]*)\)/.exec(capture?.selector ?? '')?.[1]?.split(',').map((one) => one.trim()) ?? [];
+
+	/** `:not(…)` and its argument taken out of a compound, so a root named only inside it does not count. */
+	const withoutNot = (compound: string): string => {
+		let out = '';
+		for (let at = 0; at < compound.length; at++) {
+			if (compound.startsWith(':not(', at)) {
+				let depth = 0;
+				for (; at < compound.length; at++) {
+					if (compound[at] === '(') depth += 1;
+					else if (compound[at] === ')' && --depth === 0) break;
+				}
+				continue;
+			}
+			out += compound[at];
+		}
+		return out;
+	};
+	const namesRoot = (compound: string): boolean =>
+		roots.some((root) => new RegExp(`${root.replace(/[.]/g, '\\.')}(?![-\\w])`).test(withoutNot(compound)));
+
+	/**
+	 * **Every selector declaring `--text-muted` whose subject is a root no root
+	 * encloses**, in a stylesheet's text, `@media` and `@container` included: its
+	 * last compound names a root (bare, compounded or in a `:where()`), and no
+	 * compound before it does, so it can match the root that captures.
+	 */
+	const offenders = (text: string): string[] =>
+		rules(text)
+			.filter((rule) => declarations(rule.body).some((one) => one.startsWith('--text-muted:')))
+			.flatMap((rule) => selectorList(rule.selector))
+			.filter((selector) => {
+				const parts = compoundsOf(selector);
+				const subject = parts[parts.length - 1] ?? '';
+				return namesRoot(subject) && !parts.slice(0, -1).some(namesRoot);
+			});
+
+	it('finds the capture rule and its roots', () => {
+		expect(roots).toContain('.sheetsmith-view');
+		expect(roots.length).toBeGreaterThan(2);
+	});
+
+	// §10: a scan whose right answer is empty is shown to report what it must.
+	it('reports a root declaring it plainly, under @media, and compounded, and passes a nested root and a descendant', () => {
+		const planted = `
+			.sheetsmith-view { --text-muted: red; }
+			@media (prefers-contrast: more) { .sheetsmith-picker { --text-muted: red; } }
+			.sheetsmith-view.sheetsmith-snapshot { --text-muted: red; }
+			:where(.sheetsmith-view, .sheetsmith-picker) :where(.sheetsmith-view, .sheetsmith-picker) { --text-muted: red; }
+			.sheetsmith-view .sheetsmith-pool-temp { --text-muted: red; }
+			.sheetsmith-view-tab { --text-muted: red; }
+		`;
+		expect(offenders(planted)).toEqual(['.sheetsmith-view', '.sheetsmith-picker', '.sheetsmith-view.sheetsmith-snapshot']);
+	});
+
+	it('never declares --text-muted on a root that captures it', () => {
+		expect(offenders(CSS_WITHOUT_COMMENTS)).toEqual([]);
 	});
 });

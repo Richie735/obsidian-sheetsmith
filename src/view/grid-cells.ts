@@ -168,10 +168,15 @@ export function walkLayout(components: ComponentConfig[]): WalkEntry[] {
  * What each guarantee rests on now. A child's size agrees inside and out
  * because both grids size rows the same way, by content. A container's declared
  * `height` still does something: the floor below keeps the box when children
- * underfill it. And a Tab set still cannot move the sheet on a switch, because
- * that guarantee never lived in the row template — every panel stays laid out
- * in one stage cell, so the set is as tall as its tallest tab whichever one is
- * showing (SPEC §4.2).
+ * underfill it. A child reaches the foot of a cell that a neighbour, or the
+ * floor one level up, made taller than the children need, because the
+ * stylesheet hands that height down from the Group to this grid as percentages
+ * and a flex share, and the content-sized rows stretch into it: a share of
+ * height already there, never a demand that could raise a row the way equal
+ * `fr` tracks did (`.sheetsmith-group` in `sheet.css`). And a Tab set still
+ * cannot move the sheet on a switch, because that guarantee never lived in the
+ * row template — every panel stays laid out in one stage cell, so the set is as
+ * tall as its tallest tab whichever one is showing (SPEC §4.2).
  *
  * Two elements rather than one, because a container query cannot ask about the
  * element declaring it: the wrapper carries `container-type` and the grid inside

@@ -1019,7 +1019,11 @@ bonus of its type took the slot; an amount will not resolve; a target's own form
 reads no modifier; and — new — **a typed effect has no amount yet**, which is the
 unfinished cell §6 settles as changing nothing rather than as an error. The count is
 stated where a reader can check it, because a count one short of its own code is what
-the Corrections table exists to catch and has caught here twice.
+the Corrections table exists to catch and has caught here twice. **One more since, on
+a Stat block alone**: the form holding the modifier is off, so its row pushed nothing
+and the form's line gives no reason (`ModifierOutcome.unpushed`). The line's accessible
+name and the glyph's `title` say `changes nothing` instead. A Table pushes every row, so
+its cell keeps the six.
 
 **The empty cell draws a glyph**, unchanged from wave 2 and for the same reason: an
 empty cell is the entry point for adding a modifier, and an unmarked entry point is a

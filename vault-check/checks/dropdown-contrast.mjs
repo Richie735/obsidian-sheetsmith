@@ -51,7 +51,7 @@
  *   the matrix applies it without selecting it.
  */
 
-import { clickAt, press, until, wait } from '../drive.mjs';
+import { choose, clickAt, closeEditor, EDITOR_ROOT, openEditor, press, until, wait } from '../drive.mjs';
 import { dropdownsIn, shortfalls } from '../contrast.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
@@ -65,9 +65,6 @@ export const fixtures = [note, LAYOUT];
 
 /** An expression yielding the runner's sheet's root element. */
 const ROOT = 'window.__sheetsmithVaultCheck.leaf.view.containerEl';
-
-/** Where the editor check keeps the leaf it opened. */
-const EDITOR = 'window.__sheetsmithDropdownEditor';
 
 /** An expression yielding the open modifier form. */
 const PANEL = "document.querySelector('.sheetsmith-panel')";
@@ -98,42 +95,6 @@ async function shootCellOf(ctx, selector, name) {
 	const file = await ctx.shotOf(cell, name);
 	if (file === null) throw new Error(`No cell holding ${selector} to photograph.`);
 	ctx.log(`shot ${file}`);
-}
-
-/** Open the layout file in a tab of its own, in the layout editor. */
-async function openEditor(ctx) {
-	await ctx.command('open', { path: LAYOUT, newtab: true });
-	await until(
-		() =>
-			ctx.evaluate(`(() => {
-				const leaf = app.workspace.getMostRecentLeaf();
-				if (leaf?.view?.file?.path !== ${JSON.stringify(LAYOUT)}) return null;
-				if (leaf.view.getViewType() !== 'sheetsmith-layout-editor') return null;
-				${EDITOR} = { leaf };
-				return leaf.view.containerEl.querySelector('.sheetsmith-tree-name') !== null;
-			})()`),
-		OPEN_BOUND_MS,
-		`${LAYOUT} did not open in the layout editor.`,
-	);
-}
-
-const closeEditor = (ctx) =>
-	ctx.evaluate(`(() => {
-		${EDITOR}?.leaf.detach();
-		delete ${EDITOR};
-		return true;
-	})()`);
-
-/** Choose a component in the editor's tree by its name, with a real press, and wait for its form. */
-async function choose(ctx, name) {
-	const button = `[...${EDITOR}.leaf.view.containerEl.querySelectorAll('.sheetsmith-tree-name')].find((el) => el.textContent === ${JSON.stringify(name)})`;
-	await clickAt(ctx, button, `tree row "${name}"`);
-	await until(
-		() => ctx.evaluate(`${button}?.getAttribute('aria-current') === 'true'`),
-		OPEN_BOUND_MS,
-		`Choosing "${name}" in the tree did not select it.`,
-	);
-	await wait(300);
 }
 
 export const checks = [
@@ -180,14 +141,14 @@ export const checks = [
 	{
 		name: "the layout editor's dropdowns read at least 4.5:1 closed and open, in every theme combination",
 		async run(ctx) {
-			await openEditor(ctx);
+			await openEditor(ctx, LAYOUT);
 			try {
 				for (const state of ['as-opened', 'Inventory', 'Heritage']) {
 					if (state !== 'as-opened') await choose(ctx, state);
 					const slug = state.toLowerCase();
 					await withThemeMatrix(ctx, async (combo) => {
-						await readAndExpect(ctx, `${EDITOR}.leaf.view.containerEl`, `editor ${state} ${combo.name}`);
-						ctx.log(`shot ${await ctx.shotOf(`${EDITOR}.leaf.view.containerEl`, shotName(`editor-${slug}`, combo))}`);
+						await readAndExpect(ctx, EDITOR_ROOT, `editor ${state} ${combo.name}`);
+						ctx.log(`shot ${await ctx.shotOf(EDITOR_ROOT, shotName(`editor-${slug}`, combo))}`);
 					});
 				}
 			} finally {

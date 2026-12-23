@@ -2283,9 +2283,22 @@ export interface ModifierOutcome {
 	/**
 	 * Why it is not applying, where the reason is not the condition: a larger
 	 * bonus of its type, a higher override, an amount that will not resolve.
-	 * Null where it applies, and null where the condition is what stopped it.
+	 * Null where it applies, and null where the condition is what stopped it or
+	 * where its row pushed nothing (`unpushed`).
 	 */
 	suppressed: string | null;
+	/**
+	 * Set where the one thing stopping this part is that its row pushed nothing,
+	 * as a Stat block's form that is off pushes nothing: `applies` is then false
+	 * and `suppressed` null, because the part lost no contest it never entered.
+	 * Absent on a row that pushed, and on a part something of its own stops — a
+	 * false condition, a missing amount, a target that takes no modifiers —
+	 * which says that instead. On a part aimed at groups it is set where that is
+	 * so of any member, on `applies`' own any-not-every rule: a member with a
+	 * reason of its own is then `reach.missed`, and `reach.unpushed` counts the
+	 * rest.
+	 */
+	unpushed?: true;
 	/**
 	 * What this part's note is doing, where the amount's verdict does not say it
 	 * (`docs/features/modifier-notes.md`): why it is not shown, at a name that
@@ -2336,6 +2349,12 @@ export interface GroupReach {
 	values: number;
 	/** How many of those it is changing now. */
 	changed: number;
+	/**
+	 * How many it would change were its row pushed (`ModifierOutcome.unpushed`),
+	 * where that is any: `changed` is then 0, and these are not among `missed`
+	 * and `more`. Absent everywhere else.
+	 */
+	unpushed?: number;
 	/**
 	 * The first value it reaches and does not change, and why, where its
 	 * condition holds and some refused or suppressed it. Null where none did.
@@ -2489,6 +2508,16 @@ export interface ModifierContext {
 		 * host cannot leave it out and have the popup disagree with the walk.
 		 */
 		source: string,
+		/**
+		 * Whether this row's parts are among what its component pushed. **The
+		 * component's to say, since choosing which rows enrol is its job**
+		 * (`scopeModifiers`), and the walk keeps no list a row could be looked up
+		 * in: two rows may share a component and a label. True for a component that
+		 * pushes every row; false judges the part alone (`ModifierOutcome.unpushed`).
+		 * Required on `source`'s terms: a host that left it out would give a row it
+		 * never pushed a rival's reason.
+		 */
+		pushed: boolean,
 	): readonly ModifierOutcome[];
 	/**
 	 * What applies at this name, in declaration order, and what it comes to. No
@@ -3108,6 +3137,78 @@ export interface RenderContext<TData = unknown> {
 	heldNotice?: string;
 	/** Report the stored value a typed commit left under a grant, or null to clear it. */
 	onHoldNotice?: (stored: string | null) => void;
+	/**
+	 * The keys a reader sorted this component's entries by, in precedence, or
+	 * absent where they have chosen nothing (`docs/features/sorted-entries.md`).
+	 *
+	 * **The fourth member of the posture category above, and a fourth pair
+	 * rather than a reading of the other three**, on that paragraph's own rule:
+	 * the category shares where the state lives and not its shape, and an ordered
+	 * list of keys is a fourth shape. It differs from the other three in one way
+	 * only: the view keeps it per layout on this device rather than clearing it
+	 * on a file change, since a sort is how a reader likes to read every
+	 * character on the layout and a collapse is how they read one now (SPEC §13).
+	 *
+	 * Opaque to the view, which validates its shape and never reads it against a
+	 * column: a key naming no sortable column or field of the component is the
+	 * component's to ignore when drawing, never to rewrite. An empty list means
+	 * the reader chose the note's order (**Clear sort**), which a layout default
+	 * will need told apart from never choosing.
+	 */
+	sortKeys?: readonly SortKey[];
+	/**
+	 * Report the reader's new sort, every key in precedence. **Present only where
+	 * a sort may be drawn**: a component draws its sort, and the button that
+	 * changes it, only where this is supplied, so compare, a snapshot, the canvas
+	 * and the picker's preview, which pass none, draw the note's order (D14).
+	 */
+	onSort?: (keys: readonly SortKey[]) => void;
+	/**
+	 * The entry this component holds last while the reader fills it in, by its
+	 * focus key (`row:8`, `record:3`), or absent (D11).
+	 *
+	 * **The view's, on `heldNotice`'s terms and for its reason**: the entry is
+	 * written and the write rebuilds the component, so the hold cannot live in
+	 * the closure; and the view is one note where the module is every note on
+	 * the layout, so a hold kept in module state would draw another character's
+	 * `row:8` last. Ordinary per-note posture, cleared on a file change.
+	 */
+	heldEntry?: string;
+	/** Report the entry to hold last, or null to release it. */
+	onHoldEntry?: (key: string | null) => void;
+	/**
+	 * What the last commit in this component left for the render after it to
+	 * say: a move to place, or a release's sentence (D10, D11;
+	 * `interaction/placement-notice.ts`). Read once by the next render, which
+	 * clears it, so it reaches at most one render.
+	 *
+	 * **The view's, for `heldEntry`'s reason**: the commit's status region is
+	 * replaced by the rebuild the commit causes, so the sentence cannot live in
+	 * the closure; and two sheets on one layout share every component id, so
+	 * module state keyed by id would let the other sheet's render say this one's
+	 * move, or swallow it. Ordinary per-note posture, cleared on a file change.
+	 */
+	placementNotice?: PlacementNotice;
+	/** Leave a notice for the next render, or null to drop it. */
+	onPlacementNotice?: (notice: PlacementNotice | null) => void;
+}
+
+/**
+ * What a sorted list carries across one rebuild (`placementNotice`): a move,
+ * as the moved entry's focus key and its drawn index at the commit, which the
+ * next render places and says where it moved; or a sentence already composed,
+ * a release's, which the next render says as it is.
+ */
+export type PlacementNotice = { key: string; from: number } | { said: string };
+
+/**
+ * One key of a reader's sort (`docs/features/sorted-entries.md` D13): the
+ * column's or field's `key`, matched exactly, with the empty string naming the
+ * name column or the record name, which no `key` can be; and a direction.
+ */
+export interface SortKey {
+	by: string;
+	dir: 'asc' | 'desc';
 }
 
 /**

@@ -201,6 +201,86 @@ body {
 	--sheetsmith-sheet-max-width: 100%;
 }
 
+/* **Muted text on a ground Sheetsmith composed is raised toward the theme's
+   text** (`docs/UI.md` §1, `docs/features/muted-text-contrast.md`). Each root a
+   composed surface sits under captures the theme's muted here, at no
+   specificity, before anything below it redefines `--text-muted`, and beside it
+   the raised colour: that capture mixed 60% with `--text-normal`. The roots are
+   the sheet view, the layout editor pane and the picker, and the three that
+   hang off the body outside them: the anchored panel, the snapshots window, and
+   the **Reset triggers** menu's unbound name and reason, each its own root
+   since the menu is the app's. A composed
+   surface (a hover fill, the group band, a form tint, an arming tint, the
+   stat-block actions header) sets `--text-muted: var(--sheetsmith-muted-raised)`
+   on itself, so every muted descendant follows; a theme surface nested inside
+   one sets it back to `--sheetsmith-theme-muted`.
+
+   **Not cyclic**: a custom property inherits its resolved value, so a surface's
+   redefinition reads a variable it only inherited, and these two read the
+   `--text-muted` the root inherited from the theme. That holds only while no
+   rule declares `--text-muted` on a root element, so none may.
+
+   **60% is the lightest share that clears every single-layer composed ground**
+   in Obsidian's default theme and ITS Theme, light and dark; the lowest is
+   4.53:1 against a bar of 4.5, ITS light's hover fill on its primary. Toward
+   `--text-normal` for the tint edge's reason: the theme defines that colour
+   against its surfaces, so the mix moves away from the ground in either scheme.
+   `vault:check -- muted-text-contrast` holds it in all four combinations. */
+:where(
+		.sheetsmith-view,
+		.sheetsmith-layout-editor-pane,
+		.sheetsmith-picker,
+		.sheetsmith-panel,
+		.sheetsmith-snapshots-modal,
+		.sheetsmith-trigger-name,
+		.sheetsmith-trigger-reason
+	):not(
+		:where(
+				.sheetsmith-view,
+				.sheetsmith-layout-editor-pane,
+				.sheetsmith-picker,
+				.sheetsmith-panel,
+				.sheetsmith-snapshots-modal,
+				.sheetsmith-trigger-name,
+				.sheetsmith-trigger-reason
+			)
+			*
+	) {
+	--sheetsmith-theme-muted: var(--text-muted);
+	--sheetsmith-muted-raised: color-mix(
+		in srgb,
+		var(--sheetsmith-theme-muted) 60%,
+		var(--text-normal)
+	);
+}
+
+/* **A root inside another inherits the capture and does not take it again**,
+   so a sheet drawn inside a composed surface (a picker line's preview, under
+   the active line's hover fill) does not capture the raised colour as "the
+   theme's". It sets its own muted back to the theme's instead: its cards and
+   boxes are theme surfaces. Not cyclic, since it reads a variable it only
+   inherited. */
+:where(
+		.sheetsmith-view,
+		.sheetsmith-layout-editor-pane,
+		.sheetsmith-picker,
+		.sheetsmith-panel,
+		.sheetsmith-snapshots-modal,
+		.sheetsmith-trigger-name,
+		.sheetsmith-trigger-reason
+	)
+	:where(
+		.sheetsmith-view,
+		.sheetsmith-layout-editor-pane,
+		.sheetsmith-picker,
+		.sheetsmith-panel,
+		.sheetsmith-snapshots-modal,
+		.sheetsmith-trigger-name,
+		.sheetsmith-trigger-reason
+	) {
+	--text-muted: var(--sheetsmith-theme-muted);
+}
+
 /* Layout editor (settings) */
 /* Attribute table: header, rows, and footer are plain divs on one grid
    template — no Setting internals to fight themes over. One 4px padding
@@ -358,6 +438,16 @@ body {
 	display: block;
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
+}
+
+/* **Selected, both lines read the raised muted** (`docs/UI.md` §1). The app's
+   selected fill is the hover token, and the app pairs it with muted only for a
+   glyph, never for text (a label item is never selected), so muted text there
+   is the plugin's choice on a theme fill: a composed ground, as the tag fill
+   under a group chip's glyph is. Each line captures the theme's muted itself
+   (tokens.css), since a menu hangs off the body, outside every other root. */
+.menu-item.selected :is(.sheetsmith-trigger-name, .sheetsmith-trigger-reason) {
+	color: var(--sheetsmith-muted-raised);
 }
 
 /* ------------------------------------------------------------------------ *
@@ -522,6 +612,8 @@ body {
 }
 
 .sheetsmith-panel .sheetsmith-panel-line:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -546,7 +638,9 @@ body {
 .sheetsmith-panel .sheetsmith-panel-confirm:focus-visible,
 .sheetsmith-panel .sheetsmith-panel-cancel:focus-visible,
 .sheetsmith-panel .sheetsmith-panel-select:focus-visible,
-.sheetsmith-panel .sheetsmith-panel-input:focus-visible {
+.sheetsmith-panel .sheetsmith-panel-input:focus-visible,
+.sheetsmith-panel .sheetsmith-sort-remove:focus-visible,
+.sheetsmith-panel .sheetsmith-sort-action:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 1px;
 	/* Obsidian's own `button:focus-visible` swaps the resting shadow for a 3px
@@ -774,6 +868,105 @@ body {
 	padding: var(--size-2-2) var(--size-2-3);
 }
 
+/* The sort panel (`components/sort-control.ts`, `docs/features/sorted-entries.md`
+   D7): one line per key, **Sort by** or **Then by**, a column and a direction in
+   the app's own selects, and an `x` that removes the line. The lead is the
+   form's label column, narrower since its two words are all it ever holds. */
+.sheetsmith-sort-lines {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.sheetsmith-sort-line {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-3);
+}
+
+.sheetsmith-sort-lead {
+	flex: 0 0 auto;
+	width: 4.5em;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-panel .sheetsmith-sort-line > .sheetsmith-select-stack {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* A glyph button, the group chip's remove at the pointer minimum (§7), its
+   padding on a doubled class above the tablet rule (§2). */
+.sheetsmith-panel .sheetsmith-sort-remove {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--size-4-6);
+	height: var(--size-4-6);
+	margin: 0;
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove.sheetsmith-sort-remove {
+	padding: 0;
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.sheetsmith-panel .sheetsmith-sort-remove .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* **Grown under a finger**, as the group chip's remove is, and held 8px from the
+   direction select beside it: under 32px tall it is a target that small, which
+   keeps that distance from its neighbour (`legibility.md` §5). */
+@media (pointer: coarse) {
+	.sheetsmith-panel .sheetsmith-sort-remove {
+		width: 28px;
+		height: 28px;
+	}
+
+	.sheetsmith-sort-line {
+		gap: var(--size-4-2);
+	}
+}
+
+/* **Add sort** and **Clear sort**, the app's buttons whole (`docs/UI.md` §2),
+   in **Save**'s clothes (the rule beside the promote row); **Clear sort** at the
+   trailing end. */
+.sheetsmith-sort-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+/* Disabled once every sortable column is in use, by the disabled-controls rule:
+   still focusable and announced, and drawn as not answering. */
+.sheetsmith-panel .sheetsmith-sort-action[aria-disabled='true'] {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+	.sheetsmith-panel .sheetsmith-sort-action[aria-disabled='true'] {
+		opacity: 1;
+		color: GrayText;
+	}
+}
+
 /* A rule above the promote row, because it is a different question from the five
    fields over it: those say what this row does, and this says whether the layout
    should learn it. */
@@ -795,7 +988,8 @@ body {
 
 .sheetsmith-panel .sheetsmith-panel-save,
 .sheetsmith-panel .sheetsmith-panel-confirm,
-.sheetsmith-panel .sheetsmith-panel-cancel {
+.sheetsmith-panel .sheetsmith-panel-cancel,
+.sheetsmith-panel .sheetsmith-sort-action {
 	flex: 0 0 auto;
 	font-size: var(--font-ui-smaller);
 	white-space: nowrap;
@@ -904,7 +1098,13 @@ body {
 	border-radius: var(--radius-s);
 	background: transparent;
 	box-shadow: none;
-	color: var(--text-muted);
+	/* **The theme's text for the fill it sits on**: the chip is `--tag-background`,
+	   which the theme pairs with `--tag-color`, and muted on it read 1.09:1 in
+	   ITS Theme light against a glyph's 3. The tag colour reads 3.58 there and
+	   3.56 or more in the default theme (`docs/UI.md` §1, "pick the text
+	   variable defined against whatever you mixed into"). Muted where a theme
+	   names no tag colour, as the chip's own fill falls back. */
+	color: var(--tag-color, var(--text-muted));
 	cursor: pointer;
 }
 
@@ -1321,6 +1521,8 @@ body {
 
 @media (hover: hover) {
 	.sheetsmith-snapshots-modal .sheetsmith-snapshots-row:hover {
+		/* A composed ground: muted reads the raised muted (tokens.css). */
+		--text-muted: var(--sheetsmith-muted-raised);
 		background-color: var(--background-modifier-hover);
 	}
 }
@@ -1509,15 +1711,16 @@ body {
 /* **Two exceptions keep the app's tooltip** (`docs/UI.md` §6). Markdown the app
    rendered: an aliased or external link there carries its target in
    `aria-label`, as in reading view, and that target is drawn nowhere else. And
-   the three glyph doors named only by `aria-label` — the note mark, Pool's door
-   and Track's door — whose name is drawn nowhere either, so the app's tooltip is
-   the one hover name they have. */
+   the glyph doors named only by `aria-label` — the note mark, Pool's door,
+   Track's door and a list's sort button — whose name is drawn nowhere either,
+   so the app's tooltip is the one hover name they have. */
 .sheetsmith-view .sheetsmith-rich-text-rendered,
 .sheetsmith-view .sheetsmith-record-body-rendered,
 .sheetsmith-view .sheetsmith-note-mark,
 .sheetsmith-view .sheetsmith-state-door,
 .sheetsmith-view .sheetsmith-pool-modifier-button,
-.sheetsmith-view .sheetsmith-track-modifier-button {
+.sheetsmith-view .sheetsmith-track-modifier-button,
+.sheetsmith-view .sheetsmith-sort-button {
 	--no-tooltip: false;
 }
 
@@ -1652,6 +1855,24 @@ body {
 
 	display: flex;
 	flex-direction: column;
+	/* Fills the cell it was placed in, as a Tab set does (SPEC §8), and hands
+	   the height down: the body takes what the heading leaves, and the subgrid
+	   and its grid take the body (`.sheetsmith-subgrid` below). Without this
+	   chain a row made taller by a neighbour, or by the declared height's floor
+	   one level up, left the children short of the cell's foot — 31.6 to 76px
+	   in the harness — while the identical card outside the group filled it.
+
+	   It hands down extra height and adds none: every link is a percentage of a
+	   cell the grid has already sized, or a flex share of what is left, and
+	   neither is a demand the grid sizes a row from. That is the line the
+	   withdrawn `fr` rows crossed (`openSubgrid`'s header). Where the cell's
+	   height is its content — the one-column sheet, a tab's panel — each
+	   percentage is `auto` and nothing changes. */
+	height: 100%;
+}
+
+.sheetsmith-group-body {
+	flex: 1 1 auto;
 }
 
 /* Anything on a container's own grid is a level in, which the DOM already says:
@@ -1705,6 +1926,17 @@ body {
    numbers are two answers to "when is it narrow". */
 .sheetsmith-subgrid {
 	container-type: inline-size;
+	/* The last two links of the group's chain above. With a definite height the
+	   grid's content-sized rows stretch into what is left over, which is
+	   `align-content: normal` on a grid's auto tracks; the declared-height floor
+	   on the grid itself (`openSubgrid`) still holds the box open beneath an
+	   underfilling child. Percentages rather than flex, because the sheet's
+	   `margin: 0 auto` on every grid would stop a flex item stretching across. */
+	height: 100%;
+}
+
+.sheetsmith-subgrid > .sheetsmith-grid {
+	height: 100%;
 }
 
 /* When a container's own grid stops being worth having, at 40px a column.
@@ -1987,6 +2219,28 @@ body {
 	align-items: stretch;
 }
 
+/* **The strip takes the cell's height, not only its content's.** Its cards
+   are boxes, so they fill their placement as a lone Card does (SPEC §8): where
+   a neighbour makes the row taller than the cards need, the cards reach the
+   row's foot rather than stopping short with the slack under them — 39px on a
+   Proficiency bonus row, measured. The set's own box is a column, the label at
+   its natural height and the strip taking the rest, so the strip has a definite
+   height and its rows stretch into it. A share of what is left adds no demand,
+   so no row grows from this.
+
+   The host is the box the set was placed in, stamped by the component, because
+   the label is a sibling of the strip and not inside it. A Roster's card strip
+   borrows `.sheetsmith-card-set` and grows rather than fills, so it is out of
+   this by construction: its box is never the host. */
+.sheetsmith-card-set-host {
+	display: flex;
+	flex-direction: column;
+}
+
+.sheetsmith-card-set-host > .sheetsmith-card-set {
+	flex: 1 1 auto;
+}
+
 /* A component's authored name above a block of micro-labels: a Card set's
    over its cards, a Table's over its thead. One role in one set of clothes,
    so one rule. Each block's own labels are uppercase, tracked and muted (the
@@ -2126,14 +2380,13 @@ body {
 }
 
 .sheetsmith-card-editable:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
-/* Feedback on press, not on release: no transition on the way in. */
-.sheetsmith-card-editable:active {
-	background-color: var(--background-modifier-active-hover);
-	transition-duration: 0s;
-}
+/* Feedback on press: the Pool's press rule names the card too, after the
+   Pool's hover, which it has to follow. */
 
 
 /* Always present, so cards with and without an abbreviation keep their
@@ -2567,13 +2820,34 @@ body {
    last one; and the note is skipped too, so the centred run ends above it. The
    form tag is the same case as a carrier (`docs/features/form-tint-colour.md`):
    absolutely positioned and appended last, so without it in the list the auto
-   margin went to the tag and a tinted lone card's number dropped about 26px. */
+   margin went to the tag and a tinted lone card's number dropped about 26px.
+
+   **A Card set's cards take the same distribution, from the same two rules.**
+   They are boxes too (SPEC §8), and once a set's strip takes its cell's height
+   (`.sheetsmith-card-set-host`) a card beside a taller neighbour is taller than
+   its face. Held at the top, the number sat over a 50px blank, the one this
+   comment's second paragraph retired for the lone card. What holds the top is
+   the label *and* the abbreviation slot under it, which every card in a set
+   reserves, so the run that centres starts after the slot; every card in a set
+   is one structure, so the numbers across a strip still share one line. Only
+   a host's cards: a Roster's card strip borrows `.sheetsmith-card-set` and is
+   not one. The bottom rule below names both through `:is()` so the carriers it
+   skips are listed once; the top is the set's own rule after the next. */
 .sheetsmith-card-single > .sheetsmith-card-label + *,
 .sheetsmith-card-single > :first-child:not(.sheetsmith-card-label) {
 	margin-top: auto;
 }
 
-.sheetsmith-card-single
+/* The set's top half, on the slot rather than on what follows it: the value
+   under the slot keeps its own `margin-top`, so a card with no slack is the
+   height it always was. Moved to the value, the auto margin replaced that
+   4px and every set card shrank by it, which re-sized rows nothing asked to
+   change. */
+.sheetsmith-card-set-host > .sheetsmith-card-set > .sheetsmith-card > .sheetsmith-card-abbreviation {
+	margin-bottom: auto;
+}
+
+:is(.sheetsmith-card-single, .sheetsmith-card-set-host > .sheetsmith-card-set > .sheetsmith-card)
 	> :nth-last-child(
 		1 of
 			:not(
@@ -2617,6 +2891,9 @@ body {
 }
 
 .sheetsmith-view .sheetsmith-card-note-input:hover {
+	/* Under its own hover on a hovered box: two hover layers, which no muted clears
+	   in ITS Theme, so the field reads at the value's rank (tokens.css). */
+	--text-muted: var(--text-normal);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -3006,6 +3283,8 @@ body {
 }
 
 .sheetsmith-view .sheetsmith-table tbody tr:not(.sheetsmith-table-row-arming):hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -3881,6 +4160,8 @@ body {
    most of the way back to the page: the row still has to be read, and the error
    modifier at full strength paints over it. */
 .sheetsmith-view .sheetsmith-table tbody .sheetsmith-table-row-arming {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: color-mix(
 		in srgb,
 		var(--text-error) 12%,
@@ -3960,6 +4241,183 @@ body {
 .sheetsmith-view .sheetsmith-record-add:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------------------
+   A sort a reader chose (`components/sort-control.ts`,
+   `docs/features/sorted-entries.md` D7, D8): the button on a Table's name
+   heading and in a Record set's foot, the marks in a sorted Table's headings,
+   and the line at the top of a sorted Record set.
+
+   **The button is the delete glyph's shape and target**, round as both a
+   Table's and a Record set's remove glyph are, so a round control takes a round
+   ring (`docs/UI.md` §6); sized by the same token, so the coarse-pointer block
+   that grows one grows the other, with the same invisible hit target round it. **Muted at rest and full contrast on
+   hover, on focus and while sorted**, so a sort is visible on a Table whose
+   sorted column has scrolled out of view. Muted is the theme's `--text-muted`,
+   held to 3:1 since the glyph is non-text (WCAG 1.4.11), and the glyph's shape,
+   not its colour, is what says sorted: `arrow-up-down` and
+   `arrow-down-wide-narrow`.
+   --------------------------------------------------------------------------- */
+.sheetsmith-view .sheetsmith-sort-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+	width: var(--sheetsmith-inline-control, 1.6em);
+	height: var(--sheetsmith-inline-control, 1.6em);
+	/* Padding: the tablet block at this file's foot. */
+	margin: 0;
+	border: none;
+	border-radius: 50%;
+	background-color: transparent;
+	box-shadow: none;
+	font-size: var(--font-ui-small);
+	line-height: 1;
+	color: var(--text-muted);
+	cursor: pointer;
+	/* Anchors the hit target below. */
+	position: relative;
+	transition:
+		background-color 160ms ease,
+		color 160ms ease;
+}
+
+.sheetsmith-view .sheetsmith-sort-button .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.sheetsmith-view .sheetsmith-sort-button::after {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--size-2-2)) calc(-1 * var(--size-4-2));
+}
+
+.sheetsmith-view .sheetsmith-sort-button:hover,
+.sheetsmith-view .sheetsmith-sort-button:focus-visible,
+.sheetsmith-view .sheetsmith-sort-button.sheetsmith-sort-on {
+	color: var(--text-normal);
+}
+
+.sheetsmith-view .sheetsmith-sort-button:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.sheetsmith-view .sheetsmith-sort-button:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+/* **After the heading's text, without growing the heading row on a fine
+   pointer.** The heading is a line of `--font-smallest` capitals and the button
+   is a 1.6em control at the UI's small size, so it would stand a few pixels
+   taller than the line; the negative block margin gives back exactly the cell's
+   own padding, so on a fine pointer every Table's heading row keeps its height
+   and the button alone is new. **On a coarse pointer the row grows to the
+   control's coarse size**, as a row holding the delete glyph does: the target
+   cannot reach past the row instead, since the first row's pinned name cell
+   covers anything below it and the scroller clips anything above. */
+.sheetsmith-view .sheetsmith-table-name .sheetsmith-table-sort {
+	margin-block: calc(-1 * var(--size-2-2));
+	margin-inline-start: var(--size-2-2);
+}
+
+/* **Its ring whole**, against the two edges a heading cell has (`docs/UI.md`
+   §11): on the button's edge rather than off it, since the scroller clips
+   anything above the heading row, and the heading's pinned cell lifted over
+   the first row's while it holds focus, since that cell is pinned at the same
+   level and, coming later, paints over the ring's lower edge. */
+.sheetsmith-view .sheetsmith-table-name .sheetsmith-table-sort:focus-visible {
+	outline-offset: 0;
+}
+
+/* On a coarse pointer the button fills the row it grew, so a ring on its edge
+   would still lose its top to the scroller: it is drawn inside the edge there. */
+@media (pointer: coarse) {
+	.sheetsmith-view .sheetsmith-table-name .sheetsmith-table-sort:focus-visible {
+		outline-offset: -2px;
+	}
+}
+
+.sheetsmith-view .sheetsmith-table thead .sheetsmith-table-name:focus-within {
+	z-index: 2;
+}
+
+/* **In the foot, at the trailing end of the add control's line**, over the
+   control rather than beside it, since the control is a full-width line and the
+   foot's markup is unchanged by a sort. Centred on the control's height, which
+   is the app's `--input-height` for a button, or the control token where a
+   coarse pointer makes that taller. */
+.sheetsmith-record-set-sortable {
+	position: relative;
+}
+
+.sheetsmith-view .sheetsmith-record-sort {
+	position: absolute;
+	inset-inline-end: var(--size-2-2);
+	bottom: calc(
+		max(var(--input-height, 30px) - var(--sheetsmith-inline-control, 1.6em), 0px) / 2
+	);
+}
+
+/* The marks in a sorted Table's headings: an arrow per key and, past one key,
+   its rank. Full contrast against the heading's muted capitals, since the mark
+   is the state and the heading the label; `aria-hidden`, since the sentence
+   says it. Drawn in a hidden heading's cell too, which stays in flow.
+   **Without growing the heading row**, by the button's own negative block
+   margin: a 14px glyph set `middle` stood a pixel taller than the line of
+   capitals, so applying or clearing a sort moved every row under it, as no
+   compare mark may (`docs/UI.md` §9). */
+.sheetsmith-view .sheetsmith-sort-mark {
+	display: inline-flex;
+	align-items: center;
+	gap: 1px;
+	vertical-align: middle;
+	margin-block: calc(-1 * var(--size-2-2));
+	margin-inline-start: var(--size-2-1);
+	color: var(--text-normal);
+	letter-spacing: 0;
+}
+
+.sheetsmith-view .sheetsmith-sort-mark .svg-icon {
+	width: var(--icon-xs, 14px);
+	height: var(--icon-xs, 14px);
+}
+
+/* A hidden heading's cell holds the mark alone, centred over its column. */
+.sheetsmith-view .sheetsmith-sr-only + .sheetsmith-sort-mark {
+	margin-inline-start: 0;
+}
+
+/* The line at the top of a sorted Record set: the shared secondary text, in the
+   scroller like a problem line, so it never grows the box. Sentence case as
+   written, not the strip's capitals, since it is a sentence. */
+.sheetsmith-view .sheetsmith-record-sort-line {
+	min-height: 0;
+	margin: 0 0 var(--size-2-2);
+	padding-inline: var(--size-2-2);
+	overflow-wrap: anywhere;
+}
+
+/* **Brighter for a reader who asked for more**: the muted glyph at rest goes to
+   full contrast, as a faint rule does elsewhere in this file. */
+@media (prefers-contrast: more) {
+	.sheetsmith-view .sheetsmith-sort-button,
+	.sheetsmith-view .sheetsmith-record-sort-line {
+		color: var(--text-normal);
+	}
+}
+
+/* Forced colors repaint the glyph and the marks in `ButtonText` and
+   `CanvasText` on their own; what needs saying is the focus ring, an outline,
+   which survives, and the sorted state, which is the glyph's shape and so needs
+   no colour at all. The hover fill is dropped there, so a border stands in. */
+@media (forced-colors: active) {
+	.sheetsmith-view .sheetsmith-sort-button:hover {
+		outline: 1px solid ButtonText;
+	}
 }
 
 /* The last body row drops its rule because it would be a second line against
@@ -4071,6 +4529,8 @@ body {
 }
 
 .sheetsmith-view .sheetsmith-table-modifier-button:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -4333,12 +4793,29 @@ body {
    asks where the press *started* — a drag from the card onto a button keeps the
    card pressed, which the `:has(...:active)` form got right for free. */
 .sheetsmith-pool:hover:not(.sheetsmith-pool-control-hot) {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
-/* Feedback on press, not on release: no transition on the way in. */
+/* Feedback on press, not on release: no transition on the way in. One rule
+   for a card and a Pool, here because it has to follow the Pool's hover, which
+   outranks nothing and would otherwise win the muted back.
+
+   **A press is a second hover layer over the hover**, the published chip's
+   answer (editor.css), not the active-hover token, which is the accent in a
+   wash in ITS Theme light: the raised muted read 1.64:1 on it there and the
+   value 2.95. Two layers stay a step darker than the hover, so a press still
+   reads apart from it, and the muted goes to the value's rank under them, as
+   on every doubled layer (tokens.css, `docs/features/muted-text-contrast.md`). */
+.sheetsmith-card-editable:active,
 .sheetsmith-pool:active:not(.sheetsmith-pool-control-pressed) {
-	background-color: var(--background-modifier-active-hover);
+	--text-muted: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+	background-image: linear-gradient(
+		var(--background-modifier-hover),
+		var(--background-modifier-hover)
+	);
 	transition-duration: 0s;
 }
 
@@ -4755,6 +5232,19 @@ body {
 	background-color: var(--background-modifier-hover);
 }
 
+.sheetsmith-view .sheetsmith-track-row-name-input:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
+}
+
+/* A ceiling field sits in its Pool, so its own hover is always the second
+   layer over the Pool's. */
+.sheetsmith-view .sheetsmith-pool-max-input:hover {
+	/* Under its own hover on a hovered box: two hover layers, which no muted clears
+	   in ITS Theme, so the field reads at the value's rank (tokens.css). */
+	--text-muted: var(--text-normal);
+}
+
 .sheetsmith-view .sheetsmith-pool-max-input:focus,
 .sheetsmith-view .sheetsmith-track-row-name-input:focus {
 	box-shadow: 0 0 0 2px var(--interactive-accent);
@@ -4818,6 +5308,9 @@ body {
 }
 
 .sheetsmith-pool-temp:hover {
+	/* Under its own hover on a hovered box: two hover layers, which no muted clears
+	   in ITS Theme, so the field reads at the value's rank (tokens.css). */
+	--text-muted: var(--text-normal);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -4986,6 +5479,9 @@ body {
    default size every card from a one-unit Pool on a 1400px sheet up holds the
    line; at `text=24` that one-unit Pool, 90.5px of content, now wraps it. */
 .sheetsmith-pool-temp {
+	/* A theme surface of its own inside the Pool, so a hovered Pool's raised
+	   muted stops here (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
@@ -5640,7 +6136,7 @@ body {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: start;
-	column-gap: var(--size-4-3);
+	gap: 0 var(--size-4-3);
 	margin-bottom: 0;
 	padding-bottom: var(--size-2-3);
 	border-bottom-style: none;
@@ -6270,6 +6766,8 @@ body {
    accent, so one ring. Every state changes a colour or an outline only, so
    no mode and no track ever changes size. */
 .sheetsmith-compare-modes {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	display: flex;
 	align-items: stretch;
 	box-sizing: border-box;
@@ -6401,6 +6899,8 @@ body {
 }
 
 .sheetsmith-panel .sheetsmith-compare-list-row:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -6958,6 +7458,8 @@ a.sheetsmith-notice-action {
    rather than one glyph among several. Set from the **Remove** picker below
    rather than from a control of the row's own. */
 .sheetsmith-view .sheetsmith-track-row-arming {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: color-mix(
 		in srgb,
 		var(--text-error) 12%,
@@ -9614,6 +10116,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view
 	.sheetsmith-record:not(.sheetsmith-record-arming)
 	.sheetsmith-record-summary:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -9670,6 +10174,8 @@ a.sheetsmith-notice-action {
    heading finds the groups and not forty record names. Obsidian's heading rules
    are scoped to rendered markdown, so the size, weight and margin are set here. */
 .sheetsmith-view .sheetsmith-record-group-heading {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	display: flex;
 	align-items: center;
 	gap: var(--size-2-2);
@@ -9699,8 +10205,12 @@ a.sheetsmith-notice-action {
 	transition: background-color 160ms ease;
 }
 
+/* The hover token at full strength, deepening the band's 60%. The active-hover
+   token it was is the accent in a wash, which no text clears in ITS Theme light
+   (1.12:1 muted, 2.95 the name); on this the raised muted reads 4.31 there
+   against a bar of 4.23, and the name 7.77 (`docs/features/muted-text-contrast.md`). */
 .sheetsmith-view .sheetsmith-record-group-heading:hover {
-	background-color: var(--background-modifier-active-hover);
+	background-color: var(--background-modifier-hover);
 }
 
 /* The button fills the row and carries the name; Obsidian styles a bare `button`
@@ -9891,6 +10401,8 @@ a.sheetsmith-notice-action {
    record the reader can name rather than one glyph in a column of them. Mixed
    most of the way back to the page: the record still has to be read. */
 .sheetsmith-view .sheetsmith-record-arming {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: color-mix(
 		in srgb,
 		var(--text-error) 12%,
@@ -12527,7 +13039,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-record-group-toggle.sheetsmith-record-group-toggle,
 .sheetsmith-view .sheetsmith-record-disclosure.sheetsmith-record-disclosure,
 .sheetsmith-view .sheetsmith-record-modifier.sheetsmith-record-modifier,
-.sheetsmith-view .sheetsmith-record-remove.sheetsmith-record-remove {
+.sheetsmith-view .sheetsmith-record-remove.sheetsmith-record-remove,
+.sheetsmith-view .sheetsmith-sort-button.sheetsmith-sort-button {
 	padding: 0;
 }
 
@@ -12538,6 +13051,77 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-table-add-button.sheetsmith-table-add-button,
 .sheetsmith-view .sheetsmith-record-add.sheetsmith-record-add {
 	padding: var(--size-2-2);
+}
+
+/* **Room at the trailing end of a Record set's add control while its sort
+   button sits there** (`docs/features/sorted-entries.md` D7): the button's
+   width, its inset, the hit target's reach past it, and the 8px a target that
+   small keeps from its neighbour (`legibility.md` §5). **A margin, not
+   padding**, so the control's box and its hover end 8px before the button's
+   target: as padding, the box ran under the glyph, its hover fill with it, and
+   a press that missed the glyph wrote a record. At the trailing end only, so
+   the hover still fills the strip to its leading corner, as a Table's **Add
+   row** does (`docs/UI.md` §9).
+
+   **Add stays centred on the whole box** through a spacer the room's width at
+   the leading end, a flex item that gives itself up before the label does:
+   centred together, spacer and label put the label's centre on the box's. In
+   a list too narrow for both, the spacer shrinks first, so the label slides
+   towards the leading end rather than out of the control's box, and past that
+   it ends in an ellipsis, never under the button. **No side padding**, so once
+   the spacer has collapsed the label has the control's whole width: the 8px
+   before the button's target is the trailing margin's, not the padding's, and
+   a 124px list on a tablet drew `Add s…` in 61px against the 65 it needed.
+
+   The rule across the top still spans the box, drawn past the control's end by
+   a pseudo-element no press lands on; the control's own rule is kept,
+   transparent, so its height does not move. */
+.sheetsmith-view .sheetsmith-record-set-sortable {
+	--sheetsmith-record-sort-room: calc(
+		var(--sheetsmith-inline-control, 1.6em) + var(--size-2-2) + 2 * var(--size-4-2)
+	);
+}
+
+.sheetsmith-view
+	.sheetsmith-record-set-sortable
+	> .sheetsmith-record-add.sheetsmith-record-add {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: auto;
+	margin-inline-end: var(--sheetsmith-record-sort-room);
+	padding-inline: 0;
+	border-top-color: transparent;
+}
+
+.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::before {
+	content: '';
+	flex: 0 1 var(--sheetsmith-record-sort-room);
+	min-width: 0;
+}
+
+.sheetsmith-view .sheetsmith-record-set-sortable .sheetsmith-record-add-label {
+	flex: none;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::after {
+	content: '';
+	position: absolute;
+	top: -1px;
+	inset-inline: 0 calc(-1 * var(--sheetsmith-record-sort-room));
+	border-top: 1px solid var(--background-modifier-border);
+	pointer-events: none;
+}
+
+@media (prefers-contrast: more) {
+	.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::after {
+		border-top-color: var(--text-muted);
+	}
 }
 
 /* ---------------------------------------------------------------------------
@@ -12778,6 +13362,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view .sheetsmith-stat-block-revert:hover,
 .sheetsmith-view .sheetsmith-stat-block-action:hover,
 .sheetsmith-view .sheetsmith-stat-block-select:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -12951,6 +13537,8 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view .sheetsmith-stat-block-table thead th {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--background-modifier-hover) 50%, transparent),
 		color-mix(in srgb, var(--background-modifier-hover) 50%, transparent)
@@ -13802,6 +14390,8 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view .sheetsmith-stat-block-brief:hover {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -14127,12 +14717,36 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
 	);
 	outline: 1px solid var(--sheetsmith-tint-edge);
 	outline-offset: -1px;
+}
+
+/* **A tinted box under the pointer is two layers**, the hover fill over the
+   tint, and the raised muted does not clear two (4.18:1 on it in ITS Theme
+   light and 4.32 in ITS dark, 3.97 on another tint colour), so while the
+   pointer is on it its muted reads at the value's rank, as a hovered field in
+   a hovered card does (tokens.css). */
+.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):is(.sheetsmith-card-editable, .sheetsmith-pool):hover {
+	--text-muted: var(--text-normal);
+}
+
+/* **Pressed, the hover's second layer goes over the tint**, so the tint stays
+   and the press still reads: the tint's own `background-image` outranks the
+   plain press rule's, which would otherwise leave a pressed tinted box looking
+   only hovered. */
+.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):is(.sheetsmith-card-editable:active, .sheetsmith-pool:active:not(.sheetsmith-pool-control-pressed)) {
+	background-image:
+		linear-gradient(var(--background-modifier-hover), var(--background-modifier-hover)),
+		linear-gradient(
+			color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
+			color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
+		);
 }
 
 /* **A row is filled and outlined through its cells, once each, the name cell
@@ -14146,6 +14760,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-view tr.sheetsmith-in-play > th,
 .sheetsmith-view tr.sheetsmith-in-play > td {
 	--sheetsmith-in-play-edge: 1px;
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-image: linear-gradient(
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent),
 		color-mix(in srgb, var(--sheetsmith-tint) 12%, transparent)
@@ -14649,6 +15265,8 @@ a.sheetsmith-notice-action {
 	.sheetsmith-view tr.sheetsmith-in-play > th,
 	.sheetsmith-view tr.sheetsmith-in-play > td {
 		background-image: none;
+		/* The fill goes, so muted is the theme's own again (tokens.css). */
+		--text-muted: var(--sheetsmith-theme-muted);
 	}
 
 	.sheetsmith-view :is(.sheetsmith-in-play, .sheetsmith-compare-changed):not(tr) {
@@ -14723,11 +15341,15 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) .sheetsmith-in-play:not(.sheetsmith-compare-changed):not(tr) {
+	/* The fill goes, so muted is the theme's own again (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	background-image: none;
 	outline: none;
 }
 
 .sheetsmith-view.sheetsmith-comparing:not(.sheetsmith-marks-hidden) tr.sheetsmith-in-play > :is(th, td) {
+	/* The fill goes, so muted is the theme's own again (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	background-image: none;
 	box-shadow: none;
 }
@@ -14746,6 +15368,8 @@ a.sheetsmith-notice-action {
 
 /* **Clean**: no compare tint and no compare tag. */
 .sheetsmith-view.sheetsmith-marks-hidden .sheetsmith-compare-changed:not(.sheetsmith-in-play) {
+	/* The fill goes, so muted is the theme's own again (tokens.css). */
+	--text-muted: var(--sheetsmith-theme-muted);
 	background-image: none;
 	outline: none;
 }
@@ -15175,6 +15799,8 @@ a.sheetsmith-notice-action {
 }
 
 .sheetsmith-tree-row:hover:not(.sheetsmith-tree-drop-valid):not(.sheetsmith-preview-editing) {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 
@@ -16285,10 +16911,22 @@ a.sheetsmith-notice-action {
 	padding: 0 var(--size-2-2);
 	border-radius: var(--radius-s);
 	background-color: var(--background-modifier-hover);
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
 }
 
+/* **The hover is a second hover layer over the resting one**, not the
+   active-hover token, which is the accent in a wash in ITS Theme light and read
+   1.12:1 under the forms and 2.95 under the key. Two layers of the hover token
+   clear the key in every theme (6.46 ITS light, 4.92 ITS dark), and the forms
+   go to `--text-normal` under it, since no muted clears two layers there
+   (`docs/features/muted-text-contrast.md`). */
 .sheetsmith-copyable:hover {
-	background-color: var(--background-modifier-active-hover);
+	background-image: linear-gradient(
+		var(--background-modifier-hover),
+		var(--background-modifier-hover)
+	);
+	--text-muted: var(--text-normal);
 }
 
 /* **A `<code role="button" tabindex="0">` gets no ring from anywhere.**
@@ -16598,11 +17236,11 @@ a.sheetsmith-notice-action {
 	cursor: pointer;
 }
 
-.sheetsmith-picker-option:hover {
-	background-color: var(--background-modifier-hover);
-}
-
+/* Hovered or active, the one hover fill: a composed ground, so muted reads the
+   raised muted (tokens.css). */
+.sheetsmith-picker-option:hover,
 .sheetsmith-picker-option.is-active {
+	--text-muted: var(--sheetsmith-muted-raised);
 	background-color: var(--background-modifier-hover);
 }
 

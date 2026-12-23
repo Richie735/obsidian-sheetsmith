@@ -40,7 +40,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { LABELS, noteBytes, OPEN_BOUND_MS, openSheet, ROOT, sizeSheet, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { installLayout, LABELS, OPEN_BOUND_MS, openSheet, ROOT, sizeSheet, until } from '../drive.mjs';
 import { combinations, shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note the runner opens, as a vault path. */
@@ -121,27 +121,8 @@ const MEASURE_HELPERS = `const inside = (inner, outer) => {
 const fits = (field) => field.scrollWidth <= field.clientWidth + 1;
 const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && el.closest('[hidden]') === null; };`;
 
-/**
- * Write the bundled starter over the scratch layout through the app, then
- * reopen the sheet so it draws from what was written.
- */
-async function install(ctx) {
-	const done = await ctx.evaluate(`(async () => {
-		const file = app.vault.getFileByPath(${JSON.stringify(LAYOUT)});
-		if (file === null) return false;
-		await app.vault.modify(file, ${JSON.stringify(INSTALLED)});
-		return true;
-	})()`);
-	if (!done) throw new Error(`${LAYOUT} is not in the vault; rebuild the fixture from this file's header.`);
-	await until(
-		() => noteBytes(ctx, LAYOUT).toString('utf8') === INSTALLED,
-		WRITE_BOUND_MS,
-		`${LAYOUT} did not come to hold the bundled starter under the scratch name.`,
-	);
-	await ctx.close();
-	await ctx.open();
-	await wait(500);
-}
+/** Write the bundled starter over the scratch layout, and reopen the sheet on it (`drive.mjs`). */
+const install = (ctx) => installLayout(ctx, LAYOUT, INSTALLED);
 
 /**
  * Size the window so the sheet's top grid measures `target` px (`drive.mjs`),
