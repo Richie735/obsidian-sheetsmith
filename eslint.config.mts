@@ -207,24 +207,6 @@ export default defineConfig(
 		},
 	},
 	{
-		// The documentation site's VitePress config, which runs in Node at build
-		// time and needs `node:url` to point the `obsidian` alias at the stub.
-		// That file alone: the theme beside it runs in a reader's browser.
-		files: ['site/.vitepress/config.ts'],
-		rules: {
-			'obsidianmd/no-nodejs-modules': 'off',
-		},
-	},
-	{
-		// The site's theme builds on Vue, which arrives with VitePress and is
-		// pinned through it. Listing it as a dependency of its own would be a
-		// second version to keep in step with the one VitePress was built for.
-		files: ['site/.vitepress/theme/**/*.ts'],
-		rules: {
-			'import/no-extraneous-dependencies': 'off',
-		},
-	},
-	{
 		// Hard constraint (docs/PATTERNS.md §1): nothing outside a component
 		// may know that component exists, so a component must never import a
 		// sibling. Shared behaviour is extracted to a module named for what it

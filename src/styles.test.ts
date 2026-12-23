@@ -2840,6 +2840,24 @@ function specificity(selector: string): [number, number, number] {
 const propertyDeclarations = (text: string, property: string): string[] =>
 	text.match(new RegExp(`(?:^|[;{\\s])(?:${property})\\s*:[^;}]*`, 'gm')) ?? [];
 
+/** The documentation site's theme, whose stylesheets the plugin review reads too. */
+const SITE_THEME = new URL('../site/.vitepress/theme/', import.meta.url);
+
+/**
+ * The stylesheets Obsidian's plugin review reads, by name, comments blanked: the
+ * plugin's own and the documentation site's, at any depth of its theme.
+ */
+const REVIEWED_SHEETS: [name: string, text: string][] = [
+	['styles.css', CSS_WITHOUT_COMMENTS],
+	...readdirSync(SITE_THEME, { recursive: true, encoding: 'utf8' })
+		.filter((name) => name.endsWith('.css'))
+		.sort()
+		.map((name): [string, string] => [
+			name,
+			readFileSync(new URL(name, SITE_THEME), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' '),
+		]),
+];
+
 /** Whether `a` beats `b` on weight alone. */
 const heavier = (a: [number, number, number], b: [number, number, number]) =>
 	a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
@@ -2863,13 +2881,20 @@ describe('no rule clips with `clip-path`', () => {
 	 * SVG references, not `inset()` — so the stylesheet clips with `clip` there
 	 * and with an element's own box everywhere else. A granted temporary-points
 	 * field reached for it once, to inset its dotted rule, and was refused at the
-	 * land stop (`docs/features/granted-temporary-points.md`).
+	 * land stop (`docs/features/granted-temporary-points.md`). The site's
+	 * stylesheets are read here too, because the review reads them: 0.13.0 was
+	 * reported for one in `page.css`.
 	 */
-	it('declares no `clip-path` anywhere in the stylesheet', () => {
-		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, 'clip-path')).toEqual([]);
+	it.each(REVIEWED_SHEETS)('declares no `clip-path` anywhere in %s', (_name, text) => {
+		expect(propertyDeclarations(text, 'clip-path')).toEqual([]);
 	});
 
 	it('would notice one', () => {
+		// The site's sheets were found, and each holds rules to read.
+		expect(REVIEWED_SHEETS.map(([name]) => name)).toEqual(
+			expect.arrayContaining(['styles.css', 'demo/demo.css', 'example.css', 'page.css']),
+		);
+		for (const [name, text] of REVIEWED_SHEETS) expect(rules(text).length, name).toBeGreaterThan(0);
 		// The same scan finds the `clip` the visually-hidden rule does declare,
 		// so the empty list above is a finding, and one planted in an at-rule.
 		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, 'clip').length).toBeGreaterThan(0);
@@ -2887,8 +2912,10 @@ describe("nothing Obsidian's plugin review reports in the CSS", () => {
 	 * fallback, which now sits in an `@supports not` rule of its own), `:has()`,
 	 * `display: contents`, a container style query and `text-indent`, the last
 	 * three judged against an older Obsidian than the manifest's floor, so a
-	 * `minAppVersion` bump would not clear them. A rule worth having is worth
-	 * checking: each is a shape the next obvious solution reaches for.
+	 * `minAppVersion` bump would not clear them. `column-gap` is a sixth, the
+	 * fourth rule to declare one reported by the review of 0.13.0, and it is held
+	 * over the site's stylesheets as well (`docs/UI.md` §4). A rule worth having
+	 * is worth checking: each is a shape the next obvious solution reaches for.
 	 */
 	const all = rules(CSS_WITHOUT_COMMENTS);
 
@@ -2923,6 +2950,10 @@ describe("nothing Obsidian's plugin review reports in the CSS", () => {
 		expect(propertyDeclarations(CSS_WITHOUT_COMMENTS, 'text-indent')).toEqual([]);
 	});
 
+	it.each(REVIEWED_SHEETS)('declares no `column-gap` in %s', (_name, text) => {
+		expect(propertyDeclarations(text, 'column-gap')).toEqual([]);
+	});
+
 	it('would notice each of them', () => {
 		// The cases above assert empty lists, which read the same over a scan that
 		// finds nothing at all; driven here over the shape each one rejects.
@@ -2934,6 +2965,9 @@ describe("nothing Obsidian's plugin review reports in the CSS", () => {
 		expect(styleQuery('@container x (max-width: 10px) { .b { color: red; } }')).toHaveLength(0);
 		expect(contents('.a { display: contents; }')).toHaveLength(1);
 		expect(propertyDeclarations('.a { text-indent: -1em; }', 'text-indent')).toHaveLength(1);
+		expect(propertyDeclarations('@media print { .a { display: grid; column-gap: 1px; } }', 'column-gap')).toHaveLength(1);
+		// A custom property named for a gap is not one.
+		expect(propertyDeclarations('.a { --x-column-gap: 1px; gap: 0 var(--x-column-gap); }', 'column-gap')).toEqual([]);
 	});
 });
 

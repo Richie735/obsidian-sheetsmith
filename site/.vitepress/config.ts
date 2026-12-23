@@ -6,7 +6,6 @@
  * (`docs/features/user-docs-site.md`). Never bundled into main.js.
  */
 
-import { fileURLToPath } from 'node:url';
 import { defineConfig, postcssIsolateStyles } from 'vitepress';
 import { siteSidebar } from './sidebar';
 
@@ -50,8 +49,9 @@ export default defineConfig({
 				// The plugin's components import `setIcon` from 'obsidian', which
 				// exists only inside the app. The live example runs them against
 				// the same stub vitest and the harness use, and only the
-				// example's client-only chunk ever reaches it.
-				obsidian: fileURLToPath(new URL('../../src/test/obsidian-stub.ts', import.meta.url)),
+				// example's client-only chunk ever reaches it. The path is built
+				// without `node:url`, an import Obsidian's plugin review reports.
+				obsidian: `${import.meta.dirname}/../../src/test/obsidian-stub.ts`,
 			},
 		},
 	},
