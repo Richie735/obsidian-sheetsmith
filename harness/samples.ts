@@ -5806,7 +5806,8 @@ function npcRoster(): Sample {
  *
  * - `active`: Brown Bear in play, its body in zones: a picture, an Attacks table
  *   with an aliased link, Actions features with a usage and a list, collapsed
- *   Traits, and a Reactions block no zone owns; Wolf a 0.9.0 body; the mook empty;
+ *   Traits, and a Reactions block no zone owns; Wolf a 0.9.0 body, off and setting
+ *   an armour class; the mook empty;
  * - `none`: no form active, so the empty state, *Choosing one spends a use* and
  *   a brief of each form to press (`docs/features/stat-block-in-play-polish.md`);
  * - `none-one`: the same with Brown Bear the only form, so one brief at the
@@ -5920,6 +5921,12 @@ export function formsSamples(variant: FormsVariant = 'active'): Sample[] {
 	 * carries the form's tag like a row whose number a form set.
 	 */
 	const bandLevel = variant === 'roster-band' ? '; checks.endurance >= 1 in Prof' : '';
+	/*
+	 * A number the Wolf sets while it is off, so its closed line under Every form
+	 * says it. On `active` alone: a state that turns the Wolf on would move the
+	 * Armour class card the bear sets, which its tint and tag are measured on.
+	 */
+	const wolfArmour = variant === 'active' ? 'armour_class = 13; ' : '';
 	const mook = variant === 'mook' || variant === 'tint-error' ? 'yes' : 'no';
 	/*
 	 * Two-on with a target both forms add to, so one card is reached by two
@@ -6234,7 +6241,7 @@ export function formsSamples(variant: FormsVariant = 'active'): Sample[] {
 						`Active: ${wolf}`,
 						'HP: 11 / 11',
 						variant === 'none-long' ? 'Speed:' : 'Speed: 40 ft.',
-						`Modifiers: abilities.DEX = 2; skills.stealth >= 4${variant === 'tint-two' ? '; initiative += 2' : ''}${scoreOnly ? '; checks.CON += 2' : ''}${
+						`Modifiers: ${wolfArmour}abilities.DEX = 2; skills.stealth >= 4${variant === 'tint-two' ? '; initiative += 2' : ''}${scoreOnly ? '; checks.CON += 2' : ''}${
 							variant === 'none-long'
 								? '; abilities.STR = 3; abilities.CON = 2; skills.perception >= 5; skills.athletics >= 4; saves.DEX = 4; saves.CON = 3'
 								: ''

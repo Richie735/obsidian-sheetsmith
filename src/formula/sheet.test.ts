@@ -760,7 +760,7 @@ describe('sheetModifiers', () => {
 		const outcome = sheet('10 + mod.self').outcomes('Ring', {
 			label: 'Ring of Protection',
 			values: {},
-		}, '')[0] as ModifierOutcome;
+		}, '', true)[0] as ModifierOutcome;
 		expect(outcome.definition?.name).toBe('Ring');
 		expect(outcome.applies).toBe(true);
 		expect(outcome.amount).toBe(2);
@@ -771,7 +771,7 @@ describe('sheetModifiers', () => {
 		const outcome = sheet('10 + mod.self').outcomes('Ring of Nonexistence', {
 			label: 'Amulet',
 			values: {},
-		}, '')[0] as ModifierOutcome;
+		}, '', true)[0] as ModifierOutcome;
 		expect(outcome.definition).toBeNull();
 		expect(outcome.applies).toBe(false);
 	});
@@ -819,7 +819,7 @@ describe('sheetModifiers', () => {
 		expect(input.marked.has('armour_class')).toBe(false);
 		const context = sheetModifiers(input, buildSheetEnv(components, undefined, input));
 		expect(context.breakdown('armour_class').lines).toEqual([]);
-		const outcome = context.outcomes('Ring', { label: 'Ring', values: {} }, '')[0] as ModifierOutcome;
+		const outcome = context.outcomes('Ring', { label: 'Ring', values: {} }, '', true)[0] as ModifierOutcome;
 		expect(outcome.applies).toBe(true);
 	});
 
@@ -1250,14 +1250,26 @@ describe('sheetModifiers over notes (docs/features/modifier-notes.md)', () => {
 	it('says a note-only part at a note target is applying, and one at another name is not', () => {
 		const { context } = sheet([]);
 		const row = { label: 'Boots', values: {} };
-		const noted = context.outcomes('passive += note: Advantage', row, '')[0];
+		const noted = context.outcomes('passive += note: Advantage', row, '', true)[0];
 		expect(noted?.applies).toBe(true);
 		expect(noted?.suppressed).toBeNull();
-		const refused = context.outcomes('abilities.STR += note: Advantage', row, '')[0];
+		const refused = context.outcomes('abilities.STR += note: Advantage', row, '', true)[0];
 		expect(refused?.applies).toBe(false);
 		expect(refused?.suppressed).toBe(
 			'Abilities · STR cannot show a note yet, so this note is not shown. Its layout has to aim it at a value that draws notes.',
 		);
+	});
+
+	it('claims no note is shown on a row that pushed nothing, and keeps the refusals', () => {
+		const { context } = sheet([]);
+		const ask = (part: string) => context.outcomes(part, { label: 'Wolf', values: {} }, 'Forms', false)[0];
+		expect(ask('passive += note: Advantage')).toMatchObject({ applies: false, suppressed: null, unpushed: true });
+		const amount = ask('passive += 1 note: Advantage');
+		expect(amount?.suppressed).toContain('does not take modifiers');
+		expect(amount?.noteLine).toBeUndefined();
+		const refused = ask('abilities.STR += note: Advantage');
+		expect(refused?.suppressed).toContain('cannot show a note yet');
+		expect(refused?.unpushed).toBeUndefined();
 	});
 
 	it('judges an amount at a value that reads no modifier as before, and says its note shows', () => {
@@ -1265,7 +1277,7 @@ describe('sheetModifiers over notes (docs/features/modifier-notes.md)', () => {
 		const outcome = context.outcomes('passive += 1 note: Advantage', {
 			label: 'Boots',
 			values: {},
-		}, '')[0];
+		}, '', true)[0];
 		expect(outcome?.applies).toBe(false);
 		expect(outcome?.suppressed).toBe(
 			'Passive perception does not take modifiers, so nothing changes. Its own formula has to ask for them, which is a layout edit.',
@@ -1278,7 +1290,7 @@ describe('sheetModifiers over notes (docs/features/modifier-notes.md)', () => {
 		const outcome = context.outcomes('abilities.STR += 1 note: Strong', {
 			label: 'Belt',
 			values: {},
-		}, '')[0];
+		}, '', true)[0];
 		expect(outcome?.applies).toBe(true);
 		expect(outcome?.noteLine).toBe(
 			'Abilities · STR cannot show a note yet, so this note is not shown. Its layout has to aim it at a value that draws notes.',
@@ -1301,7 +1313,7 @@ describe('sheetModifiers over notes (docs/features/modifier-notes.md)', () => {
 		expect(parsed.problems.map((problem) => problem.definition)).toEqual(['Belt']);
 		const { context } = sheet(['Belt', 'Keen'], parsed.definitions);
 		const row = { label: 'Row', values: {} };
-		expect(context.outcomes('Belt', row, '')[0]?.applies).toBe(false);
-		expect(context.outcomes('Keen', row, '')[0]?.applies).toBe(true);
+		expect(context.outcomes('Belt', row, '', true)[0]?.applies).toBe(false);
+		expect(context.outcomes('Keen', row, '', true)[0]?.applies).toBe(true);
 	});
 });

@@ -943,7 +943,8 @@ export function outcomeWords(outcome: ModifierOutcome): string {
  * **The suppression is said in preference to the condition**, where a row has
  * both: a row whose condition holds and whose bonus lost is not applying, and
  * "which holds now" over a row that changed nothing would be the more misleading
- * half of a true pair.
+ * half of a true pair. A row that pushed nothing (`ModifierOutcome.unpushed`) has
+ * no suppression to say instead, so its condition is named without that reading.
  */
 export function modifierOutcomeText(
 	/** The part's text as the note spells it. */
@@ -966,32 +967,46 @@ export function modifierOutcomeText(
 	const did = outcomeWords(outcome);
 	const lines = [`${outcome.targetLabel} — ${did}`];
 	if (outcome.reach !== undefined) {
-		lines.push(...reachLines(outcome.reach, outcome.condition, when));
+		lines.push(...reachLines(outcome.reach, conditionWords(outcome, when)));
 	} else if (outcome.suppressed !== null) {
 		lines.push(`Not applied: ${outcome.suppressed}`);
-	} else if (outcome.condition !== null) {
-		/*
-		 * **"holds" rather than "yes", because the sheet never renders a flag as the
-		 * word yes.** `yes` is the *markdown file's* spelling of a toggle; what a
-		 * reader sees two cells away is a filled ring, and a two-state ring carries
-		 * `aria-pressed` and its plain label, so it never says the word either. A
-		 * sentence answering "why is this applying?" with a token from the storage
-		 * format made the reader translate.
-		 *
-		 * And "holds" rather than any wording about the flag itself, because a
-		 * condition is an arbitrary expression: it reads as well over
-		 * `abilities.STR > 15` as over `Worn`, which "and it is" does not. "now"
-		 * earns its place — the condition re-evaluates, so this is a live reading
-		 * and not a property of the modifier.
-		 */
-		lines.push(
-			`Only while ${when}, which ${outcome.condition ? 'holds' : 'does not hold'} now`,
-		);
+	} else {
+		const condition = conditionWords(outcome, when);
+		if (condition !== null) lines.push(`Only ${condition}`);
 	}
 	// Its own line, after the arithmetic's: an amount may apply while the note
 	// aimed at the same name cannot show, and one line could not say both.
 	if (outcome.noteLine !== undefined) lines.push(outcome.noteLine);
 	return lines.join('\n');
+}
+
+/**
+ * What a part's condition says, or null where it has none: `while Worn, which
+ * holds now`, one spelling for a part's own line and a group's reach line.
+ *
+ * **On a row that pushed nothing a condition that holds is named and not
+ * read**: "which holds now" beside a change that is not being made says the
+ * opposite of what the reader sees. One that does not hold still says so, since
+ * that would stop the change whether the row pushed or not.
+ */
+function conditionWords(outcome: ModifierOutcome, when: string): string | null {
+	if (outcome.condition === null) return null;
+	if (outcome.unpushed === true) return `while ${when}`;
+	/*
+	 * **"holds" rather than "yes", because the sheet never renders a flag as the
+	 * word yes.** `yes` is the *markdown file's* spelling of a toggle; what a
+	 * reader sees two cells away is a filled ring, and a two-state ring carries
+	 * `aria-pressed` and its plain label, so it never says the word either. A
+	 * sentence answering "why is this applying?" with a token from the storage
+	 * format made the reader translate.
+	 *
+	 * And "holds" rather than any wording about the flag itself, because a
+	 * condition is an arbitrary expression: it reads as well over
+	 * `abilities.STR > 15` as over `Worn`, which "and it is" does not. "now"
+	 * earns its place — the condition re-evaluates, so this is a live reading
+	 * and not a property of the modifier.
+	 */
+	return `while ${when}, which ${outcome.condition ? 'holds' : 'does not hold'} now`;
 }
 
 /**
@@ -1007,6 +1022,13 @@ export function modifierOutcomeText(
  * Saving throws — item +1
  * Changes 5 of 6 values. Not Saving throws · Strength: a larger item bonus applies.
  * ```
+ * ```
+ * Odds — +1
+ * Reaches 1 of 2 values. Not Luck: Luck does not take modifiers, …
+ * ```
+ *
+ * **The last is a row that pushed nothing**: it changes none of them, so counting
+ * what it changes would hand one member's reason to them all.
  *
  * **The many-values half is said once, here, at the source row**: each member's
  * own breakdown is about that member and carries one line for the change, as it
@@ -1014,24 +1036,22 @@ export function modifierOutcomeText(
  */
 function reachLines(
 	reach: GroupReach,
-	condition: boolean | null,
-	when: string,
+	/** What `conditionWords` says of the part. */
+	condition: string | null,
 ): string[] {
 	if (reach.values === 0) return [...reach.said];
 	const lines: string[] = [];
 	if (reach.missed !== null) {
 		const more = reach.more === 0 ? '' : ` and ${reach.more} more`;
 		const reason = reach.missed.reason.replace(/\.?$/, '.');
+		const count =
+			reach.unpushed === undefined ? `Changes ${reach.changed}` : `Reaches ${reach.unpushed}`;
 		lines.push(
-			`Changes ${reach.changed} of ${reach.values} values. Not ${nameText(reach.missed.parts, 'full', { component: true })}${more}: ${reason}`,
+			`${count} of ${reach.values} values. Not ${nameText(reach.missed.parts, 'full', { component: true })}${more}: ${reason}`,
 		);
 	} else {
 		const count = `Reaches ${reach.values} ${reach.values === 1 ? 'value' : 'values'}`;
-		lines.push(
-			condition === null
-				? count
-				: `${count}, only while ${when}, which ${condition ? 'holds' : 'does not hold'} now`,
-		);
+		lines.push(condition === null ? count : `${count}, only ${condition}`);
 	}
 	return [...lines, ...reach.said];
 }
@@ -1157,8 +1177,9 @@ function saidChanges(
  * What a row's modifiers are doing, as one block of text for a `title`.
  *
  * **Two shapes, and the second is a summary rather than a truncated detail.** One
- * change is `modifierOutcomeText` unchanged — the target, what it does, and why
- * not on a second line. Several is one line each, with the *fact* of a
+ * change is `modifierOutcomeText` — the target, what it does, and why not on a
+ * second line — with the clause below on its first line where the row pushed
+ * nothing, since that has no reason to say instead. Several is one line each, with the *fact* of a
  * non-applying line inline and the reason left to the popup, so the block stays
  * bounded however many the row applies:
  *
@@ -1190,7 +1211,12 @@ export function modifierRowText(
 	if (said.length === 0) return null;
 	if (said.length === 1) {
 		const only = said[0] as { stored: string; outcome: ModifierOutcome };
-		return modifierOutcomeText(only.stored, only.outcome);
+		const text = modifierOutcomeText(only.stored, only.outcome);
+		// Here rather than in that builder, whose first line the accessible name
+		// and the lines below reuse and mark for themselves.
+		return only.outcome.unpushed === true
+			? text.replace(/^.*/, (first) => `${first} (changes nothing)`)
+			: text;
 	}
 	return said
 		.map(({ stored, outcome }) => {

@@ -123,6 +123,7 @@ import {
 	ModifierComponent,
 	ModifierResult,
 	modifierSlot,
+	stackModifiers,
 	withFloorVerdict,
 } from './modifiers';
 import {
@@ -847,6 +848,7 @@ export function sheetModifiers(
 	 */
 	const stateOutcome = (
 		found: Exclude<Enrolment, { kind: 'unknown' }>,
+		pushed: boolean,
 	): ModifierOutcome | null => {
 		const { fields } = found;
 		// The walk's own verdict, through the one function both read.
@@ -875,7 +877,7 @@ export function sheetModifiers(
 		});
 		if (verdict.kind !== 'set') return refused(verdict.reason);
 		if (found.kind !== 'applies') return null;
-		const result = lookup(fields.target, fields.column);
+		const result = pushed ? lookup(fields.target, fields.column) : null;
 		if (result !== null && 'error' in result) return refused(result.error, verdict.position);
 		/*
 		 * **Beaten only by a higher change of its own kind**: the row is not the
@@ -914,6 +916,7 @@ export function sheetModifiers(
 		row: RowValues,
 		/** The row's component, as its pushes name it. */
 		source: string,
+		pushed: boolean,
 	): ModifierOutcome | null => {
 		const { fields } = found;
 		const verdict = choiceVerdict(choiceShapes, found, label);
@@ -945,7 +948,7 @@ export function sheetModifiers(
 				: null;
 		}
 		if (found.kind !== 'applies') return null;
-		const result = chosen(fields.target);
+		const result = pushed ? chosen(fields.target) : null;
 		if (result !== null && 'error' in result) return refused(result.error);
 		const account = result === null ? null : foldChoice(result, undefined);
 		if (account !== null && account.error !== null) return refused(account.error);
@@ -982,6 +985,7 @@ export function sheetModifiers(
 		row: RowValues,
 		/** The row's component, whose label is half of the grant's key. */
 		source: string,
+		pushed: boolean,
 	): ModifierOutcome | null => {
 		const { fields } = found;
 		if (!aimsAtBuffer(bufferNames, fields.target, fields.column)) return null;
@@ -1017,7 +1021,7 @@ export function sheetModifiers(
 		if (verdict.refused !== null || verdict.amount === null) {
 			return refused(verdict.refused ?? '');
 		}
-		const result = grants(fields.target);
+		const result = pushed ? grants(fields.target) : null;
 		if (result !== null && 'error' in result) return refused(result.error, verdict.amount);
 		/*
 		 * **The door's own verdict**: the grants folded against what the note
@@ -1049,23 +1053,36 @@ export function sheetModifiers(
 		};
 	};
 	/**
-	 * What one enrolment comes to on its row, aimed at one value: the body every
-	 * part aimed at a name runs, and the one a group part runs once per member
-	 * (`docs/features/table-row-modifier-target.md` D10), so a member's verdict
-	 * on the reach line is the verdict the same change aimed at it by name gets.
+	 * The verdict on one enrolment aimed at one value.
+	 *
+	 * **A part whose row pushed nothing is judged alone.** Each lookup answers
+	 * for the pushes that were made, so asking it why this part lost names a
+	 * rival it never met, or an error another row caused. Not asked, what is left
+	 * to say is what is true of the part itself.
 	 */
-	const single = (found: Enrolment, row: RowValues, source: string): ModifierOutcome => {
+	const judged = (
+		found: Enrolment,
+		row: RowValues,
+		source: string,
+		pushed: boolean,
+	): ModifierOutcome => {
 		if (found.kind !== 'unknown') {
 			// A dropdown's option, in the walk's words; never arithmetic.
-			const option = choiceOutcome(found, row, source);
+			const option = choiceOutcome(found, row, source, pushed);
 			if (option !== null) return option;
 			// A grant at a buffer, in the walk's words.
-			const granted = bufferOutcome(found, row, source);
+			const granted = bufferOutcome(found, row, source, pushed);
 			if (granted !== null) return granted;
 			// A level or a flag, or a boolean at a number, in the walk's words.
-			const stated = stateOutcome(found);
+			const stated = stateOutcome(found, pushed);
 			if (stated !== null) return stated;
 		}
+		// Alone, the slot holds this contribution and nothing else, so the stacking
+		// rule still says an addition of 0 adds nothing.
+		const slot =
+			!pushed && found.kind === 'applies'
+				? () => stackModifiers([{ ...found.contribution, label: row.label, source }])
+				: settled;
 		/*
 		 * **A note's own verdict, beside the arithmetic's.** A note-only part
 		 * at a name that can show it applies — it needs no slot, so the
@@ -1082,7 +1099,7 @@ export function sheetModifiers(
 				: noteRefusal(found.fields.target);
 		const withRefusal = refused === null ? {} : { noteLine: refused };
 		if (found.kind === 'noted') {
-			const outcome = { ...enrolmentOutcome(found, settled, label), ...targetName(found.fields.target) };
+			const outcome = { ...enrolmentOutcome(found, slot, label), ...targetName(found.fields.target) };
 			return refused === null
 				? outcome
 				: { ...outcome, applies: false, suppressed: refused };
@@ -1092,7 +1109,7 @@ export function sheetModifiers(
 			!modifiers.accepting.has(found.contribution.target)
 		) {
 			const named = label(found.contribution.target);
-			const noteShows = found.fields.note !== null && refused === null;
+			const noteShows = pushed && found.fields.note !== null && refused === null;
 			return {
 				definition: found.definition,
 				change: found.change,
@@ -1108,10 +1125,28 @@ export function sheetModifiers(
 			};
 		}
 		return {
-			...enrolmentOutcome(found, settled, label),
+			...enrolmentOutcome(found, slot, label),
 			...(found.kind === 'unknown' ? {} : targetName(found.fields.target)),
 			...withRefusal,
 		};
+	};
+	/**
+	 * What one enrolment comes to on its row, aimed at one value: the body every
+	 * part aimed at a name runs, and the one a group part runs once per member
+	 * (`docs/features/table-row-modifier-target.md` D10), so a member's verdict
+	 * on the reach line is the verdict the same change aimed at it by name gets.
+	 *
+	 * A part that would stand alone still changes nothing while its row pushes
+	 * nothing, and says that is the only reason (`ModifierOutcome.unpushed`).
+	 */
+	const single = (
+		found: Enrolment,
+		row: RowValues,
+		source: string,
+		pushed: boolean,
+	): ModifierOutcome => {
+		const outcome = judged(found, row, source, pushed);
+		return pushed || !outcome.applies ? outcome : { ...outcome, applies: false, unpushed: true };
 	};
 	const declaredGroups = modifiers.groups ?? [];
 	const index = modifiers.groupIndex ?? NO_GROUPS;
@@ -1129,6 +1164,7 @@ export function sheetModifiers(
 		aim: Exclude<GroupAim, { kind: 'name' }>,
 		row: RowValues,
 		source: string,
+		pushed: boolean,
 	): ModifierOutcome => {
 		const listed = aim.kind === 'groups' ? aim.groups : (groupsOf(found.fields.target) ?? null);
 		const base = {
@@ -1191,9 +1227,11 @@ export function sheetModifiers(
 		}
 		const each = reached.map(({ member }) => ({
 			member,
-			outcome: single(aimedAt(found, member.name), row, source),
+			outcome: single(aimedAt(found, member.name), row, source, pushed),
 		}));
 		const changed = each.filter(({ outcome }) => outcome.applies).length;
+		// One member the part would change is enough, as one it changes is.
+		const unpushed = each.filter(({ outcome }) => outcome.unpushed === true).length;
 		const condition = each[0]?.outcome.condition ?? null;
 		// A false condition is the whole story; no member is "missed" by it.
 		const misses =
@@ -1206,10 +1244,13 @@ export function sheetModifiers(
 			applies: changed > 0,
 			amount: each[0]?.outcome.amount ?? amount,
 			condition,
-			suppressed: changed === 0 && first !== undefined ? (first.outcome.suppressed ?? null) : null,
+			suppressed:
+				changed === 0 && unpushed === 0 && first !== undefined ? (first.outcome.suppressed ?? null) : null,
+			...(unpushed === 0 ? {} : { unpushed: true as const }),
 			reach: {
 				values: reached.length,
 				changed,
+				...(unpushed === 0 ? {} : { unpushed }),
 				missed:
 					first === undefined
 						? null
@@ -1224,12 +1265,17 @@ export function sheetModifiers(
 	 * condition refused on any target (D8), a group part through its members,
 	 * and everything else as it always was.
 	 */
-	const outcomeOf = (found: Enrolment, row: RowValues, source: string): ModifierOutcome => {
+	const outcomeOf = (
+		found: Enrolment,
+		row: RowValues,
+		source: string,
+		pushed: boolean,
+	): ModifierOutcome => {
 		if (found.kind !== 'unknown') {
 			const aim = groupAim(found.fields);
-			if (aim.kind !== 'name') return groupOutcome(found, aim, row, source);
+			if (aim.kind !== 'name') return groupOutcome(found, aim, row, source, pushed);
 		}
-		return single(found, row, source);
+		return single(found, row, source, pushed);
 	};
 	return {
 		definitions: modifiers.definitions,
@@ -1312,12 +1358,12 @@ export function sheetModifiers(
 		 * already has the same shape, telling the reader to choose another and the
 		 * author to add one.
 		 */
-		outcomes: (part, row, source) =>
+		outcomes: (part, row, source, pushed) =>
 			// One per change the part's modifier names, in the definition's own
 			// order, so a two-change modifier states both on the row that enrols in
 			// it. The gate below is per change for the same reason the walk's is:
 			// one of a definition's values may read no modifier while another does.
-			resolveEnrolments(table, part, row, calls).map((found) => outcomeOf(found, row, source)),
+			resolveEnrolments(table, part, row, calls).map((found) => outcomeOf(found, row, source, pushed)),
 		/*
 		 * **Two bounds, one per group.** The arithmetic is bounded by `marked`,
 		 * the names whose own formula reads a modifier for them, and not by the

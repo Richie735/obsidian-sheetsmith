@@ -941,6 +941,11 @@ export function drawRecordModifier(
 		panelKey: string;
 		/** The record's own scope, built only where an outcome is asked for. */
 		values: () => RowValues;
+		/**
+		 * Whether this record's parts are pushed, as `ModifierContext.outcomes`
+		 * takes it: false is a Stat block's form that is off.
+		 */
+		pushed: boolean;
 	},
 	commit: (next: string) => void,
 ): void {
@@ -974,6 +979,7 @@ export function drawRecordModifier(
 			part,
 			(values ??= options.values()),
 			host.source,
+			options.pushed,
 		) ?? [];
 	const applied = rowModifiers(enrolled, ask);
 	// Through the shared predicate: see `modifier-breakdown.ts` for why one

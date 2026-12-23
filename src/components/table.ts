@@ -3065,7 +3065,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					 * the same reason the breakdown is.
 					 */
 					const ask = (part: string) =>
-						context.modifiers?.outcomes(part, noteRow(), config.label) ?? [];
+						context.modifiers?.outcomes(part, noteRow(), config.label, true) ?? [];
 					const applied = rowModifiers(enrolled, ask);
 					// Through the shared predicate, which is where "a part applies if
 					// any of its changes does" lives: the glyph here, the glyph on a
