@@ -2749,11 +2749,38 @@ describe('the door onto a ceiling a modifier moved', () => {
 		expect(card.classList.contains('sheetsmith-pool-control-hot')).toBe(true);
 		pressDown(door, { bubbles: true });
 		expect(card.classList.contains('sheetsmith-pool-control-pressed')).toBe(true);
+		// And stops on a release anywhere, the pointer having left the card.
+		release(document.body, { bubbles: true });
+		expect(card.classList.contains('sheetsmith-pool-control-pressed')).toBe(false);
 		// The label beside it is the card's own surface, so it lights the card.
 		el.querySelector('.sheetsmith-pool-label')?.dispatchEvent(
 			new PointerEvent('pointerover', { bubbles: true }),
 		);
 		expect(card.classList.contains('sheetsmith-pool-control-hot')).toBe(false);
+	});
+
+	it.each([
+		['released', release],
+		['canceled', cancel],
+	] as const)('leaves the window hearing nothing once a press is %s', (_how, end) => {
+		const adds = vi.spyOn(window, 'addEventListener');
+		const removes = vi.spyOn(window, 'removeEventListener');
+		const { el } = sheetOf(derived);
+		// Drawn, and nothing pressed: a sheet nobody sees is drawn too.
+		expect(adds).not.toHaveBeenCalled();
+		const card = el.querySelector('.sheetsmith-pool') as HTMLElement;
+		const door = doorOf(el)[0] as HTMLButtonElement;
+		for (let press = 0; press < 2; press++) {
+			pressDown(door, { bubbles: true });
+			expect(card.classList.contains('sheetsmith-pool-control-pressed')).toBe(true);
+			end(document.body, { bubbles: true });
+			expect(card.classList.contains('sheetsmith-pool-control-pressed')).toBe(false);
+		}
+		const pairs = (calls: readonly (readonly unknown[])[]) => calls.map(([type, listener]) => ({ type, listener }));
+		expect(adds).toHaveBeenCalledTimes(4);
+		expect(pairs(removes.mock.calls)).toEqual(pairs(adds.mock.calls));
+		adds.mockRestore();
+		removes.mockRestore();
 	});
 
 	it('takes a press on the door without handing focus to a field', () => {
