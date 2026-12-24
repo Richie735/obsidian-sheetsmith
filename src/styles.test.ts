@@ -2493,10 +2493,11 @@ describe('the flag rule\'s scope names every bare checkbox there is', () => {
 	 * fill and nothing else and the fill is discarded. That scope is only as
 	 * good as the claim that every bare checkbox in the plugin wears the class.
 	 *
-	 * The claim holds because `checkField` in `editor/list-fields.ts` is the sole
-	 * factory — its own header records that a fourth copy of the pattern is what
-	 * earned it a function (PATTERNS §1) — and it stamps the label before it
-	 * makes the input. So the scope tracks the factory rather than happening to
+	 * The claim holds because `checkField` in `editor/list-fields.ts` is the
+	 * layout editor's sole factory — its own header records that a fourth copy of
+	 * the pattern is what earned it a function (PATTERNS §1) — and `checkIn` in
+	 * `compendium-picker.ts` is the picker's, and each stamps the label before it
+	 * makes the input. So the scope tracks the factories rather than happening to
 	 * name the one class that exists today.
 	 *
 	 * **A wider selector was the other option and is worse.** Scoping to the pane
@@ -7670,5 +7671,66 @@ describe("a root captures the theme's muted, so it never redefines it", () => {
 
 	it('never declares --text-muted on a root that captures it', () => {
 		expect(offenders(CSS_WITHOUT_COMMENTS)).toEqual([]);
+	});
+});
+
+describe('a compendium mark that has to be seen', () => {
+	/** The declarations of the one rule with this selector. */
+	function rule(selector: string): string {
+		const css = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+		const at = css.indexOf(`\n${selector} {`);
+		expect(at, selector).toBeGreaterThan(-1);
+		return css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+	}
+
+	it.each([
+		['row', '.sheetsmith-compendium-picker-open:focus-visible'],
+		['checkbox', ".sheetsmith-entry-check input[type='checkbox']:focus-visible"],
+	])('draws focus on a picker %s as an outline, which forced colors keeps', (_what, control) => {
+		// A box-shadow ring is dropped there, and the app's own is under 3:1.
+		const focused = rule(`.sheetsmith-compendium-picker-modal ${control}`);
+		expect(focused).toMatch(/outline: 2px solid var\(--interactive-accent\)/);
+		expect(focused).toMatch(/box-shadow: none/);
+	});
+
+	const PICKER = '.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-';
+
+	it('draws the name of an entry on the sheet already in the muted color, never a fainter one', () => {
+		expect(rule(`${PICKER}here .sheetsmith-compendium-picker-name`)).toMatch(/color: var\(--text-muted\)/);
+		expect(rule(`${PICKER}mark.sheetsmith-compendium-picker-warns`)).toMatch(/color: var\(--text-normal\)/);
+	});
+
+	it('keeps the room of both ways a line about the sheet can read, so a tick moves no row', () => {
+		expect(rule(`${PICKER}faces`)).toMatch(/display: grid/);
+		expect(rule(`${PICKER}faces > *`)).toMatch(/grid-area: 1 \/ 1/);
+		// `visibility` and not `display`, which would give the room back.
+		expect(
+			rule(
+				`${PICKER}ticked .sheetsmith-compendium-picker-resting,\n${PICKER}row:not(.sheetsmith-compendium-picker-ticked) .sheetsmith-compendium-picker-warning`,
+			),
+		).toMatch(/visibility: hidden/);
+	});
+
+	it('runs those lines under the chevron by its own size and gap', () => {
+		expect(rule(`${PICKER}chevron svg`)).toMatch(/width: var\(--icon-s\)/);
+		expect(rule(`${PICKER}faces`)).toMatch(
+			/margin-inline-end: calc\(-1 \* \(var\(--icon-s\) \+ var\(--size-4-2\)\)\)/,
+		);
+	});
+
+	it('squares the corners of a row, so its outline clears the text on a phone', () => {
+		expect(rule(`${PICKER}open`)).toMatch(/border-radius: var\(--radius-s\)/);
+	});
+
+	it('lets the count wrap beside the button rather than push it off the line', () => {
+		expect(rule(`${PICKER}bar .sheetsmith-compendium-picker-chosen`)).toMatch(/flex: 1 1 0;\s*min-width: 0/);
+	});
+
+	it('quotes the author\'s own line in Names at a readable contrast', () => {
+		expect(
+			rule(
+				'.sheetsmith-compendium-names + .sheetsmith-field-problems .sheetsmith-field-problem-line',
+			),
+		).toMatch(/color: var\(--text-muted\)/);
 	});
 });

@@ -11440,6 +11440,46 @@ a.sheetsmith-notice-action {
 	}
 }
 
+/* **Two ways to add a record, in one line at the foot**
+   (`docs/features/compendium.md`, **The picker**): **Add** and **From
+   compendium**, each in the add control's clothes. The foot draws the rule
+   across the top, so it spans the box past both of them, and leaves the sort
+   button the room it has beside a lone Add.
+
+   **They wrap where both labels do not fit**, one line each. The line between
+   the two is a shadow on their leading and top edges that the foot clips where
+   it meets the foot's own edge, so it falls between them whichever way they
+   sit. Forced colors drops it, and the two labels are what tells them apart. */
+.sheetsmith-record-foot {
+	--sheetsmith-record-foot-rule: var(--background-modifier-border);
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	margin-top: auto;
+	overflow: clip;
+	border-top: 1px solid var(--sheetsmith-record-foot-rule);
+}
+
+.sheetsmith-view .sheetsmith-record-foot > .sheetsmith-record-add {
+	flex: 1 1 auto;
+	width: auto;
+	margin-top: 0;
+	border-top: none;
+	box-shadow:
+		-1px 0 0 0 var(--sheetsmith-record-foot-rule),
+		0 -1px 0 0 var(--sheetsmith-record-foot-rule);
+}
+
+.sheetsmith-record-set-sortable > .sheetsmith-record-foot {
+	padding-inline-end: var(--sheetsmith-record-sort-room);
+}
+
+@media (prefers-contrast: more) {
+	.sheetsmith-record-foot {
+		--sheetsmith-record-foot-rule: var(--text-muted);
+	}
+}
+
 /* ---------------------------------------------------------------------------
    Stat block — records drawn as stat blocks, one in play at a time under a
    picker (`docs/features/character-forms.md`).

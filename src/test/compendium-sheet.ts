@@ -8,11 +8,11 @@ import { PickList, PickReaders } from '../components/picked-record';
 import { RecordEntry, RecordList, recordViews } from '../components/record-fields';
 import { RecordSetConfig } from '../components/record-set';
 import { formulaContext } from '../formula/resolve';
-import { translateChange } from '../formula/translate-names';
 import { parseCharacter } from '../parse/character';
-import { CompendiumEntry, CompendiumSystem, entryFor } from '../parse/compendium';
+import { CompendiumSystem, entryFor } from '../parse/compendium';
 import { compendiumNames, Layout, parseLayout } from '../parse/layout';
 import { PickedEntry, PickSource, ModifierContext, SheetTrial } from '../types';
+import { pickedEntry } from '../compendium-picker';
 import { ReaderPosture } from '../view/reader-posture';
 import { computeSheet } from '../view/sheet-draw';
 import { sheetTrial } from '../view/sheet-trial';
@@ -88,22 +88,6 @@ export function sheetOf(
 			const { explainField } = formulaContext(card.component, card.config, card.data, env);
 			return explainField('derived', {}, name);
 		},
-	};
-}
-
-/** An entry as a component is handed it, its modifiers in the layout's names. */
-function pickedEntry(
-	entry: CompendiumEntry,
-	names: ReadonlyMap<string, string>,
-): PickedEntry {
-	return {
-		tie: entry.tie,
-		name: entry.name,
-		values: entry.values,
-		modifiers: entry.modifiers.map(({ effect, applies }) => ({
-			effect: translateChange(effect, names),
-			applies,
-		})),
 	};
 }
 

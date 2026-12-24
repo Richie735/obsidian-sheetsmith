@@ -297,6 +297,8 @@ src/
   compendiums.ts   the compendium folder: which systems it holds, each read when
                    asked for, kept while it is current and re-read as its
                    files change. The only module that reads one of its files
+  compendium-picker.ts
+                   the modal a player picks compendium entries from
   characters.ts    creating a character note: its path, its bytes, and the
                    gesture that opens it
   component-rename-migration.ts

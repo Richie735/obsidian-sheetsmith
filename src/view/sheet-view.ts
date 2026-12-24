@@ -36,7 +36,7 @@ import {
 } from '../parse/promoted-fields';
 import { modifierTargetSource } from '../formula/modifier-targets';
 import { FormulaEnv } from '../formula/resolve';
-import { Layout } from '../parse/layout';
+import { compendiumNames, compendiumSystem, Layout, serialiseLayout } from '../parse/layout';
 import {
 	ComponentConfig,
 	ComponentDefinition,
@@ -64,9 +64,11 @@ import { createSwitchFit, SwitchFit } from './switch-fit';
 import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-ends';
 import { ReaderPosture } from './reader-posture';
 import { sortStoreFor } from './sort-store';
-import { drawSheetGrid, PreparedComponent } from './sheet-draw';
+import { drawSheetGrid, PreparedComponent, SheetDrawOptions } from './sheet-draw';
+import { sheetTrial } from './sheet-trial';
 import { FunctionLibrary } from '../formula/expression';
 import { SheetCompare } from './compare-session';
+import { compendiumContext, PickRefusal } from './compendium-context';
 
 
 export const VIEW_TYPE_SHEET = 'sheetsmith-sheet';
@@ -781,6 +783,22 @@ export class SheetView extends TextFileView {
 			return;
 		}
 
+		// Only for a layout naming a system, so any other sheet asks nothing of the
+		// compendium folder (`docs/features/compendium.md`, **Q5**).
+		const system = compendiumSystem(layout);
+		const file = this.file;
+		const compendium =
+			system === ''
+				? undefined
+				: compendiumContext({
+						app: this.app,
+						compendiums: this.plugin.compendiums,
+						system,
+						names: compendiumNames(layout),
+						refusal: () => this.pickRefusal(file, note.layoutName, layout),
+						trial: (id) => sheetTrial(drawn, id),
+					});
+
 		// What a formula field on the sheet may name, built once per render by the
 		// assembly the layout editor uses, and read only when a popup answers.
 		let vocabulary: ReturnType<typeof layoutVocabulary> | null = null;
@@ -788,7 +806,7 @@ export class SheetView extends TextFileView {
 		this.headlineFit ??= createHeadlineFit(resizeObserverOf(root));
 		// The sheet's own draw, which the snapshot view shares rather than copies
 		// (`sheet-draw.ts`).
-		const { prepared, env, modifiers, library } = drawSheetGrid(root, {
+		const drawn: SheetDrawOptions = {
 			note,
 			layout,
 			link,
@@ -804,6 +822,7 @@ export class SheetView extends TextFileView {
 					walk.map((entry) => entry.config.id),
 				),
 				onChange: (edited: unknown) => this.applyEdit(component, config, edited),
+				...(compendium === undefined ? {} : { compendium }),
 				resource: (target) => this.resourceUrl(target),
 				suggestFile: (input, commit) => {
 					this.fileSuggests.push(
@@ -850,7 +869,8 @@ export class SheetView extends TextFileView {
 					name,
 					effect,
 				),
-		});
+		};
+		const { prepared, env, modifiers, library } = drawSheetGrid(root, drawn);
 		// SPEC §10: sections the layout does not map are left alone — they stay
 		// in the note untouched and simply do not render.
 
@@ -1164,6 +1184,32 @@ export class SheetView extends TextFileView {
 		this.pendingSave = true;
 		this.requestSave();
 		if (redraw) void this.renderSheet();
+	}
+
+	/**
+	 * Why a pick opened on `file` and `layout` may not be written now, or null
+	 * where it may (`docs/features/compendium.md`, **The picker**).
+	 *
+	 * The note's own text and name may have moved: the append lands on whatever
+	 * this view holds. The layout is read again rather than compared by name,
+	 * since the pick was previewed against its fields.
+	 */
+	private async pickRefusal(
+		file: TFile | null,
+		name: string,
+		layout: Layout,
+	): Promise<PickRefusal | null> {
+		const gone = (): boolean => file === null || this.file !== file || this.compare.active;
+		if (gone()) return 'closed';
+		let now: Layout | null;
+		try {
+			if (parseCharacter(this.data).layoutName !== name) return 'layout';
+			now = await loadLayout(this.app, this.plugin.settings.layoutFolder, name);
+		} catch {
+			return 'layout';
+		}
+		if (gone()) return 'closed';
+		return now !== null && serialiseLayout(now) === serialiseLayout(layout) ? null : 'layout';
 	}
 
 	/** One component's edit, as handed to `applyEdits`. */

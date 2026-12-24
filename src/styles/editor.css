@@ -2987,8 +2987,9 @@
    review looked at was a native checkbox adrift in a 182px track.
 
    **The scope is `checkField`'s, not this one class's.** `checkField` in
-   `editor/list-fields.ts` is the only thing in the plugin that makes a bare
-   checkbox, and it stamps the label before it makes the input, so the class is
+   `editor/list-fields.ts` and `checkIn` in `compendium-picker.ts` are the only
+   things in the plugin that make a bare checkbox, and each stamps the label
+   before it makes the input, so the class is
    where every one of them ends up rather than where the only one happens to be.
    Widening this to the pane was weighed and refused: it is a different arbitrary
    boundary rather than the rule the reason implies, and it would sweep in

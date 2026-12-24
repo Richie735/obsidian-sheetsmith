@@ -106,6 +106,7 @@ import {
 	ResetResult,
 	RowsSource,
 	RowValues,
+	SheetTrial,
 	showsOwnLabel,
 	SortKey,
 } from '../types';
@@ -152,8 +153,9 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
+import { tieOf } from '../parse/compendium';
 import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
-import { PickedField, reservedKeyProblem } from './picked-record';
+import { PickedField, PickList, PickReaders, pickRecord, pickTogether, pickWord, reservedKeyProblem } from './picked-record';
 import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
 import {
 	drawSortControl,
@@ -164,7 +166,13 @@ import {
 	validSortKeys,
 } from './sort-control';
 import { heldKeyOf, holdEntry } from '../interaction/entry-hold';
-import { armMove, movedSentence, sayCarried, sayPlacement } from '../interaction/placement-notice';
+import {
+	announceAfterRender,
+	armMove,
+	movedSentence,
+	sayCarried,
+	sayPlacement,
+} from '../interaction/placement-notice';
 import { FOCUS_KEY_ATTRIBUTE, stampFocusKey } from '../ui/focus-key';
 import { moveKeepingFocus } from '../ui/move-keeping-focus';
 import { fitTier, type LineField, stripPricedFields } from './record-line-fit';
@@ -226,8 +234,15 @@ export const MAX_TABULATED_FIELDS = 8;
  * until some later unrelated render of that same list stole focus into its last
  * record. The landing fires only where the list actually grew, which is the
  * observable fact the press was waiting for.
+ *
+ * `picked` is the ties a pick from a compendium wrote, and none for **Add**. The
+ * picker outlives the render that opened it, so a pick's first record is counted
+ * back from the list's end rather than on from the count that render took, and
+ * the records there have to hold those ties: a pick that failed to save must not
+ * be announced by a later **Add**. It arrives with its real name, so the landing
+ * scrolls to it and leaves the name unselected.
  */
-let awaitingAdd: { id: string; held: number } | null = null;
+let awaitingAdd: { id: string; held: number; picked: readonly string[] } | null = null;
 
 /**
  * Which control of which record, in which list, the reader has just edited so
@@ -445,6 +460,20 @@ function configError(config: RecordSetConfig): string | null {
 /** The kind of compendium entry this list picks, or `''` where it picks none. */
 function kindOf(config: RecordSetConfig): string {
 	return typeof config.compendiumKind === 'string' ? config.compendiumKind.trim() : '';
+}
+
+/** This list as an entry is converted for it. */
+function pickList(config: RecordSetConfig): PickList {
+	const grouping = groupingOf(config);
+	return {
+		label: config.label,
+		noun: recordNoun(config),
+		fields: config.fields ?? [],
+		template: typeof config.compendiumBody === 'string' ? config.compendiumBody : '',
+		...(grouping !== null && 'field' in grouping && fieldType(grouping.field) === 'text'
+			? { group: { key: grouping.field.key, limit: GROUP_NAME_LIMIT } }
+			: {}),
+	};
 }
 
 /**
@@ -1193,7 +1222,8 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		const records = recordViews(data);
 
 		/**
-		 * Whether this render is the one that follows a press on **Add** here.
+		 * Whether this render is the one that follows a press on **Add** here, or a
+		 * pick from the compendium.
 		 *
 		 * Cleared only where it matches, so another list's render cannot consume
 		 * it, and only where this list actually gained a record, so a write that
@@ -1202,9 +1232,18 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		const landing =
 			context.unseen !== true &&
 			awaitingAdd?.id === config.id &&
-			records.length > awaitingAdd.held;
+			records.length > awaitingAdd.held &&
+			awaitingAdd.picked.every(
+				(tie, at, { length }) => tieOf(records[records.length - length + at]?.fields ?? {}) === tie,
+			);
+		/** How many a pick wrote, or 0 where this follows **Add** or nothing. */
+		const landedPicks = landing ? (awaitingAdd?.picked.length ?? 0) : 0;
 		/** The position the new record was appended at, which is where it still is. */
-		const landedAt = landing && awaitingAdd !== null ? awaitingAdd.held : -1;
+		const landedAt = !landing
+			? -1
+			: landedPicks > 0
+				? records.length - landedPicks
+				: (awaitingAdd?.held ?? -1);
 		if (landing) awaitingAdd = null;
 
 		/**
@@ -1634,7 +1673,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// off the sheet there is nothing for the view to restore, and this
 			// component's own next render puts it where the reader needs it.
 			add.blur();
-			awaitingAdd = { id: config.id, held: records.length };
+			awaitingAdd = { id: config.id, held: records.length, picked: [] };
 			// The record starts with no fence, so it lands in the group the key's
 			// default value names; one the reader collapsed opens with it.
 			if (groupField !== null) {
@@ -1652,6 +1691,64 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// heading, so a nameless record would not survive its own first read.
 			context.onChange({ records: {}, added: [{ name: noun }] });
 		});
+
+		/*
+		 * **From compendium, beside Add in one row of the foot**, drawn where this
+		 * list names a kind and the host has a compendium to offer. A list with
+		 * neither draws the foot it always drew.
+		 */
+		const { compendium } = context;
+		if (kindOf(config) !== '' && compendium !== undefined) {
+			const foot = element('div', 'sheetsmith-record-foot', box);
+			foot.appendChild(add);
+			const pick = element('button', 'sheetsmith-record-add sheetsmith-record-pick', foot);
+			markWriteOnly(pick, 'remove');
+			pick.type = 'button';
+			element('span', 'sheetsmith-record-add-label', pick, 'From compendium');
+			const list = pickList(config);
+			pick.addEventListener('click', () => {
+				// Everything the picker asks, it asks of a copy of the sheet as it is now.
+				const sheet = compendium.trial(config.id);
+				const holding = (added: readonly RecordEntry[]): RecordSetData => ({
+					records: { ...[...records, ...added] },
+				});
+				/** What a record is judged on, where the list holds `made` as well. */
+				const readersOf = (trial: SheetTrial, made: readonly RecordEntry[] = []): PickReaders => ({
+					modifiers: trial.modifiers,
+					worked: (record) => trial.worked(holding([...made, record])),
+					drawn: (record) => trial.holding(holding([...made, record])),
+					stoppedBy: (record, without) =>
+						trial.stoppedBy(holding([...made, record]), holding([...made, without])),
+				});
+				const readers = readersOf(sheet);
+				compendium.pick({
+					kind: kindOf(config),
+					noun,
+					ties: records.map((record) => tieOf(record.fields)).filter((tie) => tie !== null),
+					names: records.filter((record) => tieOf(record.fields) === null).map(({ name }) => name),
+					convert: (entry, source) => pickRecord(entry, source, list, readers),
+					together: (picks, source) =>
+						pickTogether(picks, source, list, (picked) => {
+							const made = picked.map(({ name, fields: held, body }) => ({ name, fields: held, body, error: null }));
+							return readersOf(sheet.holding(holding(made)), made);
+						}),
+					word: (field, value) => pickWord(field, value, list),
+					add: (picked) => {
+						const [first] = picked;
+						if (first === undefined) return;
+						awaitingAdd = { id: config.id, held: records.length, picked: picked.map(({ tie }) => tie) };
+						if (groupField !== null) {
+							const key = groupReading(groupField.field, first.fields, null)?.key ?? OTHER_KEY;
+							context.onToggleGroup?.(key, false);
+						}
+						context.onChange({
+							records: {},
+							added: picked.map(({ name, fields: held, body, tie }) => ({ name, fields: held, body, tie })),
+						});
+					},
+				});
+			});
+		}
 
 		/*
 		 * **The sort button, in the foot at the trailing end of the add control's
@@ -1761,8 +1858,12 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			const field = nameFields.get(landedAt);
 			field?.focus();
 			// Selected as well as focused, because the name the add control wrote is
-			// a placeholder the reader is expected to type over.
-			field?.select();
+			// a placeholder the reader is expected to type over. A picked record's
+			// name is a real one, so it is only brought into view.
+			if (landedPicks > 0) {
+				recordElements.get(landedAt)?.scrollIntoView({ block: 'nearest' });
+				announceAfterRender(status, `${countOf(landedPicks, noun)} added`);
+			} else field?.select();
 		}
 
 		if (context.unseen !== true && awaitingKeyEdit?.id === config.id && groupField !== null) {

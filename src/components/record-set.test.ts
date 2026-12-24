@@ -41,6 +41,10 @@ import { beforeinput } from '../test/beforeinput';
 import { hoverClip, setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
 import { escapeHeardAfter } from '../test/escape';
+import { EMBERFALL_FILES, systemOf } from '../test/compendium-example';
+import { character, emberfallLayout, entryOn, sheetOf, trialOf } from '../test/compendium-sheet';
+import { applySectionWrites, getSection, parseCharacter } from '../parse/character';
+import { PickedRecord, PickRequest, TieSource, TypedEffect } from '../types';
 
 /*
  * Record set, and with it `parse/records.ts`.
@@ -9255,5 +9259,300 @@ describe('a sorted record set', () => {
 		school.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
 		drawn.settle();
 		expect(document.activeElement?.getAttribute('aria-label')).toBe('Shield School');
+	});
+});
+
+/*
+ * Picking from a compendium (`docs/features/compendium.md`), from the button to
+ * the note's bytes, with the picker itself replaced by the ties a case names.
+ * The picker and the vault behind it are `compendium-picker.test.ts`'s.
+ */
+describe('a record picked from a compendium', () => {
+	/** The spec's fenced markdown examples, in order: Q1's three notes. */
+	const EXAMPLES = [
+		...readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../..', 'docs/features/compendium.md'), 'utf8').matchAll(
+			/^````markdown\n([\s\S]*?)^````$/gm,
+		),
+	].map((found) => found[1] ?? '');
+	const SYSTEM = systemOf(EMBERFALL_FILES);
+
+	/** One list of the example sheet, redrawn from its note after every write. */
+	class Host {
+		el = document.createElement('div');
+		request: PickRequest | null = null;
+		asked: string[] = [];
+		/** Whether the next write is lost, as a save that fails loses one. */
+		loses = false;
+		source: TieSource | Error = { state: 'found', title: 'Lantern ward (Core rules)' };
+		opened: number[] = [];
+
+		constructor(
+			readonly id: string,
+			public note = character(),
+			readonly layout: Layout = emberfallLayout(),
+			readonly offers = true,
+		) {
+			document.body.replaceChildren(this.el);
+			this.draw();
+		}
+
+		get config(): RecordSetConfig {
+			return this.layout.components.find((one) => one.id === this.id) as RecordSetConfig;
+		}
+
+		get body(): string {
+			return getSection(parseCharacter(this.note), this.config.label)?.body ?? '';
+		}
+
+		draw(): void {
+			const { config: from } = this;
+			const { context } = sheetOf(this.layout, this.note, this.id);
+			const read = recordSet.read(this.body, from);
+			if (!read.ok) throw new Error(read.error);
+			this.el.replaceChildren();
+			recordSet.render(this.el, from, read.data, {
+				...(context as RenderContext<RecordSetData>),
+				openRecords: this.opened,
+				onChange: (data: RecordSetData) => this.write(data),
+				...(this.offers
+					? {
+							compendium: {
+								pick: (request: PickRequest) => (this.request = request),
+								trial: (id: string) => trialOf(this.layout, this.note, id),
+								source: async (tie: string) => {
+									this.asked.push(tie);
+									if (this.source instanceof Error) throw this.source;
+									return this.source;
+								},
+							},
+						}
+					: {}),
+			});
+		}
+
+		write(data: RecordSetData): void {
+			if (this.loses) return;
+			this.note = applySectionWrites(this.note, [
+				{ label: this.config.label, write: (body) => recordSet.write(data, body, this.config) },
+			]).text;
+			this.draw();
+		}
+
+		button(text: string): HTMLButtonElement | undefined {
+			return Array.from(this.el.querySelectorAll('button')).find((one) => one.textContent === text);
+		}
+
+		pick(...ties: string[]): PickedRecord[] {
+			this.button('From compendium')?.click();
+			const { request } = this;
+			if (request === null) throw new Error('no picker was asked for');
+			const records = ties.map((tie) => {
+				const { entry, source } = entryOn(this.layout, SYSTEM, tie);
+				return request.convert(entry, source);
+			});
+			request.add(records);
+			return records;
+		}
+
+		/** The block one record holds, as the note spells it. */
+		block(at: number): string {
+			return this.body.match(/```sheet\n[\s\S]*?```/g)?.[at] ?? '';
+		}
+	}
+
+	const typed = (el: Element | null | undefined, value: string): void => {
+		if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) throw new Error('no field');
+		el.focus();
+		el.value = value;
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+		el.dispatchEvent(new Event('change', { bubbles: true }));
+		el.blur();
+	};
+	const named = (host: Host, name: string): Element | null => host.el.querySelector(`[aria-label="${name}"]`);
+
+	it('writes the ordinary pick shown in the spec, byte for byte', () => {
+		const host = new Host('spells');
+		host.pick('core-rules/lantern-ward');
+		expect(`## Spells\n${host.body}`).toBe(EXAMPLES[0]);
+	});
+
+	it('writes three picks of one entry, each then edited alone, as the spec shows them', () => {
+		const host = new Host('knacks');
+		for (let at = 0; at < 3; at++) host.pick('core-rules/ward-training');
+		host.write({
+			records: {
+				0: { name: 'Ward training (light wards)', body: 'You learn to carry light wards.' },
+				1: {
+					name: 'Ward training (heavy wards)',
+					fields: { Rank: '2', Modifiers: 'armor_class += 1' },
+					body: 'I skipped medium wards: the captain drilled me on the heavy ones.',
+				},
+			},
+		});
+		expect(`## Knacks\n${host.body}`).toBe(EXAMPLES[1]);
+	});
+
+	it('writes a homebrew entry with its own book in the tie', () => {
+		const layout = emberfallLayout((held) => {
+			const list = held.components.find((one) => one.id === 'spells') as RecordSetConfig;
+			list.compendiumBody = '{text}';
+		});
+		const host = new Host('spells', character(), layout);
+		host.pick('my-table/long-tide-step');
+		expect(`## Spells\n${host.body}`).toBe(EXAMPLES[2]);
+	});
+
+	it('leaves the block the spec shows once Active is ticked, and reads the tie from where it then sits', () => {
+		const host = new Host('spells');
+		host.pick('core-rules/lantern-ward');
+		(named(host, 'Lantern ward Active') as HTMLButtonElement).click();
+		const spec = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../..', 'docs/features/compendium.md'), 'utf8');
+		expect(spec).toContain(host.block(0));
+		expect(host.block(0)).toMatch(/Compendium entry: core-rules\/lantern-ward\nActive: yes\n```$/);
+		host.button('From compendium')?.click();
+		expect(host.request?.ties).toEqual(['core-rules/lantern-ward']);
+	});
+
+	it('hands over the names of the records with no tie, and of a line that ties one to nothing', () => {
+		const block = (tie: string): string => `\`\`\`sheet\nCompendium entry: ${tie}\n\`\`\`\n`;
+		const host = new Host(
+			'spells',
+			character(
+				`\n## Spells\n\n### Typed\n\nText.\n\n### Tied\n\n${block('core-rules/ember-lash')}\n### Lost\n\n${block('core-rules/gone')}\n### Broken\n\n${block('nothing')}`,
+			),
+		);
+		host.button('From compendium')?.click();
+		expect(host.request?.names).toEqual(['Typed', 'Broken']);
+		expect(host.request?.ties).toEqual(['core-rules/ember-lash', 'core-rules/gone']);
+	});
+
+	it('leaves the tie\'s line byte for byte through every edit', () => {
+		const line = '  compendium  ENTRY :   core-rules/ember-lash  ';
+		const host = new Host(
+			'spells',
+			character(
+				`\n## Spells\n\n### Typed\n\nMine.\n\n### Picked\n\n\`\`\`sheet\nLevel: 1\n${line}\nRange: Near\n\`\`\`\n\nText.\n`,
+			),
+		);
+		typed(named(host, 'Picked Range'), 'Far');
+		typed(named(host, 'Picked Casting time'), '1 action');
+		(named(host, 'Picked Active') as HTMLButtonElement).click();
+		(named(host, 'Picked Level: First') as HTMLButtonElement).click();
+		host.write({ records: { 1: { name: 'Renamed', body: 'Mine now.' } } });
+		host.write({ records: {}, removed: [0] });
+		const reset = recordSet.applyReset?.(
+			readData(host.body, host.config),
+			host.config,
+			{ trigger: 'Rest', action: 'empty' },
+			{ resolve: () => null, explain: () => null },
+		);
+		if (!reset?.ok) throw new Error('expected a reset');
+		host.write(reset.data);
+		expect(host.body).toContain('### Renamed');
+		expect(host.body).toContain('Range: Far');
+		expect(host.body.split('\n')).toContain(line);
+	});
+
+	it('refuses a field with the tie\'s key only while the list names a kind', () => {
+		const layout = emberfallLayout((held) => {
+			const list = held.components.find((one) => one.id === 'spells') as RecordSetConfig;
+			list.fields = [{ key: 'compendium entry', type: 'text' }];
+		});
+		const list = layout.components.find((one) => one.id === 'spells') as RecordSetConfig;
+		const refused = recordSet.read('', list);
+		expect(refused).toMatchObject({ ok: false });
+		expect(refused.ok ? '' : refused.error).toContain('Give the field another key, or clear "Pick from compendium".');
+		// The same with no system named, since the notes may still hold ties.
+		delete layout.compendium;
+		expect(recordSet.read('', list).ok).toBe(false);
+		delete list.compendiumKind;
+		expect(recordSet.read('', list).ok).toBe(true);
+	});
+
+	it('writes what plain Add always wrote, with a kind and without one', () => {
+		const picks = new Host('spells');
+		picks.button('Add spell')?.click();
+		const none = new Host(
+			'spells',
+			character(),
+			emberfallLayout((held) => {
+				delete (held.components.find((one) => one.id === 'spells') as RecordSetConfig).compendiumKind;
+			}),
+		);
+		expect(none.button('From compendium')).toBeUndefined();
+		none.button('Add spell')?.click();
+		expect(picks.note).toBe(none.note);
+		expect(picks.body).toBe('\n### Spell\n');
+	});
+
+	it('draws the foot it always drew where the host offers no compendium', () => {
+		const without = new Host('spells', character(), emberfallLayout(), false);
+		expect(without.button('From compendium')).toBeUndefined();
+		expect(without.el.querySelector('.sheetsmith-record-foot')).toBeNull();
+	});
+
+	it('lands on the first picked record, name unselected, and says how many were added', async () => {
+		const host = new Host('spells', character('\n## Spells\n\n### Typed\n'));
+		host.pick('core-revised/cinder-lash', 'core-revised/lantern-ward');
+		const field = host.el.ownerDocument.activeElement as HTMLInputElement;
+		expect(field.value).toBe('Cinder lash');
+		expect(field.selectionStart).toBe(field.selectionEnd);
+		await new Promise((resolve) => window.setTimeout(resolve, 150));
+		expect(host.el.querySelector('[aria-live]')?.textContent).toBe('2 spells added');
+	});
+
+	it('leaves out a modifier the sheet with this record on it could not work out', () => {
+		const layout = emberfallLayout((held) => {
+			held.components.push({
+				id: 'speed',
+				type: 'card',
+				label: 'Speed',
+				position: { col: 1, row: 13, width: 6, height: 2 },
+				derived: 'armor_class + mod.self',
+			} as Layout['components'][number]);
+		});
+		const host = new Host('spells', character(), layout);
+		host.button('From compendium')?.click();
+		const { entry, source } = entryOn(layout, SYSTEM, 'core-rules/ember-lash');
+		const effect = { target: 'armor_class', operator: 'add', amount: 'speed' } as TypedEffect;
+		const record = host.request?.convert({ ...entry, modifiers: [{ effect, applies: 'while on' }] }, source);
+		expect(record?.fields).not.toHaveProperty('Modifiers');
+		expect(record?.said).toEqual([expect.stringContaining('it would leave Armor class and Speed with no value')]);
+	});
+
+	it('does not land on, or announce, a pick that never saved', async () => {
+		const host = new Host('spells', character('\n## Spells\n\n### Typed\n\n### Other\n'));
+		host.loses = true;
+		host.pick('core-revised/cinder-lash');
+		host.loses = false;
+		host.write({ records: {}, added: [{ name: 'Typed later' }] });
+		await new Promise((resolve) => window.setTimeout(resolve, 150));
+		expect(host.el.contains(document.activeElement)).toBe(false);
+		expect(host.el.querySelector('[aria-live]')?.textContent).toBe('');
+		// And the next one that does save still lands.
+		host.pick('core-revised/cinder-lash');
+		expect((document.activeElement as HTMLInputElement).value).toBe('Cinder lash');
+	});
+
+	it('picks into a list grouped by a field keyed `constructor` that nothing fills', () => {
+		const layout = emberfallLayout((held) => {
+			const list = held.components.find((one) => one.id === 'spells') as RecordSetConfig;
+			list.fields = [{ key: 'constructor', type: 'text' }];
+			list.groupBy = 'constructor';
+		});
+		const host = new Host('spells', character(), layout);
+		host.pick('core-rules/ember-lash');
+		expect(host.body).toContain('### Ember lash');
+	});
+
+	it('marks nothing in a compare for a record that differs only in its tie', () => {
+		const block = (tie: string): RecordSetData => {
+			const read = recordSet.read(`\n### Lantern ward\n\n\`\`\`sheet\nLevel: 1\n${tie}\`\`\`\n`, new Host('spells').config);
+			if (!read.ok || read.data === null) throw new Error('no data');
+			return read.data;
+		};
+		const { config: list } = new Host('spells');
+		const marks = recordSet.compare?.(block('Compendium entry: core-rules/lantern-ward\n'), block(''), list, list).marks;
+		expect(marks).toEqual([]);
 	});
 });
