@@ -31,6 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { connectCli, parseOutput, runCli } from './obsidian-cli.mjs';
 import * as drive from './drive.mjs';
+import { expect } from './expectation.mjs';
 import { SHOWN_BOUND_MS, waitForShown } from './focus-wait.mjs';
 import { describeLeaves, isWatched, surplusLeaves } from './leaves.mjs';
 import { readState } from './theme-matrix.mjs';
@@ -284,12 +285,6 @@ const windowTheme = async (evaluate) => {
 	return `loaded "${state.css || 'default'}", body ${scheme}, cssTheme config "${state.config || 'default'}"`;
 };
 
-/** A failed expectation, worded as what was read against what was expected. */
-function expect(actual, expected, what) {
-	const same = JSON.stringify(actual) === JSON.stringify(expected);
-	if (!same) throw new Error(`${what}: read ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
-}
-
 async function main() {
 	const started = Date.now();
 	const store = backupStore(join(OUT, 'backup'));
@@ -352,6 +347,8 @@ async function main() {
 	const fixtureHashes = store.save(vault, feature.fixtures, { digest: beforeDigest });
 
 	let pane = null;
+	// Whether the app was emulating a phone when the run started.
+	let mobile = null;
 	let cleaned = null;
 	/*
 	 * **The tabs a run opens are closed on every path** (`leaves.mjs`). The
@@ -388,6 +385,10 @@ async function main() {
 				}
 			};
 			await attempt('marking the restore', () => vaultPhase(direct.evaluate, 'restore'));
+			// Before the rest: a reload it makes drops the window's handles.
+			if (mobile !== null) {
+				await attempt('clearing the screen', () => drive.clearStage({ ...direct, log: (line) => print(`  ${line}`) }, { mobile }));
+			}
 			if (pane !== null) await attempt('restoring the sidebar', () => drive.restorePane(direct, pane));
 			await attempt('closing the tab', async () => {
 				if (await drive.hasOpenSheet(direct)) await drive.closeSheet(direct);
@@ -454,6 +455,7 @@ async function main() {
 		print('Reload: plugin:reload id=sheetsmith');
 		await reload(ctx);
 		pane = await drive.paneState(ctx);
+		mobile = await ctx.evaluate('app.isMobile === true');
 		leafBaseline = await drive.listLeaves(ctx);
 		const startLeaves = describeLeaves(leafBaseline, leafPaths);
 		print(`Leaves: ${startLeaves.length} Sheetsmith leaves open at the start${startLeaves.length > 0 ? `: ${startLeaves.join('; ')}` : ''}`);
@@ -488,6 +490,10 @@ async function main() {
 				await check.run(checkCtx);
 			} catch (thrown) {
 				error = thrown;
+			}
+			// Apart from the restore below, which has to run even if this cannot.
+			if (error !== null) {
+				await drive.clearStage(checkCtx, { mobile }).catch((thrown) => print(`  NOT CLEARED after ${check.name}: ${thrown.message}`));
 			}
 			try {
 				await vaultPhase(ctx.evaluate, 'between');

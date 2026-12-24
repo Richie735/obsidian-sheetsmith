@@ -1127,6 +1127,18 @@ describe('a companion block', () => {
 		expect(document.activeElement).toBe(after.el.querySelector('.sheetsmith-record-name-input'));
 	});
 
+	it('keeps the landing after Add for the live block where a copy nobody sees is drawn first', () => {
+		const none = '\n```sheet\nuses: 1\n```\n';
+		const { el, edits } = npcs(none);
+		el.querySelector<HTMLButtonElement>('.sheetsmith-stat-block-action')?.click();
+		document.body.replaceChildren();
+		const body = applied(edits[0] as StatBlockData, none, NPCS_CONFIG);
+		const copy = npcs(body, { activeTab: 1, unseen: true });
+		expect(copy.el.contains(document.activeElement)).toBe(false);
+		const after = npcs(body, { activeTab: 1 });
+		expect(document.activeElement).toBe(after.el.querySelector('.sheetsmith-record-name-input'));
+	});
+
 	it('says No <noun>s yet. with Done and Add behind the press once the last record is deleted', () => {
 		const one = NPC_BODY.slice(0, NPC_BODY.indexOf('### Baron Corvan'));
 		const first = npcs(one, { activeTab: 1 });
@@ -2800,6 +2812,14 @@ describe('the briefs with no form on', () => {
 		expect(lone?.hasAttribute('aria-describedby')).toBe(false);
 		expect(lone?.querySelector('.sheetsmith-stat-block-brief-stats')).toBeNull();
 		expect(lone?.querySelector('.sheetsmith-stat-block-brief-changes')).toBeNull();
+	});
+
+	it('keeps the landing after a choice for the live block where a copy nobody sees is drawn first', () => {
+		briefs(render(NONE).el)[0]?.click();
+		const copy = render(BODY, {}, { unseen: true });
+		expect(copy.el.contains(document.activeElement)).toBe(false);
+		const { el } = render(BODY);
+		expect(document.activeElement).toBe(el.querySelector('.sheetsmith-stat-block-select'));
 	});
 
 	it('switches and spends nothing at no uses left', () => {

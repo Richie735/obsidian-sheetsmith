@@ -1374,3 +1374,392 @@
 		height: var(--touch-size-m, 44px);
 	}
 }
+
+/* **The compendium picker** (`docs/features/compendium.md`, **The picker**):
+   Search, then the filters and the list in one scroller, then the bar that adds
+   what was chosen. Scoped to the modal's own class, as the snapshots modal is.
+
+   **The scroller is the only thing that scrolls**, so on a phone whose keyboard
+   has shrunk the viewport both Search and the bar stay in view. The filters
+   scroll away with the rows, and a search brings the rows up past them where
+   they would leave less than half the room (`showResults`). */
+.sheetsmith-compendium-picker-modal {
+	display: flex;
+	flex-direction: column;
+}
+
+/* One height while it lists, so a filter that leaves fewer rows moves neither
+   the window's edges nor the bar under a pointer. */
+.sheetsmith-compendium-picker-modal.sheetsmith-compendium-picker-listing {
+	height: min(var(--dialog-max-height, 85vh), 720px);
+}
+
+.sheetsmith-compendium-picker-modal .modal-content {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	/* The scroller clips, so a focus ring on Search or the bar is drawn whole. */
+	overflow: visible;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-search {
+	flex: 0 0 auto;
+	width: 100%;
+	margin-bottom: var(--size-4-2);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-status {
+	flex: 0 0 auto;
+	color: var(--text-muted);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-status.sheetsmith-compendium-picker-refused {
+	color: var(--text-normal);
+	outline: none;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-scroller {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	/* Room for a focus ring at the clipping edges, given back by the margin. */
+	margin-inline: calc(-1 * var(--size-4-1));
+	padding: var(--size-2-1) var(--size-4-1);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter {
+	display: flex;
+	flex: 1 1 110px;
+	flex-direction: column;
+	gap: var(--size-2-1);
+	min-width: 0;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter select {
+	width: 100%;
+	text-overflow: ellipsis;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-switches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-2-2) var(--size-4-4);
+	padding-block: var(--size-4-2);
+}
+
+/* **Chosen only** while nothing is: drawn, so the first tick moves no row. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-off {
+	color: var(--text-faint);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems {
+	margin-bottom: var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems summary {
+	cursor: pointer;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul {
+	margin-block: var(--size-2-2);
+	padding-inline-start: var(--size-4-4);
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-row {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-line {
+	display: flex;
+	align-items: stretch;
+}
+
+@media (hover: hover) {
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-line:hover {
+		/* A composed ground: muted reads the raised muted (tokens.css). */
+		--text-muted: var(--sheetsmith-muted-raised);
+		background-color: var(--background-modifier-hover);
+	}
+}
+
+/* The whole label is the box's target, the height of its row. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-check {
+	flex: 0 0 auto;
+	align-items: flex-start;
+	padding: var(--size-4-2);
+	cursor: pointer;
+}
+
+/* **Every inherited button property set here**, for the snapshots row's reason:
+   the app centres a bare button, clamps its height and keeps it on one line. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: flex-start;
+	justify-content: flex-start;
+	gap: var(--size-4-2);
+	min-width: 0;
+	height: auto;
+	min-height: 0;
+	padding: var(--size-4-2) var(--size-2-2);
+	/* A phone's own button is a pill, whose outline would cut through the text. */
+	border-radius: var(--radius-s);
+	background-color: transparent;
+	font-weight: var(--font-normal);
+	line-height: var(--line-height-tight);
+	text-align: start;
+	white-space: normal;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open {
+	box-shadow: none;
+}
+
+/* An outline in the accent, the modifier panel's mark and for its reasons: the
+   app's own ring is a shadow, which forced colors discard, in a color under the
+   3:1 a focus mark needs. Inset, since the row's edge is the scroller's. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+	box-shadow: none;
+}
+
+/* The same mark on every checkbox here, since the arrows land on a row's box and
+   one row wears one focus style. Stood off it: a ticked box is filled in the
+   accent already, so an outline touching it would only make it look larger. */
+.sheetsmith-compendium-picker-modal .sheetsmith-entry-check input[type='checkbox']:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--size-2-1);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-name {
+	color: var(--text-normal);
+	font-size: var(--font-ui-medium);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-detail,
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-mark {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-mark {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-2-2);
+}
+
+/* On the sheet already. Never the only sign of it: a line under the name says so. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-here .sheetsmith-compendium-picker-name {
+	color: var(--text-muted);
+}
+
+/* A line about the sheet, as it rests and as it warns once ticked, one over the
+   other: the cell is as tall as the taller, so a tick moves no row. It runs under
+   the chevron, which is beside the name alone, so the longer way does not wrap at
+   a phone's width and leave a blank line under the shorter. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-faces {
+	display: grid;
+	margin-inline-end: calc(-1 * (var(--icon-s) + var(--size-4-2)));
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-faces > * {
+	grid-area: 1 / 1;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-ticked .sheetsmith-compendium-picker-resting,
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-row:not(.sheetsmith-compendium-picker-ticked) .sheetsmith-compendium-picker-warning {
+	visibility: hidden;
+}
+
+/* The marks that ask for something, so they read at full contrast. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-mark.sheetsmith-compendium-picker-warns {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-mark-icon,
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-chevron {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-mark-icon svg {
+	width: var(--icon-xs, 14px);
+	height: var(--icon-xs, 14px);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-chevron {
+	color: var(--text-muted);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-chevron svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open[aria-expanded='true'] .sheetsmith-compendium-picker-chevron svg {
+	transform: rotate(180deg);
+}
+
+/* The record as it will be written, under its row and in from it. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	margin: 0 0 var(--size-4-2) var(--size-4-4);
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-said {
+	margin: 0;
+	padding-inline-start: var(--size-4-3);
+	border-inline-start: 2px solid var(--text-warning);
+	list-style: none;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-1);
+	margin: 0;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-field {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--size-4-2);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-field dt {
+	flex: 0 0 8em;
+	color: var(--text-muted);
+	font-weight: var(--font-normal);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-field dd {
+	flex: 1 1 10em;
+	min-width: 0;
+	margin: 0;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-prose > :first-child {
+	margin-top: 0;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-prose > :last-child {
+	margin-bottom: 0;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-none,
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-foot,
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-none {
+	padding-block: var(--size-4-4);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-foot {
+	padding-block: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-count,
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-chosen {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+/* From nothing, so a long count wraps where it is and the button stays beside it. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-bar .sheetsmith-compendium-picker-chosen {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-bar {
+	/* Holds the live message, which is out of flow. */
+	position: relative;
+	flex: 0 0 auto;
+	padding-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-picker-modal [hidden] {
+	display: none;
+}
+
+/* **Under a finger** (UI.md §7): every row, box and button at least 44px. */
+@media (pointer: coarse) {
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-search,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter select,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-switch,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems summary,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-none button,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-more,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-add {
+		min-height: 44px;
+	}
+
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-check {
+		min-width: 44px;
+		min-height: 44px;
+		justify-content: center;
+	}
+
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-preview {
+		margin-inline-start: 0;
+	}
+}
+
+/* What a pick left out, by record: a notice that may name many of them. */
+.sheetsmith-picked-notice {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	max-height: 50vh;
+	overflow-y: auto;
+}

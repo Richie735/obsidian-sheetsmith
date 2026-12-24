@@ -2137,6 +2137,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 						panelKey: `${config.id}:sort`,
 						columns: sortColumns,
 						keys: sortKeys,
+						unseen: context.unseen,
 						unsorted: 'Not sorted. Rows keep the order of the layout and the note.',
 						onChange: (next) => applySort(next),
 					});
@@ -2588,8 +2589,9 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			if (rowDraft === null) rowElements.set(rowView, tr);
 			// Its stored identity, which focus follows across a re-sort (D10), and
 			// for a draft the row its first write becomes. Only while sorted, so an
-			// unsorted table's markup is today's.
-			if (sortKeys.length > 0) {
+			// unsorted table's markup is today's, or on a copy nobody sees, which
+			// finds a row by it.
+			if (sortKeys.length > 0 || context.unseen === true) {
 				stampFocusKey(tr, rowDraft === null ? viewKey(rowView) : `row:${rowDraft.at}`);
 			}
 			/** Report an edit to this row, noting it for the move it may cause. */
@@ -3184,10 +3186,10 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 					 * disclosure only answered its own attribute after some
 					 * unrelated commit had rebuilt the row.
 					 */
-					let held = reanchorAnchoredPanel<ModifierFormState>(
-						panelKey,
-						button,
-					);
+					let held =
+						context.unseen === true
+							? null
+							: reanchorAnchoredPanel<ModifierFormState>(panelKey, button);
 					if (held !== null) {
 						button.setAttribute('aria-expanded', 'true');
 						fill(held);
@@ -3651,7 +3653,7 @@ export const table: ComponentDefinition<TableConfig, TableData> = {
 			heldKey === null
 				? undefined
 				: [...rowElements].find(([view]) => viewKey(view) === heldKey)?.[1];
-		if (heldRow !== undefined) holdEntry({ entry: heldRow, release: releaseHeld });
+		if (heldRow !== undefined && context.unseen !== true) holdEntry({ entry: heldRow, release: releaseHeld });
 		// What a commit before this render left: where its row went (D10), or a
 		// release's sentence (D11). Said once the region is in the tree.
 		sayCarried(context, status, sorting, 'row', drawn.length, (key) =>

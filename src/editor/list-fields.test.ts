@@ -13,6 +13,8 @@ import { getComponent, listComponentTypes, paletteEntries } from '../components'
 import { makeFieldResolver, NO_ENV } from '../formula/resolve';
 import { Notice, Platform } from '../test/obsidian-stub';
 import { focusToken } from './focus-token';
+import { PickingList } from './compendium-field';
+import { SwitchChange, switchQuestion } from './switch-change';
 
 /*
  * The layout editor's list fields, which had no coverage until the obsidian
@@ -3263,5 +3265,108 @@ describe('an item\'s short label (docs/features/published-name-labels.md)', () =
 		renderEntriesEditor(el, { id: 'a', entries: [{ key: 'DEX' }] }, 'entries', 'a', false, KEY_AND_NAME, context);
 		expect(el.querySelector('.sheetsmith-entry-detail')).toBeNull();
 		expect(footnotes(el)).toEqual([]);
+	});
+});
+
+describe('the field that turns picked modifiers on (docs/features/compendium.md, Changing the switch field)', () => {
+	const PICKS: ColumnOptionsSpec = {
+		types: ['text', 'number', 'toggle', 'level', 'computed', 'modifier'],
+		unit: 'field',
+		compendium: true,
+	};
+	const list = (whileOn = true, type = 'toggle'): { columns: Record<string, unknown>[] } => ({
+		columns: [{ key: 'Active', type, ...(whileOn ? { whileOn } : {}) }, { key: 'Raised', type: 'toggle' }],
+	});
+	const typeOf = (el: HTMLElement): HTMLSelectElement => {
+		const found = el.querySelector<HTMLSelectElement>("select[aria-label='What the field holds']");
+		if (found === null) throw new Error('no type select');
+		return found;
+	};
+	/** One gesture on the first field, by what it changes. */
+	const gestures: [string, (el: HTMLElement) => void, SwitchChange][] = [
+		['a rename', (el) => commit(cell(el, 'Field key'), 'Lit'), { kind: 'rename', key: 'Active', to: 'Lit' }],
+		['a removal', (el) => byLabel(el, 'Remove Active').click(), { kind: 'remove', key: 'Active' }],
+		...(['text', 'computed', 'number', 'modifier', 'level'] as const).map(
+			(to): [string, (el: HTMLElement) => void, SwitchChange] => [
+				`a change to ${to}`,
+				(el) => commit(typeOf(el), to),
+				{ kind: 'type', key: 'Active', to },
+			],
+		),
+	];
+
+	it.each(gestures)('asks before %s, and does it on the button', (_name, press, change) => {
+		const record = list();
+		const before = JSON.stringify(record);
+		let held = '';
+		context.confirm = (message, cta, onConfirm) => {
+			expect({ message, cta }).toEqual(switchQuestion(change));
+			// Nothing is written until the button is pressed.
+			held = JSON.stringify(record);
+			onConfirm();
+		};
+		press(columnsEditor(record, 0, PICKS));
+		expect(held).toBe(before);
+		expect(JSON.stringify(record)).not.toBe(before);
+		expect(recorded.persists).toBe(1);
+	});
+
+	it.each(gestures)('leaves the layout and the control as they were where %s is cancelled', (_name, press) => {
+		recorded.answer = false;
+		const record = list();
+		const before = JSON.stringify(record);
+		const el = columnsEditor(record, 0, PICKS);
+		press(el);
+		expect(recorded.confirms).toHaveLength(1);
+		expect(JSON.stringify(record)).toBe(before);
+		expect(recorded.persists).toBe(0);
+		expect(cell(el, 'Field key').value).toBe('Active');
+		expect(typeOf(el).value).toBe('toggle');
+	});
+
+	it.each(gestures)('never asks before %s of a field that is not ticked', (_name, press) => {
+		press(columnsEditor(list(false), 0, PICKS));
+		expect(recorded.confirms).toEqual([]);
+		expect(recorded.persists).toBe(1);
+	});
+
+	it.each(gestures)('never asks before %s on a list no compendium fills', (_name, press) => {
+		press(columnsEditor(list(), 0, { ...PICKS, compendium: undefined }));
+		expect(recorded.confirms).toEqual([]);
+	});
+
+	it('does not ask before making it a toggle again', () => {
+		const record = list(true, 'number');
+		commit(typeOf(columnsEditor(record, 0, PICKS)), 'toggle');
+		expect(recorded.confirms).toEqual([]);
+		expect(record.columns[0]).toMatchObject({ type: 'toggle', whileOn: true });
+	});
+
+	it('does not ask about a key its own checks refuse', () => {
+		const el = columnsEditor(list(), 0, PICKS);
+		commit(cell(el, 'Field key'), 'Raised');
+		expect(recorded.confirms).toEqual([]);
+		expect(fieldError(el)).toContain('already used');
+	});
+
+	it('does not ask as the box is unticked, or ticked on another field', () => {
+		const picking: PickingList = { chosen: true, follow: (_el, fill) => fill({ kind: undefined, entries: [] }) };
+		const draw = (record: Record<string, unknown>): HTMLInputElement[] => {
+			const el = host();
+			renderColumnsEditor(el, record, 'columns', 'spells', context, 0, PICKS, undefined, picking);
+			return Array.from(el.querySelectorAll<HTMLInputElement>("input[data-sheetsmith-focus$='-whileon']"));
+		};
+		const press = (box: HTMLInputElement | undefined, checked: boolean): void => {
+			if (box === undefined) throw new Error('no switch box');
+			box.checked = checked;
+			box.dispatchEvent(new Event('change'));
+		};
+		const unticked = list();
+		press(draw(unticked)[0], false);
+		expect(unticked.columns[0]).not.toHaveProperty('whileOn');
+		const moved = list();
+		press(draw(moved)[1], true);
+		expect(moved.columns.map((column) => column.whileOn)).toEqual([undefined, true]);
+		expect(recorded.confirms).toEqual([]);
 	});
 });

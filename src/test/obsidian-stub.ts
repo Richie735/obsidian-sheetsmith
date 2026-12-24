@@ -516,6 +516,16 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'M9 14 4 9l5-5' }],
 		['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11' }],
 	],
+	check: [['path', { d: 'M20 6 9 17l-5-5' }]],
+	equal: [
+		['line', { x1: '5', x2: '19', y1: '9', y2: '9' }],
+		['line', { x1: '5', x2: '19', y1: '15', y2: '15' }],
+	],
+	'alert-triangle': [
+		['path', { d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3' }],
+		['path', { d: 'M12 9v4' }],
+		['path', { d: 'M12 17h.01' }],
+	],
 	'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
 	// A compare's **Previous change** and **Next change**, left and right
 	// (`docs/features/snapshot-banner.md` § Owner amendment, 2026-12-13).
@@ -755,6 +765,8 @@ export class Notice {
 	constructor(message: string | DocumentFragment, _timeout?: number) {
 		Notice.messages.push(typeof message === 'string' ? message : '');
 		Notice.instances.push(this);
+		// A copy, so a test holding the fragment itself still finds it whole.
+		if (typeof message !== 'string') this.messageEl.append(message.cloneNode(true));
 	}
 	hide(): void {
 		this.hidden = true;
@@ -1327,8 +1339,8 @@ export class TAbstractFile {
 export class TFile extends TAbstractFile {
 	/**
 	 * When the file was made and last changed, as the app's `FileStats` holds
-	 * them. Fixed at construction, since nothing here reads a later `mtime`; a
-	 * case ordering files by creation sets `ctime` itself.
+	 * them. `Vault.modify` moves `mtime` and `size`, for the compendium's reader
+	 * (`compendiums.ts`); a case ordering files by creation sets `ctime` itself.
 	 */
 	stat = { ctime: Date.now(), mtime: Date.now(), size: 0 };
 
@@ -1601,6 +1613,7 @@ export class Vault extends Events {
 			throw new Error('File already exists.');
 		}
 		const file = new TFile(at, this);
+		file.stat.size = content.length;
 		this.files.set(at, { file, content });
 		this.trigger('create', file);
 		return file;
@@ -1622,6 +1635,12 @@ export class Vault extends Events {
 
 	async modify(file: TFile, content: string): Promise<void> {
 		this.files.set(file.path, { file, content });
+		// Later than before even within one millisecond, as two saves always are.
+		file.stat = {
+			...file.stat,
+			mtime: Math.max(Date.now(), file.stat.mtime + 1),
+			size: content.length,
+		};
 		this.trigger('modify', file);
 	}
 
@@ -3014,6 +3033,7 @@ export class Modal {
 	modalEl: HTMLElement;
 	contentEl: HTMLElement;
 	titleEl: HTMLElement;
+	scope = new Scope();
 
 	constructor(public app: App) {
 		this.containerEl = document.createElement('div');

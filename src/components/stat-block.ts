@@ -1279,7 +1279,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 		const { refusal } = recordRefusals(controls);
 		const armed = armRegister();
 
-		const landing = awaitingAdd?.id === config.id && records.length > awaitingAdd.held;
+		const landing = context.unseen !== true && awaitingAdd?.id === config.id && records.length > awaitingAdd.held;
 		const landedAt = landing && awaitingAdd !== null ? awaitingAdd.held : -1;
 		if (landing) awaitingAdd = null;
 		const opened = new Set(context.openRecords ?? []);
@@ -1308,7 +1308,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 		const content = element('div', 'sheetsmith-placed-scroller sheetsmith-stat-block-content', scroll);
 		const foot = element('div', 'sheetsmith-stat-block-foot', box);
 
-		const picking = awaitingPick === config.id;
+		const picking = context.unseen !== true && awaitingPick === config.id;
 		if (picking) awaitingPick = null;
 		paint();
 		if (landedAt >= 0) nameFields.get(landedAt)?.focus();

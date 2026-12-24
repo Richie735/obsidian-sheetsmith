@@ -50,7 +50,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { clickAt, installLayout, noteBytes, OPEN_BOUND_MS, press, ROOT, selectAll, type, until, wait } from '../drive.mjs';
+import { clickAt, installFixture, noteBytes, OPEN_BOUND_MS, press, ROOT, selectAll, type, until, wait } from '../drive.mjs';
 
 /** The note the runner opens, as a vault path. */
 export const note = 'Characters/Undeclared modifiers.md';
@@ -117,7 +117,7 @@ const SHEET_NO_AMOUNT = ' — bonus\nNot applied: the modifier "War Caster" has 
 const spoken = (lines) => lines.join(' ');
 
 /** Write the bundled starter over the scratch layout, and reopen the sheet on it (`drive.mjs`). */
-const install = (ctx) => installLayout(ctx, LAYOUT, INSTALLED);
+const install = (ctx) => installFixture(ctx, LAYOUT, INSTALLED);
 
 /**
  * Open the layout in the layout editor, in a split beside the runner's sheet,

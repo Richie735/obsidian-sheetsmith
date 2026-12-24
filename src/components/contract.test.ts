@@ -80,6 +80,8 @@ const KINDS = [
 	'columns',
 	'zones',
 	'groups',
+	'compendium-kind',
+	'template',
 ];
 
 /**
@@ -280,6 +282,15 @@ describe('component registry', () => {
 		);
 		expect(columns.filter((field) => field.columnOptions?.visibleWhen === true).length).toBeGreaterThan(0);
 		expect(columns.filter((field) => field.columnOptions?.visibleWhen !== true).length).toBeGreaterThan(0);
+	});
+
+	it('has a columns field on each side of the compendium branch', () => {
+		// So the per-component case below is not green on a registry where nothing picks.
+		const columns = types.flatMap((type) =>
+			(getComponent(type)?.configFields ?? []).filter((field) => field.kind === 'columns'),
+		);
+		expect(columns.filter((field) => field.columnOptions?.compendium === true).length).toBeGreaterThan(0);
+		expect(columns.filter((field) => field.columnOptions?.compendium !== true).length).toBeGreaterThan(0);
 	});
 
 	it('declares enough config fields for the per-field checks to mean anything', () => {
@@ -1899,6 +1910,22 @@ describe.each(types)('component "%s"', (type) => {
 		// case below drives the predicate over the shape it forbids, because
 		// this one reads the same on a registry that declares none.
 		expect(holderMaxWithoutNumber(component?.configFields ?? [])).toEqual([]);
+	});
+
+	it('picks from a compendium with a kind, a template and a list to fill, or not at all', () => {
+		// The three are one feature (`docs/features/compendium.md`): a kind with no
+		// field to fill picks blank records, and a field that says what fills it
+		// where nothing is picked is never filled. A switch is a toggle, so a list
+		// that may hold one has to offer that type.
+		const fields = component?.configFields ?? [];
+		const kinds = fields.filter((field) => field.kind === 'compendium-kind');
+		const templates = fields.filter((field) => field.kind === 'template');
+		const lists = fields.filter((field) => field.columnOptions?.compendium === true);
+		expect(kinds.length).toBeLessThanOrEqual(1);
+		expect([templates.length, lists.length]).toEqual([kinds.length, kinds.length]);
+		for (const { key, columnOptions } of lists) {
+			expect(columnOptions?.types, `${key} offers a switch`).toContain('toggle');
+		}
 	});
 
 	it('gives every select field a non-empty options list', () => {

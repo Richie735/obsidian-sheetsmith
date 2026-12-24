@@ -1,6 +1,7 @@
 import { Plugin } from 'obsidian';
 import { closePopover } from './ui/popover';
 import { registerCommands } from './commands';
+import { Compendiums, registerCompendiumEvents } from './compendiums';
 import {
 	DEFAULT_SETTINGS,
 	SheetsmithSettings,
@@ -49,6 +50,11 @@ export default class SheetsmithPlugin extends Plugin {
 	 * to `data.json`, and gone when the plugin stops.
 	 */
 	jsonLayouts = new Set<string>();
+	/**
+	 * The compendium folder's reader (`docs/features/compendium.md`). It reads
+	 * nothing until a sheet or the layout editor asks it to.
+	 */
+	compendiums = new Compendiums(this.app, () => this.settings.compendiumFolder);
 
 	async onload() {
 		await this.loadSettings();
@@ -86,6 +92,7 @@ export default class SheetsmithPlugin extends Plugin {
 		registerOpenAsSheetAction(this);
 		registerOpenAsSheetMenu(this);
 		registerLayoutFileEvents(this);
+		registerCompendiumEvents(this);
 		registerConversionOffer(this);
 		// Last, and caught inside: the app throws where another plugin already
 		// holds the extension, and nothing above may be skipped because of it.
@@ -124,6 +131,11 @@ export default class SheetsmithPlugin extends Plugin {
 		this.settings.layoutFolder =
 			folder === '' ? DEFAULT_SETTINGS.layoutFolder : folder;
 		this.settings.characterFolder = this.settings.characterFolder.trim();
+		// Empty falls back, as the layout folder does: every folder in this one is
+		// read as a game, and the vault root is not a folder of games.
+		const compendiums = this.settings.compendiumFolder.trim();
+		this.settings.compendiumFolder =
+			compendiums === '' ? DEFAULT_SETTINGS.compendiumFolder : compendiums;
 	}
 
 	async saveSettings() {

@@ -348,6 +348,15 @@ export default defineConfig(
 								 */
 								'!./embed-rule',
 								/*
+								 * **What a compendium entry becomes in a list of records**,
+								 * shared by Record set and the layout editor, whose reports and
+								 * worked example read the rules a pick is written by. In no
+								 * registry, declaring no `ComponentDefinition`, importing
+								 * nothing from `obsidian` and touching no file: one component
+								 * imports it, for a second job in `record-set.ts`.
+								 */
+								'!./picked-record',
+								/*
 								 * **The one sentence a fenced component says about a
 								 * wikilink**, shared by Record set and Passport. Added on
 								 * `embed-rule.ts`'s own terms and for the same tier: a

@@ -316,12 +316,15 @@ export class JsonEditor {
 		const name = file.basename;
 		const resolved = isResolvedLayout(app, host.folder, file);
 		const touches =
-			plan.intents.length > 0 || plan.reorders.length > 0 || plan.newLabels.length > 0;
+			plan.intents.length > 0 ||
+			plan.reorders.length > 0 ||
+			plan.newLabels.length > 0 ||
+			plan.switches.length > 0;
 		if (!touches) {
 			host.refreshSheets();
 			return;
 		}
-		const sentences: string[] = [];
+		const sentences: string[] = [...plan.switches];
 		if (!resolved) {
 			for (const reorder of plan.reorders) {
 				const said = reorder.sentence(0);
@@ -339,7 +342,7 @@ export class JsonEditor {
 			arrivals: plan.newLabels,
 			subject: plan.newLabels.length === 1 ? 'component' : 'pasted',
 			after: async () => {
-				const said: string[] = [];
+				const said: string[] = [...plan.switches];
 				for (const reorder of plan.reorders) {
 					const { notes } = await countAdoptions(app, name, [reorder.label]);
 					const sentence = reorder.sentence(notes);

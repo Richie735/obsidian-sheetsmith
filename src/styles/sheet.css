@@ -9308,6 +9308,23 @@ a.sheetsmith-notice-action {
 	grid-area: 1 / 1;
 }
 
+/* **Where a picked record came from** (`docs/features/compendium.md`, **Q2**):
+   the last row of the body, under the prose layers rather than in their cell.
+   Quiet, and at the prose's own left edge. Nothing until it is asked for. */
+.sheetsmith-record-source {
+	/* The third row, whose empty second takes no room where there are no fields. */
+	grid-area: 3 / 1;
+	/* The pixel is the prose box's own transparent border. */
+	padding: var(--size-2-2) calc(var(--size-2-2) + 1px) 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-record-source:empty {
+	display: none;
+}
+
 /* The pairs wrap and a pair never splits: each field is the summary line's own
    `.sheetsmith-record-field` inline-flex, which keeps a name with its control,
    at the summary's own clearance between two controls. The padding puts the
@@ -11437,6 +11454,46 @@ a.sheetsmith-notice-action {
 @media (prefers-contrast: more) {
 	.sheetsmith-view .sheetsmith-record-set-sortable > .sheetsmith-record-add::after {
 		border-top-color: var(--text-muted);
+	}
+}
+
+/* **Two ways to add a record, in one line at the foot**
+   (`docs/features/compendium.md`, **The picker**): **Add** and **From
+   compendium**, each in the add control's clothes. The foot draws the rule
+   across the top, so it spans the box past both of them, and leaves the sort
+   button the room it has beside a lone Add.
+
+   **They wrap where both labels do not fit**, one line each. The line between
+   the two is a shadow on their leading and top edges that the foot clips where
+   it meets the foot's own edge, so it falls between them whichever way they
+   sit. Forced colors drops it, and the two labels are what tells them apart. */
+.sheetsmith-record-foot {
+	--sheetsmith-record-foot-rule: var(--background-modifier-border);
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	margin-top: auto;
+	overflow: clip;
+	border-top: 1px solid var(--sheetsmith-record-foot-rule);
+}
+
+.sheetsmith-view .sheetsmith-record-foot > .sheetsmith-record-add {
+	flex: 1 1 auto;
+	width: auto;
+	margin-top: 0;
+	border-top: none;
+	box-shadow:
+		-1px 0 0 0 var(--sheetsmith-record-foot-rule),
+		0 -1px 0 0 var(--sheetsmith-record-foot-rule);
+}
+
+.sheetsmith-record-set-sortable > .sheetsmith-record-foot {
+	padding-inline-end: var(--sheetsmith-record-sort-room);
+}
+
+@media (prefers-contrast: more) {
+	.sheetsmith-record-foot {
+		--sheetsmith-record-foot-rule: var(--text-muted);
 	}
 }
 

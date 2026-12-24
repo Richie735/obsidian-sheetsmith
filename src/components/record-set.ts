@@ -106,12 +106,13 @@ import {
 	ResetResult,
 	RowsSource,
 	RowValues,
+	SheetTrial,
 	showsOwnLabel,
 	SortKey,
 } from '../types';
 import { levelCount, levelIndex, levelName, levelOf, parseLevel } from './level-ring';
 import {
-	countOf,
+	AddedRecord,
 	editRecords,
 	fieldLabel,
 	fieldType,
@@ -152,7 +153,10 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
+import { messageOf } from '../error-message';
+import { tieOf } from '../parse/compendium';
 import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
+import { PickedField, PickList, PickReaders, pickRecord, pickTogether, pickWord, reservedKeyProblem, sourceLine } from './picked-record';
 import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
 import {
 	drawSortControl,
@@ -163,7 +167,13 @@ import {
 	validSortKeys,
 } from './sort-control';
 import { heldKeyOf, holdEntry } from '../interaction/entry-hold';
-import { armMove, movedSentence, sayCarried, sayPlacement } from '../interaction/placement-notice';
+import {
+	announceAfterRender,
+	armMove,
+	movedSentence,
+	sayCarried,
+	sayPlacement,
+} from '../interaction/placement-notice';
 import { FOCUS_KEY_ATTRIBUTE, stampFocusKey } from '../ui/focus-key';
 import { moveKeepingFocus } from '../ui/move-keeping-focus';
 import { fitTier, type LineField, stripPricedFields } from './record-line-fit';
@@ -178,7 +188,7 @@ import {
 import { flagText, isFlagSet } from './stored-flag';
 import { element } from '../ui/element';
 import { drawSelectFace } from '../ui/select-face';
-import { nounInSentence } from '../ui/noun-in-sentence';
+import { countOf, nounInSentence } from '../ui/noun-in-sentence';
 import { showPopover } from '../ui/popover';
 import { revealWhenTruncated } from '../ui/truncation';
 
@@ -225,8 +235,15 @@ export const MAX_TABULATED_FIELDS = 8;
  * until some later unrelated render of that same list stole focus into its last
  * record. The landing fires only where the list actually grew, which is the
  * observable fact the press was waiting for.
+ *
+ * `picked` is the ties a pick from a compendium wrote, and none for **Add**. The
+ * picker outlives the render that opened it, so a pick's first record is counted
+ * back from the list's end rather than on from the count that render took, and
+ * the records there have to hold those ties: a pick that failed to save must not
+ * be announced by a later **Add**. It arrives with its real name, so the landing
+ * scrolls to it and leaves the name unselected.
  */
-let awaitingAdd: { id: string; held: number } | null = null;
+let awaitingAdd: { id: string; held: number; picked: readonly string[] } | null = null;
 
 /**
  * Which control of which record, in which list, the reader has just edited so
@@ -252,7 +269,6 @@ let awaitingKeyEdit: {
 export interface RecordSetConfig extends ComponentConfig {
 	type: 'record-set';
 	recordName?: string;
-	fields?: RecordField[];
 	hideLabel?: boolean;
 	/**
 	 * Off unless asked for, and drawn only where there is something to name: a
@@ -267,6 +283,15 @@ export interface RecordSetConfig extends ComponentConfig {
 	 * line saying why rather than failing `read`.
 	 */
 	groupBy?: string;
+	/**
+	 * The kind of compendium entry **From compendium** offers here, by id. While
+	 * it is set no field may be keyed `Compendium entry`, whether or not the
+	 * layout still names a system (`docs/features/compendium.md`, **Q8**).
+	 */
+	compendiumKind?: string;
+	/** A picked record's text, with `{field}` for each of the entry's values. */
+	compendiumBody?: string;
+	fields?: PickedField[];
 }
 
 export interface RecordSetData extends RecordList {
@@ -283,7 +308,7 @@ export interface RecordSetData extends RecordList {
 	 */
 	records: Record<number, Partial<RecordEntry>>;
 	/** Records to append, in order. */
-	added?: readonly { name: string }[];
+	added?: readonly AddedRecord[];
 	/** Positions to remove, as read. */
 	removed?: readonly number[];
 }
@@ -392,6 +417,9 @@ function configError(config: RecordSetConfig): string | null {
 		if (problem !== null) {
 			return `The field "${key}" ${problem}. Rename it under Fields in the layout editor.`;
 		}
+		// Only while a kind is named: a list that picks nothing may use the key.
+		const reserved = kindOf(config) === '' ? null : reservedKeyProblem(key);
+		if (reserved !== null) return reserved;
 		if (seen.has(key.toLowerCase())) {
 			return `Two fields are both called "${key}".`;
 		}
@@ -428,6 +456,25 @@ function configError(config: RecordSetConfig): string | null {
 		}
 	}
 	return null;
+}
+
+/** The kind of compendium entry this list picks, or `''` where it picks none. */
+function kindOf(config: RecordSetConfig): string {
+	return typeof config.compendiumKind === 'string' ? config.compendiumKind.trim() : '';
+}
+
+/** This list as an entry is converted for it. */
+function pickList(config: RecordSetConfig): PickList {
+	const grouping = groupingOf(config);
+	return {
+		label: config.label,
+		noun: recordNoun(config),
+		fields: config.fields ?? [],
+		template: typeof config.compendiumBody === 'string' ? config.compendiumBody : '',
+		...(grouping !== null && 'field' in grouping && fieldType(grouping.field) === 'text'
+			? { group: { key: grouping.field.key, limit: GROUP_NAME_LIMIT } }
+			: {}),
+	};
 }
 
 /**
@@ -476,7 +523,7 @@ function groupingOf(
  */
 export function groupReading(
 	field: RecordField,
-	entry: Record<string, string>,
+	entry: Readonly<Record<string, string>>,
 	error: string | null,
 ): GroupReading | null {
 	if (error !== null) return null;
@@ -752,6 +799,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				// Table draws every column on every row, so the editor reports a
 				// condition there instead of offering the input.
 				visibleWhen: true,
+				// What fills a field when a player picks an entry, and which toggle a
+				// picked "while on" modifier reads. Only this component picks.
+				compendium: true,
 				// The strip is the component's, and a per-field hide would leave a
 				// ring unnamed, which is what the strip is for. The *key* is still
 				// read and still round-trips.
@@ -783,6 +833,20 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			label: 'Group by',
 			description:
 				'The key of a level, number or text field to group the records by, each group under a heading that collapses. A blank number or level joins the 0 group, and a blank text value goes under "Other". Leave this blank for one ungrouped list.',
+		},
+		{
+			key: 'compendiumKind',
+			kind: 'compendium-kind',
+			label: 'Pick from compendium',
+			description:
+				'What this list\'s "From compendium" button offers, such as spells. Leave this blank for a list that is only typed by hand.',
+		},
+		{
+			key: 'compendiumBody',
+			kind: 'template',
+			label: 'Text of a picked record',
+			description:
+				"Markdown written under a picked record's fields. A name in braces, such as {text}, is replaced by the entry's value, and a line whose value is missing is left out. Changing this changes no record already picked.",
 		},
 		{
 			key: 'hideLabel',
@@ -1159,16 +1223,28 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		const records = recordViews(data);
 
 		/**
-		 * Whether this render is the one that follows a press on **Add** here.
+		 * Whether this render is the one that follows a press on **Add** here, or a
+		 * pick from the compendium.
 		 *
 		 * Cleared only where it matches, so another list's render cannot consume
 		 * it, and only where this list actually gained a record, so a write that
 		 * never landed cannot leave it armed.
 		 */
 		const landing =
-			awaitingAdd?.id === config.id && records.length > awaitingAdd.held;
+			context.unseen !== true &&
+			awaitingAdd?.id === config.id &&
+			records.length > awaitingAdd.held &&
+			awaitingAdd.picked.every(
+				(tie, at, { length }) => tieOf(records[records.length - length + at]?.fields ?? {}) === tie,
+			);
+		/** How many a pick wrote, or 0 where this follows **Add** or nothing. */
+		const landedPicks = landing ? (awaitingAdd?.picked.length ?? 0) : 0;
 		/** The position the new record was appended at, which is where it still is. */
-		const landedAt = landing && awaitingAdd !== null ? awaitingAdd.held : -1;
+		const landedAt = !landing
+			? -1
+			: landedPicks > 0
+				? records.length - landedPicks
+				: (awaitingAdd?.held ?? -1);
 		if (landing) awaitingAdd = null;
 
 		/**
@@ -1598,7 +1674,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// off the sheet there is nothing for the view to restore, and this
 			// component's own next render puts it where the reader needs it.
 			add.blur();
-			awaitingAdd = { id: config.id, held: records.length };
+			awaitingAdd = { id: config.id, held: records.length, picked: [] };
 			// The record starts with no fence, so it lands in the group the key's
 			// default value names; one the reader collapsed opens with it.
 			if (groupField !== null) {
@@ -1616,6 +1692,64 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// heading, so a nameless record would not survive its own first read.
 			context.onChange({ records: {}, added: [{ name: noun }] });
 		});
+
+		/*
+		 * **From compendium, beside Add in one row of the foot**, drawn where this
+		 * list names a kind and the host has a compendium to offer. A list with
+		 * neither draws the foot it always drew.
+		 */
+		const { compendium } = context;
+		if (kindOf(config) !== '' && compendium !== undefined) {
+			const foot = element('div', 'sheetsmith-record-foot', box);
+			foot.appendChild(add);
+			const pick = element('button', 'sheetsmith-record-add sheetsmith-record-pick', foot);
+			markWriteOnly(pick, 'remove');
+			pick.type = 'button';
+			element('span', 'sheetsmith-record-add-label', pick, 'From compendium');
+			const list = pickList(config);
+			pick.addEventListener('click', () => {
+				// Everything the picker asks, it asks of a copy of the sheet as it is now.
+				const sheet = compendium.trial(config.id);
+				const holding = (added: readonly RecordEntry[]): RecordSetData => ({
+					records: { ...[...records, ...added] },
+				});
+				/** What a record is judged on, where the list holds `made` as well. */
+				const readersOf = (trial: SheetTrial, made: readonly RecordEntry[] = []): PickReaders => ({
+					modifiers: trial.modifiers,
+					worked: (record) => trial.worked(holding([...made, record])),
+					drawn: (record) => trial.holding(holding([...made, record])),
+					stoppedBy: (record, without) =>
+						trial.stoppedBy(holding([...made, record]), holding([...made, without])),
+				});
+				const readers = readersOf(sheet);
+				compendium.pick({
+					kind: kindOf(config),
+					noun,
+					ties: records.map((record) => tieOf(record.fields)).filter((tie) => tie !== null),
+					names: records.filter((record) => tieOf(record.fields) === null).map(({ name }) => name),
+					convert: (entry, source) => pickRecord(entry, source, list, readers),
+					together: (picks, source) =>
+						pickTogether(picks, source, list, (picked) => {
+							const made = picked.map(({ name, fields: held, body }) => ({ name, fields: held, body, error: null }));
+							return readersOf(sheet.holding(holding(made)), made);
+						}),
+					word: (field, value) => pickWord(field, value, list),
+					add: (picked) => {
+						const [first] = picked;
+						if (first === undefined) return;
+						awaitingAdd = { id: config.id, held: records.length, picked: picked.map(({ tie }) => tie) };
+						if (groupField !== null) {
+							const key = groupReading(groupField.field, first.fields, null)?.key ?? OTHER_KEY;
+							context.onToggleGroup?.(key, false);
+						}
+						context.onChange({
+							records: {},
+							added: picked.map(({ name, fields: held, body, tie }) => ({ name, fields: held, body, tie })),
+						});
+					},
+				});
+			});
+		}
 
 		/*
 		 * **The sort button, in the foot at the trailing end of the add control's
@@ -1672,6 +1806,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				panelKey: `${config.id}:sort`,
 				columns: sortColumns,
 				keys: sortKeys,
+				unseen: context.unseen,
 				unsorted: "Not sorted. Records keep the note's order.",
 				onChange: (next) => {
 					sortKeys = next;
@@ -1724,11 +1859,15 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			const field = nameFields.get(landedAt);
 			field?.focus();
 			// Selected as well as focused, because the name the add control wrote is
-			// a placeholder the reader is expected to type over.
-			field?.select();
+			// a placeholder the reader is expected to type over. A picked record's
+			// name is a real one, so it is only brought into view.
+			if (landedPicks > 0) {
+				recordElements.get(landedAt)?.scrollIntoView({ block: 'nearest' });
+				announceAfterRender(status, `${countOf(landedPicks, noun)} added`);
+			} else field?.select();
 		}
 
-		if (awaitingKeyEdit?.id === config.id && groupField !== null) {
+		if (context.unseen !== true && awaitingKeyEdit?.id === config.id && groupField !== null) {
 			const wanted = awaitingKeyEdit;
 			const edited = records[wanted.at];
 			if (
@@ -1752,7 +1891,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			heldKey === null
 				? undefined
 				: [...recordElements].find(([at]) => recordKey(at) === heldKey)?.[1];
-		if (heldRow !== undefined) holdEntry({ entry: heldRow, release: releaseHeld });
+		if (heldRow !== undefined && context.unseen !== true) holdEntry({ entry: heldRow, release: releaseHeld });
 		// What a commit before this render left: where its record went (D10), or
 		// a release's sentence (D11). Said once the region is in the tree.
 		sayCarried(context, status, sorting, 'record', records.length, (key) =>
@@ -1876,8 +2015,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			const row = element('div', 'sheetsmith-record', into);
 			recordElements.set(at, row);
 			// Its stored identity, which focus follows across a re-sort (D10).
-			// Only while sorted, so an unsorted list's markup is today's.
-			if (sortKeys.length > 0) stampFocusKey(row, recordKey(at));
+			// Only while sorted, so an unsorted list's markup is today's, or on a
+			// copy nobody sees, which finds a record by it.
+			if (sortKeys.length > 0 || context.unseen === true) stampFocusKey(row, recordKey(at));
 			// The place a compare marks this record by: its position in the data
 			// this render was handed (`docs/features/snapshot-compare.md`).
 			stampComparePart(row, String(at));
@@ -1906,7 +2046,10 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				region: bodyEl,
 				open: opened.has(at),
 				named,
-				onToggle: (open) => context.onToggleRecord?.(at, open),
+				onToggle: (open) => {
+					context.onToggleRecord?.(at, open);
+					if (open) showSource();
+				},
 			});
 
 			drawName(summary, record, at, named);
@@ -2001,6 +2144,33 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			}
 
 			drawBody(bodyEl, row, record, at, named);
+			const showSource = drawSource(bodyEl, record);
+			if (opened.has(at)) showSource();
+		}
+
+		/**
+		 * Where a picked record came from, as the last line of its body: asked for
+		 * each time it is opened, so a sheet nobody opens one on reads no compendium
+		 * file and a compendium that changed is answered for as it is now. Nothing where the record holds no tie, or where the host
+		 * has no compendium to ask.
+		 */
+		function drawSource(into: HTMLElement, record: RecordEntry): () => void {
+			const tie = record.error === null ? tieOf(record.fields) : null;
+			const { compendium: asked } = context;
+			if (tie === null || asked === undefined) return () => undefined;
+			const line = element('div', 'sheetsmith-record-source', into);
+			/** The latest question, so an answer overtaken by another is not drawn. */
+			let latest = 0;
+			return () => {
+				const mine = ++latest;
+				const say = (said: string): void => {
+					if (mine === latest) line.textContent = said;
+				};
+				asked.source(tie).then(
+					(source) => say(sourceLine(tie, source, noun)),
+					(error: unknown) => say(`The compendium could not be read: ${messageOf(error)}`),
+				);
+			};
 		}
 
 		/**

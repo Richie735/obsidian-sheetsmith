@@ -86,6 +86,7 @@ import {
 	sortedSamples,
 } from './samples';
 import { renderJsonPane } from './json-pane';
+import { COMPENDIUM_STATES, renderCompendiumPane } from './compendium-pane';
 import { renderSnapshotPane, SNAPSHOT_MODAL_STATES, SnapshotPaneView } from './snapshot-pane';
 import { renderSettings } from './settings-panel';
 import { installStandInRenderer } from './stand-in-markdown';
@@ -150,7 +151,7 @@ type StateName =
 	| 'sorted'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
-type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot';
+type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot' | 'compendium';
 
 /** The grant sheets (`poolGrantSamples`), one state per variant, from its one list. */
 const POOL_GRANT_STATES: readonly string[] = POOL_GRANT_VARIANTS.map((variant) => `pool-grant-${variant}`);
@@ -773,6 +774,8 @@ let jsonPane: HTMLElement | null = null;
  * writes of the chosen state's sheet, built once.
  */
 let snapshotPane: HTMLElement | null = null;
+/** The compendium's views (`harness/compendium-pane.ts`), on a vault of their own. */
+let compendiumPane: HTMLElement | null = null;
 
 async function ensureEditor(): Promise<HTMLElement> {
 	if (editorPane && editorState === state) return editorPane;
@@ -884,12 +887,32 @@ async function ensureSnapshot(): Promise<HTMLElement> {
 	return pane;
 }
 
+/**
+ * `&view=` one of `COMPENDIUM_STATES`, read once when the pane is built.
+ *
+ * **Placed before it is staged**, unlike the panes above: the editor's form fills
+ * its compendium fields only while they are in the document, and a pane built
+ * detached never asks for them (`editor/compendium-reading.ts`).
+ */
+async function ensureCompendium(): Promise<HTMLElement> {
+	if (compendiumPane) return compendiumPane;
+	const wanted = new URLSearchParams(window.location.search).get('view');
+	const state = COMPENDIUM_STATES.find((one) => one === wanted) ?? 'picker';
+	const editor = state.startsWith('layout') || state.startsWith('list') || state === 'switch';
+	const pane = createDiv(editor ? 'harness-editor' : 'harness-snapshot');
+	compendiumPane = pane;
+	draw();
+	await renderCompendiumPane(pane, state);
+	return pane;
+}
+
 /** Build whatever the chosen surface needs before anything is drawn. */
 async function ensureSurface(): Promise<void> {
 	if (surface === 'editor' || surface === 'both') await ensureEditor();
 	if (surface === 'settings') await ensureSettings();
 	if (surface === 'json') await ensureJson();
 	if (surface === 'snapshot') await ensureSnapshot();
+	if (surface === 'compendium') await ensureCompendium();
 }
 
 /** One column per surface the choice asks for, in the order they are named. */
@@ -931,6 +954,9 @@ function draw(): void {
 	}
 	if (surface === 'snapshot' && snapshotPane) {
 		column((into) => into.appendChild(snapshotPane as HTMLElement));
+	}
+	if (surface === 'compendium' && compendiumPane) {
+		column((into) => into.appendChild(compendiumPane as HTMLElement));
 	}
 	if (posture !== null && sheetRoot !== null && sheetRoot !== before) {
 		restorePosture(sheetRoot, posture);
@@ -1213,7 +1239,8 @@ function applyQuery(): void {
 		pane === 'settings' ||
 		pane === 'both' ||
 		pane === 'json' ||
-		pane === 'snapshot'
+		pane === 'snapshot' ||
+		pane === 'compendium'
 			? pane
 			: 'sheet';
 	press('surface', surface);

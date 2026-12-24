@@ -88,7 +88,11 @@ const check = (ok, what, detail = '') => {
 	console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}${detail ? `  ${detail}` : ''}`);
 };
 
-const STATES = ['populated', 'broken', 'notes', 'three-parts', 'record-groups', 'text-groups', 'pinned-add'];
+const STATES = [
+	...['populated', 'broken', 'notes', 'three-parts', 'record-groups', 'text-groups', 'pinned-add'].map((state) => `surface=editor&state=${state}`),
+	// A list that picks from a compendium, whose fields hold two controls more.
+	...['list', 'list-problems', 'list-kind', 'list-no-system'].map((view) => `surface=compendium&view=${view}`),
+];
 /**
  * Every width `shot.mjs` stages the editor at, read off its own view list
  * rather than copied, so a view added there at a new width is measured here:
@@ -114,7 +118,7 @@ const at = ({ width, platform, stage }) => `${width}${stage ? ` width=${stage}` 
  * is a fine pointer on a phone's body classes.
  */
 async function load(query, where, height) {
-	const url = `file://${root}index.html?surface=editor&theme=light&${query}${where.stage ? `&width=${where.stage}` : ''}`;
+	const url = `file://${root}index.html?theme=light&${query}${where.stage ? `&width=${where.stage}` : ''}`;
 	const loaded = await loadStaged(browser, url, { width: where.width, height, platform: where.platform });
 	if (loaded.took !== null) check(loaded.took, `${query} ${at(where)}: ${where.platform} staging took, every class of it`);
 	return loaded.unstage;
@@ -158,7 +162,7 @@ for (const where of WIDTHS) {
 	let measured = 0;
 	let cut = 0;
 	for (const state of STATES) {
-		const unstage = await load(`state=${state}`, where, 500);
+		const unstage = await load(state, where, 500);
 		await evaluate(HELPERS);
 		const lists = await evaluate('__walk()');
 		await unstage();
@@ -190,7 +194,7 @@ for (const [width, height, platform] of [
 	[380, 800, 'phone'],
 ]) {
 	const where = { width, platform, stage: null };
-	const unstage = await load('state=populated&open=skills', where, height);
+	const unstage = await load('surface=editor&state=populated&open=skills', where, height);
 	await evaluate(HELPERS);
 	const caps = await evaluate('__lists().map(one=>one.cap)');
 	// The entries the rule's comment quotes for Skills, as drawn on first open.
@@ -222,7 +226,7 @@ for (const [width, height, platform] of [
 
 // 5. A desktop list under the old cap is unchanged: Skills under `state=broken`
 // at 1500, the `editor-row-error` view, stands whole with no scroller.
-await load('state=broken&open=skills', { width: 1500, platform: null, stage: null }, 900);
+await load('surface=editor&state=broken&open=skills', { width: 1500, platform: null, stage: null }, 900);
 await evaluate(HELPERS);
 for (const one of await evaluate('__lists()')) {
 	check(one.scroll <= one.client + 1, `(5) 1500 broken Skills ${one.list}: whole, no scroller`, `${one.client}px of ${one.scroll}, cap ${one.cap}`);
@@ -235,7 +239,7 @@ for (const where of [
 	{ width: 380, platform: 'phone', stage: null },
 	{ width: 380, platform: null, stage: null },
 ]) {
-	const unstage = await load('state=populated', where, 800);
+	const unstage = await load('surface=editor&state=populated', where, 800);
 	await evaluate(HELPERS);
 	const narrow = await evaluate(`(async()=>{
 	 await __expand();

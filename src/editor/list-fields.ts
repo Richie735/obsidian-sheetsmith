@@ -48,6 +48,11 @@ import { formulaProblem } from './field-formula';
 import { isName } from '../formula/expression';
 import { conditionReads, heldCondition } from '../formula/field-condition';
 import { levelListOf, levelListReaders, levelReorderNotice, LevelList } from './level-reorder';
+import { PickedField, takesEntryValue } from '../components/picked-record';
+import { fieldType, RecordField } from '../components/record-fields';
+import { fillMenu, followModifierCount, PickingList } from './compendium-field';
+import { exampleOf, missingField, switchProblems } from './compendium-report';
+import { SwitchChange, switchQuestion } from './switch-change';
 import { fencedKeyProblem } from '../parse/fenced';
 import {
 	ColumnOptionsSpec,
@@ -942,7 +947,13 @@ export function checkField(
 	 * rebuild, and the rebuild itself. Left off by a flag that affects only
 	 * the entry carrying it, which is most of them.
 	 */
-	rebuild?: { token: string },
+	rebuild?: {
+		token: string;
+		/** The entries that give the flag up when this one takes it, in the same write. */
+		clears?: readonly Record<string, unknown>[];
+		/** What the flag does, for one whose label cannot say it: the box's title. */
+		title?: string;
+	},
 	/**
 	 * What a ticked box writes, for a flag whose "on" is a string id rather than
 	 * `true` — a field's `placement`. Anything else the key holds reads as
@@ -961,13 +972,20 @@ export function checkField(
 	const input = label.createEl('input', { type: 'checkbox' });
 	input.checked = defaultOn ? target[key] !== false : target[key] === on;
 	if (rebuild) input.dataset.sheetsmithFocus = rebuild.token;
+	if (rebuild?.title !== undefined) {
+		// On the label for a pointer over its words, and on the box as its description.
+		label.title = rebuild.title;
+		input.title = rebuild.title;
+	}
 	label.createSpan({ text });
 	input.addEventListener('change', () => {
 		if (defaultOn) {
 			if (input.checked) delete target[key];
 			else target[key] = false;
-		} else if (input.checked) target[key] = on;
-		else delete target[key];
+		} else if (input.checked) {
+			for (const other of rebuild?.clears ?? []) delete other[key];
+			target[key] = on;
+		} else delete target[key];
 		context.persist();
 		if (!rebuild) return;
 		context.focusAfterRedraw(rebuild.token);
@@ -1151,6 +1169,60 @@ export function setOptional(
 	else target[key] = value;
 }
 
+/**
+ * **Filled from**: which of the kind's fields fills this one when a player picks
+ * an entry, with a real entry under it showing what its value becomes
+ * (`docs/features/compendium.md`, **Q3**).
+ *
+ * Not drawn on a type that holds no value of its own, whose `from` is kept for
+ * when it does again. Its description is its title, since a detail line holds one
+ * label and no sentence.
+ */
+function drawFilledFrom(
+	detail: HTMLElement,
+	column: ColumnEntry,
+	picking: PickingList,
+	token: string,
+	context: ListContext,
+): void {
+	const field = column as PickedField;
+	if (!takesEntryValue(field) || (!picking.chosen && field.from === undefined)) return;
+	const holder = labelled(detail, 'Filled from');
+	const select = holder.createEl('select', {
+		attr: {
+			'aria-label': `${column.key} filled from`,
+			title: 'The compendium field that fills this one when a player picks an entry. Leave this blank and it starts empty.',
+		},
+	});
+	select.dataset.sheetsmithFocus = `${token}-from`;
+	const refresh = drawSelectFace(select);
+	const example = holder.createDiv('sheetsmith-entry-footnote');
+	picking.follow(select, ({ kind, entries }) => {
+		fillMenu(
+			select,
+			(kind?.fields ?? []).map(({ id, name }) => ({ value: id, text: name })),
+			field.from ?? '',
+			kind !== undefined,
+		);
+		refresh();
+		showFieldError(select, kind == null ? null : missingField(kind, field), context.errors);
+		const said = exampleOf(entries, field);
+		example.setText(said ?? '');
+		example.hidden = said === null;
+		holder.toggleClass(
+			'sheetsmith-detail-field-wide',
+			said !== null || select.classList.contains('sheetsmith-input-invalid'),
+		);
+	});
+	select.addEventListener('change', () => {
+		if (select.value === '') delete column.from;
+		else column.from = select.value;
+		context.persist();
+		context.focusAfterRedraw(`${token}-from`);
+		context.redraw();
+	});
+}
+
 /** The column list of a table: what each cell holds, and how it is computed. */
 export function renderColumnsEditor(
 	listEl: HTMLElement,
@@ -1192,6 +1264,12 @@ export function renderColumnsEditor(
 	 * markdown-table header rather than a fence entry.
 	 */
 	address?: EntryAddress,
+	/**
+	 * How this list's entries are filled from the layout's compendium, where the
+	 * field declares it may be (`types.ts`, `compendium`) and the layout or the
+	 * component names one.
+	 */
+	picking?: PickingList,
 ): void {
 	if (!Array.isArray(record[key])) record[key] = [];
 	const columns = record[key] as ColumnEntry[];
@@ -1287,6 +1365,20 @@ export function renderColumnsEditor(
 	 */
 	const conditioned = offers?.visibleWhen === true;
 
+	/** Whether this list's entries may be filled from a compendium (`types.ts`). */
+	const picks = offers?.compendium === true;
+	// The controls that fill a field make its entry taller, so the list's cap is.
+	listEl.toggleClass('sheetsmith-list-picking', picks && picking?.chosen === true);
+
+	/** Whether picked records read this column to know their modifiers are on. */
+	const isSwitch = (column: ColumnEntry): boolean => picks && column.whileOn === true;
+
+	/** Ask before a change to the switch, saying what it does to records already picked. */
+	const askSwitch = (change: SwitchChange, then: () => void): void => {
+		const { message, cta } = switchQuestion(change);
+		context.confirm(message, cta, then);
+	};
+
 	/** A level list as it stands, copied so a later edit cannot reach it. */
 	const levelList = (column: ColumnEntry): LevelList => levelListOf(column);
 
@@ -1365,9 +1457,18 @@ export function renderColumnsEditor(
 			);
 			if (refusedRename(intent, context.renameRefusal, keyInput, stored, fieldError)) return;
 			fieldError(keyInput, null);
-			column.key = next;
-			context.persist(intent);
-			context.redraw();
+			const rename = () => {
+				column.key = next;
+				context.persist(intent);
+				context.redraw();
+			};
+			if (!isSwitch(column) || next === stored) {
+				rename();
+				return;
+			}
+			// Back before the question opens, so **Cancel** has nothing to undo.
+			keyInput.value = stored;
+			askSwitch({ kind: 'rename', key: stored, to: next }, rename);
 		});
 
 		const nameInput = listField(element, heading).createEl('input', {
@@ -1393,21 +1494,32 @@ export function renderColumnsEditor(
 				text: COLUMN_TYPE_LABELS[id as ColumnType],
 			});
 		}
-		type.value = offered.some((id) => id === column.type)
+		const shownType = offered.some((id) => id === column.type)
 			? (column.type as string)
 			: fallback;
+		type.value = shownType;
 		type.dataset.sheetsmithFocus = `${prefix}-col-${column.key}-type`;
 		type.addEventListener('change', () => {
-			// The default is left out of the file, the same rule the select fields
-			// in the component form follow — and it is the component's default,
-			// not this list's, or a column would be stored as one type and read
-			// as another.
-			if (type.value === DEFAULT_COLUMN_TYPE) delete column.type;
-			else column.type = type.value;
-			context.persist();
-			// The type decides which fields below are worth showing.
-			context.flashAfterRedraw?.(`${prefix}-col-${column.key}-detail`);
-			context.redraw();
+			const next = type.value;
+			const retype = () => {
+				// The default is left out of the file, the same rule the select fields
+				// in the component form follow — and it is the component's default,
+				// not this list's, or a column would be stored as one type and read
+				// as another.
+				if (next === DEFAULT_COLUMN_TYPE) delete column.type;
+				else column.type = next;
+				context.persist();
+				// The type decides which fields below are worth showing.
+				context.flashAfterRedraw?.(`${prefix}-col-${column.key}-detail`);
+				context.redraw();
+			};
+			if (!isSwitch(column) || next === 'toggle' || next === shownType) {
+				retype();
+				return;
+			}
+			// Back before the question opens, so **Cancel** has nothing to undo.
+			type.value = shownType;
+			askSwitch({ kind: 'type', key: column.key, to: next as ColumnType }, retype);
 		});
 		drawSelectFace(type);
 
@@ -1419,6 +1531,8 @@ export function renderColumnsEditor(
 			column.key,
 			context,
 			() => {
+				// Ahead of what the column itself loses: this reaches the notes.
+				if (isSwitch(column)) return switchQuestion({ kind: 'remove', key: column.key }).message;
 				if ((column.formula ?? '').trim() !== '') {
 					return `Remove the column "${column.key}"? Its formula is lost. Character notes keep any "${column.key}" cells they already hold.`;
 				}
@@ -1880,6 +1994,23 @@ export function renderColumnsEditor(
 			);
 		}
 
+		if (picks && picking !== undefined) {
+			drawFilledFrom(detail, column, picking, `${prefix}-col-${column.key}`, context);
+			// Offered on a toggle, and wherever it is already ticked, so a tick on a
+			// field that is one no longer can be taken off.
+			if (
+				column.whileOn === true ||
+				(picking.chosen && fieldType(column as RecordField) === 'toggle')
+			) {
+				checkField(detail, 'Turns picked modifiers on', column, 'whileOn', context, {
+					token: `${prefix}-col-${column.key}-whileon`,
+					clears: columns.filter((other) => other !== column),
+					title:
+						'A picked modifier that says "while on" applies only while this is on. Ticking it here clears it on any other field.',
+				});
+			}
+		}
+
 		/*
 		 * **Shown when, last on the line**, after where the entry is drawn, since
 		 * both are about the entry as a whole and this one carries an error and a
@@ -2093,6 +2224,13 @@ export function renderColumnsEditor(
 				),
 			);
 		}
+	}
+	if (picks && picking !== undefined) {
+		const fields = columns as PickedField[];
+		for (const text of switchProblems(fields)) {
+			listEl.createDiv({ cls: 'sheetsmith-field-error', text });
+		}
+		followModifierCount(listEl, fields, picking);
 	}
 	/*
 	 * **A condition on a list that cannot honour one, reported and never

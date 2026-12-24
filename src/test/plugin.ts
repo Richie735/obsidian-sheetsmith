@@ -17,6 +17,8 @@
  * comment above it was warning about.
  */
 
+import type { App as ObsidianApp } from 'obsidian';
+import { Compendiums } from '../compendiums';
 import type SheetsmithPlugin from '../main';
 import { UnsavedLayouts } from '../editor/unsaved-layouts';
 import { DEFAULT_SETTINGS } from '../settings';
@@ -32,9 +34,11 @@ import { App } from './obsidian-stub';
 export const LAYOUT_FOLDER = 'Sheetsmith layouts';
 
 export function fakePlugin(app: App): SheetsmithPlugin {
+	const settings = { ...DEFAULT_SETTINGS, layoutFolder: LAYOUT_FOLDER };
 	return {
 		app,
-		settings: { ...DEFAULT_SETTINGS, layoutFolder: LAYOUT_FOLDER },
+		settings,
+		compendiums: new Compendiums(app as unknown as ObsidianApp, () => settings.compendiumFolder),
 		unsavedLayouts: new UnsavedLayouts(),
 		jsonLayouts: new Set<string>(),
 		async saveSettings() {},

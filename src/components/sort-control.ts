@@ -158,6 +158,8 @@ export interface SortControlOptions {
 	keys: readonly SortKey[];
 	/** The panel's sentence while nothing is sorted. */
 	unsorted: string;
+	/** The draw's own (`RenderContext.unseen`): the open panel stays where it is. */
+	unseen: boolean | undefined;
 	/**
 	 * Apply a change the reader made: reorder in place, report it, announce it.
 	 * The control repaints itself after.
@@ -324,7 +326,7 @@ export function drawSortControl(options: SortControlOptions): SortControl {
 	 * for the modifier glyph's reason in `table.ts`: the panel this render is
 	 * handed and the one a press opens are one object to the reader.
 	 */
-	held = reanchorAnchoredPanel<null>(panelKey, button);
+	held = options.unseen === true ? null : reanchorAnchoredPanel<null>(panelKey, button);
 	if (held !== null) {
 		button.setAttribute('aria-expanded', 'true');
 		fill(held, null);

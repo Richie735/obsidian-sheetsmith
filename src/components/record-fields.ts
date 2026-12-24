@@ -11,10 +11,10 @@
  * record whose ceiling is a formula" could only be tested for still agreeing.
  *
  * **It also holds the words a list names its records in** — `recordNoun`,
- * `countOf`, `recordCount`, `recordLabel` — because the record noun is a record
- * list's config and every reader of it is one of the same two components, so
- * one spelling of *2 NPCs* lives with the data it counts. How a noun is cased
- * mid-sentence is not a record's rule and is `ui/noun-in-sentence.ts`'s.
+ * `recordCount`, `recordLabel` — because the record noun is a record list's
+ * config and every reader of it is one of the same two components. How a noun is
+ * cased and counted mid-sentence is not a record's rule and is
+ * `ui/noun-in-sentence.ts`'s.
  *
  * In no registry, declaring no `ComponentDefinition`, importing nothing from
  * `obsidian` and touching no file — the sibling allowlist's terms
@@ -23,6 +23,7 @@
  */
 
 import { splitBounded, withValue } from '../parse/bounded-entry';
+import { TIE_KEY } from '../parse/compendium';
 import { readFenced, writeFenced } from '../parse/fenced';
 import { bodyText, writeBodyText } from '../parse/markdown-body';
 import {
@@ -35,7 +36,7 @@ import {
 } from '../parse/records';
 import { expressionProblem } from '../formula/expression';
 import { displayText } from '../parse/wikilink';
-import { nounInSentence } from '../ui/noun-in-sentence';
+import { countOf, nounInSentence } from '../ui/noun-in-sentence';
 import { ColumnType, HOLDER_MAX_SOURCE, MaxSource, Placement } from './column-types';
 import { boundedText, TypedField, typedValue, typeOf } from './typed-value';
 import { flagText } from './stored-flag';
@@ -70,9 +71,22 @@ export interface RecordListConfig {
 export interface RecordList {
 	records: Record<number, Partial<RecordEntry>>;
 	/** Records to append, in order. */
-	added?: readonly { name: string }[];
+	added?: readonly AddedRecord[];
 	/** Positions to remove, as read. */
 	removed?: readonly number[];
+}
+
+/**
+ * A record to append. **Add** passes a name and nothing else; a pick from a
+ * compendium passes the rest too (`docs/features/compendium.md`).
+ */
+export interface AddedRecord {
+	name: string;
+	/** What its fence holds, by field key, in the order to write them. */
+	fields?: Readonly<Record<string, string>>;
+	body?: string;
+	/** The compendium entry it came from, written after the fields. */
+	tie?: string;
 }
 
 /** One typed value every record holds, stored as an entry in its fence. */
@@ -603,15 +617,6 @@ export function recordWrites(
 	return { fields: written, skipped };
 }
 
-/**
- * `1 feature` or `2 features`: a count of records in the author's own word, for
- * every surface that counts them — the problem lines above, a reset's skipped
- * sentence and a group header's count.
- */
-export function countOf(count: number, noun: string): string {
-	return `${count} ${nounInSentence(noun)}${count === 1 ? '' : 's'}`;
-}
-
 /** Whether a field stores a value a reset trigger can restore. */
 export function restorable(field: RecordField): boolean {
 	const type = fieldType(field);
@@ -748,8 +753,20 @@ export function editRecords(
 	for (const at of removed) records.splice(at, 1);
 
 	let next: RecordSection = { preamble: section.preamble, records };
-	for (const record of data.added ?? []) {
-		next = appendRecord(next, record.name);
+	for (const { name, fields: held, body, tie } of data.added ?? []) {
+		next = appendRecord(next, name);
+		if (held === undefined && body === undefined && tie === undefined) continue;
+		const last = next.records.length - 1;
+		const block = next.records[last];
+		if (block === undefined) continue;
+		// The tie is no declared field, so only an append that carries one may write
+		// it; every later edit leaves the line alone (SPEC §10).
+		const writes = tie === undefined ? known : new Map([...known, [TIE_KEY.toLowerCase(), TIE_KEY]]);
+		next.records[last] = applyDelta(
+			block,
+			{ fields: { ...held, ...(tie === undefined ? {} : { [TIE_KEY]: tie }) }, body },
+			writes,
+		);
 	}
 	return next;
 }

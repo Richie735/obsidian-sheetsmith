@@ -99,6 +99,7 @@ import {
 	stateVerdict,
 } from './modifier-states';
 import { suppressionWording } from './suppression-wording';
+import { faultInAnyBranch } from './every-branch';
 import { nameText, withColumn } from './name-label';
 import {
 	ChoiceLookup,
@@ -285,6 +286,7 @@ export function buildSheetEnv(
 	const env: FormulaEnv = {
 		library,
 		sheet: (name) => names(name),
+		has: (name) => names.has(name),
 		rows: (id, caller) => rows(id, caller),
 		modifiers: (name) => slots(name),
 		states: (name, column) => states(name, column),
@@ -707,15 +709,31 @@ export function buildSheet(
 	const env = buildSheetEnv(published, library, grouped);
 	/** Memoised, and taken only when a breakdown first needs it. */
 	let candidates: ReadonlySet<string> | null = null;
+	const modifiers = sheetModifiers(
+		grouped,
+		env,
+		promote,
+		() => (candidates ??= noteCandidates(published, input.definitions, grouped.groupIndex)),
+	);
 	return {
 		env,
 		marked: grouped.marked,
-		modifiers: sheetModifiers(
-			grouped,
-			env,
-			promote,
-			() => (candidates ??= noteCandidates(published, input.definitions, grouped.groupIndex)),
-		),
+		modifiers: {
+			...modifiers,
+			faultIn: (effect, own) => {
+				const aim = groupAim({ target: effect.target, where: effect.where ?? null });
+				return faultInAnyBranch(
+					effect,
+					own,
+					new Set(
+						aim.kind === 'groups'
+							? reachOf(aim.groups, grouped.groupIndex ?? NO_GROUPS).map(({ member }) => member.name)
+							: [effect.target],
+					),
+					{ has: (name) => env.has?.(name) ?? false, library, rows: env.rows },
+				);
+			},
+		},
 	};
 }
 
@@ -1429,7 +1447,7 @@ export function sheetModifiers(
 export function buildSheetScope(
 	components: readonly PublishedComponent[],
 	env?: FormulaEnv,
-): Scope {
+): Scope & { has: (name: string) => boolean } {
 	const thunks = new Map<string, () => Value | undefined>();
 	/**
 	 * What resolved, and only what resolved.
@@ -1624,5 +1642,5 @@ export function buildSheetScope(
 		});
 	}
 
-	return scope;
+	return Object.assign(scope, { has: (name: string) => thunks.has(name) });
 }

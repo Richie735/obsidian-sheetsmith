@@ -1,0 +1,166 @@
+# Pick from a compendium
+
+A compendium is a folder of spells, feats or items for the game you play, written once and kept in your vault. A Record set on a sheet can then offer them: the player searches, chooses, and each choice becomes a record of the character's.
+
+Sheetsmith ships no compendium. You write the files yourself, or use ones you were given, and you decide what goes in. Everything on this page comes from an invented game called Emberfall.
+
+**A picked record is a copy.** It belongs to the character from then on. Rename it, rewrite it or delete it like one typed by hand. Changing the compendium later, or deleting it, changes no character.
+
+## Make the folder
+
+Each game is one folder inside `Sheetsmith compendiums`. To keep them somewhere else, change **Settings → Sheetsmith → Compendium folder**.
+
+```
+Sheetsmith compendiums/
+  Emberfall/
+    system.json
+    core-rules.json
+    homebrew/
+      my-table.json
+```
+
+`system.json` describes the game. Every other `.json` file under the folder, at any depth, holds entries of one book. The files are plain text, so write them in any text or code editor.
+
+**Obsidian hides these files.** To see them in the file explorer, turn on **Settings → Files and links → Show all file types**. Older versions of Obsidian call it **Detect all file extensions**. Sheetsmith reads the files either way.
+
+## Describe the game
+
+`system.json` names the game and the kinds of thing it has. Each kind lists the fields its entries fill.
+
+```json
+{
+	"system": { "id": "emberfall", "name": "Emberfall" },
+	"kinds": [
+		{
+			"id": "spell",
+			"name": "Spell",
+			"fields": [
+				{ "id": "level", "name": "Level", "type": "number", "filter": true },
+				{ "id": "casting", "name": "Casting time", "type": "text", "filter": true },
+				{ "id": "range", "name": "Range", "type": "text" },
+				{ "id": "paths", "name": "Paths", "type": "list", "filter": true },
+				{ "id": "text", "name": "Text", "type": "prose" }
+			]
+		}
+	]
+}
+```
+
+- **`id`** is the name the files and the layout use for it. Choose it once and keep it: the ids are what a character remembers. **`name`** is what a reader sees, and you can change it whenever you like.
+- **`type`** is one of `text`, `number`, `toggle` (`true` or `false`), `list` (several short texts) and `prose` (markdown of any length, links included).
+- **`"filter": true`** gives the field a menu in the picker.
+
+## Write a first entry
+
+A book has an id and a name of its own, then its entries. Each entry has an id, its kind, a name and its fields.
+
+```json
+{
+	"book": { "id": "core-rules", "name": "Core rules" },
+	"entries": [
+		{
+			"id": "ember-lash",
+			"kind": "spell",
+			"name": "Ember lash",
+			"fields": {
+				"level": 0,
+				"casting": "1 action",
+				"range": "Near",
+				"paths": ["Ash"],
+				"text": "A whip of sparks strikes one foe you can see."
+			}
+		},
+		{
+			"id": "lantern-ward",
+			"kind": "spell",
+			"name": "Lantern ward",
+			"fields": {
+				"level": 1,
+				"casting": "1 action",
+				"range": "Self",
+				"paths": ["Ash", "Tide"],
+				"text": "A pane of warm light hangs between you and harm."
+			},
+			"modifiers": [{ "change": "armor += 2 as ward", "applies": "while on" }]
+		}
+	]
+}
+```
+
+Leave out any field an entry has nothing for. A book may be split over several files, as long as each names the same book `id`.
+
+**A mistake costs only itself.** A file that cannot be read is left out, a wrong value is left blank, and the rest is offered as usual. The picker names each problem, with the file it is in. The layout editor names a folder it cannot use as a compendium, and why.
+
+**Use only files you trust.** An entry's text is drawn like any note, in the picker and on the sheet. Other plugins' code blocks in it can run, and remote pictures in it can load.
+
+## Use it in a layout
+
+In the layout editor, open the layout's own settings, the top row of the tree, and choose the game under **Compendium**. Then select a Record set and fill in three things:
+
+1. **Pick from compendium**: the kind this list offers, such as Spell. The list gains a **From compendium** button.
+2. **Filled from**, on each field: which of the entry's fields fills it. A line under it shows a real entry where its value reads differently, such as `Ember lash: 0 becomes Spark.` Check that line on a **Level** field, since a list of names that starts one too high or too low puts every spell on the wrong level.
+3. **Text of a picked record**: the markdown under the fields. A name in braces is replaced by the entry's value, so `{text}` is the entry's text. A line whose value is missing is left out.
+
+## Pick
+
+Select **From compendium** at the foot of the list. Search by name, narrow the list with the menus, and tick what you want. Select a row to read the record as it will be written. Then select **Add**, which counts what you chose, such as **Add 3 spells**.
+
+- An entry already in the list says **On the sheet**. You can still add it again, for something a character may take more than once. Ticking it warns you, as in **On the sheet, adds another**, and the bar counts it: **2 chosen, 1 already on the sheet**.
+- **Same name on the sheet** means a record you typed by hand has that entry's name. It is only a hint: the record stays as you wrote it, and adding the entry makes a second one.
+- A warning says what an entry would lose or change here, such as **Range left blank** or **1 modifier left out**. Select its row to read why.
+- An opened record ends with a line saying where it came from. In the note that is the `Compendium entry` line in the record's block. Delete the line and the record keeps everything else.
+
+## Add homebrew
+
+Homebrew is a book like any other. Give it a file of its own, so it stays apart from the books you were given.
+
+```json
+{
+	"book": { "id": "my-table", "name": "My table" },
+	"entries": [
+		{
+			"id": "slow-ember-lash",
+			"kind": "spell",
+			"name": "Ember lash, the slow way",
+			"replaces": "core-rules/ember-lash",
+			"fields": {
+				"level": 0,
+				"casting": "1 minute",
+				"range": "Far",
+				"paths": ["Ash"],
+				"text": "A whip of sparks waits in the dark until someone walks by."
+			}
+		}
+	]
+}
+```
+
+**`replaces` puts your entry in place of another**, named by its book's id and its own. The picker then offers yours, and **Show replaced entries** brings the old one back. Leave the line out to offer both.
+
+**A revised book replaces the old one entry by entry.** Write `"updates": "core-rules"` beside the revised book's name, and each of its entries replaces the one with the same id. Where an entry's id changed, use `replaces`.
+
+A character who already has the old entry keeps it as it is. The picker marks the new one **On the sheet as Ember lash**, so you can see what it would take the place of.
+
+## Let an entry change a number
+
+An entry's `modifiers` add to the values on the sheet, written as they are in a modifier field: `armor += 2 as ward`. **`applies`** says when:
+
+- **`"always"`** applies as long as the record is there.
+- **`"while on"`** applies only while the record is switched on. Tick **Turns picked modifiers on** on one **Yes or no** field of the list, such as Active. Turning that field on for a record turns its picked modifiers on.
+
+The list needs a **Modifier** field to hold them. Without one, or without a field that turns picked modifiers on where a modifier needs it, the modifier is left out and the picker says so. It is never applied all the time instead.
+
+A modifier is also left out if any part of it names something the sheet does not have, or reads the value it changes, even in a part that is not used today.
+
+**Match the names.** A compendium says `armor`, and your layout may call it `armor_class`. Under **Compendium** in the layout's settings, **Names** takes one line for each:
+
+```
+armor = armor_class
+might = abilities.MIG
+```
+
+**Keep the field that turns picked modifiers on once characters use it.** Records already picked look for it by its key. Renaming it, removing it or changing what it holds breaks the values they change, and the layout editor asks before it does.
+
+## Sync it to your other devices
+
+Obsidian Sync leaves `.json` files behind until you say otherwise. Turn on **Settings → Sync → Sync all other types** on every device. Without the files, a character still opens and keeps everything it picked. Only **From compendium** has nothing to offer.

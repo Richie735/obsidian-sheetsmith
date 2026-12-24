@@ -73,7 +73,7 @@ A layout is a `.sheetsmith` file in the layout folder (**Sheetsmith layouts** by
 
 To edit a layout as JSON in Obsidian, select **Edit as JSON** in the layout editor's header, or run **Toggle JSON editing**, edit the text, and select **Apply**. Nothing is saved until you apply, and a renamed label is carried into your character notes as the layout editor carries it. Or edit the file in any text editor; the layout editor reloads when it changes.
 
-Without the plugin, layout files stay hidden unless **Settings → Files and links → Detect all file extensions** is on.
+Without the plugin, layout files stay hidden unless **Settings → Files and links → Show all file types** is on. Older versions of Obsidian call it **Detect all file extensions**.
 
 <!-- HELD: the sentence on how Obsidian Sync treats .sheetsmith files goes here once the owner has observed it in the app (docs/features/visible-layout-files.md, Documentation). Not written from the docs. -->
 
@@ -93,6 +93,7 @@ Sheetsmith makes no network requests and collects no data. Beyond the note or la
 
 - **Vault file names**, to suggest images in a picture field.
 - **Notes' `sheet-layout` property**, to find the characters that use a layout when you rename a layout or a component.
+- **The compendium folder**, to offer its entries on a sheet whose layout names a compendium, and to list the games it holds in the layout editor.
 - **The clipboard**, in the layout editor, when you copy or paste a component or a layout.
 
 Prose fields use the deprecated `execCommand('insertText')` to auto-close brackets and continue lists, because it is the only write that keeps the field's undo history.

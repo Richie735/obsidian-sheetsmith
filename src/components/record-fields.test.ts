@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	countOf,
 	editRecords,
 	fieldWrite,
 	recordCount,
@@ -76,8 +75,7 @@ describe('fieldWrite', () => {
 
 describe('the record noun mid-sentence', () => {
 	// The casing rule itself is `ui/noun-in-sentence.test.ts`'s.
-	it('writes every counting and naming string through it', () => {
-		expect([countOf(1, 'NPC'), countOf(2, 'NPC'), countOf(2, 'Feature')]).toEqual(['1 NPC', '2 NPCs', '2 features']);
+	it('writes every string naming a record through it', () => {
 		expect([recordCount(3, 3, 'NPC'), recordCount(3, 3, 'Feature')]).toEqual(['every NPC', 'every feature']);
 		expect([recordLabel('', 'NPC'), recordLabel(' ', 'Feature')]).toEqual(['Unnamed NPC', 'Unnamed feature']);
 	});

@@ -318,6 +318,57 @@ const SNAPSHOT_MODAL_SHOTS = [
 });
 
 /**
+ * Picking from a compendium (`docs/features/compendium.md`, **Held by the
+ * harness**), through `harness/compendium-pane.ts`: each state in light and dark,
+ * at a desktop frame and at a phone's. An editor view is framed to its panel and
+ * its page is as tall as its form, on `editor-phone-skills`' terms.
+ */
+const COMPENDIUM_SHOTS = [
+	...['picker', 'preview', 'several', 'empty', 'nothing', 'problems', 'missing'].map((view) => ({
+		name: view === 'picker' ? 'compendium-picker' : `compendium-picker-${view}`,
+		view,
+		desktop: '1000,800',
+		phone: '380,800',
+	})),
+	{ name: 'compendium-picker-again', view: 'again', desktop: '1000,900', phone: '380,900' },
+	{ name: 'sheet-record-set-compendium', view: 'sheet', desktop: '1000,1520', phone: '380,1720' },
+	{ name: 'sheet-record-set-compendium-missing', view: 'sheet-missing', desktop: '1000,1520', phone: '380,1720' },
+	{ name: 'editor-switch-warning', view: 'switch', desktop: '1400,900', phone: '380,800' },
+	...['layout', 'layout-problems', 'list', 'list-problems', 'list-kind', 'list-no-system'].map((view) => ({
+		name: `editor-compendium-${view}`,
+		view,
+		desktop: '1400,3200',
+		phone: '380,7000',
+		frame: '.sheetsmith-editor-panel',
+	})),
+].flatMap(({ name, view, desktop, phone, frame }) =>
+	['light', 'dark'].flatMap((theme) => {
+		const query = `surface=compendium&theme=${theme}&view=${view}&bar=off`;
+		const framed = frame === undefined ? {} : { frame };
+		return [
+			{ name: `${name}-${theme}`, query, size: desktop, ...framed },
+			{ name: `${name}-phone-${theme}`, query, size: phone, platform: 'phone', ...framed },
+		];
+	}),
+).concat(
+	// The keyboard on a ticked row, a desktop state: the app's own ring on a
+	// checkbox is a shadow, and forced colors draws none.
+	['light', 'dark', 'forced-colors'].map((palette) => ({
+		name: `compendium-picker-focused-${palette}`,
+		query: `surface=compendium&theme=${palette === 'dark' ? 'dark' : 'light'}&view=focused&bar=off`,
+		size: '1000,800',
+		...(palette === 'forced-colors' ? { flags: ['--force-high-contrast'] } : {}),
+	})),
+	// The warning is told by its icon and words there, since every color is one.
+	{
+		name: 'compendium-picker-again-forced-colors',
+		query: 'surface=compendium&theme=light&view=again&bar=off',
+		size: '1000,900',
+		flags: ['--force-high-contrast'],
+	},
+);
+
+/**
  * The `pinned-add` state at a 520px container with its wide Table scrolled to one
  * end; the caller appends `left` or `right`. `:has()` picks the one table with a
  * text column, which is the wide one.
@@ -2788,6 +2839,7 @@ export const DEFAULTS = [
 	 * the app's confirmation, as its name says.
 	 */
 	...SNAPSHOT_MODAL_SHOTS,
+	...COMPENDIUM_SHOTS,
 	/*
 	 * The sheet's header with the `history` action beside **Open as Markdown**,
 	 * under a stand-in tab strip whose snapshot tab shows the same icon.

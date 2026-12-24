@@ -25,6 +25,8 @@ export interface SheetsmithSettings {
 	 * (`docs/features/character-folder.md`).
 	 */
 	characterFolder: string;
+	/** Vault folder holding one folder per game's compendium (`docs/features/compendium.md`). */
+	compendiumFolder: string;
 	/** Open notes carrying the layout key in sheet view rather than markdown view. */
 	openInSheetView: boolean;
 }
@@ -32,6 +34,7 @@ export interface SheetsmithSettings {
 export const DEFAULT_SETTINGS: SheetsmithSettings = {
 	layoutFolder: 'Sheetsmith layouts',
 	characterFolder: '',
+	compendiumFolder: 'Sheetsmith compendiums',
 	openInSheetView: true,
 };
 
@@ -44,14 +47,14 @@ export const DEFAULT_SETTINGS: SheetsmithSettings = {
  * search finds this one. `display()` is the older path, still there as a
  * fallback for plugins supporting an earlier app, and deprecated since 1.13.0.
  *
- * **All four rows keep their own element, and that is the whole design.**
+ * **All five rows keep their own element, and that is the whole design.**
  * A definition either names a `control` — a key the framework reads and writes —
  * or supplies a `render` callback that receives the row's `Setting` and builds
  * whatever it likes. Both are equally searchable: the search scores the
  * definition and never looks at the control, which is why Obsidian's own
  * Appearance and About tabs are mostly `render` rows. So the choice is about who
  * owns the input, and no row here can give its own away. Two of them could not
- * under any floor:
+ * under any floor, and the compendium folder is the layout folder's shape again:
  *
  * - **The layout folder** substitutes the default when emptied and rewrites the
  *   box on blur, so what is on screen agrees with what is in effect. No `control`
@@ -77,7 +80,7 @@ export const DEFAULT_SETTINGS: SheetsmithSettings = {
  *
  * **What the move gave up**, recorded because it is the tempting part: a `folder`
  * control attaches Obsidian's own folder suggester to the input, and neither
- * folder row has completion today. It arrives only with `control`, which costs
+ * of the folder rows has completion today. It arrives only with `control`, which costs
  * the two behaviours above. The route that keeps everything is a `render` row
  * adding `AbstractInputSuggest` itself, which is public API and a feature of its
  * own rather than a migration. `docs/features/declarative-settings.md` argues all
@@ -281,6 +284,32 @@ export class SheetsmithSettingTab extends PluginSettingTab {
 						 * nowhere to go.
 						 */
 						text.inputEl.setAttribute('aria-label', 'Character folder');
+					});
+				},
+			},
+			{
+				name: 'Compendium folder',
+				desc: 'Each folder in here is one game\'s compendium. A layout names a game, so moving this folder without its contents leaves "From compendium" with nothing to offer. Characters keep what they picked.',
+				render: (setting) => {
+					setting.addText((text) => {
+						text
+							.setPlaceholder('Sheetsmith compendiums')
+							.setValue(this.plugin.settings.compendiumFolder)
+							.onChange(async (value) => {
+								const folder = value.trim();
+								this.plugin.settings.compendiumFolder =
+									folder === '' ? DEFAULT_SETTINGS.compendiumFolder : folder;
+								await this.plugin.saveSettings();
+								this.plugin.compendiums.moved();
+							});
+						// As the layout folder's: an emptied field falls back, so it shows
+						// what it fell back to.
+						text.inputEl.addEventListener('blur', () => {
+							text.setValue(this.plugin.settings.compendiumFolder);
+						});
+						// The row's own name, since the app draws it in a sibling element
+						// and the input would otherwise be named by its placeholder.
+						text.inputEl.setAttribute('aria-label', 'Compendium folder');
 					});
 				},
 			},

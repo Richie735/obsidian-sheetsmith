@@ -294,6 +294,11 @@ src/
                    which the routing asks together
   layout-picker.ts the modal that chooses one of the vault's layouts, shared
                    by two callers in two folders
+  compendiums.ts   the compendium folder: which systems it holds, each read when
+                   asked for, kept while it is current and re-read as its
+                   files change. The only module that reads one of its files
+  compendium-picker.ts
+                   the modal a player picks compendium entries from
   characters.ts    creating a character note: its path, its bytes, and the
                    gesture that opens it
   component-rename-migration.ts
@@ -398,7 +403,7 @@ site/              the user documentation, built by VitePress and published to
                    the stub vitest uses: generate.mjs's esbuild bundle and
                    .vitepress/config.ts's resolve.alias both alias obsidian
                    to it. Today that is types, en, the components registry
-                   and column-types, parse/ (layout, character, zones),
+                   and column-types, parse/ (layout, character, zones, compendium),
                    formula/ (expression, functions, resolve, vocabulary,
                    modifier-targets), standalone/, view/ (grid-cells,
                    reset-plan, headline-fit, sheet-posture, reader-posture,
@@ -929,6 +934,24 @@ rendered wikilinks on commit and destroyed the anchor the browser had just focus
 while tabbing out of the field, so focus fell to the body and the view had nothing
 to restore. Paint optimistically where a write may produce no rebuild; leave it to
 the rebuild where one is certain.
+
+### A draw nobody sees takes nothing
+
+A component may be drawn as a copy, to learn what a sheet would show
+(`view/sheet-trial.ts`), while the live one stands. Module state that waits for
+the component's next draw, a landing after **Add** or an open panel to take
+over, is matched by id, so the copy would take it. Read such state only where
+`context.unseen !== true`. (Enforced by `view/sheet-trial-quiet.test.ts` for a
+top-level `let` in `src/components/`. A top-level `const` collection or object
+there fails the same test until it is listed with why a draw takes nothing from
+it. State a component keeps in another folder is held by review.)
+
+And reach for nothing outside the component's own elements while drawing: no
+listener on the window, the document or anything attached to it, no timer, no
+stored setting, nothing fetched. Add a listener on the press that needs it, and
+remove it at its end. (Enforced by the same test over the harness's sheets, for
+what a draw does before its next timer, so a branch no sheet there draws is held
+by review.)
 
 ### A component never touches the file
 

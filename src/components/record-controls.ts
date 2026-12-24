@@ -1118,10 +1118,10 @@ export function drawRecordModifier(
 	// a glyph opened in *this* render would find a null handle and close
 	// nothing, which is a control carrying `aria-expanded` that only answers
 	// the attribute after a commit has rebuilt it.
-	let standing = reanchorAnchoredPanel<ModifierFormState>(
-		panelKey,
-		button,
-	);
+	let standing =
+		context.unseen === true
+			? null
+			: reanchorAnchoredPanel<ModifierFormState>(panelKey, button);
 	if (standing !== null) {
 		button.setAttribute('aria-expanded', 'true');
 		fill(standing);

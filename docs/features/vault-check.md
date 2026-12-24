@@ -70,7 +70,8 @@ vault-check/
   obsidian-cli.mjs   the CLI transport: spawn, parse the output, fail on "Error:"
   vault-guard.mjs    the vault identity check, the backup, and the hash manifest
   drive.mjs          real input, finding a control, polling the note, pane width,
-                     screenshots
+                     screenshots, clearing the screen after a failed check
+  expectation.mjs    what a check read against what it expected, by value
   theme-matrix.mjs   the four theme combinations every shot and colour read
                      runs in, applied without writing the vault (below)
   contrast.mjs       the colour reader every contrast check uses, off computed
@@ -260,6 +261,8 @@ can run while the owner works.
    - runs `command id=sheetsmith:open-as-sheet` if the leaf is still markdown;
    - waits for the sheet view and its component labels;
    - drives the sheet;
+   - where it failed, turns touch and phone emulation off and closes every open
+     modal (`clearStage`), so the next check finds nothing over its sheet;
    - closes its tab, then detaches every Sheetsmith leaf open beyond those at
      the start, logged as `LEFT OPEN`;
    - restores the fixtures.
@@ -279,7 +282,8 @@ can run while the owner works.
    - The total time.
 6. **Restore and verify, always.**
    - This happens in a `finally`, and on `SIGINT` and `SIGTERM`.
-   - Restore the pane width and undo any emulation the run set.
+   - Undo any emulation the run set, close any modal it left open, and restore
+     the pane width.
    - Close any tab the run opened, the sweep included, so a run stopped midway
      leaves no tab either.
    - Write every backed-up fixture back, and delete each declared `created`

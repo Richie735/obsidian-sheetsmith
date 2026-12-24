@@ -5,9 +5,9 @@
  * on `docs/PATTERNS.md` §1's one-step tier: the Stat block's Edit press once
  * kept an acronym while every string beside it lowercased, so one sheet said
  * *Edit NPCs* above *Add npc* (`docs/features/stat-block-companion-face.md`,
- * The words). Its consumers are a Record set's and a Stat block's record noun
- * and a Stat block table zone's row word, which is why it knows nothing of
- * records and sits here rather than in `components/`.
+ * The words). Its consumers are a Record set's and a Stat block's record noun,
+ * a Stat block table zone's row word and a compendium's kinds, which is why it
+ * knows nothing of records and sits here rather than in `components/`.
  *
  * Pure text: no DOM, nothing from `obsidian`. A sentence that opens on the noun
  * (`${noun} added`) writes it as the author did and does not come here.
@@ -27,4 +27,14 @@ export function isAcronym(noun: string): boolean {
  */
 export function nounInSentence(noun: string): string {
 	return isAcronym(noun) ? noun : noun.toLowerCase();
+}
+
+/** More than one of them, as a sentence writes it: *spells*, *NPCs*. */
+export function pluralInSentence(noun: string): string {
+	return `${nounInSentence(noun)}s`;
+}
+
+/** A count of them: `1 spell`, `2 NPCs`. */
+export function countOf(count: number, noun: string): string {
+	return `${count} ${count === 1 ? nounInSentence(noun) : pluralInSentence(noun)}`;
 }

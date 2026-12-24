@@ -33,6 +33,8 @@ export const KIND_NAMES: Record<Kind, string> = {
 	columns: 'List of columns',
 	zones: 'List of zones',
 	groups: 'List of groups',
+	'compendium-kind': 'Kind of entry',
+	template: 'Markdown with values',
 };
 
 /**

@@ -14,8 +14,11 @@
  * `components/`, since it knows neither: an attribute name and two DOM helpers
  * are the whole vocabulary (`docs/PATTERNS.md` §2).
  *
- * **Stamped only while a list is sorted**, so an unsorted list's markup is
- * exactly what it was before sorting existed.
+ * **On the sheet, stamped only while a list is sorted**, so an unsorted list's
+ * markup is exactly what it was before sorting existed. A copy nobody sees
+ * (`RenderContext.unseen`) has every entry stamped: `view/sheet-trial.ts` tells
+ * one entry's `?` from another's by it, and a new record moves the rest of a
+ * grouped list with no sort at all.
  */
 
 /** The attribute itself. */

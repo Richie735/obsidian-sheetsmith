@@ -12,7 +12,8 @@
  * rename can do is leave a formula reading a name nobody publishes, which is
  * why every site the spec's audit found is rewritten here in the one write:
  * each component's declared formulas, a modifier definition's targets, amounts
- * and condition, a promoted field's name, and the body of every function.
+ * and condition, a promoted field's name, what this layout calls each of its
+ * compendium's names, and the body of every function.
  * The rewrite is `renameNames` on the tokenizer's own name spans, the paste's
  * reader, so `hp_max` and a row called `hp` are never touched.
  *
@@ -68,7 +69,9 @@ export type SiteKind =
 	/** A function's body, read with its own parameters nearest. */
 	| { kind: 'function'; name: string; params: readonly string[] }
 	/** A published name: a definition's target, a promoted field. */
-	| { kind: 'name' };
+	| { kind: 'name' }
+	/** What this layout calls one of its compendium's names, `from` being the compendium's. */
+	| { kind: 'compendium'; from: string };
 
 /** One text the rename may rewrite, and how to put the rewrite back. */
 export interface Site {
@@ -94,7 +97,8 @@ function cloneOf(layout: Layout): { clone: Layout } | { error: string } {
 
 /**
  * Every text the rename reaches, in walk order: each component's formulas, then
- * the modifier definitions, the promoted fields and the function library.
+ * the modifier definitions, the promoted fields, the compendium's names and the
+ * function library.
  *
  * **Exported on its second consumer** (`docs/PATTERNS.md` §1): the JSON view's
  * Apply names every site still reading an id the edit removed
@@ -150,6 +154,11 @@ export function sitesOf(layout: Layout): Site[] {
 	for (const raw of layout.promotedFields ?? []) {
 		text(raw as unknown as Record<string, unknown>, 'name', { kind: 'name' });
 	}
+	const names = layout.compendium?.names;
+	if (typeof names === 'object' && names !== null && !Array.isArray(names)) {
+		const holder = names as Record<string, unknown>;
+		for (const from of Object.keys(holder)) text(holder, from, { kind: 'compendium', from });
+	}
 	const functions = layout.functions;
 	functions?.forEach((line, index) => {
 		const parts = definitionParts(line);
@@ -194,6 +203,8 @@ export function siteName(where: SiteKind): string {
 			return where.name;
 		case 'name':
 			return 'a promoted field';
+		case 'compendium':
+			return `the compendium name "${where.from}"`;
 	}
 }
 

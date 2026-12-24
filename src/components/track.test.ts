@@ -2318,6 +2318,17 @@ describe('a Track the character may add rows to', () => {
 			);
 		});
 
+		it('keeps that landing for the live card where a copy nobody sees is drawn first', () => {
+			const el = renderEmpty(kills);
+			addRow(el, 'Wolves', '4');
+			const data = dataFrom('\n```sheet\nWolves:  / 4\n```\n', kills);
+			const copy = document.body.createDiv();
+			track.render(copy, kills, data, { ...context, unseen: true });
+			expect(copy.contains(document.activeElement)).toBe(false);
+			track.render(el, kills, data, context);
+			expect(document.activeElement).toBe(el.querySelector('.sheetsmith-track-row-length-input'));
+		});
+
 		it('seeds the length from the card\'s own count, and only at the add', () => {
 			const seeded = openAddForm(renderEmpty(clocks));
 			expect(seeded.length.value).toBe('6');

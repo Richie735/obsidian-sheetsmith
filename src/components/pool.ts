@@ -390,20 +390,23 @@ function flagControlPointer(card: HTMLElement): void {
 		card.removeClass('sheetsmith-pool-control-hot');
 	});
 
-	card.addEventListener('pointerdown', (event) => {
-		const target = event.target;
-		if (target instanceof Element && target.closest(POOL_CONTROLS) !== null) {
-			card.addClass('sheetsmith-pool-control-pressed');
-		}
-	});
 	// On the window, not the card: a press released outside the card still ends,
 	// and `:active` would have ended with it. `card.win` rather than the global
-	// one, per `PATTERNS.md` §5 — a sheet may be rendered into a popout.
-	const release = (): void => {
-		card.removeClass('sheetsmith-pool-control-pressed');
-	};
-	card.win.addEventListener('pointerup', release);
-	card.win.addEventListener('pointercancel', release);
+	// one, per `PATTERNS.md` §5 — a sheet may be rendered into a popout. Heard
+	// only while a press is held, or every card ever drawn would stay heard.
+	card.addEventListener('pointerdown', (event) => {
+		const target = event.target;
+		if (!(target instanceof Element) || target.closest(POOL_CONTROLS) === null) return;
+		card.addClass('sheetsmith-pool-control-pressed');
+		const { win } = card;
+		const release = (): void => {
+			card.removeClass('sheetsmith-pool-control-pressed');
+			win.removeEventListener('pointerup', release);
+			win.removeEventListener('pointercancel', release);
+		};
+		win.addEventListener('pointerup', release);
+		win.addEventListener('pointercancel', release);
+	});
 }
 
 function amountControl(options: AmountControlOptions): HTMLElement {

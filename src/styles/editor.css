@@ -644,14 +644,18 @@
 .sheetsmith-function-library,
 .sheetsmith-trigger-list,
 .sheetsmith-modifier-types,
-.sheetsmith-modifier-groups {
+.sheetsmith-modifier-groups,
+.sheetsmith-compendium-names,
+.sheetsmith-template-field {
 	display: block;
 }
 
 .sheetsmith-function-library .setting-item-control,
 .sheetsmith-trigger-list .setting-item-control,
 .sheetsmith-modifier-types .setting-item-control,
-.sheetsmith-modifier-groups .setting-item-control {
+.sheetsmith-modifier-groups .setting-item-control,
+.sheetsmith-compendium-names .setting-item-control,
+.sheetsmith-template-field .setting-item-control {
 	width: 100%;
 	padding-top: var(--size-4-2);
 }
@@ -659,7 +663,9 @@
 .sheetsmith-function-library textarea,
 .sheetsmith-trigger-list textarea,
 .sheetsmith-modifier-types textarea,
-.sheetsmith-modifier-groups textarea {
+.sheetsmith-modifier-groups textarea,
+.sheetsmith-compendium-names textarea,
+.sheetsmith-template-field textarea {
 	width: 100%;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-small);
@@ -708,6 +714,12 @@
 .sheetsmith-field-problem-line {
 	color: var(--text-faint);
 	font-variant-numeric: tabular-nums;
+}
+
+/* **Names** quotes the author's whole line rather than a number, so it is text to
+   read and not a locator to glance at (`docs/BACKLOG.md` § UI, the faint one). */
+.sheetsmith-compendium-names + .sheetsmith-field-problems .sheetsmith-field-problem-line {
+	color: var(--text-muted);
 }
 
 /* The offending text in the textarea's own font, so the eye can match the
@@ -803,6 +815,14 @@
 	--sheetsmith-list-floor: 244px;
 	max-height: clamp(var(--sheetsmith-list-floor), calc(100dvh - 300px), 400px);
 	overflow-y: auto;
+}
+
+/* **A list that fills its fields from a compendium has a higher floor**, since
+   each of its entries holds two controls more and may say what is wrong with one
+   of them. Its tallest, by the same measurement: 258px with the header, in a
+   480px pane, and 441px stacked on a phone. Each floor is that with the same 6%. */
+.sheetsmith-list-picking > .sheetsmith-list-scroll {
+	--sheetsmith-list-floor: 274px;
 }
 
 /* The header scrolls with the rows rather than beside them, so the two share
@@ -2824,6 +2844,10 @@
 		--sheetsmith-list-floor: 400px;
 	}
 
+.sheetsmith-list-picking > .sheetsmith-list-scroll {
+		--sheetsmith-list-floor: 468px;
+	}
+
 /* **A touch row keeps its fields two to a line beside its three buttons**
 	   (`docs/features/list-field-phone-floor.md`). The `1fr` above is not what a
 	   stacked row draws: two buttons cannot share one cell on line 99, so each
@@ -2963,8 +2987,9 @@
    review looked at was a native checkbox adrift in a 182px track.
 
    **The scope is `checkField`'s, not this one class's.** `checkField` in
-   `editor/list-fields.ts` is the only thing in the plugin that makes a bare
-   checkbox, and it stamps the label before it makes the input, so the class is
+   `editor/list-fields.ts` and `checkIn` in `compendium-picker.ts` are the only
+   things in the plugin that make a bare checkbox, and each stamps the label
+   before it makes the input, so the class is
    where every one of them ends up rather than where the only one happens to be.
    Widening this to the pane was weighed and refused: it is a different arbitrary
    boundary rather than the rule the reason implies, and it would sweep in

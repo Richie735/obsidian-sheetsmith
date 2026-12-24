@@ -305,6 +305,18 @@ export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS }
 }
 
 /**
+ * **A finger's tap** at the centre of an element, found as `clickAt` finds it.
+ * The browser turns it into the click a phone would send, which it does only
+ * while touch is emulated (`Emulation.setTouchEmulationEnabled`), so a check
+ * turns that on for as long as it taps.
+ */
+export async function tapAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
+	await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+	await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+/**
  * **A real pointer resting on an element**, at the centre of its rect, found
  * as `clickAt` finds it: scrolled into view, stopped moving and on top. The
  * browser then hovers it and every ancestor, as it does for a reader's pointer,
@@ -422,6 +434,7 @@ const KEYS = {
 	Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
 	Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
 	Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+	Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 },
 	ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
 	ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
 	ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
@@ -442,7 +455,7 @@ const MOD = process.platform === 'darwin' ? 4 : 2;
 const SHIFT = 8;
 
 /**
- * Press and release one key: Enter, Escape, Tab, an arrow, or a letter a chord
+ * Press and release one key: Enter, Escape, Tab, Space, an arrow, or a letter a chord
  * needs. `mod` holds the app's Mod down with it, for a chord such as Mod+P, and
  * `shift` holds Shift, for Shift+Tab; without either the events are exactly the
  * bare key's.
@@ -554,14 +567,14 @@ export async function settle(ctx, path) {
 }
 
 /**
- * Write `bytes` over the layout file at `path` through the app, wait until the
+ * Write `bytes` over the fixture file at `path` through the app, wait until the
  * disk holds them, then reopen the runner's sheet so it draws from what was
- * written. For a check whose fixture layout is a bundled starter under a
- * scratch name: writing the bundled bytes first means the run reads the
- * starter as built, not whatever the vault's copy last held. The runner puts
- * the file back after the check.
+ * written. For a check that must read a fixture as built, not whatever the
+ * vault's copy last held: a layout that is a bundled starter under a scratch
+ * name, or a character somebody has since tried things on. The runner puts the
+ * file back after the check.
  */
-export async function installLayout(ctx, path, bytes) {
+export async function installFixture(ctx, path, bytes) {
 	const done = await ctx.evaluate(`(async () => {
 		const file = app.vault.getFileByPath(${JSON.stringify(path)});
 		if (file === null) return false;
@@ -900,4 +913,43 @@ export async function setMobileEmulation(ctx, on) {
 	throw new Error(
 		`Switching mobile emulation ${on ? 'on' : 'off'}: the app did not answer dev:cdp with Sheetsmith loaded within ${RELOAD_BOUND_MS / 1000}s (last: ${last}).`,
 	);
+}
+
+/** How long a modal may take to go once it is told to. */
+const MODAL_BOUND_MS = 1500;
+
+/**
+ * **Leave nothing of a check on the screen for the next one**: no emulated
+ * phone or touch, and no modal, which would cover every control behind it.
+ * `mobile` is the mode the app was in when the run started. The runner calls it
+ * after a check that failed and at the end of the run, so no check needs a way
+ * out for each line that can throw.
+ *
+ * It waits for the app to answer first, since a check can fail in the middle of
+ * a reload. A modal is closed with Escape, twice where the first went to a menu
+ * or a suggestion list over it, and by its own close button if that fails.
+ */
+export async function clearStage(ctx, { mobile }) {
+	const app = await until(
+		() => ctx.evaluate('({ mobile: app.isMobile === true })').catch(() => null),
+		RELOAD_BOUND_MS,
+		'The app did not answer.',
+	);
+	await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+	await ctx.send('Emulation.clearDeviceMetricsOverride', {});
+	if (app.mobile !== mobile) await setMobileEmulation(ctx, mobile);
+
+	const MODALS = "document.querySelectorAll('.modal-container')";
+	const count = () => ctx.evaluate(`${MODALS}.length`);
+	const close = () => clickAt(ctx, `[...${MODALS}].at(-1)?.querySelector('.modal-close-button')`, 'close button of the open modal');
+	const escape = () => press(ctx, 'Escape');
+	for (let open = await count(); open > 0; open = await count()) {
+		let gone = false;
+		for (const attempt of [escape, escape, close]) {
+			await attempt();
+			gone = await until(async () => (await count()) < open, MODAL_BOUND_MS, 'still open').catch(() => false);
+			if (gone) break;
+		}
+		if (!gone) throw new Error('A modal the check left open did not close.');
+	}
 }

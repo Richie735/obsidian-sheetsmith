@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
+	compendiumNames,
+	compendiumSystem,
 	idProblem,
 	idTaken,
 	LayoutParseError,
@@ -203,6 +205,47 @@ describe('parseLayout: modifier definitions', () => {
 			withModifiers([{ name: 'Ring', target: 'ac', amount: '1', priority: 5 }]),
 		);
 		expect(serialiseLayout(layout)).toContain('"priority": 5');
+	});
+});
+
+describe('parseLayout: the compendium', () => {
+	const withCompendium = (compendium: unknown) =>
+		JSON.stringify({ name: 'L', compendium, components: [] });
+
+	it('keeps it through a round trip, whatever it says and in its order', () => {
+		for (const compendium of [
+			{ system: 'emberfall', names: { might: 'abilities.MIG', armor: 'armor_class' } },
+			{ names: ['armor'], system: 5, later: true },
+			{},
+		]) {
+			const text = serialiseLayout(parseLayout(withCompendium(compendium)));
+			expect(JSON.stringify(parseLayout(text).compendium)).toBe(JSON.stringify(compendium));
+			expect(serialiseLayout(parseLayout(text))).toBe(text);
+		}
+	});
+
+	it('leaves the key absent where the layout names none', () => {
+		const layout = parseLayout(JSON.stringify({ name: 'L', components: [] }));
+		expect('compendium' in layout).toBe(false);
+		expect(compendiumSystem(layout)).toBe('');
+		expect([...compendiumNames(layout)]).toEqual([]);
+	});
+
+	it('refuses one that is not an object, naming the key', () => {
+		for (const compendium of ['emberfall', ['emberfall'], 1, null]) {
+			expect(() => parseLayout(withCompendium(compendium))).toThrow(
+				'"compendium" must be an object naming the system this layout picks from.',
+			);
+		}
+	});
+
+	it('reads only what is a name, and no more of it', () => {
+		const layout = parseLayout(
+			withCompendium({ system: ' emberfall ', names: { armor: 'armor_class', might: 5, grace: ' ' } }),
+		);
+		expect(compendiumSystem(layout)).toBe('emberfall');
+		expect([...compendiumNames(layout)]).toEqual([['armor', 'armor_class']]);
+		expect(compendiumSystem(parseLayout(withCompendium({ system: 5 })))).toBe('');
 	});
 });
 

@@ -66,6 +66,12 @@ import { READ_AS_STORED, StateLookup, stateReaderOf } from './modifier-states';
 export interface FormulaEnv {
 	/** The names every other component publishes (SPEC §5). */
 	sheet: Scope;
+	/**
+	 * Whether the sheet has this name at all, whatever it comes to: `sheet`
+	 * answers a blank value and a name nothing publishes alike. Absent on an
+	 * environment with no sheet around it.
+	 */
+	has?: (name: string) => boolean;
 	/** The layout's own arithmetic. */
 	library: FunctionLibrary;
 	/** The rows an aggregate may walk, by component id. */

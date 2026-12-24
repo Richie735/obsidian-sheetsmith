@@ -40,7 +40,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { installLayout, LABELS, OPEN_BOUND_MS, openSheet, ROOT, sizeSheet, until } from '../drive.mjs';
+import { installFixture, LABELS, OPEN_BOUND_MS, openSheet, ROOT, sizeSheet, until } from '../drive.mjs';
 import { combinations, shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note the runner opens, as a vault path. */
@@ -122,7 +122,7 @@ const fits = (field) => field.scrollWidth <= field.clientWidth + 1;
 const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && el.closest('[hidden]') === null; };`;
 
 /** Write the bundled starter over the scratch layout, and reopen the sheet on it (`drive.mjs`). */
-const install = (ctx) => installLayout(ctx, LAYOUT, INSTALLED);
+const install = (ctx) => installFixture(ctx, LAYOUT, INSTALLED);
 
 /**
  * Size the window so the sheet's top grid measures `target` px (`drive.mjs`),

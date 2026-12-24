@@ -164,8 +164,8 @@ export function release(el: Target, init: PointerEventInit = {}): void {
  * hand-written cancel stops being something that check can see, which is how the
  * two copies got here in the first place.
  */
-export function cancel(el: Target): void {
-	el?.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
+export function cancel(el: Target, init: PointerEventInit = {}): void {
+	el?.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, ...init }));
 }
 
 /**

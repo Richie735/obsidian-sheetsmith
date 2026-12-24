@@ -176,4 +176,41 @@ describe('the JSON draft', () => {
 			'1 character note already has a section called "Inventory", and this component now shows it. Rename the component if that section belongs to something else.',
 		]);
 	});
+
+	it('says what a changed switch did to records already picked, in the notice Apply raises', async () => {
+		const app = new App();
+		await app.vault.createFolder(LAYOUT_FOLDER);
+		const list = (key: string): string =>
+			serialiseLayout({
+				name: 'Draft',
+				columns: 6,
+				components: [
+					{
+						id: 'spells',
+						type: 'record-set',
+						label: 'Spells',
+						position: pos(1),
+						fields: [{ key, type: 'toggle', whileOn: true }],
+					} as never,
+				],
+			});
+		const file = await app.vault.create(LAYOUT_PATH, list('Active'));
+		editor = new JsonEditor(
+			{
+				app: app as never,
+				folder: LAYOUT_FOLDER,
+				file: file as never,
+				changedOnDisk: () => undefined,
+				refreshSheets: () => undefined,
+				flushSheets: async () => undefined,
+				reloadSheets: async () => undefined,
+			},
+			parent,
+			list('Active'),
+		);
+		type(editor, list('Lit'));
+		await editor.apply();
+		expect(Notice.messages).toHaveLength(1);
+		expect(Notice.messages[0]).toContain('"Active" was renamed to "Lit". It turns picked modifiers on');
+	});
 });
