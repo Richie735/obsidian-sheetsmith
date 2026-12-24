@@ -2818,6 +2818,35 @@ export interface LinkContext {
 	preview(target: string, anchor: HTMLElement, event: MouseEvent): void;
 }
 
+/** What a compendium's `system.json` may say a field holds. */
+export type KindFieldType = 'text' | 'number' | 'toggle' | 'list' | 'prose';
+
+/** One field a kind of compendium entry holds. */
+export interface KindField {
+	id: string;
+	name: string;
+	type: KindFieldType;
+	/** Whether the picker offers it as a filter. */
+	filter: boolean;
+}
+
+/** One kind of thing a compendium holds: a spell, a feat. */
+export interface CompendiumKind {
+	id: string;
+	name: string;
+	fields: readonly KindField[];
+}
+
+/** An entry's value, as its file holds it. */
+export type EntryValue = string | number | boolean | readonly string[];
+
+/** One change an entry makes, read once where its file is and never again. */
+export interface EntryModifier {
+	effect: TypedEffect;
+	/** Whether it applies always, or only while the record's switch is on. */
+	applies: 'always' | 'while on';
+}
+
 /** What render is given beyond the data itself. */
 export interface RenderContext<TData = unknown> {
 	resolved: ResolvedValues;

@@ -9,7 +9,7 @@ import type SheetsmithPlugin from './main';
 import { App } from './test/obsidian-stub';
 
 /*
- * The settings tab, which is three preferences and a button now that the layout
+ * The settings tab, which is four preferences and a button now that the layout
  * editor has a pane of its own.
  *
  * What is worth a test here is the two folder preferences, because neither is a
@@ -42,6 +42,8 @@ interface Harness {
 	settings: SheetsmithSettings;
 	/** How many times the tab asked for the settings to be persisted. */
 	saves: () => number;
+	/** How many times the compendium folder was said to have moved. */
+	moves: () => number;
 }
 
 /**
@@ -57,9 +59,11 @@ function open(path: 'definitions' | 'fallback' = 'definitions'): Harness {
 	const app = new App();
 	let saves = 0;
 	const settings: SheetsmithSettings = { ...DEFAULT_SETTINGS };
+	let moves = 0;
 	const plugin = {
 		app,
 		settings,
+		compendiums: { moved: () => void moves++ },
 		async saveSettings() {
 			saves++;
 		},
@@ -72,7 +76,7 @@ function open(path: 'definitions' | 'fallback' = 'definitions'): Harness {
 	document.body.replaceChildren(tab.containerEl);
 	if (path === 'definitions') tab.update();
 	else tab.display();
-	return { root: tab.containerEl, settings, saves: () => saves };
+	return { root: tab.containerEl, settings, saves: () => saves, moves: () => moves };
 }
 
 /** The tab's definitions, unrendered — what Obsidian indexes for search. */
@@ -130,9 +134,9 @@ function checkbox(root: HTMLElement, name: string): HTMLInputElement {
 }
 
 describe('what the tab offers', () => {
-	it('holds the three preferences and a way into the editor, and nothing else', () => {
+	it('holds the four preferences and a way into the editor, and nothing else', () => {
 		// The guard on the move. The editor generated dozens of rows here, so a
-		// change that put any of it back — or that grew a fourth preference
+		// change that put any of it back — or that grew a fifth preference
 		// without a decision — fails on this list rather than on a screenshot.
 		//
 		// **Grown rather than relaxed**, which is the whole value of the list:
@@ -144,12 +148,13 @@ describe('what the tab offers', () => {
 		expect(rows(harness.root)).toEqual([
 			'Layout folder',
 			'Character folder',
+			'Compendium folder',
 			'Open sheets in sheet view',
 			'Layout editor',
 		]);
 	});
 
-	it('draws the same four rows through the pre-1.13 fallback', () => {
+	it('draws the same five rows through the pre-1.13 fallback', () => {
 		/*
 		 * `display()` is what Obsidian below 1.13 calls, and `manifest.json`'s
 		 * floor is 1.9.0 — accurate for every other line in the plugin, so it
@@ -166,11 +171,12 @@ describe('what the tab offers', () => {
 		expect(rows(harness.root)).toEqual([
 			'Layout folder',
 			'Character folder',
+			'Compendium folder',
 			'Open sheets in sheet view',
 			'Layout editor',
 		]);
-		// And every control is really there, so "four rows" is not four headings.
-		// All four, because one missing `render` call is what this loop could lose
+		// And every control is really there, so "five rows" is not five headings.
+		// All of them, because one missing `render` call is what this loop could lose
 		// and a row keeps its name either way.
 		expect(textIn(harness.root, 'Layout folder').value).toBe(
 			DEFAULT_SETTINGS.layoutFolder,
@@ -190,7 +196,7 @@ describe('what the tab offers', () => {
 		/*
 		 * **The check this feature took away, put back narrower.**
 		 * `obsidianmd/ui/sentence-case` reads the *argument* of `setName`/`setDesc`
-		 * and a `name:` property in a definition object is not one, so all four
+		 * and a `name:` property in a definition object is not one, so all
 		 * rows left the rule's reach the moment the tab became declarative — a
 		 * fifth row typed "Open Layout Editor" would have shipped green.
 		 * `PATTERNS.md` §1 lists a settings definition's `name` and `desc` among
@@ -212,9 +218,9 @@ describe('what the tab offers', () => {
 		 */
 		const rows = definitions();
 		// Its own floor, not the sibling case's: a loop over an empty array is a
-		// pass, and the `toHaveLength(4)` that would have caught it lives in the
+		// pass, and the `toHaveLength(5)` that would have caught it lives in the
 		// next case down.
-		expect(rows).toHaveLength(4);
+		expect(rows).toHaveLength(5);
 		for (const def of rows) {
 			const { name } = def as { name: string };
 			expect(name.slice(0, 1), name).toBe(name.slice(0, 1).toUpperCase());
@@ -238,7 +244,7 @@ describe('what the tab offers', () => {
 		 * matching description text, not a row title.
 		 */
 		const tab = definitions();
-		expect(tab).toHaveLength(4);
+		expect(tab).toHaveLength(5);
 		for (const def of tab) {
 			const row = def as { name?: string; desc?: string | DocumentFragment };
 			expect(row.name, JSON.stringify(row.name)).toBeTruthy();
@@ -367,6 +373,28 @@ describe('the character folder', () => {
 		input.dispatchEvent(new Event('blur'));
 		expect(harness.settings.characterFolder).toBe('');
 		expect(input.value).toBe('');
+	});
+});
+
+describe('the compendium folder', () => {
+	it('stores what the author types, trimmed, and falls back when emptied', async () => {
+		const harness = open();
+		const input = textIn(harness.root, 'Compendium folder');
+		expect(input.value).toBe('Sheetsmith compendiums');
+		expect(input.getAttribute('aria-label')).toBe('Compendium folder');
+		input.value = '  Games  ';
+		input.dispatchEvent(new Event('input'));
+		expect(harness.settings.compendiumFolder).toBe('Games');
+		expect(harness.saves()).toBeGreaterThan(0);
+		// An open layout editor is following the old folder.
+		await Promise.resolve();
+		expect(harness.moves()).toBe(1);
+
+		input.value = '  ';
+		input.dispatchEvent(new Event('input'));
+		expect(harness.settings.compendiumFolder).toBe(DEFAULT_SETTINGS.compendiumFolder);
+		input.dispatchEvent(new Event('blur'));
+		expect(input.value).toBe(DEFAULT_SETTINGS.compendiumFolder);
 	});
 });
 

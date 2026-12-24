@@ -294,6 +294,9 @@ src/
                    which the routing asks together
   layout-picker.ts the modal that chooses one of the vault's layouts, shared
                    by two callers in two folders
+  compendiums.ts   the compendium folder: which systems it holds, each read when
+                   asked for, kept while it is current and re-read as its
+                   files change. The only module that reads one of its files
   characters.ts    creating a character note: its path, its bytes, and the
                    gesture that opens it
   component-rename-migration.ts

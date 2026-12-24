@@ -1327,8 +1327,8 @@ export class TAbstractFile {
 export class TFile extends TAbstractFile {
 	/**
 	 * When the file was made and last changed, as the app's `FileStats` holds
-	 * them. Fixed at construction, since nothing here reads a later `mtime`; a
-	 * case ordering files by creation sets `ctime` itself.
+	 * them. `Vault.modify` moves `mtime` and `size`, for the compendium's reader
+	 * (`compendiums.ts`); a case ordering files by creation sets `ctime` itself.
 	 */
 	stat = { ctime: Date.now(), mtime: Date.now(), size: 0 };
 
@@ -1601,6 +1601,7 @@ export class Vault extends Events {
 			throw new Error('File already exists.');
 		}
 		const file = new TFile(at, this);
+		file.stat.size = content.length;
 		this.files.set(at, { file, content });
 		this.trigger('create', file);
 		return file;
@@ -1622,6 +1623,12 @@ export class Vault extends Events {
 
 	async modify(file: TFile, content: string): Promise<void> {
 		this.files.set(file.path, { file, content });
+		// Later than before even within one millisecond, as two saves always are.
+		file.stat = {
+			...file.stat,
+			mtime: Math.max(Date.now(), file.stat.mtime + 1),
+			size: content.length,
+		};
 		this.trigger('modify', file);
 	}
 

@@ -417,12 +417,16 @@ describe('a cell part is parsed in one place, on the formula side of the seam', 
 	 */
 	const parses = (source: string) => source.includes('parseModifierPart');
 
-	it('is named in exactly two files under src, and they are the right two', () => {
+	it('is named in exactly three files under src, and they are the right three', () => {
 		/*
+		 * The third is the reader of a compendium's files: an entry's change is
+		 * spelled as a cell spells one, and it is parsed there once, so everything
+		 * after it takes the effect (`docs/features/compendium.md`).
+		 *
 		 * **Over all of `src/` rather than over `components/`**, which is wider than
 		 * the criterion's own wording and costs nothing: only the file that *defines*
 		 * the parse and the one layer entitled to call it name it at all, so the
-		 * allowlist is two entries and every other folder is covered for free. Scoped
+		 * allowlist is three entries and every other folder is covered for free. Scoped
 		 * to `components/` it would have missed a second parse landing in `editor/`,
 		 * `view/` or `ui/` — none of which is entitled to one either, and each of
 		 * which is somewhere a future surface could plausibly put it.
@@ -434,7 +438,7 @@ describe('a cell part is parsed in one place, on the formula side of the seam', 
 		 */
 		const { files, hits } = scan(SRC, parses, true);
 		expect(files).toBeGreaterThan(60);
-		expect(hits.sort()).toEqual(['modifier-cell.ts', 'modifier-definitions.ts']);
+		expect(hits.sort()).toEqual(['compendium.ts', 'modifier-cell.ts', 'modifier-definitions.ts']);
 	});
 });
 
