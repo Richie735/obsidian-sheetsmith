@@ -1,0 +1,102 @@
+/*
+ * What the runner does to the app after a check that failed, without the app: a
+ * stand-in that answers `clearStage` as a page with modals open and a phone
+ * emulated would.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearStage } from './drive.mjs';
+
+/** An app with `modals` open, each taking `escapes` presses, or only its close button where that is infinite. */
+function app({ modals = 0, escapes = 1, mobile = false, silent = 0, stuck = false } = {}) {
+	const state = { modals, mobile, touch: true, metrics: true, pressed: 0, unanswered: silent, emulated: [] };
+	let toGo = escapes;
+	const close = () => {
+		state.modals--;
+		toGo = escapes;
+	};
+	return {
+		state,
+		log: () => undefined,
+		evaluate: async (code) => {
+			if (state.unanswered > 0) {
+				state.unanswered--;
+				throw new Error('Command "dev:cdp" not found');
+			}
+			const switched = /app\.emulateMobile\((true|false)\)/.exec(code);
+			if (switched !== null) {
+				state.mobile = switched[1] === 'true';
+				state.modals = 0;
+				state.emulated.push(state.mobile);
+				return true;
+			}
+			if (code.includes('layoutReady')) return { reloaded: true, ready: true, mobile: state.mobile };
+			if (code.includes('app.isMobile')) return { mobile: state.mobile };
+			if (code.includes('.modal-close-button')) return { x: 10, y: 10 };
+			return state.modals;
+		},
+		send: async (method, params) => {
+			if (method === 'Emulation.setTouchEmulationEnabled') state.touch = params.enabled;
+			if (method === 'Emulation.clearDeviceMetricsOverride') state.metrics = false;
+			if (method === 'Input.dispatchKeyEvent' && params.type === 'keyDown' && params.key === 'Escape' && state.modals > 0) {
+				state.pressed++;
+				if (--toGo === 0) close();
+			}
+			if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased' && !stuck) close();
+		},
+	};
+}
+
+describe('clearing the screen after a failed check', () => {
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	/** Run it to its end on a clock that does not wait, and return what it threw, if anything. */
+	async function clear(ctx, mobile = false) {
+		const done = clearStage(ctx, { mobile }).then(
+			() => null,
+			(thrown) => thrown.message,
+		);
+		await vi.advanceTimersByTimeAsync(120000);
+		return done;
+	}
+
+	it('turns touch and the phone size off, and touches nothing else, where nothing was left', async () => {
+		const ctx = app();
+		expect(await clear(ctx)).toBeNull();
+		expect(ctx.state).toMatchObject({ touch: false, metrics: false, pressed: 0, emulated: [] });
+	});
+
+	it('closes every modal with Escape, a menu over one included', async () => {
+		const ctx = app({ modals: 2, escapes: 2 });
+		expect(await clear(ctx)).toBeNull();
+		expect(ctx.state).toMatchObject({ modals: 0, pressed: 4 });
+	});
+
+	it('closes a modal Escape does not close by its own button', async () => {
+		const ctx = app({ modals: 1, escapes: Infinity });
+		expect(await clear(ctx)).toBeNull();
+		expect(ctx.state.modals).toBe(0);
+	});
+
+	it('says so where a modal will not close at all', async () => {
+		expect(await clear(app({ modals: 1, escapes: Infinity, stuck: true }))).toContain('did not close');
+	});
+
+	it('takes the app back to the mode it started in, whichever that was', async () => {
+		const phone = app({ mobile: true, modals: 1 });
+		expect(await clear(phone)).toBeNull();
+		expect(phone.state).toMatchObject({ mobile: false, modals: 0, emulated: [false] });
+
+		const kept = app({ mobile: true });
+		expect(await clear(kept, true)).toBeNull();
+		expect(kept.state.emulated).toEqual([]);
+	});
+
+	it('waits for an app in the middle of a reload', async () => {
+		const ctx = app({ modals: 1, silent: 5 });
+		expect(await clear(ctx)).toBeNull();
+		expect(ctx.state.modals).toBe(0);
+	});
+});

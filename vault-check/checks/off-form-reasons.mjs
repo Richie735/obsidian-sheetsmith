@@ -17,7 +17,7 @@
  * Read off the DOM, so no assertion here turns on a color and one theme serves.
  */
 
-import { clickAt, installLayout, noteBytes, OPEN_BOUND_MS, ROOT, until, WRITE_BOUND_MS } from '../drive.mjs';
+import { clickAt, installFixture, noteBytes, OPEN_BOUND_MS, ROOT, until, WRITE_BOUND_MS } from '../drive.mjs';
 
 /** The note every check opens, as a vault path. */
 export const note = 'Characters/Mira.md';
@@ -69,7 +69,7 @@ async function stage(ctx, on) {
 	const armour = layout.components.find((one) => one.id === 'armour_class');
 	ctx.expect(typeof armour?.derived, 'string', "today's layout has an Armor class formula to make read its slot");
 	armour.derived = `${armour.derived} + mod.self`;
-	await installLayout(ctx, LAYOUT, JSON.stringify(layout, null, '\t'));
+	await installFixture(ctx, LAYOUT, JSON.stringify(layout, null, '\t'));
 
 	const sheets = await ctx.evaluate(`[...document.styleSheets].filter((sheet) => {
 		try {
