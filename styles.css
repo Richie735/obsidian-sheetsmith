@@ -16090,7 +16090,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-trigger-list,
 .sheetsmith-modifier-types,
 .sheetsmith-modifier-groups,
-.sheetsmith-compendium-names {
+.sheetsmith-compendium-names,
+.sheetsmith-template-field {
 	display: block;
 }
 
@@ -16098,7 +16099,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-trigger-list .setting-item-control,
 .sheetsmith-modifier-types .setting-item-control,
 .sheetsmith-modifier-groups .setting-item-control,
-.sheetsmith-compendium-names .setting-item-control {
+.sheetsmith-compendium-names .setting-item-control,
+.sheetsmith-template-field .setting-item-control {
 	width: 100%;
 	padding-top: var(--size-4-2);
 }
@@ -16107,7 +16109,8 @@ a.sheetsmith-notice-action {
 .sheetsmith-trigger-list textarea,
 .sheetsmith-modifier-types textarea,
 .sheetsmith-modifier-groups textarea,
-.sheetsmith-compendium-names textarea {
+.sheetsmith-compendium-names textarea,
+.sheetsmith-template-field textarea {
 	width: 100%;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-small);
@@ -16257,6 +16260,14 @@ a.sheetsmith-notice-action {
 	--sheetsmith-list-floor: 244px;
 	max-height: clamp(var(--sheetsmith-list-floor), calc(100dvh - 300px), 400px);
 	overflow-y: auto;
+}
+
+/* **A list that fills its fields from a compendium has a higher floor**, since
+   each of its entries holds two controls more and may say what is wrong with one
+   of them. Its tallest, by the same measurement: 258px with the header, in a
+   480px pane, and 441px stacked on a phone. Each floor is that with the same 6%. */
+.sheetsmith-list-picking > .sheetsmith-list-scroll {
+	--sheetsmith-list-floor: 274px;
 }
 
 /* The header scrolls with the rows rather than beside them, so the two share
@@ -18276,6 +18287,10 @@ a.sheetsmith-notice-action {
 	   always agree. */
 .sheetsmith-list-scroll {
 		--sheetsmith-list-floor: 400px;
+	}
+
+.sheetsmith-list-picking > .sheetsmith-list-scroll {
+		--sheetsmith-list-floor: 468px;
 	}
 
 /* **A touch row keeps its fields two to a line beside its three buttons**

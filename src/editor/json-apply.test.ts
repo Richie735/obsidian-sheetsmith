@@ -257,3 +257,39 @@ describe('planApply: level lists', () => {
 		expect(plan(layout([after]), layout([track])).reorders).toEqual([]);
 	});
 });
+
+describe('planApply: the field that turns picked modifiers on', () => {
+	const list = (fields: Record<string, unknown>[]) => ({
+		id: 'spells',
+		type: 'record-set',
+		label: 'Spells',
+		position: pos,
+		fields,
+	});
+	const active = { key: 'Active', type: 'toggle', whileOn: true };
+	const before = layout([list([{ key: 'Level', type: 'number' }, active])]);
+
+	it.each<[string, Record<string, unknown>[], string]>([
+		['renamed', [{ key: 'Level', type: 'number' }, { ...active, key: 'Lit' }], '"Active" was renamed to "Lit". It turns'],
+		['removed', [{ key: 'Level', type: 'number' }], 'The field "Active" was removed. It turns'],
+		[
+			'made a number',
+			[{ key: 'Level', type: 'number' }, { ...active, type: 'number' }],
+			'"Active" was made a number field. It turns',
+		],
+	])('says what it did to records already picked where it is %s', (_name, fields, said) => {
+		const { switches } = plan(layout([list(fields)]), before);
+		expect(switches).toHaveLength(1);
+		expect(switches[0]?.startsWith(said)).toBe(true);
+	});
+
+	it('says nothing of any other change', () => {
+		for (const fields of [
+			[{ key: 'Level', type: 'number' }, { ...active, whileOn: undefined }],
+			[{ key: 'Rank', type: 'number' }, active],
+			[active, { key: 'Level', type: 'text' }],
+		]) {
+			expect(plan(layout([list(fields)]), before).switches).toEqual([]);
+		}
+	});
+});

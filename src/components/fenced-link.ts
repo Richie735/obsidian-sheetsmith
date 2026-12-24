@@ -46,6 +46,11 @@ export interface FencedLinkWords {
 	subject: string;
 	/** Where the link should go, as a whole sentence ending in a full stop. */
 	instead: string;
+	/**
+	 * Refuse an embed as well as a link. A record picked from a compendium asks
+	 * for it; what a reader types is held to links alone.
+	 */
+	embeds?: boolean;
 }
 
 /**
@@ -59,6 +64,7 @@ export function fencedLinkRefusal(
 	text: string,
 	words: FencedLinkWords,
 ): string | null {
-	if (!hasLink(text)) return null;
+	// An embed is a link with a mark before it, so without the mark it reads as one.
+	if (!hasLink(words.embeds === true ? text.replaceAll('![[', '[[') : text)) return null;
 	return `${words.subject} are stored in a code block and Obsidian indexes no link inside one, so "${text}" would stop being a link. ${words.instead}`;
 }

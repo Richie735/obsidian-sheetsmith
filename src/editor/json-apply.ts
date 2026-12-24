@@ -5,8 +5,9 @@
  * One job: read the author's text against the bytes the file held, and answer
  * either the one sentence saying why it may not be applied, or the plan — the
  * renames to carry into character notes, in the order they can run, the
- * formulas left reading an id the edit removed, the labels that are new, and
- * the level lists whose order moved. What the JSON view does with the plan —
+ * formulas left reading an id the edit removed, the labels that are new, the
+ * level lists whose order moved, and what a change to the field turning picked
+ * modifiers on did. What the JSON view does with the plan —
  * the write, the migration, the notice — is `json-editor.ts`'s; this never
  * sees a vault, a note or a leaf.
  *
@@ -43,6 +44,7 @@ import { ComponentConfig, ConfigFieldSpec } from '../types';
 import { walkLayout } from '../view/grid-cells';
 import { readsOf, siteName, sitesOf } from './id-rename';
 import { levelListsOf, levelReorderNotice } from './level-reorder';
+import { switchChanges, switchNotice } from './switch-change';
 import { messageOf } from '../error-message';
 
 /** A formula site in the new layout reading an id the edit removed. */
@@ -72,6 +74,8 @@ export interface ApplyPlan {
 	/** Labels the new layout holds and the old did not, for the adoption report. */
 	newLabels: string[];
 	reorders: LevelReorder[];
+	/** What each change to a field turning picked modifiers on did, said afterwards. */
+	switches: string[];
 	/** True where the bytes being replaced did not parse, so nothing was compared. */
 	repair: boolean;
 }
@@ -288,19 +292,26 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		}
 	}
 	if (old === null) {
-		return { ok: true, layout, intents: [], dangling: [], newLabels: [], reorders: [], repair: true };
+		return { ok: true, layout, intents: [], dangling: [], newLabels: [], reorders: [], switches: [], repair: true };
 	}
 
 	const before = byId(old);
 	const after = byId(layout);
 	const intents: RenameIntent[] = [];
 	const reorders: LevelReorder[] = [];
+	const switches: string[] = [];
 	for (const [id, now] of after) {
 		const was = before.get(id);
 		// A type change on one id infers nothing: its storage may differ.
 		if (was === undefined || was.type !== now.type) continue;
 		if (was.label !== now.label) intents.push({ kind: 'label', from: was.label, to: now.label });
 		intents.push(...keyIntents(was, now, now.label));
+		switches.push(
+			...switchChanges(
+				was as unknown as Record<string, unknown>,
+				now as unknown as Record<string, unknown>,
+			).map(switchNotice),
+		);
 		const lists = levelListsOf(was as unknown as Record<string, unknown>);
 		for (const reading of levelListsOf(now as unknown as Record<string, unknown>)) {
 			// A Track's names are keyed by its label, which may have moved with
@@ -350,6 +361,7 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		newLabels,
 		// A list that neither moved nor shortened says nothing whatever the count.
 		reorders: reorders.filter((reorder) => reorder.sentence(1) !== null),
+		switches,
 		repair: false,
 	};
 }

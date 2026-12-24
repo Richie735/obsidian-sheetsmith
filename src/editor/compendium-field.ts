@@ -1,27 +1,46 @@
 /*
- * The layout editor's compendium settings: the layout's own section
+ * The layout editor's compendium settings: the layout's own section, the two
+ * fields a list that picks declares, and what each of its fields is filled from
  * (`docs/features/compendium.md`, **Config fields**).
  *
- * **Its menu keeps the value the layout holds**, marked as not found where the
+ * **Every menu keeps the value the layout holds**, marked as not found where the
  * compendium does not have it, with the sentence saying so under it. Nothing here
  * clears a stored name, since the usual reason it is missing is a folder that has
  * not arrived yet.
  *
- * **It reads and writes the one that is text**: **Names**, whose lines are
- * checked here and kept as the layout's `names`.
+ * **It reads and writes the two that are text**: **Names**, whose lines are
+ * checked here and kept as the layout's `names`, and the body template.
  *
  * Drawn once and filled as the compendium is read (`compendium-reading.ts`). What
- * a missing system is called is the picker's own (`parse/compendium.ts`), so the editor and the sheet
+ * the sentences say is `compendium-report.ts`'s; what a missing system or kind is
+ * called is the picker's own (`parse/compendium.ts`), so the editor and the sheet
  * name one fault one way.
  */
 
 import { Setting } from 'obsidian';
+import { PickedField } from '../components/picked-record';
 import { isName } from '../formula/expression';
-import { missingSystem, problemText, tieKey } from '../parse/compendium';
+import {
+	CompendiumEntry,
+	kindIn,
+	missingKind,
+	missingSystem,
+	problemText,
+	tieKey,
+} from '../parse/compendium';
 import { compendiumSystem, Layout } from '../parse/layout';
+import { CompendiumKind, ComponentConfig, ConfigFieldSpec } from '../types';
 import { CompendiumReading } from './compendium-reading';
+import {
+	missingTemplateFields,
+	modifierCount,
+	offeredEntries,
+	pickedKind,
+	unansweredNames,
+} from './compendium-report';
 import { showFieldError } from './field-error';
 import { groupHeading } from './form-group';
+import { bindFitToContent } from './list-field-height';
 import { LineListField, LineProblem, renderLineList } from './line-list-field';
 
 /** What these fields need back from the panel drawing them. */
@@ -53,7 +72,7 @@ interface Choice {
  * `known` is false while the compendium is still being read, when nothing can be
  * called missing yet.
  */
-function fillMenu(
+export function fillMenu(
 	select: HTMLSelectElement,
 	choices: readonly Choice[],
 	stored: string,
@@ -217,16 +236,18 @@ export function renderCompendiumSettings(
 				read: readNames,
 			},
 			{
-				persist: context.persist,
-				// Nothing else in the pane reads the names, and a rebuild would take a
+				persist: () => {
+					context.persist();
+					refill();
+				},
+				// Only the report below reads the names, and a rebuild would take a
 				// line that cannot be stored, and why, out from under its author.
 				redraw: () => undefined,
 			},
 		);
 	}
-	// Said once, since only typing the names again above can put it right.
-	const unread = matched !== undefined && (typeof matched !== 'object' || matched === null || Array.isArray(matched));
-	fillReport(reportEl(form), unread ? ['This layout\'s names are not written as pairs, so none is used. Type them again above.'] : []);
+	const unanswered = reportEl(form);
+	let refill = (): void => undefined;
 
 	const system = stored === '' ? undefined : stored;
 	context.reading.follow(systems, { list: true, system }, (now) => {
@@ -248,6 +269,197 @@ export function renderCompendiumSettings(
 				text: `No compendium is in "${now.folder}" yet.`,
 			});
 		}
+		refill = () => {
+			const wrong =
+				matched !== undefined && (typeof matched !== 'object' || matched === null || Array.isArray(matched))
+					? ['This layout\'s names are not written as pairs, so none is used. Type them again above.']
+					: [];
+			fillReport(unanswered, [
+				...wrong,
+				...(now.system == null ? [] : unansweredNames(layout, now.system)),
+			]);
+		};
+		refill();
 	});
 	return names;
+}
+
+/** What a list that picks is read against, once the compendium has been. */
+export interface PickingNow {
+	/** Undefined while it is not known, null where the compendium has no such kind. */
+	kind: CompendiumKind | null | undefined;
+	/** The kind's entries, the replaced ones left out. */
+	entries: readonly CompendiumEntry[];
+}
+
+/** A list whose component picks from a compendium, as its fields' form needs it. */
+export interface PickingList {
+	/** Whether it names a kind, without which there is nothing to fill a field from. */
+	chosen: boolean;
+	follow: (el: HTMLElement, fill: (now: PickingNow) => void) => void;
+}
+
+/**
+ * How a component's fields are filled, or undefined where the layout names no
+ * compendium and the component no kind, which is where none of this is drawn.
+ */
+export function pickingList(
+	layout: Layout,
+	config: ComponentConfig,
+	reading: CompendiumReading,
+): PickingList | undefined {
+	const id = compendiumSystem(layout);
+	const kind = pickedKind(config);
+	if (id === '' && kind === '') return undefined;
+	return {
+		chosen: kind !== '',
+		follow: (el, fill) => {
+			if (id === '') {
+				fill({ kind: undefined, entries: [] });
+				return;
+			}
+			reading.follow(el, { system: id }, ({ system }) => {
+				if (system == null) {
+					fill({ kind: undefined, entries: [] });
+					return;
+				}
+				fill({
+					kind: kindIn(system, kind),
+					entries: offeredEntries(system, kind),
+				});
+			});
+		},
+	};
+}
+
+/** One of the two fields, and the config holding it. */
+export interface PickingField {
+	layout: Layout;
+	config: ComponentConfig;
+	field: ConfigFieldSpec;
+	token: string;
+}
+
+/** **Pick from compendium**: which kind of entry this list's button offers. */
+export function renderKindField(
+	form: HTMLElement,
+	{ layout, config, field, token }: PickingField,
+	context: CompendiumFieldContext,
+): void {
+	const record = config as unknown as Record<string, unknown>;
+	const id = compendiumSystem(layout);
+	const stored = pickedKind(config);
+	let select!: HTMLSelectElement;
+	new Setting(form)
+		.setName(field.label)
+		.setDesc(field.description)
+		.addDropdown((dropdown) => {
+			select = dropdown.selectEl;
+			select.dataset.sheetsmithFocus = token;
+			dropdown.onChange((value) => {
+				if (value === '') delete record[field.key];
+				else record[field.key] = value;
+				context.persist();
+				context.redraw();
+			});
+		});
+	const say = (message: string | null): void => showFieldError(select, message, context.errors);
+	if (id === '') {
+		fillMenu(select, [], stored, false);
+		say(
+			'This layout names no compendium, so "From compendium" is not drawn. Choose one under Layout, or clear this.',
+		);
+		return;
+	}
+	context.reading.follow(select, { system: id }, ({ folder, system }) => {
+		const kinds = system?.kinds ?? [];
+		const held = system == null ? null : kindIn(system, stored);
+		fillMenu(
+			select,
+			kinds.map((kind) => ({ value: kind === held ? stored : kind.id, text: kind.name })),
+			stored,
+			system !== undefined,
+		);
+		if (system === undefined) say(null);
+		else if (system === null) say(missingSystem(id, folder));
+		else say(stored !== '' && held === null ? missingKind(system, stored) : null);
+	});
+}
+
+/** A template's text, held so it is read back when the pane lets go of it. */
+export interface TemplateField {
+	input: HTMLTextAreaElement;
+	record: Record<string, unknown>;
+	key: string;
+}
+
+/** Read the template back into its config, reporting whether it changed. */
+export function commitTemplate(field: TemplateField | null): boolean {
+	if (field === null || !field.input.isConnected) return false;
+	const { input, record, key } = field;
+	const held = typeof record[key] === 'string' ? record[key] : '';
+	const next = input.value.trim() === '' ? '' : input.value;
+	if (next === held) return false;
+	if (next === '') delete record[key];
+	else record[key] = next;
+	return true;
+}
+
+/** **Text of a picked record**: what goes under its fields. */
+export function renderTemplateField(
+	form: HTMLElement,
+	{ layout, config, field, token }: PickingField,
+	context: CompendiumFieldContext,
+): TemplateField {
+	const record = config as unknown as Record<string, unknown>;
+	const held = record[field.key];
+	let input!: HTMLTextAreaElement;
+	new Setting(form)
+		.setName(field.label)
+		.setDesc(field.description)
+		.setClass('sheetsmith-template-field')
+		.addTextArea((area) => {
+			input = area.inputEl;
+			area.setValue(typeof held === 'string' ? held : '');
+			area.setPlaceholder('Every long text of the entry, in order.');
+			bindFitToContent(input);
+			input.dataset.sheetsmithFocus = token;
+		});
+	const drawn: TemplateField = { input, record, key: field.key };
+	const report = reportEl(form);
+	let refill = (): void => undefined;
+	input.addEventListener('change', () => {
+		if (!commitTemplate(drawn)) return;
+		context.persist();
+		refill();
+	});
+	pickingList(layout, config, context.reading)?.follow(report, ({ kind }) => {
+		refill = () => {
+			if (kind == null) {
+				report.empty();
+				return;
+			}
+			fillReport(report, missingTemplateFields(kind, input.value));
+			report.createDiv({
+				cls: 'setting-item-description',
+				text: `${kind.name} has ${kind.fields.map(({ id }) => `{${id}}`).join(', ')}.`,
+			});
+		};
+		refill();
+	});
+	return drawn;
+}
+
+/** The count of entries carrying a modifier this list cannot take, under its fields. */
+export function followModifierCount(
+	into: HTMLElement,
+	fields: readonly PickedField[],
+	picking: PickingList,
+): void {
+	const line = into.createDiv();
+	picking.follow(line, ({ kind, entries }) => {
+		line.empty();
+		const said = kind == null ? null : modifierCount(kind, entries, fields);
+		if (said !== null) line.createDiv({ cls: 'sheetsmith-field-error', text: said });
+	});
 }

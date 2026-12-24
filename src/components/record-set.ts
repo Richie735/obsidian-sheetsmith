@@ -111,7 +111,7 @@ import {
 } from '../types';
 import { levelCount, levelIndex, levelName, levelOf, parseLevel } from './level-ring';
 import {
-	countOf,
+	AddedRecord,
 	editRecords,
 	fieldLabel,
 	fieldType,
@@ -153,6 +153,7 @@ import {
 
 export type { RecordEntry, RecordField } from './record-fields';
 import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
+import { PickedField, reservedKeyProblem } from './picked-record';
 import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
 import {
 	drawSortControl,
@@ -178,7 +179,7 @@ import {
 import { flagText, isFlagSet } from './stored-flag';
 import { element } from '../ui/element';
 import { drawSelectFace } from '../ui/select-face';
-import { nounInSentence } from '../ui/noun-in-sentence';
+import { countOf, nounInSentence } from '../ui/noun-in-sentence';
 import { showPopover } from '../ui/popover';
 import { revealWhenTruncated } from '../ui/truncation';
 
@@ -252,7 +253,6 @@ let awaitingKeyEdit: {
 export interface RecordSetConfig extends ComponentConfig {
 	type: 'record-set';
 	recordName?: string;
-	fields?: RecordField[];
 	hideLabel?: boolean;
 	/**
 	 * Off unless asked for, and drawn only where there is something to name: a
@@ -267,6 +267,15 @@ export interface RecordSetConfig extends ComponentConfig {
 	 * line saying why rather than failing `read`.
 	 */
 	groupBy?: string;
+	/**
+	 * The kind of compendium entry **From compendium** offers here, by id. While
+	 * it is set no field may be keyed `Compendium entry`, whether or not the
+	 * layout still names a system (`docs/features/compendium.md`, **Q8**).
+	 */
+	compendiumKind?: string;
+	/** A picked record's text, with `{field}` for each of the entry's values. */
+	compendiumBody?: string;
+	fields?: PickedField[];
 }
 
 export interface RecordSetData extends RecordList {
@@ -283,7 +292,7 @@ export interface RecordSetData extends RecordList {
 	 */
 	records: Record<number, Partial<RecordEntry>>;
 	/** Records to append, in order. */
-	added?: readonly { name: string }[];
+	added?: readonly AddedRecord[];
 	/** Positions to remove, as read. */
 	removed?: readonly number[];
 }
@@ -392,6 +401,9 @@ function configError(config: RecordSetConfig): string | null {
 		if (problem !== null) {
 			return `The field "${key}" ${problem}. Rename it under Fields in the layout editor.`;
 		}
+		// Only while a kind is named: a list that picks nothing may use the key.
+		const reserved = kindOf(config) === '' ? null : reservedKeyProblem(key);
+		if (reserved !== null) return reserved;
 		if (seen.has(key.toLowerCase())) {
 			return `Two fields are both called "${key}".`;
 		}
@@ -428,6 +440,11 @@ function configError(config: RecordSetConfig): string | null {
 		}
 	}
 	return null;
+}
+
+/** The kind of compendium entry this list picks, or `''` where it picks none. */
+function kindOf(config: RecordSetConfig): string {
+	return typeof config.compendiumKind === 'string' ? config.compendiumKind.trim() : '';
 }
 
 /**
@@ -476,7 +493,7 @@ function groupingOf(
  */
 export function groupReading(
 	field: RecordField,
-	entry: Record<string, string>,
+	entry: Readonly<Record<string, string>>,
 	error: string | null,
 ): GroupReading | null {
 	if (error !== null) return null;
@@ -752,6 +769,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				// Table draws every column on every row, so the editor reports a
 				// condition there instead of offering the input.
 				visibleWhen: true,
+				// What fills a field when a player picks an entry, and which toggle a
+				// picked "while on" modifier reads. Only this component picks.
+				compendium: true,
 				// The strip is the component's, and a per-field hide would leave a
 				// ring unnamed, which is what the strip is for. The *key* is still
 				// read and still round-trips.
@@ -783,6 +803,20 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			label: 'Group by',
 			description:
 				'The key of a level, number or text field to group the records by, each group under a heading that collapses. A blank number or level joins the 0 group, and a blank text value goes under "Other". Leave this blank for one ungrouped list.',
+		},
+		{
+			key: 'compendiumKind',
+			kind: 'compendium-kind',
+			label: 'Pick from compendium',
+			description:
+				'What this list\'s "From compendium" button offers, such as spells. Leave this blank for a list that is only typed by hand.',
+		},
+		{
+			key: 'compendiumBody',
+			kind: 'template',
+			label: 'Text of a picked record',
+			description:
+				"Markdown written under a picked record's fields. A name in braces, such as {text}, is replaced by the entry's value, and a line whose value is missing is left out. Changing this changes no record already picked.",
 		},
 		{
 			key: 'hideLabel',
@@ -1166,7 +1200,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		 * never landed cannot leave it armed.
 		 */
 		const landing =
-			awaitingAdd?.id === config.id && records.length > awaitingAdd.held;
+			context.unseen !== true &&
+			awaitingAdd?.id === config.id &&
+			records.length > awaitingAdd.held;
 		/** The position the new record was appended at, which is where it still is. */
 		const landedAt = landing && awaitingAdd !== null ? awaitingAdd.held : -1;
 		if (landing) awaitingAdd = null;
@@ -1672,6 +1708,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				panelKey: `${config.id}:sort`,
 				columns: sortColumns,
 				keys: sortKeys,
+				unseen: context.unseen,
 				unsorted: "Not sorted. Records keep the note's order.",
 				onChange: (next) => {
 					sortKeys = next;
@@ -1728,7 +1765,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			field?.select();
 		}
 
-		if (awaitingKeyEdit?.id === config.id && groupField !== null) {
+		if (context.unseen !== true && awaitingKeyEdit?.id === config.id && groupField !== null) {
 			const wanted = awaitingKeyEdit;
 			const edited = records[wanted.at];
 			if (
@@ -1752,7 +1789,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			heldKey === null
 				? undefined
 				: [...recordElements].find(([at]) => recordKey(at) === heldKey)?.[1];
-		if (heldRow !== undefined) holdEntry({ entry: heldRow, release: releaseHeld });
+		if (heldRow !== undefined && context.unseen !== true) holdEntry({ entry: heldRow, release: releaseHeld });
 		// What a commit before this render left: where its record went (D10), or
 		// a release's sentence (D11). Said once the region is in the tree.
 		sayCarried(context, status, sorting, 'record', records.length, (key) =>
@@ -1876,8 +1913,9 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			const row = element('div', 'sheetsmith-record', into);
 			recordElements.set(at, row);
 			// Its stored identity, which focus follows across a re-sort (D10).
-			// Only while sorted, so an unsorted list's markup is today's.
-			if (sortKeys.length > 0) stampFocusKey(row, recordKey(at));
+			// Only while sorted, so an unsorted list's markup is today's, or on a
+			// copy nobody sees, which finds a record by it.
+			if (sortKeys.length > 0 || context.unseen === true) stampFocusKey(row, recordKey(at));
 			// The place a compare marks this record by: its position in the data
 			// this render was handed (`docs/features/snapshot-compare.md`).
 			stampComparePart(row, String(at));

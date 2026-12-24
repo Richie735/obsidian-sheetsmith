@@ -2562,6 +2562,16 @@ describe('adding and deleting a record', () => {
 		expect(fields[fields.length - 1]?.value).toBe('Feature');
 	});
 
+	it('keeps the landing for the live list where a copy nobody sees is drawn first', () => {
+		const changes: RecordSetData[] = [];
+		addButton(render({}, BODY, { onChange: (data) => changes.push(data) })).click();
+		const written = recordSet.write(changes[0] as RecordSetData, BODY, config);
+		const copy = render({}, written, { unseen: true });
+		expect(copy.contains(document.activeElement)).toBe(false);
+		const after = render({}, written);
+		expect(document.activeElement).toBe(nameFields(after).at(-1));
+	});
+
 	it('lands focus in the list that was pressed, not the one that draws first', () => {
 		/*
 		 * **The defect a bare flag had.** The view draws every component in one
@@ -7019,6 +7029,29 @@ describe('groups', () => {
 			expect(wizard.contains(landed)).toBe(true);
 			// The record's open state is its position's, and the position is unchanged.
 			expect(state.open.has(1)).toBe(true);
+		});
+
+		it('keeps the landing for the live list where a copy nobody sees is drawn first', () => {
+			const host = document.body.createDiv();
+			let body = FEATURES;
+			const draw = (into: HTMLElement, more: Partial<RenderContext<RecordSetData>>): void =>
+				recordSet.render(into, GROUPED, readData(body, GROUPED), {
+					...context,
+					onChange: (data) => {
+						body = recordSet.write(data, body, GROUPED);
+						draw(document.body.createDiv(), { unseen: true });
+						draw(host, {});
+					},
+					...more,
+				});
+			draw(host, {});
+			const target = select(host, 1);
+			target.focus();
+			target.value = '2';
+			target.dispatchEvent(new Event('change'));
+			const landed = document.activeElement as HTMLSelectElement;
+			expect(host.contains(landed)).toBe(true);
+			expect(landed.getAttribute('aria-label')).toBe('Second Wind Class');
 		});
 
 		it('moves a record typed into a number key to a new group, and back', () => {

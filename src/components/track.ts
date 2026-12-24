@@ -2080,6 +2080,7 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 		 * find stale.
 		 */
 		const landingKey =
+			context.unseen !== true &&
 			awaitingAdd?.id === config.id &&
 			data?.values[awaitingAdd.key] !== undefined
 				? awaitingAdd.key

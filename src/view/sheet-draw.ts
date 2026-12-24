@@ -71,8 +71,8 @@ export interface SheetDrawOptions {
 	layout: Layout;
 	link: LinkContext;
 	renderMarkdown: RenderMarkdown;
-	headlineFit: HeadlineFit;
-	posture: ReaderPosture;
+	headlineFit: Pick<HeadlineFit, 'watch'>;
+	posture: Pick<ReaderPosture, 'contextFor'>;
 	context: HostContext;
 	/**
 	 * How the host writes a promoted definition into the layout file (SPEC §8).
@@ -88,6 +88,11 @@ export interface SheetDrawOptions {
 	 * sheet draws). Absent everywhere else, and the grid draws what computes.
 	 */
 	draw?: { components: ComponentConfig[]; entries: readonly GridComponent[] };
+	/**
+	 * The components as already read from `note`, one of them holding other data:
+	 * a trial's (`sheet-trial.ts`). Absent, they are read here.
+	 */
+	read?: readonly PreparedComponent[];
 }
 
 export interface DrawnSheet {
@@ -104,7 +109,7 @@ export interface DrawnSheet {
  * return what a host acting on the sheet needs from the draw.
  */
 export function drawSheetGrid(root: HTMLElement, options: SheetDrawOptions): DrawnSheet {
-	const { note, layout, link, renderMarkdown, headlineFit, posture, context, promote, draw } = options;
+	const { note, layout, link, renderMarkdown, headlineFit, posture, context, promote, draw, read } = options;
 
 	const grid = root.createDiv('sheetsmith-grid');
 	grid.style.setProperty('--sheetsmith-columns', String(layout.columns ?? DEFAULT_COLUMNS));
@@ -117,7 +122,7 @@ export function drawSheetGrid(root: HTMLElement, options: SheetDrawOptions): Dra
 	// cells out in DOM order.
 	const walk = walkLayout(layout.components);
 
-	const { prepared, library, env, modifiers, marked } = computeSheet(note, layout, walk, promote);
+	const { prepared, library, env, modifiers, marked } = computeSheet(note, layout, walk, promote, read);
 
 	// A compare draws today's tree over the frozen sheet's numbers; every other
 	// draw draws exactly what it computed.
@@ -170,8 +175,9 @@ export function computeSheet(
 	layout: Layout,
 	walk: readonly WalkEntry[] = walkLayout(layout.components),
 	promote?: (name: string, effect: TypedEffect) => Promise<PromoteResult>,
+	read: readonly PreparedComponent[] = readComponents(note, walk),
 ): {
-	prepared: PreparedComponent[];
+	prepared: readonly PreparedComponent[];
 	library: FunctionLibrary;
 	env: FormulaEnv;
 	modifiers: ModifierContext;
@@ -183,7 +189,7 @@ export function computeSheet(
 	// before the first card draws. A component that failed to read publishes
 	// nothing, which makes formulas depending on it report an unknown name
 	// rather than compute from a blank.
-	const prepared: PreparedComponent[] = readComponents(note, walk);
+	const prepared = read;
 
 	// The layout's own arithmetic (SPEC §5). Definitions that failed to parse
 	// are left out and reported in the layout editor, where they can be fixed;

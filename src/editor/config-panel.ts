@@ -138,7 +138,15 @@ import {
 	ModifierGroupsField,
 	renderModifierGroups,
 } from './modifier-groups-field';
-import { renderCompendiumSettings } from './compendium-field';
+import {
+	commitTemplate,
+	CompendiumFieldContext,
+	pickingList,
+	renderCompendiumSettings,
+	renderKindField,
+	renderTemplateField,
+	TemplateField,
+} from './compendium-field';
 import { CompendiumReading } from './compendium-reading';
 import { commitLineList, LineListField } from './line-list-field';
 import { DEFAULT_COLUMNS, labelTaken, Layout } from '../parse/layout';
@@ -395,8 +403,9 @@ export class ConfigPanel {
 	/** The bonus type list, read back on close for the same reason again. */
 	private modifierTypes: ModifierTypesField | null = null;
 	private modifierGroups: ModifierGroupsField | null = null;
-	/** The compendium's names, for the same reason. */
+	/** The compendium's names, and a picked record's text, for the same reason. */
 	private compendiumNames: LineListField | null = null;
+	private template: TemplateField | null = null;
 	/**
 	 * The modifier definitions field the last render drew, so a scan landing
 	 * refills its report without rebuilding the pane. Null while the panel
@@ -470,13 +479,25 @@ export class ConfigPanel {
 		const typesChanged = commitModifierTypes(this.modifierTypes);
 		const groupsChanged = commitModifierGroups(this.modifierGroups);
 		const namesChanged = commitLineList(this.compendiumNames);
+		const templateChanged = commitTemplate(this.template);
 		return (
 			triggersChanged ||
 			functionsChanged ||
 			typesChanged ||
 			groupsChanged ||
-			namesChanged
+			namesChanged ||
+			templateChanged
 		);
+	}
+
+	/** What the compendium's fields commit through and read from. */
+	private compendiumContext(): CompendiumFieldContext {
+		return {
+			persist: () => this.host.persist(),
+			redraw: () => this.host.redraw(),
+			errors: this.host.errors,
+			reading: this.host.compendium,
+		};
 	}
 
 	/**
@@ -707,12 +728,7 @@ export class ConfigPanel {
 		);
 		// After the bonus types and the groups, since its names match a
 		// compendium's modifiers to what those two and the components name.
-		this.compendiumNames = renderCompendiumSettings(form, layout, {
-			persist: () => this.host.persist(),
-			redraw: () => this.host.redraw(),
-			errors: this.host.errors,
-			reading: this.host.compendium,
-		});
+		this.compendiumNames = renderCompendiumSettings(form, layout, this.compendiumContext());
 		// And below the types, because a definition names one of them: the reader
 		// meets the vocabulary before the changes written in it. The accepting
 		// targets come through the shared assembly, which is where the "with no
@@ -1198,8 +1214,19 @@ export class ConfigPanel {
 			...(field.shortLabel === undefined ? {} : { short: true }),
 			...(typeof field.shortLabel === 'object' ? { shortAlso: field.shortLabel.also } : {}),
 		});
+		/** How this component's records are filled from a compendium, where they are. */
+		const picking = pickingList(layout, config, this.host.compendium);
 		let currentGroup: string | undefined;
 		for (const field of definition.configFields) {
+			// Neither is drawn while the layout names no compendium and this
+			// component no kind, and a picked record's text waits for a kind.
+			if (field.kind === 'compendium-kind' && picking === undefined) continue;
+			if (
+				field.kind === 'template' &&
+				(picking === undefined || (!picking.chosen && record[field.key] === undefined))
+			) {
+				continue;
+			}
 			if (
 				field.visibleWhen &&
 				!conditionMet(field.visibleWhen, definition.configFields, record)
@@ -1317,8 +1344,17 @@ export class ConfigPanel {
 						// `'columns'` field that declares it, and declares it as
 						// one fence per record (`types.ts`, `EntryAddress`).
 						field.addressesEntry,
+						picking,
 					);
 				}
+				continue;
+			}
+
+			if (field.kind === 'compendium-kind' || field.kind === 'template') {
+				const drawn = { layout, config, field, token: configToken(config.id, field.key) };
+				if (field.kind === 'template') {
+					this.template = renderTemplateField(form, drawn, this.compendiumContext());
+				} else renderKindField(form, drawn, this.compendiumContext());
 				continue;
 			}
 

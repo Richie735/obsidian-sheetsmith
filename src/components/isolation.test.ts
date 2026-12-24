@@ -138,6 +138,10 @@ const ALLOWED = [
 	// A width model with measured constants and unit tests is a second job in
 	// `record-set.ts`, and kept pure so it is tested without a DOM.
 	"import { fitTier } from './record-line-fit';",
+	// What a compendium entry becomes in a list of records, and the sentence for
+	// each thing left out: shared by Record set and the layout editor, whose
+	// reports and worked example read the rules a pick is written by.
+	"import { pickRecord } from './picked-record';",
 	"import { fitTier } from '../components/record-line-fit';",
 	// A fenced record's typed fields as data, and the controls that edit one:
 	// Record set's, moved out when Stat block became the second consumer, on

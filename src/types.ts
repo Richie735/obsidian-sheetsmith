@@ -451,7 +451,11 @@ export interface ConfigFieldSpec<
 	 * renders as a table of their own — 'entries' of the two columns the
 	 * field's own `entryColumns` names, 'track-rows' of those two plus a count
 	 * and a sense, 'rows' of { label, values? }, and 'columns' of typed column
-	 * definitions.
+	 * definitions. 'compendium-kind' is a menu of the kinds the layout's
+	 * compendium declares, and 'template' several lines of markdown holding a
+	 * kind's fields in braces; both are offered only while the layout names a
+	 * compendium or this component still names a kind
+	 * (`docs/features/compendium.md`).
 	 */
 	kind:
 		| 'text'
@@ -465,7 +469,9 @@ export interface ConfigFieldSpec<
 		| 'rows'
 		| 'columns'
 		| 'zones'
-		| 'groups';
+		| 'groups'
+		| 'compendium-kind'
+		| 'template';
 	/**
 	 * Help text shown under the field. Required: a field the layout editor
 	 * renders with no explanation is a field the author has to guess at, and
@@ -809,6 +815,13 @@ export interface ColumnOptionsSpec {
 	 * (`docs/features/conditional-field-visibility.md`).
 	 */
 	visibleWhen?: boolean;
+	/**
+	 * Whether an entry may be filled from a compendium field (`from`), and a
+	 * toggle be the switch a picked modifier reads (`whileOn`). Defaults to
+	 * false, on `placement`'s precedent: only a component that picks records can
+	 * honour either (`docs/features/compendium.md`, **Config fields**).
+	 */
+	compendium?: boolean;
 	/**
 	 * What one entry of this list is called, and what holds one — "column" and
 	 * "row" by default, "field" and "record" for a Record set.
@@ -2543,6 +2556,13 @@ export interface ModifierContext {
 	 */
 	notable?(name: string): boolean;
 	/**
+	 * What a change could never be worked out from, in a branch taken today or
+	 * not: a name this sheet does not have, a call it cannot make, or the value it
+	 * changes. A sentence or a clause, or null. `own` is the names its record
+	 * answers before the sheet. Optional on `notable`'s terms.
+	 */
+	faultIn?(effect: TypedEffect, own: ReadonlySet<string>): string | null;
+	/**
 	 * Add one definition to the layout under `name`, then answer whether it landed
 	 * (SPEC §7).
 	 *
@@ -2847,6 +2867,128 @@ export interface EntryModifier {
 	applies: 'always' | 'while on';
 }
 
+/** A compendium entry as a component is handed one: plain data, and no file. */
+export interface PickedEntry {
+	/** `book/entry`, which is what the record stores. */
+	tie: string;
+	name: string;
+	/** By field id. A field the entry says nothing for is absent. */
+	values: ReadonlyMap<string, EntryValue>;
+	/** In this layout's names, since `names` is the layout's to translate by. */
+	modifiers: readonly EntryModifier[];
+}
+
+/** What a pick reads an entry against: its kind, and this layout's own names. */
+export interface PickSource {
+	kind: CompendiumKind;
+	/** The compendium's names this layout spells differently. */
+	names: ReadonlyMap<string, string>;
+}
+
+/** An entry turned into a record, with everything a reader is told about it. */
+export interface PickedRecord {
+	tie: string;
+	name: string;
+	/** What the fence holds, by field key, in the layout's order. */
+	fields: Readonly<Record<string, string>>;
+	body: string;
+	/** The same fields as a preview reads them: the sheet's words for each. */
+	shown: readonly { label: string; text: string }[];
+	/** A sentence for each thing left out, changed, or written to no effect. */
+	said: readonly string[];
+	/** `said` in the few words a row has room for, or null where it is empty. */
+	mark: string | null;
+}
+
+/** A field's or a value's word on the sheet. */
+export interface PickWord {
+	text: string;
+	/** Where the value comes among the field's own, where it has an order. */
+	order?: number;
+}
+
+/** An entry chosen to be added, and the record it becomes by itself. */
+export interface ChosenEntry {
+	entry: PickedEntry;
+	record: PickedRecord;
+}
+
+/** What a component asks for when a reader picks records for it. */
+export interface PickRequest {
+	/** The kind of entry it takes, by id. */
+	kind: string;
+	/** What one record is called, as the layout wrote it. */
+	noun: string;
+	/** The ties its records already hold, one per record. */
+	ties: readonly string[];
+	/** The names of its records that hold no tie, for a hint that an entry's name is there. */
+	names: readonly string[];
+	/** The record an entry becomes here. The preview and the write both use it. */
+	convert(entry: PickedEntry, source: PickSource): PickedRecord;
+	/**
+	 * What this list calls a compendium field, or a value of one, or null where
+	 * it fills nothing here and keeps the compendium's own word.
+	 */
+	word(field: string, value: EntryValue | undefined, source: PickSource): PickWord | null;
+	/**
+	 * The records these come to when they are added at once, each judged on the
+	 * sheet as the ones before it leave it. `record` is what the entry became alone.
+	 */
+	together(picks: readonly ChosenEntry[], source: PickSource): readonly PickedRecord[];
+	/** Append these records, in order, in one write. */
+	add(records: readonly PickedRecord[]): void;
+}
+
+/** What is known about the entry a record names, for its source line. */
+export type TieSource =
+	| { state: 'found'; title: string }
+	/** Every entry that replaced it, as `Name (Book)`, and none where none did. */
+	| { state: 'gone'; system: string; replacedBy: readonly string[] }
+	| { state: 'no system'; system: string };
+
+/**
+ * Picking records from a compendium (`docs/features/compendium.md`, **Who asks
+ * and who answers**). Absent where the layout names no system, or where there is
+ * no vault to read one from.
+ */
+export interface CompendiumContext {
+	/** Open the picker for this list. */
+	pick(request: PickRequest): void;
+	/** What the compendium knows of a record's tie. Reads it the first time. */
+	source(tie: string): Promise<TieSource>;
+	/** A copy of this sheet, for the component with this id to try a record on. */
+	trial(id: string): SheetTrial;
+}
+
+/**
+ * A copy of the sheet as it is drawn now, that nobody sees
+ * (`docs/features/compendium.md`, **Q7**). What a pick would come to is worked
+ * out on it and never on the live sheet, whose answers depend on what it has
+ * been asked already.
+ */
+export interface SheetTrial extends SheetReaders {
+	/**
+	 * The sheet's words for every value drawn as `?` where the component holds
+	 * `data` and not where it holds `without`. **Draws the sheet**, so a caller
+	 * with many to ask about lets a frame through between them.
+	 */
+	stoppedBy(data: unknown, without: unknown): readonly string[];
+	/** A trial of the same sheet where the component holds `data` from the start. **Draws the sheet.** */
+	holding(data: unknown): SheetTrial;
+	/**
+	 * The same sheet where the component holds `data`, worked out and not drawn,
+	 * so its values are asked in no particular order: enough to accept an answer
+	 * by, and never to refuse one.
+	 */
+	worked(data: unknown): SheetReaders;
+}
+
+/** What a sheet answers a component's formulas with. */
+export type SheetReaders = Pick<
+	RenderContext,
+	'resolveField' | 'resolveExpression' | 'explainExpression' | 'modifiers'
+>;
+
 /** What render is given beyond the data itself. */
 export interface RenderContext<TData = unknown> {
 	resolved: ResolvedValues;
@@ -3024,6 +3166,25 @@ export interface RenderContext<TData = unknown> {
 	 * offered first, as the layout editor offers them on **Only where**.
 	 */
 	suggestFormula?: (input: HTMLInputElement, owner: string) => void;
+	/**
+	 * Picking records from the compendium the layout names, and saying where a
+	 * picked one came from.
+	 *
+	 * Optional on `suggestText`'s terms: a component draws neither the button nor
+	 * the source line without it, which is what the canvas, a snapshot, a compare
+	 * and a layout naming no system want.
+	 */
+	compendium?: CompendiumContext;
+	/**
+	 * True where nobody will ever see this draw: a copy of a sheet drawn to learn
+	 * what it would show (`view/sheet-trial.ts`), while the sheet itself stands.
+	 *
+	 * **A component that keeps something waiting for its next draw must leave it
+	 * waiting here**: a field to focus after **Add**, an open panel to take over,
+	 * a hold to watch. That state is the module's and is matched by id, so a copy
+	 * of the same component would otherwise take what the live one is owed.
+	 */
+	unseen?: boolean;
 	/**
 	 * Draw this component's `children` into an element of its own choosing
 	 * (SPEC §4.2).

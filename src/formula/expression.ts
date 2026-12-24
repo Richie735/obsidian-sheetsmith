@@ -522,20 +522,73 @@ function asBoolean(value: Value, context: string): boolean {
 	return value;
 }
 
+/*
+ * **What the text of a call or a name can be wrong about, said once.** The
+ * evaluator throws these for the branch it takes, and `every-branch.ts` asks
+ * them of every branch, so one mistake has one sentence and one rule wherever it
+ * sits.
+ */
+
+/** Why this call cannot run whatever its arguments come to, or null where it can. */
+export function callProblem(
+	name: string,
+	args: readonly Expression[],
+	library: FunctionLibrary,
+): string | null {
+	const count = args.length;
+	if (name === 'if') return count === 3 ? null : 'if() takes a condition and two results.';
+	const aggregate = AGGREGATES.get(name);
+	if (aggregate !== undefined) {
+		if (count < aggregate.least || count > aggregate.least + 1) return aggregate.wrongCount;
+		const table = args[0];
+		if (table?.kind === 'name' && !table.name.includes('.')) return null;
+		return name === 'sum'
+			? 'sum() names a table first, then what to add up: sum(inventory, Weight).'
+			: 'count() names a table first: count(inventory).';
+	}
+	const defined = library.get(name);
+	if (defined !== undefined) {
+		const { length } = defined.params;
+		return count === length
+			? null
+			: `${name}() takes ${length} argument${length === 1 ? '' : 's'}, got ${count}.`;
+	}
+	const builtin = BUILTINS.get(name);
+	if (builtin === undefined) return `Unknown function "${name}".`;
+	if (builtin.arity === null) return count === 0 ? `${name}() needs at least one argument.` : null;
+	return count === builtin.arity
+		? null
+		: `${name}() takes ${builtin.arity} argument${builtin.arity === 1 ? '' : 's'}.`;
+}
+
+/** Why a name no scope answers is not a value, or null where the layout defines it as one. */
+export function valueProblem(name: string, library: FunctionLibrary): string | null {
+	const defined = library.get(name);
+	if (defined === undefined) return `Unknown name "${name}".`;
+	// The name is defined, just not as a value. Saying it is unknown would send
+	// the reader looking for a typo that is not there.
+	return defined.params.length === 0
+		? null
+		: `"${name}" is a function the layout defines; call it as ${name}(${defined.params.join(', ')}).`;
+}
+
+/** What `self` says in a formula with no rows of its own. */
+export function noSelfProblem(caller: string): string {
+	return `"self" names the rows of the component whose own formula this is, and this formula is not one of a component's rows or its own reading — so ${caller}(self, …) names nothing here.`;
+}
+
+/** What a function that needs its own result says. */
+export function ownResultProblem(name: string): string {
+	return `Function "${name}" is defined in terms of itself.`;
+}
+
+function refuse(problem: string | null): void {
+	if (problem !== null) throw new FormulaError(problem);
+}
+
 function callBuiltin(name: string, args: Value[]): Value {
 	const builtin = BUILTINS.get(name);
 	if (!builtin) throw new FormulaError(`Unknown function "${name}".`);
-	// Arity before coercion, so calling floor() with nothing says so rather
-	// than complaining about a missing argument's type.
-	if (builtin.arity === null) {
-		if (args.length === 0) {
-			throw new FormulaError(`${name}() needs at least one argument.`);
-		}
-	} else if (args.length !== builtin.arity) {
-		throw new FormulaError(
-			`${name}() takes ${builtin.arity} argument${builtin.arity === 1 ? '' : 's'}.`,
-		);
-	}
 	return builtin.apply(args.map((arg) => asNumber(arg, `${name}()`)));
 }
 
@@ -552,17 +605,12 @@ function callDefined(
 	rt: Runtime,
 ): Value {
 	const { name, params } = definition;
-	if (args.length !== params.length) {
-		throw new FormulaError(
-			`${name}() takes ${params.length} argument${params.length === 1 ? '' : 's'}, got ${args.length}.`,
-		);
-	}
 	if (rt.active.has(name)) {
 		// SPEC §5 wants cycles caught when the layout is saved. This is the
 		// runtime floor under that: a function needing its own result reports
 		// it, rather than recursing until the stack goes and takes the app
 		// with it. Mutual recursion is caught by the same set.
-		throw new FormulaError(`Function "${name}" is defined in terms of itself.`);
+		throw new FormulaError(ownResultProblem(name));
 	}
 	const frame = new Map<string, Value>();
 	params.forEach((param, index) => frame.set(param, args[index] as Value));
@@ -643,9 +691,7 @@ function readSelf(
 	caller: string,
 ): { rows: readonly RowValues[] } | { error: string } {
 	if (rt.self === undefined) {
-		return {
-			error: `"self" names the rows of the component whose own formula this is, and this formula is not one of a component's rows or its own reading — so ${caller}(self, …) names nothing here.`,
-		};
+		return { error: noSelfProblem(caller) };
 	}
 	const { id, build } = rt.self;
 	if (rt.selfGuard.has(id)) {
@@ -691,17 +737,8 @@ function evalAggregate(
 	scope: Scope,
 	rt: Runtime,
 ): Value {
-	if (args.length < shape.least || args.length > shape.least + 1) {
-		throw new FormulaError(shape.wrongCount);
-	}
-	const table = args[0] as Node;
-	if (table.kind !== 'name' || table.name.includes('.')) {
-		throw new FormulaError(
-			name === 'sum'
-				? 'sum() names a table first, then what to add up: sum(inventory, Weight).'
-				: 'count() names a table first: count(inventory).',
-		);
-	}
+	refuse(callProblem(name, args, rt.library));
+	const table = args[0] as Extract<Node, { kind: 'name' }>;
 	const found =
 		table.name === SELF_KEYWORD ? readSelf(rt, name) : rt.rows(table.name, name);
 	if ('error' in found) throw new FormulaError(found.error);
@@ -771,25 +808,14 @@ function evalNode(node: Node, scope: Scope, rt: Runtime): Value {
 			// A function taking no arguments is a named value, and reads as
 			// one: `prof`, not `prof()`. It answers last, so a component whose
 			// id collides with a function name keeps its own meaning.
-			const definition = rt.library.get(node.name);
-			if (definition) {
-				if (definition.params.length === 0) return callDefined(definition, [], rt);
-				// The name is defined, just not as a value. Saying it is
-				// unknown would send the reader looking for a typo that is
-				// not there.
-				throw new FormulaError(
-					`"${node.name}" is a function the layout defines; call it as ${node.name}(${definition.params.join(', ')}).`,
-				);
-			}
-			throw new FormulaError(`Unknown name "${node.name}".`);
+			refuse(valueProblem(node.name, rt.library));
+			return callDefined(rt.library.get(node.name) as FunctionDefinition, [], rt);
 		}
 		case 'call': {
 			// if() is lazy: only the taken branch is evaluated, so a guard
 			// like if(prof > 0, 10 / prof, 0) never divides by zero.
 			if (node.name === 'if') {
-				if (node.args.length !== 3) {
-					throw new FormulaError('if() takes a condition and two results.');
-				}
+				refuse(callProblem('if', node.args, rt.library));
 				const condition = asBoolean(
 					evalNode(node.args[0] as Node, scope, rt),
 					'if() condition',
@@ -803,6 +829,9 @@ function evalNode(node: Node, scope: Scope, rt: Runtime): Value {
 				return evalAggregate(node.name, aggregate, node.args, scope, rt);
 			}
 			const args = node.args.map((arg) => evalNode(arg, scope, rt));
+			// The count before coercion, so calling floor() with nothing says so
+			// rather than complaining about a missing argument's type.
+			refuse(callProblem(node.name, node.args, rt.library));
 			// The layout's own functions cannot be named after a builtin, so
 			// which is consulted first decides nothing but the error message.
 			const definition = rt.library.get(node.name);
