@@ -1,6 +1,6 @@
 # Compendium
 
-Status: agreed (the full design, approved by the owner on 2026-12-23, not the smallest version)
+Status: shipped (the full design, approved by the owner on 2026-12-23, not the smallest version)
 Board card: a player picks spells, feats, items and abilities from a compendium
 kept in the vault, instead of typing each record by hand. This is run 1 of 4: the
 file format, the field mapping and the picker for Record sets. The four runs ship
@@ -1152,191 +1152,199 @@ In the settings tab, a row after **Character folder**:
 
 ### Held by tests
 
-- [ ] `compendium.test.ts` parses the four example files in this document, extracted
+- [x] `compendium.test.ts` parses the four example files in this document, extracted
       from it, and finds 10 entries, 3 books and no problem.
-- [ ] `compendium.test.ts`: one unparseable file, one entry with no id, one wrong value
+- [x] `compendium.test.ts`: one unparseable file, one entry with no id, one wrong value
       and one bad modifier each lose only themselves, and each names its file and fix.
-- [ ] `compendium.test.ts`: an undeclared field, a duplicate id, a disagreeing book
+- [x] `compendium.test.ts`: an undeclared field, a duplicate id, a disagreeing book
       name, a `replaces` loop and a `replaces` naming an entry its present book lacks
       are each reported.
-- [ ] `compendium.test.ts`: the example without `core-rules.json` reports no problem.
+- [x] `compendium.test.ts`: the example without `core-rules.json` reports no problem.
       `core-rules/ember-lash` leads to Cinder lash and `core-rules/lantern-ward` to the
       revised Lantern ward.
-- [ ] `record-set.test.ts` holds each source line, two replacements included, and
+- [x] `record-set.test.ts` holds each source line, two replacements included, and
       `compendium-picker.test.ts` the mark for an absent book.
-- [ ] `compendium.test.ts`: `core-revised/lantern-ward` replaces by id, `cinder-lash`
+- [x] `compendium.test.ts`: `core-revised/lantern-ward` replaces by id, `cinder-lash`
       and `long-tide-step` by `replaces`, a chain shows only its last entry, and two
       unrelated books sharing a name both show.
-- [ ] `compendium.test.ts`: `core-rules/tide-step` leads to both of its replacements. With a
+- [x] `compendium.test.ts`: `core-rules/tide-step` leads to both of its replacements. With a
       third book replacing one of them, it leads to that branch's last entry and the other
       branch's. A chain that parts and meets again names its last entry once.
-- [ ] `compendium-picker.test.ts`: with two replacements both rows show and the old one is
+- [x] `compendium-picker.test.ts`: with two replacements both rows show and the old one is
       behind the switch. "Replaced by" is held for one, two and three. "On the sheet as" is
       held for one entry replacing one, replacing two that are on the sheet, and with the
       entry itself there too.
-- [ ] `compendium-picker.test.ts`: an entry on the sheet once, or more than once, has its name
+- [x] `compendium-picker.test.ts`: an entry on the sheet once, or more than once, has its name
       marked as muted and can be chosen. `styles.test.ts` holds the muted color.
-- [ ] `compendium-picker.test.ts`: ticking each row of the warning table gives its words and
+- [x] `compendium-picker.test.ts`: ticking each row of the warning table gives its words and
       the warning icon, unticking puts them back, and "as Ember lash" keeps its words and its
       name. `styles.test.ts` holds that both ways of a line share one place.
-- [ ] `compendium-picker.test.ts`: the bar counts the rows on the sheet and the same-name
+- [x] `compendium-picker.test.ts`: the bar counts the rows on the sheet and the same-name
       rows, not replaced versions, and counts a chosen row a search hides.
-- [ ] `compendium-picker.test.ts`: "Same name" ignores case, outer spaces in either file and how
+- [x] `compendium-picker.test.ts`: "Same name" ignores case, outer spaces in either file and how
       an accent is encoded, tells an accented letter from a plain one, reads the same for
       two records, gives way to "On the sheet", and is not given by a record tied to another
       entry or to one that is gone. Opening and ticking leave the note's bytes as they were.
-- [ ] `compendium-picker.test.ts`: each tick writes the one live message once, the warning and
+- [x] `compendium-picker.test.ts`: each tick writes the one live message once, the warning and
       then the count. The checkbox is described by the same words before and after it, a stop
       between two lines and "1 modifier left out" among them, and no line is said twice.
-- [ ] `compendium.test.ts`: a name of spaces loses that entry, a name with `\n` or `\r\n`
+- [x] `compendium.test.ts`: a name of spaces loses that entry, a name with `\n` or `\r\n`
       reads with a space, and both are reported. The picked record's heading is one line.
-- [ ] `compendium.test.ts`: ids and fields named `__proto__` and `constructor` resolve
+- [x] `compendium.test.ts`: ids and fields named `__proto__` and `constructor` resolve
       to nothing inherited.
-- [ ] `picked-record.test.ts` holds every row of Q3's table, level 0 to the first name
+- [x] `picked-record.test.ts` holds every row of Q3's table, level 0 to the first name
       and a level named by text included, and the sentence for each value left out.
-- [ ] `picked-record.test.ts`: a wikilink and a line break are refused in every mapped
+- [x] `picked-record.test.ts`: a wikilink and a line break are refused in every mapped
       field type and in a modifier, and a wikilink in prose is kept.
-- [ ] `picked-record.test.ts` holds all five rows of Q7, each with its own sentence. "While on" with no switch never
+- [x] `picked-record.test.ts` holds all five rows of Q7, each with its own sentence. "While on" with no switch never
       produces a part without a condition.
-- [ ] `picked-record.test.ts`: an unknown name, function or list, and the value it changes, are refused
+- [x] `picked-record.test.ts`: an unknown name, function or list, and the value it changes, are refused
       in either branch of an `if()`, behind `&&` and `||`, and in the condition. `abilities.MIG.value`,
       a `mod.` name, a blank card, the record's own fields, and `sum()` and `count()` over a list
       with its own names are accepted. `every-branch.test.ts` holds the rule itself.
-- [ ] `picked-record.test.ts`: a wrong number of arguments, `mod.self`, `count(self)`, a function
+- [x] `picked-record.test.ts`: a wrong number of arguments, `mod.self`, `count(self)`, a function
       read as a value, and a function that reads the target or an unknown name are refused with
       one sentence, whether or not that branch is taken. `every-branch.test.ts`: that sentence
       is the evaluator's own.
-- [ ] `sheet-trial.test.ts`: a picked modifier is left out exactly when the same one typed adds a
+- [x] `sheet-trial.test.ts`: a picked modifier is left out exactly when the same one typed adds a
       `?` to the real view, on the 5e and PF2e starters and on two cards above and below the
       list. Asking puts no question to the sheet on screen, and calls none of its callbacks. A
       `?` that appears in a component as another goes away counts as new.
-- [ ] `sheet-trial.test.ts`: a pair that closes a loop, either way round, and three that do,
+- [x] `sheet-trial.test.ts`: a pair that closes a loop, either way round, and three that do,
       added at once, leave the note and the notice that adding them one after another leaves.
       So does an entry with a modifier after one with none, where the amount counts or totals
       the list or a computed field divides by what it changes. One entry, and any that carry
       no modifier and no formula maximum, draw no copy at Add.
-- [ ] `sheet-trial.test.ts`: the three things Q7 names as stricter are left out though typing them
+- [x] `sheet-trial.test.ts`: the three things Q7 names as stricter are left out though typing them
       adds no `?`, and the sentence names the values that would go, not their component.
-- [ ] `sheet-trial.test.ts`: into an empty list, an amount or a condition that divides by
+- [x] `sheet-trial.test.ts`: into an empty list, an amount or a condition that divides by
       `count(spells)` or `sum(spells, Level)` is written, as it is typed.
-- [ ] `sheet-trial.test.ts`: in a sorted Record set and a sorted Table, a change that turns the
+- [x] `sheet-trial.test.ts`: in a sorted Record set and a sorted Table, a change that turns the
       order round is not blamed for a `?` that moved with its entry, and is for a new one. In a
       grouped list that is not sorted, a new record's `?` is seen where another's stood.
-- [ ] `sheet-trial-quiet.test.ts`: over sheets holding every component, a trial starts no
+- [x] `sheet-trial-quiet.test.ts`: over sheets holding every component, a trial starts no
       picture load, reads nothing from the vault, renders no markdown, leaves no timer,
       observer or listener, announces nothing, writes nothing and takes no focus. It draws the
       errors and the `?` marks the sheet draws, and asks for values in the sheet's own order
       under a sort, a collapsed group and an open record. An open panel stays the live sheet's.
       Each component's own test holds that a landing after **Add** does too. No component
       module holds a collection or an object at its top level that is not listed as harmless.
-- [ ] `pool.test.ts`: a press on a pool leaves no window listener behind, released or canceled.
-- [ ] `picked-record.test.ts`: each of the row's five wordings, and the first with a count of the
+- [x] `pool.test.ts`: a press on a pool leaves no window listener behind, released or canceled.
+- [x] `picked-record.test.ts`: each of the row's five wordings, and the first with a count of the
       rest. `compendium-picker.test.ts`: the row says it, and a bare number takes its field's name.
-- [ ] `picked-record.test.ts`: a body with a line starting `## ` or `### `, inside a code
+- [x] `picked-record.test.ts`: a body with a line starting `## ` or `### `, inside a code
       block or not, or opening a `sheet` block, writes one record, and re-reading the note finds the same sections
       and records plus that one.
-- [ ] `picked-record.test.ts`: prose that opens a code block with backticks or tildes and
+- [x] `picked-record.test.ts`: prose that opens a code block with backticks or tildes and
       never closes it writes a body that ends outside one, and closed prose gains nothing.
-- [ ] `entry-template.test.ts`: a line with a missing value goes, no double blank line
+- [x] `entry-template.test.ts`: a line with a missing value goes, no double blank line
       is left, and unknown braces stay as text.
-- [ ] `translate-names.test.ts`: whole names on a dot boundary, `.value`, `.left`,
+- [x] `translate-names.test.ts`: whole names on a dot boundary, `.value`, `.left`,
       `mod.` and `@group`; `might` never touches `mighty`; per-row arguments and text
       that does not tokenize come back unchanged.
-- [ ] `record-set.test.ts` writes the three notes shown under Q1 byte for byte, the
+- [x] `record-set.test.ts` writes the three notes shown under Q1 byte for byte, the
       second by three picks and then the renames, new text, Rank and modifier it shows.
-- [ ] `record-set.test.ts`: ticking Active on the first gives the block shown under Q2,
+- [x] `record-set.test.ts`: ticking Active on the first gives the block shown under Q2,
       and the tie is read wherever its line sits.
-- [ ] `record-set.test.ts`: every field edit, rename, removal of a sibling and reset
+- [x] `record-set.test.ts`: every field edit, rename, removal of a sibling and reset
       leaves the tie's line byte-identical.
-- [ ] `record-set.test.ts`: a field keyed `compendium entry` is refused only while a kind
+- [x] `record-set.test.ts`: a field keyed `compendium entry` is refused only while a kind
       is named.
-- [ ] `record-set.test.ts`: plain **Add** writes today's bytes, with and without a kind.
-- [ ] A layout with no compendium keys round-trips byte for byte, its sheet's DOM equals
+- [x] `record-set.test.ts`: plain **Add** writes today's bytes, with and without a kind.
+- [x] A layout with no compendium keys round-trips byte for byte, its sheet's DOM equals
       the one drawn before this feature, and drawing and editing that sheet reads nothing
       in the compendium folder. Run over the three starters.
-- [ ] `compendium-field.test.ts`: with such a layout open, the **Layout** panel reads the
+- [x] `compendium-field.test.ts`: with such a layout open, the **Layout** panel reads the
       `system.json` files and no other compendium file.
-- [ ] `compare` marks nothing for a record that differs only in its tie, and a snapshot
+- [x] `compare` marks nothing for a record that differs only in its tie, and a snapshot
       draws neither the button nor the source line.
-- [ ] `compendiums.test.ts`: no read before first use, one read for two uses, and a
+- [x] `compendiums.test.ts`: no read before first use, one read for two uses, and a
       re-read of only the changed file after each of the four vault events.
-- [ ] `compendium-picker.test.ts`: with 34,000 entries no more than 100 rows are drawn
+- [x] `compendium-picker.test.ts`: with 34,000 entries no more than 100 rows are drawn
       before **Show 100 more**, whatever is typed.
-- [ ] `compendium-picker.test.ts`: search, each filter, both switches, every mark, each
+- [x] `compendium-picker.test.ts`: search, each filter, both switches, every mark, each
       empty and failed state, and choices surviving a change of filter.
-- [ ] `compendium-picker.test.ts`: a filter mapped to a level field lists the level's names
+- [x] `compendium-picker.test.ts`: a filter mapped to a level field lists the level's names
       in level order, and its rows say Spark and not 0. An unmapped one is unchanged.
-- [ ] `compendium-picker.test.ts`: the whole pick is made with keys alone and with clicks
+- [x] `compendium-picker.test.ts`: the whole pick is made with keys alone and with clicks
       alone. No handler listens for hover or drag.
-- [ ] `compendium-picker.test.ts` holds each row of the table of changes while the picker
+- [x] `compendium-picker.test.ts` holds each row of the table of changes while the picker
       is open: which write, to what text, and each notice.
-- [ ] `compendium-field.test.ts`: each row of Q8's table is reported and clears nothing. The
+- [x] `compendium-field.test.ts`: each row of Q8's table is reported and clears nothing. The
       new fields are absent where the layout names no system and the list no kind.
-- [ ] `compendium-context.test.ts`: with the layout's system removed, a
+- [x] `compendium-context.test.ts`: with the layout's system removed, a
       picked record keeps its bytes through an edit, opening it draws no source line and
       reads no compendium file, and the button is absent.
-- [ ] `record-set.test.ts`: in that state a field keyed `Compendium entry` is still refused
+- [x] `record-set.test.ts`: in that state a field keyed `Compendium entry` is still refused
       while `compendiumKind` is set, and allowed once it is cleared. `compendium-field.test.ts`:
       the fields and their report are drawn, and clearing works.
-- [ ] `switch-change.test.ts` runs every row of the switch table through the real sheet, on,
+- [x] `switch-change.test.ts` runs every row of the switch table through the real sheet, on,
       off and never set, so the warnings cannot drift from what happens.
-- [ ] `list-fields.test.ts`: renaming, removing and each type change of a ticked field asks
+- [x] `list-fields.test.ts`: renaming, removing and each type change of a ticked field asks
       with its exact text before anything is written. Cancel leaves the layout and the
       control as they were. An unticked field, and a change back to toggle, never ask.
-- [ ] `list-fields.test.ts`: unticking, or ticking another field, does not ask, and
+- [x] `list-fields.test.ts`: unticking, or ticking another field, does not ask, and
       `switch-change.test.ts` shows a picked record still working after it.
-- [ ] `json-apply.test.ts`: applying each of the three changes to a ticked field gives its
+- [x] `json-apply.test.ts`: applying each of the three changes to a ticked field gives its
       notice, and applying anything else gives none.
-- [ ] `id-rename.test.ts`: `names` follows a renamed component id in one undo step.
-- [ ] `contract.test.ts` covers the two new kinds and the `columnOptions` flag.
-- [ ] `npm test`, `npm run lint`, `npm run build` and `npm run docs:build` pass.
+- [x] `id-rename.test.ts`: `names` follows a renamed component id in one undo step.
+      `layout-editor.test.ts` holds the one step.
+- [x] `contract.test.ts` covers the two new kinds and the `columnOptions` flag.
+- [x] `npm test`, `npm run lint`, `npm run build` and `npm run docs:build` pass.
 
 ### Held by the harness
 
 Each in light and dark, and at phone width (380, `platform: 'phone'`):
 
 - [ ] `compendium-picker`: the list with every mark, two chosen, and the bar in view.
-- [ ] `compendium-picker-focused`, in light, dark and forced colors, at desktop width only: the
+      *Shows four of the five marks. "Same name on the sheet" is in `compendium-picker-again`.*
+- [x] `compendium-picker-focused`, in light, dark and forced colors, at desktop width only: the
       keyboard on a ticked row's checkbox, its outline in view.
-- [ ] `compendium-picker-preview`: Lantern ward open, showing its modifier and a value
+- [x] `compendium-picker-preview`: Lantern ward open, showing its modifier and a value
       left out.
-- [ ] `compendium-picker-several`: a row naming the first thing wrong and counting the rest,
+- [x] `compendium-picker-several`: a row naming the first thing wrong and counting the rest,
       and a bare number under its field's name.
 - [ ] `compendium-picker-again`, and in forced colors at desktop width: a muted row, a ticked
       one, a same-name one, one of each other row of the warning table, and the bar's count
       beside its button.
-- [ ] `compendium-picker-empty` and `compendium-picker-problems`.
-- [ ] `sheet-record-set-compendium`: the foot with both buttons and the sort button, and
+      *At phone width the list ends partway through Tide step, so its lines and the "On the
+      sheet, and as…" row are below the fold. The desktop view shows every row.*
+- [x] `compendium-picker-empty` and `compendium-picker-problems`.
+- [x] `sheet-record-set-compendium`: the foot with both buttons and the sort button, and
       an opened record with each of the source lines. At 380 nothing is clipped.
-- [ ] `editor-switch-warning`: the rename question over the editor.
+- [x] `editor-switch-warning`: the rename question over the editor.
 - [ ] `editor-compendium`: the Layout panel's section, and a Record set's fields with one
       report of each kind.
+      *Neither the report of "while on" modifiers with no switch nor the missing-system report
+      is in an editor view. `compendium-field.test.ts` holds the first.*
 - [ ] Every shot that existed before is unchanged, apart from the settings tab's new row and
       the editor views that show the Layout panel, where the new section moves down what
       follows it.
+      *The Layout row in the editor's tree also changed, and now ends "the modifier groups and
+      the compendium", so it shows in the other editor views.*
 
 ### Held by `npm run vault:check -- compendium`
 
-- [ ] Open the fixture and press **From compendium**. Search "lash", choose Cinder lash,
+- [x] Open the fixture and press **From compendium**. Search "lash", choose Cinder lash,
       choose Lantern ward, then Add. The note gains exactly two records, and the bytes
       before them are unchanged.
-- [ ] Turn on Active on the picked Lantern ward. Armor class rises by 3. Turn it off, and
+- [x] Turn on Active on the picked Lantern ward. Armor class rises by 3. Turn it off, and
       it returns.
-- [ ] In the layout editor, rename Active on Spells. The question appears. Cancel, and the
+- [x] In the layout editor, rename Active on Spells. The question appears. Cancel, and the
       layout file is byte-identical.
-- [ ] Pick Ward training three times and edit one. The other two keep their bytes.
-- [ ] Pick an entry, open the picker and tick it again: the words, the icon and the bar
+- [x] Pick Ward training three times and edit one. The other two keep their bytes.
+- [x] Pick an entry, open the picker and tick it again: the words, the icon and the bar
       change, the row's height does not. Type a record with an entry's name through **Add
       spell**, and its row says so. Opening and ticking leave the note byte-identical. The
       same by tapping, under mobile emulation.
-- [ ] The same pick by keyboard alone, and again under mobile emulation by tapping.
-- [ ] `core-rules.json` is taken away while the sheet is open. The record tied to
+- [x] The same pick by keyboard alone, and again under mobile emulation by tapping.
+- [x] `core-rules.json` is taken away while the sheet is open. The record tied to
       `core-rules/ember-lash` says Cinder lash replaced it, the one tied to
       `core-rules/tide-step` names both of its replacements, the picker reports no new
       problem, and the note does not change.
-- [ ] The folder holds a broken file. The good entries are offered and the problem is
+- [x] The folder holds a broken file. The good entries are offered and the problem is
       named.
-- [ ] A screenshot of the picker and an opened record in the four theme combinations.
+- [x] A screenshot of the picker and an opened record in the four theme combinations.
 
 ### Checked by the owner
 

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
 import { TEXT } from '../../src/en';
+import { entryFor, isReplaced } from '../../src/parse/compendium';
+import { systemOf } from '../../src/test/compendium-example';
 import { BLANK_SOURCE_LABEL, PASTE_SOURCE_LABEL, START_FROM_LABEL } from '../generate/blocks';
 import { RECIPE_EXAMPLES } from '../samples/recipes';
 
@@ -80,5 +82,22 @@ describe('the PF2e Bulk recipe', () => {
 		expect(section).toContain('The **Computed** column Load');
 		expect(section).toContain(`\`${load?.formula ?? ''}\``);
 		for (const name of bulk?.levels ?? []) expect(section).toContain(`\`${name}\``);
+	});
+});
+
+describe('the compendium page', () => {
+	it('shows files a reader can paste, which the plugin reads with nothing wrong', () => {
+		const files = [...page('compendium').matchAll(/```json\n([\s\S]*?)```/g)].map(([, text]) => text);
+		expect(files).toHaveLength(3);
+		const [system, book, homebrew] = files;
+		const read = systemOf({ 'system.json': system, 'core-rules.json': book, 'homebrew/my-table.json': homebrew });
+		expect(read.problems).toEqual([]);
+		expect(read.entries.map((entry) => entry.tie).sort()).toEqual([
+			'core-rules/ember-lash',
+			'core-rules/lantern-ward',
+			'my-table/slow-ember-lash',
+		]);
+		expect(entryFor(read, 'core-rules/lantern-ward')?.modifiers).toHaveLength(1);
+		expect(isReplaced(read, 'core-rules/ember-lash')).toBe(true);
 	});
 });

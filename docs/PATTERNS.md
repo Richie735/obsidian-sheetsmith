@@ -403,7 +403,7 @@ site/              the user documentation, built by VitePress and published to
                    the stub vitest uses: generate.mjs's esbuild bundle and
                    .vitepress/config.ts's resolve.alias both alias obsidian
                    to it. Today that is types, en, the components registry
-                   and column-types, parse/ (layout, character, zones),
+                   and column-types, parse/ (layout, character, zones, compendium),
                    formula/ (expression, functions, resolve, vocabulary,
                    modifier-targets), standalone/, view/ (grid-cells,
                    reset-plan, headline-fit, sheet-posture, reader-posture,

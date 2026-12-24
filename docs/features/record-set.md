@@ -993,7 +993,7 @@ implementation and every round of findings.
   its reason in §13's item-modifiers entry. Nothing here reopens any of them.
 - **A `select` field, and a `link` field.** Both parked in §13, and the blockers are
   unchanged: a field kind whose cells are lists, and a case that is not the inventory.
-- **Compendium or content-library features.** §11.
+- ~~**Compendium or content-library features.** §11.~~ **Since taken** by `docs/features/compendium.md`: §11 bars shipping game content, not reading the user's own. A picked record is an ordinary record of the character's, so the layout still declares none.
 - **Lancer's graded talents** — one record, three bodies, one per rank. A record has
   one body; three ranks are three records or three paragraphs. Named because it is a
   real system that this shape does not fit, and because a graded state with a body per
