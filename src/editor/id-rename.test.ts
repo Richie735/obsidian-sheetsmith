@@ -223,6 +223,25 @@ describe('renameComponentId: the rewrite', () => {
 		expect(serialiseLayout(layout)).toBe(before);
 	});
 
+	it('follows what this layout calls each of its compendium\'s names, and never the compendium\'s own', () => {
+		const { layout, places } = renamed(
+			sheet({
+				functions: [],
+				modifiers: [],
+				promotedFields: [],
+				compendium: { system: 'emberfall', names: { pool: 'pool', vigour: 'pool.left', might: 'level' } },
+			}),
+			'pool',
+			'hp',
+		);
+		expect(layout.compendium).toEqual({
+			system: 'emberfall',
+			names: { pool: 'hp', vigour: 'hp.left', might: 'level' },
+		});
+		// Its own derived maximum reads it too.
+		expect(places).toBe(3);
+	});
+
 	it('renames a component that nothing reads, rewriting nothing', () => {
 		// `bulk` walks it, so the one place is the function.
 		expect(renamed(sheet(), 'inventory', 'bag').places).toBe(1);

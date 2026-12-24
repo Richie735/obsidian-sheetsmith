@@ -138,6 +138,9 @@ import {
 	ModifierGroupsField,
 	renderModifierGroups,
 } from './modifier-groups-field';
+import { renderCompendiumSettings } from './compendium-field';
+import { CompendiumReading } from './compendium-reading';
+import { commitLineList, LineListField } from './line-list-field';
 import { DEFAULT_COLUMNS, labelTaken, Layout } from '../parse/layout';
 
 import { renderResetField } from './reset-field';
@@ -365,6 +368,12 @@ export interface ConfigPanelHost {
 	 * notes again (§1).
 	 */
 	namesChanged(): void;
+	/**
+	 * What the editor knows of the compendium folder
+	 * (`docs/features/compendium.md`, **Q5**). The editor's, since it outlives the
+	 * render that asked and is let go of with the layout.
+	 */
+	readonly compendium: CompendiumReading;
 }
 
 /**
@@ -386,6 +395,8 @@ export class ConfigPanel {
 	/** The bonus type list, read back on close for the same reason again. */
 	private modifierTypes: ModifierTypesField | null = null;
 	private modifierGroups: ModifierGroupsField | null = null;
+	/** The compendium's names, for the same reason. */
+	private compendiumNames: LineListField | null = null;
 	/**
 	 * The modifier definitions field the last render drew, so a scan landing
 	 * refills its report without rebuilding the pane. Null while the panel
@@ -458,7 +469,14 @@ export class ConfigPanel {
 		const functionsChanged = commitFunctionLibrary(this.functions);
 		const typesChanged = commitModifierTypes(this.modifierTypes);
 		const groupsChanged = commitModifierGroups(this.modifierGroups);
-		return triggersChanged || functionsChanged || typesChanged || groupsChanged;
+		const namesChanged = commitLineList(this.compendiumNames);
+		return (
+			triggersChanged ||
+			functionsChanged ||
+			typesChanged ||
+			groupsChanged ||
+			namesChanged
+		);
 	}
 
 	/**
@@ -687,6 +705,14 @@ export class ConfigPanel {
 			},
 			sources,
 		);
+		// After the bonus types and the groups, since its names match a
+		// compendium's modifiers to what those two and the components name.
+		this.compendiumNames = renderCompendiumSettings(form, layout, {
+			persist: () => this.host.persist(),
+			redraw: () => this.host.redraw(),
+			errors: this.host.errors,
+			reading: this.host.compendium,
+		});
 		// And below the types, because a definition names one of them: the reader
 		// meets the vocabulary before the changes written in it. The accepting
 		// targets come through the shared assembly, which is where the "with no

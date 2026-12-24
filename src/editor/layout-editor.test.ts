@@ -7147,6 +7147,19 @@ describe('renaming a component id', () => {
 		);
 	});
 
+	it('carries the compendium names with it, and takes them back in the same step', async () => {
+		harness = await open({
+			...idRenames(),
+			compendium: { system: 'emberfall', names: { vigour: 'pool' } },
+		});
+		const before = await harness.raw();
+		await renameId(harness, 'pool', 'hp');
+		expect((await harness.stored()).compendium?.names).toEqual({ vigour: 'hp' });
+		expect(await undo(harness)).toBe(true);
+		await tick();
+		expect(await harness.raw()).toBe(before);
+	});
+
 	it('keeps the component selected and focus on its id, through an undo and a redo', async () => {
 		const before = await harness.raw();
 		await renameId(harness, 'pool', 'hp');

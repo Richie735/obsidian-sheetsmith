@@ -644,14 +644,16 @@
 .sheetsmith-function-library,
 .sheetsmith-trigger-list,
 .sheetsmith-modifier-types,
-.sheetsmith-modifier-groups {
+.sheetsmith-modifier-groups,
+.sheetsmith-compendium-names {
 	display: block;
 }
 
 .sheetsmith-function-library .setting-item-control,
 .sheetsmith-trigger-list .setting-item-control,
 .sheetsmith-modifier-types .setting-item-control,
-.sheetsmith-modifier-groups .setting-item-control {
+.sheetsmith-modifier-groups .setting-item-control,
+.sheetsmith-compendium-names .setting-item-control {
 	width: 100%;
 	padding-top: var(--size-4-2);
 }
@@ -659,7 +661,8 @@
 .sheetsmith-function-library textarea,
 .sheetsmith-trigger-list textarea,
 .sheetsmith-modifier-types textarea,
-.sheetsmith-modifier-groups textarea {
+.sheetsmith-modifier-groups textarea,
+.sheetsmith-compendium-names textarea {
 	width: 100%;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-small);
@@ -708,6 +711,12 @@
 .sheetsmith-field-problem-line {
 	color: var(--text-faint);
 	font-variant-numeric: tabular-nums;
+}
+
+/* **Names** quotes the author's whole line rather than a number, so it is text to
+   read and not a locator to glance at (`docs/BACKLOG.md` § UI, the faint one). */
+.sheetsmith-compendium-names + .sheetsmith-field-problems .sheetsmith-field-problem-line {
+	color: var(--text-muted);
 }
 
 /* The offending text in the textarea's own font, so the eye can match the

@@ -85,6 +85,20 @@ const RESERVED_IDS: ReadonlySet<string> = new Set([
  */
 export const DEFAULT_COLUMNS = 12;
 
+/**
+ * Which compendium a layout's Record sets pick from
+ * (`docs/features/compendium.md`, **The layout**), held as written: `system` may
+ * name one the vault does not have, and `names` may hold anything, since what
+ * they say is reported in the editor and never refuses the file.
+ */
+export interface LayoutCompendium {
+	/** The system's id. */
+	system?: unknown;
+	/** The compendium's names for values, each with this layout's own. */
+	names?: unknown;
+	[key: string]: unknown;
+}
+
 export interface Layout {
 	name: string;
 	/** Grid column count. Defaults to `DEFAULT_COLUMNS`. */
@@ -173,6 +187,12 @@ export interface Layout {
 	 * character data: a cell naming it keeps its bytes and says so.
 	 */
 	modifierGroups?: ModifierGroup[];
+	/**
+	 * The compendium this layout's Record sets pick from. Absent where they pick
+	 * from none, and then nothing on the sheet reads a compendium file. No
+	 * character note names it, so changing it changes no note.
+	 */
+	compendium?: LayoutCompendium;
 	/**
 	 * Top-level keys this version does not understand are preserved verbatim, so
 	 * editing a layout never strips them from the file.
@@ -737,6 +757,16 @@ export function parseLayout(source: string): Layout {
 		);
 	}
 
+	// The seventh key: an object or the layout is refused, and what its members
+	// say is reported in the editor.
+	const compendium = raw.compendium;
+	if (compendium !== undefined && !isRecord(compendium)) {
+		throw new LayoutParseError(
+			'"compendium" must be an object naming the system this layout picks from.',
+			['compendium'],
+		);
+	}
+
 	const components = raw.components.map((component, index) =>
 		parseComponent(component, index),
 	);
@@ -826,6 +856,7 @@ export function parseLayout(source: string): Layout {
 		...(modifierGroups !== undefined
 			? { modifierGroups: modifierGroups as ModifierGroup[] }
 			: {}),
+		...(compendium !== undefined ? { compendium } : {}),
 		components,
 	};
 }
@@ -853,4 +884,28 @@ export function serialiseChecked(layout: Layout): string {
 	const text = serialiseLayout(layout);
 	parseLayout(text);
 	return text;
+}
+
+/** The id of the system this layout picks from, or `''` where it names none. */
+export function compendiumSystem(layout: Pick<Layout, 'compendium'>): string {
+	const system = layout.compendium?.system;
+	return typeof system === 'string' ? system.trim() : '';
+}
+
+/**
+ * The compendium's names this layout spells differently, each with this layout's
+ * own. An entry that is not a pair of texts is left out and reported in the
+ * editor.
+ */
+export function compendiumNames(
+	layout: Pick<Layout, 'compendium'>,
+): ReadonlyMap<string, string> {
+	const names = layout.compendium?.names;
+	const found = new Map<string, string>();
+	if (!isRecord(names)) return found;
+	for (const [from, to] of Object.entries(names)) {
+		if (typeof to !== 'string' || from.trim() === '' || to.trim() === '') continue;
+		found.set(from.trim(), to.trim());
+	}
+	return found;
 }

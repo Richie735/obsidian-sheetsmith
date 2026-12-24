@@ -26,6 +26,7 @@ import { attachFormulaSuggest, FormulaSuggest } from './formula-suggest';
 import { focusToken, tokenTarget } from './focus-token';
 import { scrollToTop, visibleBox } from './scroll-to-top';
 import { ConfirmModal } from '../ui/confirm-modal';
+import { CompendiumReading } from './compendium-reading';
 import { offerUndo, UNDO_TIMEOUT } from '../ui/undo-notice';
 import { writeClipboard } from '../ui/clipboard';
 import { NEW_LAYOUT_LABEL } from './new-layout';
@@ -320,6 +321,8 @@ export class LayoutEditorSection {
 	private renderId = 0;
 	/** The panel drawing whatever is selected, and the fields it holds. */
 	private panel: ConfigPanel;
+	/** The compendium folder as this pane's forms read it, let go of with the layout. */
+	private readonly compendium: CompendiumReading;
 	/** What the **Layout file** row reads and asks for, built once like the panel. */
 	private fileRow: LayoutFileRowHost;
 	/**
@@ -476,6 +479,7 @@ export class LayoutEditorSection {
 	constructor(plugin: SheetsmithPlugin, host: LayoutEditorHost) {
 		this.plugin = plugin;
 		this.host = host;
+		this.compendium = new CompendiumReading(plugin.compendiums);
 		// A redraw tears the pane down and builds the function library back from
 		// the layout, so anything typed into it has to be read out first or it
 		// is gone. Blur is not enough on its own: a press on a canvas block
@@ -575,6 +579,7 @@ export class LayoutEditorSection {
 				announce: (text) => this.announceReport(text),
 			}),
 			namesChanged: () => void this.scanEnrolments(),
+			compendium: this.compendium,
 		});
 		// The row's host, and the same mapping again. `redraw` is the wrapped one
 		// above rather than the host's, for the flush and the focus it adds, and
@@ -703,6 +708,7 @@ export class LayoutEditorSection {
 		if (file !== null && this.file === file) this.keepUnsaved(file, write, quiet);
 		this.forget();
 		this.forgetScan();
+		this.compendium.close();
 		this.file = null;
 	}
 

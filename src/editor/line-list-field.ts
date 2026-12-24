@@ -56,7 +56,7 @@ export interface LineProblem {
 }
 
 /** The keys of `Layout` this field may edit. */
-type LineListKey = 'triggers' | 'modifierTypes' | 'modifierGroups';
+type LineListKey = 'triggers' | 'modifierTypes' | 'modifierGroups' | 'compendium';
 
 /**
  * Everything one of these fields differs from the other by.
@@ -68,8 +68,10 @@ type LineListKey = 'triggers' | 'modifierTypes' | 'modifierGroups';
 export interface LineListSpec {
 	/** The layout key this field is the editor for. */
 	key: LineListKey;
-	/** The section heading above it. */
-	heading: string;
+	/** The section heading above it, absent where it shares a section with another field. */
+	heading?: string;
+	/** The field's own name, where it has no heading to itself. */
+	name?: string;
 	/** What the field is for, in a sentence stating a consequence. */
 	description: string;
 	/**
@@ -110,6 +112,13 @@ export interface LineListSpec {
 	stored?: {
 		lines: (layout: Layout) => readonly string[];
 		write: (lines: readonly string[]) => unknown[];
+	} | {
+		lines: (layout: Layout) => readonly string[];
+		/**
+		 * Write the lines and say whether the file changes, where the list is not
+		 * the whole of its key: the names inside `compendium`.
+		 */
+		save: (layout: Layout, lines: readonly string[]) => boolean;
 	};
 	/**
 	 * What to draw under the count line about the usable entries, where the
@@ -163,6 +172,9 @@ export function commitLineList(field: LineListField | null): boolean {
 	const lines = storedLines(field.input.value);
 	field.showProblems(lines);
 
+	const { stored } = field.spec;
+	if (stored !== undefined && 'save' in stored) return stored.save(field.layout, lines);
+
 	const current = linesOf(field.layout, field.spec);
 	if (
 		lines.length === current.length &&
@@ -174,7 +186,7 @@ export function commitLineList(field: LineListField | null): boolean {
 	// not grow one on first save.
 	if (lines.length === 0) delete field.layout[field.spec.key];
 	else {
-		const written = field.spec.stored?.write(lines) ?? lines;
+		const written = stored?.write(lines) ?? lines;
 		(field.layout as unknown as Record<string, unknown>)[field.spec.key] = written;
 	}
 	return true;
@@ -188,9 +200,10 @@ export function renderLineList(
 ): LineListField {
 	// A section of the panel, not a panel: the title above it names the layout,
 	// and `.setting-item-heading` is the rank that title holds.
-	groupHeading(container, spec.heading);
+	if (spec.heading !== undefined) groupHeading(container, spec.heading);
 
 	const setting = new Setting(container)
+		.setName(spec.name ?? '')
 		.setDesc(
 			createFragment((fragment) => {
 				fragment.appendText(spec.description);
