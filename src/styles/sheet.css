@@ -9308,6 +9308,23 @@ a.sheetsmith-notice-action {
 	grid-area: 1 / 1;
 }
 
+/* **Where a picked record came from** (`docs/features/compendium.md`, **Q2**):
+   the last row of the body, under the prose layers rather than in their cell.
+   Quiet, and at the prose's own left edge. Nothing until it is asked for. */
+.sheetsmith-record-source {
+	/* The third row, whose empty second takes no room where there are no fields. */
+	grid-area: 3 / 1;
+	/* The pixel is the prose box's own transparent border. */
+	padding: var(--size-2-2) calc(var(--size-2-2) + 1px) 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-record-source:empty {
+	display: none;
+}
+
 /* The pairs wrap and a pair never splits: each field is the summary line's own
    `.sheetsmith-record-field` inline-flex, which keeps a name with its control,
    at the summary's own clearance between two controls. The padding puts the

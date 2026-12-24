@@ -331,6 +331,8 @@ const COMPENDIUM_SHOTS = [
 		phone: '380,800',
 	})),
 	{ name: 'compendium-picker-again', view: 'again', desktop: '1000,900', phone: '380,900' },
+	{ name: 'sheet-record-set-compendium', view: 'sheet', desktop: '1000,1520', phone: '380,1720' },
+	{ name: 'sheet-record-set-compendium-missing', view: 'sheet-missing', desktop: '1000,1520', phone: '380,1720' },
 	{ name: 'editor-switch-warning', view: 'switch', desktop: '1400,900', phone: '380,800' },
 	...['layout', 'layout-problems', 'list', 'list-problems', 'list-kind', 'list-no-system'].map((view) => ({
 		name: `editor-compendium-${view}`,

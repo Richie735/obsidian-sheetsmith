@@ -153,9 +153,10 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
+import { messageOf } from '../error-message';
 import { tieOf } from '../parse/compendium';
 import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
-import { PickedField, PickList, PickReaders, pickRecord, pickTogether, pickWord, reservedKeyProblem } from './picked-record';
+import { PickedField, PickList, PickReaders, pickRecord, pickTogether, pickWord, reservedKeyProblem, sourceLine } from './picked-record';
 import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
 import {
 	drawSortControl,
@@ -2045,7 +2046,10 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				region: bodyEl,
 				open: opened.has(at),
 				named,
-				onToggle: (open) => context.onToggleRecord?.(at, open),
+				onToggle: (open) => {
+					context.onToggleRecord?.(at, open);
+					if (open) showSource();
+				},
 			});
 
 			drawName(summary, record, at, named);
@@ -2140,6 +2144,33 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			}
 
 			drawBody(bodyEl, row, record, at, named);
+			const showSource = drawSource(bodyEl, record);
+			if (opened.has(at)) showSource();
+		}
+
+		/**
+		 * Where a picked record came from, as the last line of its body: asked for
+		 * each time it is opened, so a sheet nobody opens one on reads no compendium
+		 * file and a compendium that changed is answered for as it is now. Nothing where the record holds no tie, or where the host
+		 * has no compendium to ask.
+		 */
+		function drawSource(into: HTMLElement, record: RecordEntry): () => void {
+			const tie = record.error === null ? tieOf(record.fields) : null;
+			const { compendium: asked } = context;
+			if (tie === null || asked === undefined) return () => undefined;
+			const line = element('div', 'sheetsmith-record-source', into);
+			/** The latest question, so an answer overtaken by another is not drawn. */
+			let latest = 0;
+			return () => {
+				const mine = ++latest;
+				const say = (said: string): void => {
+					if (mine === latest) line.textContent = said;
+				};
+				asked.source(tie).then(
+					(source) => say(sourceLine(tie, source, noun)),
+					(error: unknown) => say(`The compendium could not be read: ${messageOf(error)}`),
+				);
+			};
 		}
 
 		/**

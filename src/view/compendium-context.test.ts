@@ -22,6 +22,7 @@ const PICKED = character(
 );
 const SOURCE = '.sheetsmith-record-source';
 const PICK = '.sheetsmith-record-pick';
+const ALL_FILES = ['core-revised.json', 'core-rules.json', 'homebrew/my-table.json', 'system.json'];
 
 const open = (root: HTMLElement, name: string): void => {
 	root.querySelector<HTMLButtonElement>(`[aria-label="Open ${name}"]`)?.click();
@@ -51,6 +52,19 @@ describe('what a tie leads to', () => {
 });
 
 describe('when a sheet reads the compendium', () => {
+	it('is once a picked record is opened, and once for two of them', async () => {
+		const { section, reads } = await openEmberfall(PICKED);
+		open(section('spells'), 'Typed');
+		await settled();
+		expect(reads).toEqual([]);
+		open(section('spells'), 'Lash');
+		await settled();
+		open(section('spells'), 'Step');
+		await settled();
+		expect([...reads].map((path) => path.replace('Emberfall/', '')).sort()).toEqual(ALL_FILES);
+		expect(lines(section('spells'))).toEqual(['From Ember lash (Core rules)', 'From Tide step (Core rules)']);
+	});
+
 	it('is never where the layout names no system, and the record keeps its bytes', async () => {
 		const { compendium: _none, ...layout } = EMBERFALL_LAYOUT;
 		const { section, reads, text } = await openEmberfall(PICKED, { layout });

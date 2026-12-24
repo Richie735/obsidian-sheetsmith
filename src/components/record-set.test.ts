@@ -9501,6 +9501,39 @@ describe('a record picked from a compendium', () => {
 		expect(host.el.querySelector('[aria-live]')?.textContent).toBe('2 spells added');
 	});
 
+	it('asks where a record came from once it is opened, and says so last in its body', async () => {
+		const host = new Host('spells');
+		host.pick('core-rules/lantern-ward');
+		const line = (): HTMLElement | null => host.el.querySelector('.sheetsmith-record-source');
+		expect([host.asked, line()?.textContent]).toEqual([[], '']);
+		(named(host, 'Open Lantern ward') as HTMLButtonElement).click();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(host.asked).toEqual(['core-rules/lantern-ward']);
+		expect(line()?.textContent).toBe('From Lantern ward (Core rules)');
+		expect(line()?.nextElementSibling).toBeNull();
+	});
+
+	it('asks again each time it is opened, so a changed compendium is answered for', async () => {
+		const host = new Host('spells');
+		host.pick('core-rules/lantern-ward');
+		const line = (): string | null | undefined => host.el.querySelector('.sheetsmith-record-source')?.textContent;
+		const press = async (): Promise<void> => {
+			host.el.querySelector<HTMLButtonElement>('.sheetsmith-record-disclosure')?.click();
+			await new Promise((resolve) => window.setTimeout(resolve, 0));
+		};
+		await press();
+		host.source = { state: 'found', title: 'Lantern ward (Core rules, third printing)' };
+		await press();
+		expect(line()).toBe('From Lantern ward (Core rules)');
+		await press();
+		expect(line()).toBe('From Lantern ward (Core rules, third printing)');
+		host.source = new Error('disk gone');
+		await press();
+		await press();
+		expect(line()).toBe('The compendium could not be read: disk gone');
+	});
+
 	it('leaves out a modifier the sheet with this record on it could not work out', () => {
 		const layout = emberfallLayout((held) => {
 			held.components.push({
@@ -9543,6 +9576,37 @@ describe('a record picked from a compendium', () => {
 		const host = new Host('spells', character(), layout);
 		host.pick('core-rules/ember-lash');
 		expect(host.body).toContain('### Ember lash');
+	});
+
+	it.each<[string, TieSource, string]>([
+		[
+			'one replacement',
+			{ state: 'gone', system: 'Emberfall', replacedBy: ['Cinder lash (Core rules, revised)'] },
+			'Cinder lash (Core rules, revised) replaced it. This spell keeps everything it holds.',
+		],
+		[
+			'two replacements',
+			{ state: 'gone', system: 'Emberfall', replacedBy: ['Tide step (Core rules, revised)', 'Tide step, the long way (My table)'] },
+			'Tide step (Core rules, revised) and Tide step, the long way (My table) replaced it.',
+		],
+		['no replacement', { state: 'gone', system: 'Emberfall', replacedBy: [] }, 'which is not in the Emberfall compendium. This spell'],
+		['no system', { state: 'no system', system: 'emberfall' }, 'The compendium "emberfall" was not found.'],
+	])('draws the source line for %s', async (_what, source, said) => {
+		const host = new Host('spells');
+		host.source = source;
+		host.opened.push(0);
+		host.pick('core-rules/ember-lash');
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(host.el.querySelector('.sheetsmith-record-source')?.textContent).toContain(said);
+	});
+
+	it('draws no source line for a record typed by hand, or whose line is no tie', () => {
+		const host = new Host(
+			'spells',
+			character('\n## Spells\n\n### Typed\n\n### Odd\n\n```sheet\nCompendium entry: ember lash\n```\n'),
+		);
+		expect(host.el.querySelector('.sheetsmith-record-source')).toBeNull();
 	});
 
 	it('marks nothing in a compare for a record that differs only in its tie', () => {
