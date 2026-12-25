@@ -307,14 +307,22 @@ src/
   compendium-picker.ts
                    the modal a player picks compendium entries from
   compendium-own.ts
-                   which books the user said are theirs, and which button
-                   leads where a book is not
+                   which books and games the user said are theirs, and which
+                   button leads where a book is not
+  compendium-kind-home.ts
+                   which file a kind, or a field added to one, goes into
   compendium-writer.ts
                    every write into the compendium folder. It reads the file
                    it is about to change, by its bytes
+  compendium-kind-writer.ts
+                   what a change to a game or a kind comes to. It decides, and
+                   the writer above reads and writes for it
+  compendium-write-outcome.ts
+                   what a request to write comes to, shared by those two
   compendium-drafts.ts
-                   compendium text not saved yet and entries deleted lately,
-                   kept on the device and outside the vault
+                   compendium text not saved yet, of an entry, a kind or a
+                   game's name, and what was deleted lately, kept on the
+                   device and outside the vault
   characters.ts    creating a character note: its path, its bytes, and the
                    gesture that opens it
   component-rename-migration.ts

@@ -150,7 +150,7 @@ gates have already run locally at every land. That is the accepted cost of a
 one-machine repository with no reviewer to open a pull request for.
 
 **Before 0.15.0 is released**, and not before any of its features lands. `/release` stops while
-either is open, and this paragraph goes with the release:
+any is open, and this paragraph goes with the release:
 
 - [ ] **Snapshots and reset triggers, checked in the app.** **Undo** in a notice became a button for
       them too, and their checks could not run: rebuild `Characters/Corwin.md` from
@@ -159,6 +159,8 @@ either is open, and this paragraph goes with the release:
       there. Then run `npm run vault:check` for `character-snapshots` and for `reset-triggers-command`.
 - [ ] **The owner's checks on a real phone and with a screen reader**
       (`docs/features/compendium-entry-editor.md`, **Checked by the owner**).
+- [ ] **The numbers the compendium editor rewrites**, fixed on a branch of its own (`docs/BACKLOG.md`,
+      **To fix before 0.15.0 is released**).
 
 ## Commits
 

@@ -6,13 +6,34 @@ Sheetsmith ships no compendium. You write the entries yourself, or use files you
 
 **A picked record is a copy.** It belongs to the character from then on. Rename it, rewrite it or delete it like one typed by hand. Changing the compendium later, or deleting it, changes no character.
 
-## Write an entry
+## Start a game
 
 Run **Open compendium editor** from the command palette. It opens in a tab of its own, on a phone too.
 
-It needs a game to write in. A game is a folder with a `system.json` file, which you make by hand once: see [Start a game](#start-a-game).
+1. Select **New game** and give it a name. Under the name is the file it will be saved in, such as `Emberfall/system.json`. Select **Save**.
+2. Select **Add kind**. A kind is one sort of thing the game has, such as a spell or an item. Give it a name.
+3. Select **Add field** for each thing an entry of that kind says, such as its level or its range. The name is always there, so it needs no field.
+4. Select **Save**, then add the next kind.
 
-1. Choose the game under **Game**, and the kind under **Kind**, such as Spell.
+Each field has three parts:
+
+- **Field name** is what a reader sees.
+- **Holds** is **Text**, **Number**, **Yes or no**, **List** (several short texts) or **Long text** (markdown of any length, links included).
+- **Offer as a filter** gives the field a menu when someone picks from the compendium.
+
+To come back to a game, select the row named for it above the search, such as **Emberfall: kinds and books**. It holds the game's name, its kinds and its books.
+
+**From the layout editor**, **New game** is beside the **Compendium** menu when you have no game yet, and **Edit compendium** once you have one. **Edit this kind** is beside **Pick from compendium**, on a Record set that names a kind.
+
+### Change a kind later
+
+**A name can change whenever you like.** Entries and layouts refer to a kind and its fields by an id, which the editor makes once from the first name and never changes. It is shown under the name, such as `In files and layouts, range`.
+
+**Removing a field, or changing what it holds, never touches your entries.** Before you save, the page counts the ones it affects, such as `41 entries hold a Casting time. It stays in their files and is no longer shown.` Add the field again under the same name and the values are back. If its id was spelled differently, select it under **Use a field already in the entries**.
+
+## Write an entry
+
+1. In the compendium editor, choose the game under **Game**, and the kind under **Kind**, such as Spell.
 2. Select **New spell**. The button is named for the kind.
 3. Fill in the name and whatever fields you want. Only the name is required. A **List** field takes one item a line.
 4. Select **Save**. The line under the title says where the entry went, such as `Saved in homebrew/homebrew.json`. Until then, the line under **Book** says where it will go: `Will be saved in homebrew/homebrew.json`.
@@ -21,27 +42,38 @@ The first entry you save makes a book for it, called **Homebrew** unless you nam
 
 **From a sheet**, open **From compendium** and select **Write a new spell** under the list. **Open in compendium editor**, in an entry's preview, opens that entry. The sheet's tab stays as it was, and a **Back to** button at the top of the editor, named for the character, returns to it.
 
-**Nothing is written until you save.** Saving changes that one entry in its file and leaves the rest of the file exactly as it was. No save or delete in the editor changes a character or a layout.
+**Nothing is written until you save.** Saving changes that one thing in its file and leaves the rest of the file exactly as it was. No save or delete in the editor changes a character or a layout.
 
 ## Change an entry that is not yours
 
 A book you were given is read and never changed, so a newer copy of its file can replace it without losing anything of yours. Open one of its entries and choose:
 
 - **Make my version** copies the entry into a book of your own, for you to change. The picker then offers yours in place of the original, and **Show replaced entries** brings the original back.
-- **This book is mine** says the book is yours to change. The next section says when.
+- **This book is mine** says the book is yours to change. [Say a book or a game is yours](#say-a-book-or-a-game-is-yours) says when.
 
 Where your version differs from the original, the form says what the original says now, such as `Core rules says 10 paces`, with **Use this** to take it. So when a book is corrected, open your version to see what changed.
 
-## Say a book is yours
+## Add to a game that is not yours
+
+A game you were given works the same way. Its `system.json` is never changed, so a newer copy can replace it, and what you add goes into a book of your own instead.
+
+Open the kind, select **Add field**, and choose the book under **Add to**. **Add kind** does the same for a whole new kind. The line below says where it will go: `Will be saved in homebrew/homebrew.json`. You cannot rename, change or remove what came with the game.
+
+**Someone you send a book to needs what it uses.** If an entry uses a kind or a field from another book of yours, the form says so: `Vessel is declared in My table. Anyone you send Homebrew to needs My table too.`
+
+## Say a book or a game is yours
+
+A game you made in the editor is already yours. For one whose `system.json` you wrote by hand, select **This game is mine**, under **Add to** on any of its kinds, or turn on **Mine** beside **This game** on the game's own page. Its name, kinds and fields are then saved in its `system.json`.
 
 A book the editor made for you is already yours. One whose file you wrote by hand is not marked until you say so:
 
-- open one of its entries and select **This book is mine**, or
+- open one of its entries and select **This book is mine**,
+- choose **This book is mine** under **Book** when you write a new entry, which offers it for a book in a folder called `homebrew`, or
 - select the row named for the game, above the search, and turn on **Mine** beside the book.
 
-**Mark only a book you write.** Saving in a marked book changes its file, and if someone sends you a newer copy of that file, replacing it loses what you changed.
+**Mark only what you write.** Saving in a marked book or game changes its file, and if someone sends you a newer copy of that file, replacing it loses what you changed.
 
-The mark is one of Sheetsmith's settings, not part of the file. A friend you send the file to is offered a version of their own. Another device of yours has the mark only if both share Sheetsmith's settings. Where it does not, open one of the book's entries there and select **This book is mine** again.
+The mark is one of Sheetsmith's settings, not part of the file. A friend you send the file to is offered a version of their own. Another device of yours has the mark only if both share Sheetsmith's settings. Where it does not, mark the book or the game again there.
 
 ## Write a modifier
 
@@ -54,25 +86,64 @@ A modifier changes a number on the sheet, such as a ward that adds 2 to armor. S
 
 A line under the row shows the modifier as the file holds it, such as `armor += 2 as ward`. What a layout needs for modifiers to work is under [Let an entry change a number](#let-an-entry-change-a-number).
 
-## Delete an entry, and take it back
+## Delete something, and take it back
 
-**Delete** is at the foot of an entry in a book of yours. It does not ask. Select **Undo** in the notice to put the entry back.
+**Delete** is at the foot of an entry in a book of yours, and of a kind you can change. It does not ask. Select **Undo** in the notice to put it back.
 
-Later, select the row named for the game. **Deleted lately** holds the last 20 entries you deleted on this device, each with **Put back**. A character who picked the entry keeps it either way.
+**Deleting a kind keeps its entries.** They stay in their files and are no longer listed. The line beside **Delete** counts them.
+
+Later, select the row named for the game. **Deleted lately** holds the last 20 things you deleted on this device, each with **Put back**. A character who picked an entry keeps it either way.
 
 To delete a whole book or game, delete its file or folder.
 
 ## Leave without saving
 
-What you typed is kept when you open another entry, close the tab or close Obsidian. The list shows it under **Not saved**. Select it to go on, then **Save**, or select **Discard** to drop it.
+What you typed is kept when you open something else, close the tab or close Obsidian. The list shows it under **Not saved**. Select it to go on, then **Save**, or select **Discard** to drop it.
 
-Unsaved text and deleted entries stay on this device. They are never synced, and clearing Obsidian's data removes them.
+Unsaved text and what you deleted stay on this device. They are never synced, and clearing Obsidian's data removes them.
 
-If the same entry changed in its file while you had unsaved text in it, the form shows what the file says now and asks which to keep. **Save my changes** writes what you typed and keeps the rest as the file has it. **Discard my changes** drops what you typed, and **Undo** in the notice brings it back.
+If the same entry or kind changed in its file while you had unsaved text in it, the form shows what the file says now and asks which to keep. **Save my changes** writes what you typed and keeps the rest as the file has it. **Discard my changes** drops what you typed, and **Undo** in the notice brings it back.
 
-## Start a game
+## Use it in a layout
 
-Starting a game, and choosing its kinds and fields, is done by hand in a text editor.
+In the layout editor, open the layout's own settings, the top row of the tree, and choose the game under **Compendium**. Then select a Record set and fill in three things:
+
+1. **Pick from compendium**: the kind this list offers, such as Spell. The list gains a **From compendium** button.
+2. **Filled from**, on each field: which of the entry's fields fills it. A line under it shows a real entry where its value reads differently, such as `Ember lash: 0 becomes Spark.` Check that line on a **Level** field, since a list of names that starts one too high or too low puts every spell on the wrong level.
+3. **Text of a picked record**: the markdown under the fields. A name in braces is replaced by the entry's value, so `{text}` is the entry's text. A line whose value is missing is left out.
+
+## Pick
+
+Select **From compendium** at the foot of the list. Search by name, narrow the list with the menus, and tick what you want. Select a row to read the record as it will be written. Then select **Add**, which counts what you chose, such as **Add 3 spells**.
+
+- An entry already in the list says **On the sheet**. You can still add it again, for something a character may take more than once. Ticking it warns you, as in **On the sheet, adds another**, and the bar counts it: **2 chosen, 1 already on the sheet**.
+- **Same name on the sheet** means a record you typed by hand has that entry's name. It is only a hint: the record stays as you wrote it, and adding the entry makes a second one.
+- A warning says what an entry would lose or change here, such as **Range left blank** or **1 modifier left out**. Select its row to read why.
+- An opened record ends with a line saying where it came from. In the note that is the `Compendium entry` line in the record's block. Delete the line and the record keeps everything else.
+
+## Let an entry change a number
+
+An entry's modifiers add to the values on the sheet, written as they are in a modifier field: `armor += 2 as ward`. In the file they are the entry's `modifiers`, and **`applies`** says when:
+
+- **`"always"`** applies as long as the record is there.
+- **`"while on"`** applies only while the record is switched on. Tick **Turns picked modifiers on** on one **Yes or no** field of the list, such as Active. Turning that field on for a record turns its picked modifiers on.
+
+The list needs a **Modifier** field to hold them. Without one, or without a field that turns picked modifiers on where a modifier needs it, the modifier is left out and the picker says so. It is never applied all the time instead.
+
+A modifier is also left out if any part of it names something the sheet does not have, or reads the value it changes, even in a part that is not used today.
+
+**Match the names.** A compendium says `armor`, and your layout may call it `armor_class`. Under **Compendium** in the layout's settings, **Names** takes one line for each:
+
+```
+armor = armor_class
+might = abilities.MIG
+```
+
+**Keep the field that turns picked modifiers on once characters use it.** Records already picked look for it by its key. Renaming it, removing it or changing what it holds breaks the values they change, and the layout editor asks before it does.
+
+## Write the files by hand
+
+The editor writes the same files you can write yourself. Use whichever suits you: the editor shows a change made in a text editor without being reopened.
 
 ### Make the folder
 
@@ -117,47 +188,6 @@ Sheetsmith compendiums/
 - **`id`** is the name the files and the layout use for it. Choose it once and keep it: the ids are what a character remembers. **`name`** is what a reader sees, and you can change it whenever you like.
 - **`type`** is one of `text`, `number`, `toggle` (`true` or `false`), `list` (several short texts) and `prose` (markdown of any length, links included).
 - **`"filter": true`** gives the field a menu in the picker.
-
-## Use it in a layout
-
-In the layout editor, open the layout's own settings, the top row of the tree, and choose the game under **Compendium**. Then select a Record set and fill in three things:
-
-1. **Pick from compendium**: the kind this list offers, such as Spell. The list gains a **From compendium** button.
-2. **Filled from**, on each field: which of the entry's fields fills it. A line under it shows a real entry where its value reads differently, such as `Ember lash: 0 becomes Spark.` Check that line on a **Level** field, since a list of names that starts one too high or too low puts every spell on the wrong level.
-3. **Text of a picked record**: the markdown under the fields. A name in braces is replaced by the entry's value, so `{text}` is the entry's text. A line whose value is missing is left out.
-
-## Pick
-
-Select **From compendium** at the foot of the list. Search by name, narrow the list with the menus, and tick what you want. Select a row to read the record as it will be written. Then select **Add**, which counts what you chose, such as **Add 3 spells**.
-
-- An entry already in the list says **On the sheet**. You can still add it again, for something a character may take more than once. Ticking it warns you, as in **On the sheet, adds another**, and the bar counts it: **2 chosen, 1 already on the sheet**.
-- **Same name on the sheet** means a record you typed by hand has that entry's name. It is only a hint: the record stays as you wrote it, and adding the entry makes a second one.
-- A warning says what an entry would lose or change here, such as **Range left blank** or **1 modifier left out**. Select its row to read why.
-- An opened record ends with a line saying where it came from. In the note that is the `Compendium entry` line in the record's block. Delete the line and the record keeps everything else.
-
-## Let an entry change a number
-
-An entry's modifiers add to the values on the sheet, written as they are in a modifier field: `armor += 2 as ward`. In the file they are the entry's `modifiers`, and **`applies`** says when:
-
-- **`"always"`** applies as long as the record is there.
-- **`"while on"`** applies only while the record is switched on. Tick **Turns picked modifiers on** on one **Yes or no** field of the list, such as Active. Turning that field on for a record turns its picked modifiers on.
-
-The list needs a **Modifier** field to hold them. Without one, or without a field that turns picked modifiers on where a modifier needs it, the modifier is left out and the picker says so. It is never applied all the time instead.
-
-A modifier is also left out if any part of it names something the sheet does not have, or reads the value it changes, even in a part that is not used today.
-
-**Match the names.** A compendium says `armor`, and your layout may call it `armor_class`. Under **Compendium** in the layout's settings, **Names** takes one line for each:
-
-```
-armor = armor_class
-might = abilities.MIG
-```
-
-**Keep the field that turns picked modifiers on once characters use it.** Records already picked look for it by its key. Renaming it, removing it or changing what it holds breaks the values they change, and the layout editor asks before it does.
-
-## Write the files by hand
-
-The editor writes the same files you can write yourself. Use whichever suits you: the editor shows a change made in a text editor without being reopened.
 
 ### A book and its entries
 
@@ -209,6 +239,14 @@ Homebrew is a book like any other. Give it a file of its own, so it stays apart 
 ```json
 {
 	"book": { "id": "my-table", "name": "My table" },
+	"kinds": [
+		{ "id": "spell", "fields": [{ "id": "mishap", "name": "Mishap", "type": "prose" }] },
+		{
+			"id": "vessel",
+			"name": "Vessel",
+			"fields": [{ "id": "crew", "name": "Crew", "type": "number", "filter": true }]
+		}
+	],
 	"entries": [
 		{
 			"id": "slow-ember-lash",
@@ -228,6 +266,10 @@ Homebrew is a book like any other. Give it a file of its own, so it stays apart 
 ```
 
 **`replaces` puts your entry in place of another**, named by its book's id and its own. The picker then offers yours, and **Show replaced entries** brings the old one back. Leave the line out to offer both.
+
+**`kinds` adds to the game.** It sits beside `entries` and is spelled as in `system.json`. A kind the game already has gains the fields you list, so here every spell can have a **Mishap**. Any other is a new kind, such as **Vessel**. Leave `kinds` out if your book adds none.
+
+Where two files list the same field, the game's own is used, or else the one in the first file by path.
 
 **A revised book replaces the old one entry by entry.** Write `"updates": "core-rules"` beside the revised book's name, and each of its entries replaces the one with the same id. Where an entry's id changed, use `replaces`.
 

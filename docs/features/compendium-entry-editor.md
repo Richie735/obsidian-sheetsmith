@@ -1,6 +1,6 @@
 # Compendium entry editor
 
-Status: landing 1, entries, is shipped; landing 2, games and kinds, is agreed and not built yet
+Status: shipped, in two landings: entries first, then games and kinds
 Brief: a user adds, changes and deletes compendium entries, and creates a game with
 its kinds and fields, without opening a JSON file. This is run 2 of 4 for the
 compendium. Run 1 (`docs/features/compendium.md`) is merged. The four runs ship in one
@@ -86,6 +86,18 @@ written.
     until the button is pressed and the question answered.
 - **The game's own page lists every book with a Mine toggle**, so a mark can be taken back.
   Taking it back writes no file.
+- **A new entry's Book menu can mark one too [2]**, or a device without the mark would offer only a
+  new book there. After **New book…** comes one choice for each unmarked book in a homebrew folder,
+  by the rule above, every file of it included: `This book is mine: My table…`. The dots say that a
+  question follows, as in **New book…**.
+  - **Where two books in the menu share a name, each says its id as well**, `This book is mine:
+    Homebrew (homebrew-2)…`. That is likely, since **Homebrew** is the name filled in for a new one.
+  - **Choosing one asks the question above.** Until it is answered the menu shows what it showed
+    before. On **Mark as mine** the book is marked, the entry is to go into it, and everything typed
+    stays. On **Cancel** all is as it was, a name typed for a new book included, and focus is back on
+    the menu. Neither writes a file.
+  - **An unmarked book anywhere else has no choice here.** It is marked from the game's page or from one
+    of its entries. Where every book is marked there is none to offer.
 
 **Why the settings and not the file.** Whether a book is mine is a fact about me and the
 book, not about the book.
@@ -136,12 +148,31 @@ two cases then differ.
   two declare one field, the first is used. A kind takes the first name given for it, or its
   id where none is.
 - **Which book it goes into.** A kind's page has an **Add to** menu of the user's own books in
-  this game, and **New book…**. It starts on the one that already declares something for this
+  this game, and **New book…**. It is the menu a new entry's **Book** is, so it offers `This book is
+  mine: My table…` as well (Q1). It starts on the one that already declares something for this
   kind, or else the one saved to last. The fields of the chosen book can be changed; every
   other field is locked and says where it comes from. So one Save writes one file. In a book of
   several files it is the file that already declares this kind, or else any kind, or else the
-  first by path. In a game that is the user's own there is no menu, and `system.json` takes it,
-  unless one of their books already declares part of the kind.
+  first by path.
+- **Where two files of one book declare parts of the same kind, each has a choice of its own**, with its
+  path in the words: `My table (homebrew/my-table-more.json)`. The other file's fields are locked, as any
+  other file's are.
+- **In a game that is the user's own, `system.json` takes it and there is no menu**, unless one of
+  their books already declares part of the kind. Then the menu holds each place of theirs that declares
+  it, `system.json` among them, and starts on the book. Without it the fields in their own
+  `system.json` could never be changed. Where only one place of theirs declares it there is no menu, and
+  the file is named. **New book…** is not in that menu, and `This book is mine: …` only for a book that
+  declares part of the kind, since nothing new goes into a book there.
+- **Changing Add to with something typed.** Fields being added go along to the new choice. While
+  something the chosen file already holds is changed or removed, a field or the kind's name, the menu is
+  disabled and says `You changed what homebrew/my-table.json already holds. Save or discard that
+  first.` So no change is dropped, and one Save still writes one file. A field being added stays one in
+  a book that already has a field of that name, which is said beside it, so it is still there on the way
+  back.
+- **Where the chosen book comes to declare the kind while something is being added**, what is added stays.
+  It asks only where that part brings a name and another was typed, since a save would replace it.
+- **A kind's name can be changed only where the chosen file is the one that gives it**, or where none
+  does. Anywhere else it is locked, and says where it comes from, as a field does.
 - **With no own book, one is created**, named as in Q5, holding the new kind or field and
   `"entries": []`. It is not an empty book: it holds what was just saved. The empty list is
   written because run 1 reports a book without one.
@@ -152,8 +183,10 @@ two cases then differ.
   among the problems: `Emberfall has no kind called "vessel", so it is left out. Use a kind it
   has, or add the file that declares this one.` An entry that only uses an added *field* is
   listed without it, and the field is reported the same way. Adding the other book mends both.
-  Both sentences replace run 1's, which name only `system.json`. **The sender is told first**,
-  in the form: `Vessel is declared in My table. Anyone you send Homebrew to needs both.`
+  Both sentences replace run 1's, which name only `system.json`. So do two of the form's own: `Put it back
+  in system.json or in a book`, of a kind that is gone, and `a kind the game has`, of an entry left out. **The sender is told first**,
+  in the form: `Vessel is declared in My table. Anyone you send Homebrew to needs My table too.`
+  Each book that declares something the entry uses has a sentence of its own.
 - **If the official file later adds a field with the same id**, the official one is used.
   Where the types agree nothing is said, and the user's values show in it. Where they
   differ it is reported: `my-table.json: Spell already has a field called "mishap", as text.
@@ -161,9 +194,28 @@ two cases then differ.
 - **If the official file drops the kind**, the user's additions stay and their entries still
   list with those fields. The rest of each entry stays in the file, reported as undeclared.
 
+**Where the user's own game is not marked.** Plugin settings can differ between devices (Q1), and there
+a new kind or field would go into a book although the game is the user's. So a kind's page, a new kind's
+too, says before Save which file it goes into, under **Add to**: `Will be saved in
+homebrew/my-table.json. Emberfall is not marked as yours, so its system.json is not changed.` **This
+game is mine** is right beside that sentence.
+
+- **It asks once, as a book does:** `Mark Emberfall as yours? Saving its name, a kind or a field then
+  changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what
+  you changed.` **Mark as mine** or **Cancel**. Neither writes a file.
+- **On Mark as mine nothing typed is lost.** The page is drawn again, says `Will be saved in
+  system.json`, and Save writes there. Where one of the user's own books already declares part of the
+  kind, that book still takes it, and the page still names that file.
+- **Where `system.json` turns out to be one that cannot be written** (**Writing one thing**), the page
+  says so with the fix, and the text stays.
+- **On Cancel everything is as it was.**
+- **The mark can be taken back.** The game's page has a **Mine** switch for the game, as it has for each
+  book.
+
 **The cost, said plainly:** in someone else's game the user cannot rename, retype or remove
 the kinds and fields that came with it. They can only add. Those rows are drawn with
-`Comes with Emberfall, which is not marked as yours.` and **This game is mine**.
+`Comes with Emberfall, which is not marked as yours.` **This game is mine** is on the page once, under
+**Add to**, and not on each of those rows, which would show it a dozen times.
 
 This changes run 1's format while nothing is released. It is landing 2, and approved.
 **Rejected:**
@@ -176,7 +228,8 @@ This changes run 1's format while nothing is released. It is landing 2, and appr
 ### Q2. When a kind or a field is renamed, removed or changes type
 
 **A name can change freely. An id never changes here**, and entries, layouts and templates
-refer to ids. The form shows the id under the name, to copy and not to edit.
+refer to ids. The form shows the id under the name, to copy and not to edit: `In files and layouts,
+range`.
 
 What each part refers to: an entry names its kind's id and its fields' ids. A layout's
 `compendium.system`, `compendiumKind`, `from` and `compendiumBody` name ids. **A picked
@@ -206,11 +259,21 @@ fields, so no change here reaches it.
 - **Opening such an entry makes the repair easy.** The field shows the old value converted
   where nothing is lost (a number to text, `"3"` to a number, text to a list of one), says
   `Was a number. Save to keep it as text.`, and counts as a change. A value that cannot
-  convert is shown under the field, with nothing filled in.
+  convert is shown under the field, with nothing filled in. A number becomes the text its file has for
+  it, `2.50` or twenty digits, and not the value printed again.
+- **Text typed in a field whose type then changes goes along**, into the box the new type has, to be
+  corrected there. A list becomes a text with a line for each item, and a text a list with an item for
+  each line. Yes or no has no place for it. There the menu waits, the text is shown with `You typed
+  this before it became yes or no. Saving keeps it in the file.`, and **Discard it** lets it go, with
+  **Undo**.
 - **A type change does not convert the entries.** It would be many changes in many files
   behind one Save, and the approved wording allows one.
 - **Removing a kind is a delete**, with Q10's undo, and its page says beside the button how
   many entries it hides. Removing a field is part of the kind's Save.
+- **A delete takes out what the chosen file declares, and no more.** Where another file declares the kind
+  too, it stays, and the page says so and why, with what the fields that go cost: `Spell stays, since
+  system.json has it too.` What becomes of a layout is said once, after all of them. Only fields the file
+  declares are counted, and none that is only typed.
 
 ### Q3. Where it opens, and how to get there
 
@@ -290,7 +353,7 @@ is kept.
 | --- | --- |
 | Text | A one-line box that shows a line break where there is one (below) |
 | Number | One line, checked when left. `inputMode` is `text`, since a value may be negative (`docs/UI.md` §7) |
-| Toggle | A menu: **Not set**, **Yes**, **No**. A checkbox could not say "not set" |
+| Yes or no | A menu: **Not set**, **Yes**, **No**. A checkbox could not say "not set" |
 | List | One item a line, or one box an item where an item holds a line break (below) |
 | Long text | A text area that grows, with **Preview**, drawn as the picker draws prose, links inert |
 
@@ -323,7 +386,9 @@ is kept.
   books with their files and **Mine**, and **Deleted lately** (Q10). **In landing 1** it holds the
   books with **Mine**, and **Deleted lately**. The name is there to read, the kinds are not
   listed, and its row reads `Emberfall: books and deleted entries`.
-- **A kind's page**: its name, then each field's name, type and **Offer as a filter**.
+- **A kind's page**: its name, then each field's name, type and **Offer as a filter**. A type is called
+  **Text**, **Number**, **Yes or no**, **List** or **Long text** wherever the page names one alone.
+  Inside a sentence the third is in lower case: `system.json has it too, as yes or no, and that one is used.`
 - **New game** takes a name. Its folder and `system.json` are created together at Save.
   Where that folder is already there with no `system.json`, the form says `The folder
   "Emberfall" is already there. Its files become this game's.` Where it has one, the name is
@@ -348,6 +413,8 @@ file changed elsewhere, and what comes once the form is closed, which a notice s
 **The head stays in view and says how the entry stands**, one of these:
 
 - `Not saved yet`, `Not saved, kept on this device` or `Saved in homebrew/my-table.json`.
+- `Not saved yet, a value was converted`, with nothing typed, where opening the entry converted one (Q2).
+- `Nothing added yet`, of a kind the chosen book declares nothing of.
 - `Not saved, a question needs your answer` or `Not deleted, a question needs your answer`.
 - `Not saved, the reason is at the top of the form` or `Not deleted, the reason is at the top of the
   form`, a refused delete with nothing typed included.
@@ -501,8 +568,10 @@ is a full copy, so a correction to the original does not reach it.
 - **Use this and Use these change the form and not the file.** Save writes, as for anything typed,
   and a notice offers **Undo**, since they replace what the user had. It brings back that part alone,
   after a save and from another page too, and never over something typed there since: then it says
-  `Not undone.` with the reason and changes nothing. Discard's **Undo** follows the same rule, and is
-  offered again in that notice, since a press closes the one before and nothing else holds the text.
+  `Not undone.` with the reason and changes nothing. A field whose type changed since is compared as
+  what was put there reads in the new type, so that is not something typed. Discard's **Undo** follows
+  the same rule. Either is offered again in that notice, since a press closes the one before and nothing
+  else holds the text.
   **While the file says something else than the form began from**, what an Undo brings back is a change
   even where it is the old value, so it stays in the draft as any old text typed again does (Q9).
 - **The notice's Undo is a button that looks like a link**, for every feature that offers an action in a
@@ -588,7 +657,7 @@ after the last key, and at once when the tab closes or the app goes to the backg
 - **The limits:** drafts and deleted entries together hold 1 MB, counted over all the keys, and
   more only for as long as a delete takes (Q10). When full, the oldest deleted entry goes first, and never
   a draft. A hundred and first draft is not stored,
-  and its form says `Not saved, and lost if Obsidian closes: 100 entries are already waiting. Save or
+  and its form says `Not saved, and lost if Obsidian closes: 100 unsaved texts are already waiting. Save or
   discard one.`
 - **When:** the view's `visibilitychange` and `pagehide`, and its own close. The workspace's
   `quit` event is not relied on: `obsidian.d.ts` says it is "Not guaranteed to actually run".
@@ -606,7 +675,8 @@ after the last key, and at once when the tab closes or the app goes to the backg
   listed here too, so no text is out of reach.
 - **When a new entry is saved**, the id it is about to get is stored in the draft first. If
   Obsidian closes after the write and before the draft is dropped, the next start finds an entry
-  with that id saying the same, and drops the draft. No second copy is offered.
+  with that id saying the same, and drops the draft. No second copy is offered, of a version whose save
+  converted a value either.
 - **When its entry is deleted here**, the draft leaves the list and is kept with the deleted text.
   **Undo** or **Put back** returns both, the draft still unsaved. The deleted text is stored before
   the file is written, and its draft's own key is freed after, so an app that dies in between leaves
@@ -646,7 +716,8 @@ copy.
   another delete is on its way, so a few of the oldest can go for a delete that then fails too.
 - **Where the file has not changed since, putting it back restores it byte for byte.**
   Otherwise it goes back after the entry it followed, or at the end. If its id is in use
-  again, it says so and does nothing.
+  again, it says so and does nothing. A second of the same id that was there all along is no reason
+  against it while the file has not changed.
 - **Undo and Put back are writes**, and follow every rule of a save: an explicit press, a book
   that is still marked as the user's, and a file that can be read.
 - **What is said beside the button:** `Characters who picked it keep it.` Where it replaced
@@ -671,10 +742,11 @@ changing the last of 5,000 entries took about 20 ms.
 
 | In the file | What happens |
 | --- | --- |
-| Undeclared fields, unknown keys, and their order | Kept, since they are never touched |
+| Undeclared fields, unknown keys, and their order | Kept, since they are never touched, but for the limits on a modifier's below |
 | A field nobody changed in the form | Not written, even where the control shows it differently, such as `\r\n` in a text |
 | Two entries with one id | The first is changed, as it is the one the reader uses. The second is reported |
 | One key twice in an entry | The last is changed, since `JSON.parse` uses that one. Emptying the field removes both, or the first would come back |
+| A number the change does not touch, `2.0` or one of twenty digits | Kept as it is spelled, wherever its item in a list goes, but for the limits on a modifier's below. Any other save that would print one again is refused, since parsing the result cannot show that |
 | Windows line endings, tabs, one long line, trailing space | Kept, and new text follows the file |
 | A byte order mark at the start | Kept, and the file is written. Obsidian hides the mark when run 1 reads the file, so such a book is already listed and nothing is wrong with it |
 | Not saved as UTF-8 | **Refused.** Such a file reads with `�` for each lost letter and still parses, so writing it back would destroy them all. The prototype showed it |
@@ -682,6 +754,30 @@ changing the last of 5,000 entries took about 20 ms.
 | Not JSON, names no book, or `entries` is not a list | Refused |
 | `system.json` is not JSON, names no system, or its `kinds` is not a list | Refused |
 | A book's `kinds` is there and is not a list | Its entries can be saved. Adding a kind or field to it is refused |
+
+**A modifier has no id, so the form says which it is.** Each row holds what it was read as, and rows are
+taken out and added but never moved, so a row is found in the file by that and never by what it says now.
+One retyped to say what a removed one said keeps its own unknown keys. Where the file or the whole list
+changed meanwhile, as after **Use these**, it is found by what it was read as wherever that is, and then
+by the keys no field shows.
+
+**What is left:**
+
+- **A save is refused where a row could be either of two in the file as it is then, whose numbers are
+  spelled differently**, such as `2.0` and `2`, or two of twenty digits that read as one value: one of two
+  that read the same in every key was removed, or the list changed as above and the two have the same
+  unknown keys. The form says the file could not be changed without changing something else in it, and
+  nothing typed is lost.
+- **Of two that read the same and differ only in spacing or in the order of their keys**, the one that
+  stays may be the other.
+- **A modifier the file no longer has is written from its value**, such as one put back by **Undo** after
+  its removal was saved, so a number of more than about 16 digits in an unknown key is rounded there.
+- **Of two that read exactly the same and differ only in how a number no field shows is spelled**, where
+  one is removed in the form and the other is changed outside before Save, the save goes through once its
+  question is answered with **Save my changes**, and the one kept takes the removed one's number.
+- **A number too large to be one, such as `1e999`, in a key of a modifier that no field shows** becomes
+  `null` where a modifier was typed in and the app restarts before Save, since a stored draft cannot hold
+  it: the form then says the entry changed in its file, and **Save my changes** writes the `null`.
 
 `pathOffset` in `parse/json-position.ts` finds the *first* of two equal keys, so it cannot
 be used here as it is.
@@ -713,7 +809,7 @@ ms. Obsidian's desktop app refuses a Latin-1 byte in the same way.
 4. Still inside it, **a byte order mark is set aside**, since `JSON.parse` refuses it. Everything from
    here to the end of step 5 works on the text after it, so every position counts from there. Then
    the rest is decided: can the file be read as a compendium file, is the entry there, does it still
-   say what it said.
+   say what it said, and is `system.json` still that of the game that is marked.
 5. Make the change, then check it. The result must parse to the old file with that one change
    and nothing else. If not, nothing is written. **The mark is put back in front**, and the whole is
    what the callback returns.
@@ -748,11 +844,18 @@ entry's text is then still kept on the device, but the file may not be.
 | Module | Job |
 | --- | --- |
 | `src/parse/json-splice.ts` | Find, replace, add and remove one member or element in JSON text. Pure |
+| `src/parse/json-spelling.ts` | How a JSON text spells its numbers, and whether a change kept that. Pure |
+| `src/parse/compendium-origins.ts` | Which modifier of a file each modifier of a save is. Pure |
 | `src/parse/compendium-edit.ts` | A change to one game, kind or entry, as new file text or the reason there is none. Pure |
 | `src/parse/compendium-id.ts` | An id from a name. Pure |
 | `src/parse/utf8.ts` | Bytes to text, or the first line that is not UTF-8. Pure |
 | `src/parse/compendium.ts` | Also: `kinds` in a book, and which file an entry is in |
+| `src/parse/compendium-typed-kind.ts` | What was typed in one file's part of a kind, the kind it makes, and what that costs its entries. Pure |
+| `src/parse/file-name.ts` | A name as part of a file's or a folder's. Pure |
 | `src/compendium-writer.ts` | The only module that writes a compendium file |
+| `src/compendium-kind-writer.ts` | What a change to a kind or a game comes to, which the writer writes |
+| `src/compendium-write-outcome.ts` | What a write may come to, and what deciding one is handed |
+| `src/compendium-kind-home.ts` | Which files a kind may go into, and which it starts on |
 | `src/compendium-drafts.ts` | Unsaved text and deleted entries, kept on the device. One store for every tab |
 | `src/editor/compendium-held.ts` | What is held of an entry now, for an Undo pressed after its form closed |
 | `src/editor/covered-top.ts` | How tall what stays at the top is, so focus is scrolled clear of it. One observer for the tab |
@@ -760,7 +863,18 @@ entry's text is then still kept on the device, but the file may not be.
 | `src/view/compendium-editor-view.ts` | The tab: which game, what is shown, Mod+S, closing |
 | `src/editor/compendium-editor.ts` | The list and the page beside it |
 | `src/editor/compendium-text-field.ts` | The one-line box that shows a line break, and a list's boxes |
-| `src/editor/compendium-entry-form.ts`, `compendium-modifier-form.ts`, `compendium-kind-form.ts`, `compendium-game-form.ts` | One page each. The kind's is landing 2. The game's starts in landing 1 with books and **Deleted lately**, and gains the rest in landing 2 |
+| `src/editor/compendium-form-session.ts` | What is held of one thing while its form is open, in step with the store and the file. One order for all three |
+| `src/editor/compendium-entry-session.ts`, `compendium-kind-session.ts`, `compendium-game-session.ts` | The same, as far as an entry, a kind or a game's name differs |
+| `src/editor/compendium-form-requests.ts` | A save, a delete and a discard, and what comes of each |
+| `src/editor/compendium-name-box.ts` | The box a name is typed in: an entry's, a kind's, a field's, a game's and a new book's |
+| `src/editor/compendium-form-answers.ts` | What a form says of how its thing stands, and the ways on from a question or a refusal |
+| `src/editor/compendium-form-undo.ts`, `compendium-entry-undo.ts` | The way back from what was discarded, and from one part of an entry that a press replaced |
+| `src/editor/compendium-put-back.ts` | Putting back what was deleted |
+| `src/editor/compendium-kind-costs.ts` | What a change to a kind costs, in words |
+| `src/editor/compendium-entry-notes.ts` | What the form says of the original, of the file, and of what no field shows |
+| `src/editor/compendium-value-field.ts`, `compendium-book-field.ts` | One field of a kind by its type, and which book something new goes into |
+| `src/editor/compendium-form-frame.ts` | A form's head, its questions and refusals, and focus kept over a redraw |
+| `src/editor/compendium-entry-form.ts`, `compendium-modifier-form.ts`, `compendium-kind-form.ts`, `compendium-game-form.ts`, `compendium-new-game-form.ts` | One page each, a game's name being drawn by `compendium-game-name.ts` on both of its. The kind's and the new game's are landing 2. The game's starts in landing 1 with books and **Deleted lately**, and gains the rest in landing 2 |
 
 `src/compendiums.ts` stays the reader. After a save it hears the vault's `modify` event and
 reads the file again, as for any other change. It draws on `docs/UI.md` §9 for the
@@ -808,9 +922,12 @@ The criteria and commits below are marked **[1]** and **[2]**.
   save, a delete and every Undo, in about 1,000 lines. The split changes no behavior.
 - **A new entry's Book menu offers This book is mine**, for a device where the user's own book is not
   marked. Plugin settings often differ between devices (Q1), and there **New spell** offers only a new
-  book today. It asks the same question as everywhere else (Q1), and nothing typed is lost whichever
-  way that is answered. **Left to landing 2's design:** how the menu says which book, where several
-  are unmarked.
+  book today. It asks the same question as everywhere else, and nothing typed is lost whichever
+  way that is answered. Where several books are unmarked, each has a choice with its name in it (Q1).
+
+**A third was settled before landing 2 was built:** on a device where the user's own game is not marked, a
+kind's page names the file before Save and offers **This game is mine** beside it (**Whose `system.json`
+it is**).
 
 **The smallest version would fit in one landing.** It is about the size of landing 1: it drops the
 modifier form, the comparison with the original, **Preview**, the picker's way in and the format
@@ -932,27 +1049,67 @@ large landing, because the writer, the drafts and Q8 are in it whole. It was not
       view state and its view is not drawn again, then or after a save. **Back to Aramil** shows that
       tab, opens the note where the tab is gone, follows a rename, goes with a deleted note, and
       is not there when the command opened the editor.
-- [ ] **[2]** `compendium-entry-form.ts` is split with no test changed but for its imports.
-- [ ] **[2]** `compendium-entry-form.test.ts`: with the user's book unmarked, a new entry's **Book**
-      menu offers **This book is mine**. It asks, and marks only on yes, with no vault write. The entry
-      then goes into that book. Cancel leaves the menu and what was typed as they were. It is not
-      offered where every book is marked.
-- [ ] **[2]** `compendium.test.ts`: `kinds` in a book adds a field and a kind. A field two
+- [x] **[2]** `compendium-entry-form.ts` is split with no test changed but for its imports.
+- [x] **[2]** `compendium-entry-form.test.ts`: with several books unmarked, a new entry's **Book** menu
+      offers `This book is mine: My table…` for each one whose every file is in a homebrew folder, after
+      **New book…**, and for no other. Two of one name say their ids. It is not offered where every book
+      is marked.
+- [x] **[2]** `compendium-entry-form.test.ts`: choosing one asks, and the menu shows what it did until
+      that is answered. It marks only on yes, the entry then goes into that book, and what was typed
+      stays. Cancel leaves the menu, a typed new book's name and the rest as they were, with focus on the
+      menu. No vault write either way.
+- [x] **[2]** `compendium.test.ts`: `kinds` in a book adds a field and a kind. A field two
       files declare takes the first. A type that differs is reported. The four example files
       read as before.
-- [ ] **[2]** `compendium-writer.test.ts`: in a game that is not the user's, a new field and a
+- [x] **[2]** `compendium-kind-writer.test.ts`: in a game that is not the user's, a new field and a
       new kind land in their own book, and `system.json` keeps its bytes. With several books, the
       one chosen, and the right file of it. With none, a new file with `kinds` and an empty
       `entries`, which reads with no problem reported.
-- [ ] **[2]** `compendium.test.ts`: a book using a kind or a field that only an absent book
+- [x] **[2]** `compendium.test.ts`: a book using a kind or a field that only an absent book
       declares gives each sentence, and none once that book is added.
-- [ ] **[2]** `compendium-kind-form.test.ts`: every row of Q2's table, with a layout and a note
-      that keep their bytes, and each sentence with its count.
-- [ ] **[2]** `compendium-kind-form.test.ts`: removing a field and adding it back shows the old
+- [x] **[2]** `compendium-kind-form.test.ts`: every row of Q2's table, with a layout and a note
+      that keep their bytes, each sentence with its count, what is reported after each save, and a
+      removed kind's entries not listed. A game's rename is in `compendium-game-form.test.ts`.
+- [x] **[2]** `compendium-kind-costs.test.ts`: every sentence of a cost, by its count, for one other
+      file and for two.
+- [x] **[2]** `compendium-entry-form.test.ts`: text typed in a field that then changes type is in the new
+      box, and waits where that is yes or no. A number made text is spelled as its file has it. The head
+      says a value was converted.
+- [x] **[2]** `compendium-edit-random.test.ts`: random changes to a kind's fields and to modifiers keep
+      every number nobody changed as it was spelled. Of modifiers removed, retyped, added and replaced by
+      **Use these**, each keeps its own characters by the row it was read from, or the save is refused, in
+      a file nobody else changed.
+- [x] **[2]** `compendium-kind-form.test.ts`: in a game that is not marked, an existing kind and a new
+      one each name the file before Save, with **This game is mine** beside it. On yes nothing typed is
+      lost, the page names `system.json`, Save writes there and the book keeps its bytes. Where one of the
+      user's books declares part of the kind, that book is still named and written. A `system.json` that
+      cannot be written is said with its fix, and the text stays. Cancel changes nothing. Neither answer
+      writes to the vault.
+- [x] **[2]** `compendium-kind-form.test.ts`: **Add to** offers `This book is mine: …` as a new entry's
+      **Book** does. In the user's own game there is no menu with only `system.json`, and with a book of
+      theirs that declares part of the kind there is one of both and nothing else, starting on the book. Two files of one
+      book that declare the kind are two choices with their paths, and the other's fields are locked.
+- [x] **[2]** `compendium-kind-form.test.ts`: deleting a kind another file declares too takes out only
+      what the chosen file declares. The page says the kind stays, and why, and what the fields cost.
+      **Undo** gives the file back byte for byte.
+- [x] **[2]** `compendium-kind-form.test.ts`: **This game is mine** is on the page once, however many
+      rows came with the game.
+- [x] **[2]** `compendium-drafts.test.ts`: drafts and deleted entries as landing 1 stored them are read,
+      shown, saved and put back.
+- [x] **[2]** `compendium-kind-sequences.test.ts`: the same random orders as an entry's, over two kinds,
+      a new one and the game's name: **Add to**, both marks, slow and failing writes, **Delete**,
+      **Undo**, a restart, a second tab and changes from outside.
+- [x] **[2]** `compendium-kind-form.test.ts`: fields being added follow a new choice in **Add to**. While
+      a field or the name the chosen file holds is changed, the menu is disabled and says why. The name is
+      locked where another file gives it. Of a book that declares nothing of the kind yet, the head says
+      `Nothing added yet`.
+- [x] **[2]** `compendium-kind-form.test.ts`: removing a field and adding it back shows the old
       values again.
-- [ ] **[2]** `compendium-game-form.test.ts`: a new game, a folder already there with and
+- [x] **[2]** `compendium-game-form.test.ts`: the game's **Mine** switch both ways, with no vault write.
+      Marking asks, and Cancel leaves it off.
+- [x] **[2]** `compendium-game-form.test.ts`: a new game, a folder already there with and
       without `system.json`, and a missing compendium folder.
-- [ ] **[2]** `compendium-field.test.ts`: the layout editor's two ways in.
+- [x] **[2]** `compendium-field.test.ts`: the layout editor's two ways in.
 - [x] `contract.test.ts` is unchanged, and `npm test`, `npm run lint`, `npm run build` and
       `npm run docs:build` pass.
 
@@ -974,12 +1131,17 @@ width (380, `platform: 'phone'`):
 - [x] **[1]** `compendium-editor-conflict` and `-gone`: both questions, with what was typed.
 - [x] **[1]** `compendium-editor-refused`: a save refused, with the file, line and fix.
 - [x] **[1]** `compendium-editor-empty`: no game in the folder, with what to do.
-- [ ] **[2]** `compendium-editor-empty`: the same, with **New game**.
+- [x] **[2]** `compendium-editor-empty`: the same, with **New game**.
 - [x] **[1]** `compendium-editor-focused`, at desktop width, in forced colors too: Save focused.
 - [x] **[1]** `compendium-editor-game`: books with **Mine**, and **Deleted lately**.
-- [ ] **[2]** `compendium-editor-game`: the same, with the name and the kinds.
-- [ ] **[2]** `compendium-editor-kind`: a kind with fields that came with the game, one of the
-      user's, and the cost of a removed field.
+- [x] **[2]** `compendium-editor-game`: the same, with the name and the kinds.
+- [x] **[2]** `compendium-editor-kind`: a kind with fields that came with the game, one of the
+      user's, and the cost of a removed field, in a game that is not marked, with **This game is mine**.
+- [x] **[2]** `compendium-editor-kind-add`: the same kind with a first field being added, **Add to**
+      enabled, and the file named with **This game is mine** beside it.
+- [x] **[2]** `compendium-editor-kind-mine`: a kind of the user's own game, with the cost of a changed
+      type and a field being added.
+- [x] **[2]** `compendium-editor-new-game`: the name of a new game, and the folder it is saved in.
 - [x] No text is clipped and nothing scrolls sideways at 380, or at the harness's larger text
       size.
 - [x] Every earlier shot is unchanged, apart from the picker and the layout editor's
@@ -1019,9 +1181,10 @@ width (380, `platform: 'phone'`):
       and typed text. Then get back by Obsidian's own tabs, with the same result.
 - [x] **[1]** The same with one entry chosen: the question, **Cancel** with the choice still made, and
       **Open editor** with nothing added to the note.
-- [ ] **[2]** Create a game, a kind and an entry, and pick it on a sheet.
-- [ ] **[2]** Add a field to Spell. It lands in `my-table.json`, and `system.json` is
-      byte-identical.
+- [x] **[2]** Create a game, a kind and an entry, and pick it on a sheet.
+- [x] **[2]** Add a field to Spell, in **My table**. The form says which file first, and offers **This
+      game is mine**. It lands in `my-table-more.json`, that book's first file by path, whose line endings
+      all stay Windows ones, and `system.json` and `my-table.json` are byte-identical.
 - [x] Screenshots of an entry's page and the list in the four theme combinations.
 
 ### Checked by the owner
@@ -1074,8 +1237,11 @@ In `Sheetsmith compendiums/Emberfall workshop/`:
 - **The checks mark `my-table`, `latin`, `marked` and `no-list` as the user's**, so that what is
   under test is the files. `broken.json` names no book that can be read, so it only appears among
   the problems. The runner's hashes cover neither the plugin's settings nor the device's storage, so
-  each check puts back `ownBooks` and the draft and deleted keys itself (`ownGames` too, in landing
-  2), as `sorted-entries.mjs` does for a sort.
+  each check puts back `ownBooks`, `ownGames` and the draft and deleted keys itself, as
+  `sorted-entries.mjs` does for a sort. No game is marked when one starts.
+- **One check makes a game**, `Lantern court`, with a kind and an entry, and takes its folder away
+  again. A folder of that name in `Sheetsmith compendiums` stops the run before anything is touched. To
+  pick from it, that check points this layout at the new game and then puts the layout back.
 - **What to press:** run **Open compendium editor** and choose Emberfall workshop. The
   problems name `no-list.json`, `broken.json` and the undeclared `mood`, and not `marked.json`. Open Éclat, whose name
   shows `�`: it is a page to read, naming the line that holds the byte. Open
@@ -1163,7 +1329,9 @@ In that list, **The compendium folder** gains "and to show it in the compendium 
 >
 > The plugin may create a game's folder and `system.json`, a book's file, and the folder it sits in. It never deletes, renames or moves a file, and never writes to one it cannot read as a compendium file: one that is not valid JSON, names no book, or whose entries are not a list; for `system.json`, one that names no system or whose kinds are not a list; and any file not saved as UTF-8. If the file changed since it was read, the save is made on the file as it is now. It stops and asks only when the same entry changed or is gone. Opening, searching, previewing or picking writes nothing, and no save or delete here changes a character or a layout.
 
-**SPEC §13**, in the entry above, "one entry at a time" becomes "one thing at a time".
+**SPEC §13**, in the entry above, "only in books that are the user's own, one entry at a time" becomes
+"only in books and games that are the user's own, one thing at a time", and "Which books are the user's
+own is theirs to say" becomes "Which books and games are the user's own is theirs to say".
 
 **README, Privacy**, the same two sentences again:
 
@@ -1172,6 +1340,10 @@ In that list, **The compendium folder** gains "and to show it in the compendium 
 **Other files:**
 
 - `docs/features/compendium.md` gains the `kinds` rule under **The rules of the format**.
+- `docs/PATTERNS.md` §2 gains the new top-level modules: `compendium-kind-home.ts`,
+  `compendium-kind-writer.ts` and `compendium-write-outcome.ts`. Two of its entries from landing 1 are
+  then too narrow: `compendium-own.ts` says which games are the user's too, and not only which books,
+  and `compendium-drafts.ts` keeps kinds and games' names too, and not only entries.
 - `site/guide/compendium.md` starts with making a game and its kinds in the editor, and
   `system.json` joins **Write the files by hand**.
 
