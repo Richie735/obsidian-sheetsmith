@@ -1,0 +1,242 @@
+/*
+ * What an entry's form says about its values: what the entry it replaces says
+ * now, what its file came to say, and what it holds that no field shows
+ * (`docs/features/compendium-entry-editor.md`, **Q7**, **Q8**).
+ *
+ * All of it is worked out from what is held each time it is said, so none of it is
+ * stored and none goes out of date. A press beside a line is the form's to answer
+ * (`NotePresses`).
+ */
+
+import type { OpenSystem } from '../compendiums';
+import { EntryPlace, entryTitle, nameOnOneLine, parseTie, tieKey } from '../parse/compendium';
+import { ENTRY_KEYS, isJsonObject, JsonObject } from '../parse/compendium-edit';
+import { modifierJson, modifiersIn, rawField, sameModifiers, untouchedModifiers, valueOf } from '../parse/compendium-typed';
+import { sameJson } from '../parse/json-splice';
+import { series } from '../parse/spelled';
+import { EntryValue, KindField } from '../types';
+import { copyableName } from './copyable-name';
+import type { EntrySession } from './compendium-entry-session';
+import { FormField, LineContent } from './compendium-form-field';
+import { drawButton, heldName, saidModifiers, saidValue } from './compendium-page';
+import { holdsBreak } from './compendium-text-field';
+
+/** What the buttons beside these lines ask of the form. */
+export interface NotePresses {
+	/** Put the name on one line. */
+	oneLine: () => void;
+	stopReplacing: (tie: string) => void;
+	/** Take a field's value from the original, which holds nothing where it is undefined. */
+	useField: (field: KindField, value: EntryValue | undefined, book: string) => void;
+	useModifiers: (theirs: readonly unknown[], book: string) => void;
+}
+
+/** What each type is, in a sentence. */
+const TYPE_SAID: Readonly<Record<KindField['type'], string>> = {
+	text: 'text',
+	number: 'a number',
+	toggle: 'yes or no',
+	list: 'a list of texts',
+	prose: 'text',
+};
+
+interface Original {
+	tie: string;
+	place: EntryPlace | null;
+	entry: ReturnType<typeof entryOf>;
+}
+
+function entryOf({ system }: OpenSystem, tie: string): { name: string; book: string } | null {
+	return system.byTie.get(tieKey(tie)) ?? null;
+}
+
+/** The entry this one replaces, as things stand. */
+function originalOf({ draft: { base, typed }, now: { opened } }: EntrySession): Original | null {
+	const tie = typeof base.replaces === 'string' && typed.stopReplacing !== true ? parseTie(base.replaces) : null;
+	return tie === null ? null : { tie, place: opened.system.places.get(tieKey(tie)) ?? null, entry: entryOf(opened, tie) };
+}
+
+/** Every other entry replacing the same one. */
+function otherVersions({ draft, now }: EntrySession, tie: string): readonly { tie: string; name: string; book: string }[] {
+	const self = draft.id === null ? null : tieKey(`${draft.book.id}/${draft.id}`);
+	return (now.opened.system.replacedBy.get(tieKey(tie)) ?? []).filter((other) => tieKey(other.tie) !== self);
+}
+
+/** What a delete leaves behind. */
+export function deletingSaid(session: EntrySession): string {
+	const original = originalOf(session);
+	const alone = original?.entry != null && otherVersions(session, original.tie).length === 0;
+	return `Characters who picked it keep it.${alone && original?.entry != null ? ` ${entryTitle(original.entry)} is offered again.` : ''}`;
+}
+
+export function sayOfName(session: EntrySession, field: FormField, { oneLine }: Pick<NotePresses, 'oneLine'>): void {
+	const { draft, question } = session;
+	const name = session.nameHeld;
+	const one = nameOnOneLine(name);
+	field.say(
+		'break',
+		holdsBreak(name.trim())
+			? { text: `A name is one line. It is read as "${one}".`, button: { text: 'Put it on one line', press: () => oneLine() } }
+			: null,
+	);
+	const { system } = session.now.opened;
+	const self = draft.id === null ? null : tieKey(`${draft.book.id}/${draft.id}`);
+	const twin = system.entries.some(
+		({ tie, name: other, kind }) =>
+			tieKey(tie) !== self &&
+			tieKey(tie.slice(0, tie.indexOf('/'))) === tieKey(draft.book.id) &&
+			tieKey(kind) === tieKey(draft.kind) &&
+			one !== '' &&
+			other.toLowerCase() === one.toLowerCase(),
+	);
+	field.say('hint', twin && draft.newBook !== true ? `${draft.book.name} already has a ${session.kindNoun} called ${one}.` : null);
+	field.say(
+		'now',
+		question?.ask === 'changed' && question.differs.name
+			? unlessTyped({ text: `The file now says ${heldName(question.now, 'nothing')}` }, draft.typed.name)
+			: null,
+	);
+}
+
+/** What it is, what its id is, what it replaces, and what it holds that no field shows. `title` takes focus where nothing here can. */
+export function paintAbout(session: EntrySession, about: HTMLElement, title: HTMLElement, { stopReplacing }: Pick<NotePresses, 'stopReplacing'>): void {
+	const { draft, kind } = session;
+	const { system } = session.now.opened;
+	const had = about.contains(about.ownerDocument.activeElement);
+	about.empty();
+	const line = (text: string): HTMLElement => about.createDiv({ text });
+	if (draft.id !== null) {
+		copyableName(line(`${kind?.name ?? draft.kind} in ${draft.book.name}, as `), `${draft.book.id}/${draft.id}`);
+	}
+	if (draft.typed.stopReplacing === true) line(`Once saved, it no longer replaces ${String(draft.base.replaces)}.`);
+	const original = originalOf(session);
+	if (original !== null) {
+		const { tie, entry } = original;
+		const [bookId = ''] = tie.split('/');
+		const book = system.books.find(({ id }) => tieKey(id) === tieKey(bookId));
+		if (entry !== null) {
+			line(`Replaces ${entryTitle(entry)}`);
+			for (const other of otherVersions(session, tie)) line(`${entryTitle(other)} also replaces ${entryTitle(entry)}.`);
+		} else if (book !== undefined) {
+			const gone = line(`${tie} is not in ${book.name} any more. `);
+			drawButton(gone, 'Stop replacing it', () => stopReplacing(tie));
+		}
+	}
+	const { fields } = draft.base;
+	const known = new Set(kind?.fields.map(({ id }) => id));
+	const more = [
+		...(isJsonObject(fields) ? Object.keys(fields).filter((id) => !known.has(id)) : []),
+		...Object.keys(draft.base).filter((key) => !ENTRY_KEYS.includes(key)),
+	];
+	if (more.length > 0) {
+		line(`This entry also holds ${series(more)}, which no field shows. Saving keeps ${more.length === 1 ? 'it' : 'them'}.`);
+	}
+	if (had) (about.querySelector<HTMLElement>('button, [tabindex]') ?? title).focus();
+}
+
+/** What the original says and what the file now says, under each field. */
+export function sayOfFields(session: EntrySession, fields: ReadonlyMap<string, FormField>, presses: Pick<NotePresses, 'useField'>): void {
+	const { question, draft, kind } = session;
+	const original = originalOf(session);
+	const file = question?.ask === 'changed' ? question : null;
+	for (const field of kind?.fields ?? []) {
+		const made = fields.get(field.id);
+		if (made === undefined) continue;
+		made.say('original', original?.place == null ? null : originalSays(session, field, original.place.raw, original.entry?.book ?? '', presses));
+		const wrong = draft.typed.fields?.[field.id] === undefined && valueOf(draft.base, field).wrong === true;
+		made.say(
+			'now',
+			file?.differs.fields.includes(field.id) === true
+				? unlessTyped(said('The file now says', field, file.now), draft.typed.fields?.[field.id])
+				: wrong
+					? `The file holds ${JSON.stringify(rawField(draft.base, field.id))} here, which is not ${TYPE_SAID[field.type]}. It stays in the file until this is filled in.`
+					: null,
+		);
+	}
+}
+
+function originalSays(session: EntrySession, field: KindField, raw: JsonObject, book: string, { useField }: Pick<NotePresses, 'useField'>): LineContent | null {
+	const theirs = valueOf(raw, field);
+	if (theirs.wrong === true) return null;
+	// Both as they are read, so space the reader drops is no difference.
+	const mine = valueOf(session.withField(field), field);
+	if (mine.wrong !== true && sameJson(mine.value ?? null, theirs.value ?? null)) return null;
+	return {
+		...said(`${book} says`, field, raw),
+		button: { text: 'Use this', name: `Use this ${field.name} of ${book}`, press: () => useField(field, theirs.value, book) },
+	};
+}
+
+/** The same two of the modifiers, as one field. */
+export function sayOfModifiers(session: EntrySession, field: FormField, { useModifiers }: Pick<NotePresses, 'useModifiers'>): void {
+	const { question, draft } = session;
+	const original = originalOf(session);
+	const book = original?.entry?.book ?? '';
+	const held = (draft.typed.modifiers ?? untouchedModifiers(draft.base)).map(modifierJson);
+	const theirs = original?.place == null ? null : modifiersIn(original.place.raw);
+	field.say(
+		'original',
+		theirs === null || sameModifiers(held, theirs) ? null : modifiersSay(book, theirs, `${book} has no modifiers`, {
+			text: 'Use these',
+			name: `Use these modifiers of ${book}`,
+			press: () => useModifiers(theirs, book),
+		}),
+	);
+	field.say(
+		'now',
+		question?.ask === 'changed' && question.differs.modifiers
+			? unlessTyped(modifiersSay('The file now', modifiersIn(question.now), 'The file now has no modifiers'), draft.typed.modifiers)
+			: null,
+	);
+}
+
+/** Text typed in a field the kind no longer has, or has as another type. */
+export function paintLeftover({ draft, kind, question }: EntrySession, leftover: HTMLElement): void {
+	leftover.empty();
+	const quote = (text: string): void => void leftover.createDiv({ cls: 'sheetsmith-compendium-editor-quoted', text });
+	for (const [id, typed] of Object.entries(draft.typed.fields ?? {})) {
+		if (kind?.fields.some((field) => field.id === id && field.type === typed.type) === true) continue;
+		const { value } = typed;
+		const text = value === null ? 'nothing' : typeof value === 'object' ? value.join(', ') : typeof value === 'boolean' ? saidValue(value) : value;
+		leftover.createDiv({ text: `You typed this in "${id}", which has no field here now. Saving keeps it in the file.` });
+		quote(text);
+		if (question?.ask !== 'changed' || !question.differs.fields.includes(id)) continue;
+		const now = rawField(question.now, id);
+		const short = typeof now !== 'string' || !holdsBreak(now);
+		const inFile = now === undefined ? 'nothing' : typeof now === 'string' ? now : JSON.stringify(now);
+		leftover.createDiv({ text: short ? `The file now says ${inFile}` : 'The file now says' });
+		if (!short) quote(inFile);
+	}
+}
+
+/** What somebody else's entry says in a field: on the line, or under it where it is long. */
+function said(who: string, field: KindField, raw: JsonObject): LineContent {
+	const { value } = valueOf(raw, field);
+	if (value === undefined) return { text: who.endsWith('says') ? `${who} nothing` : who };
+	const text = saidValue(value);
+	return field.type === 'prose' || holdsBreak(text) ? { text: who, quoted: text } : { text: `${who} ${text}` };
+}
+
+/**
+ * What the file now says of a part, and that a save keeps it where nothing was
+ * typed there. Where something was, a save writes that instead.
+ */
+function unlessTyped(line: LineContent, typed: unknown): LineContent {
+	if (typed !== undefined) return line;
+	const kept = 'Saving keeps that.';
+	if (line.quoted !== undefined) return { ...line, after: kept };
+	return { ...line, text: `${line.text}${/[.!?…]$/u.test(line.text) ? '' : '.'} ${kept}` };
+}
+
+/** What somebody else's modifiers are, one a line where there are several. */
+function modifiersSay(
+	who: string,
+	modifiers: readonly unknown[],
+	none: string,
+	button?: LineContent['button'],
+): LineContent {
+	const text = saidModifiers(modifiers);
+	const more = button === undefined ? {} : { button };
+	if (text === null) return { text: none, ...more };
+	return modifiers.length === 1 && !holdsBreak(text) ? { text: `${who} says ${text}`, ...more } : { text: `${who} says`, quoted: text, ...more };
+}
