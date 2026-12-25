@@ -1,0 +1,417 @@
+/*
+ * Changing one value inside a JSON text without printing the text again
+ * (`docs/features/compendium-entry-editor.md`, **Writing one thing**).
+ *
+ * Every function here cuts and joins: the characters a change does not name are
+ * the characters that were there, so `2.0` stays `2.0` and a file keeps its own
+ * indentation, line endings and key order. What is new takes its shape from what
+ * is beside it.
+ *
+ * **It takes a text `JSON.parse` has already accepted** and checks nothing
+ * itself. Its callers parse the result again and compare (`compendium-edit.ts`),
+ * so a mistake here refuses a save rather than reaching a file.
+ *
+ * **Of two equal keys the last is the value**, as it is for `JSON.parse`, so the
+ * last is what a change replaces. Taking a key out takes out every copy, or the
+ * first would come back. `json-position.ts` finds the first of them, which is why
+ * it is not used here.
+ *
+ * Pure, and imports nothing (Constraint 5).
+ */
+
+/** Where something sits in a text: its first character, and one past its last. */
+export interface Span {
+	start: number;
+	end: number;
+}
+
+/** One member of an object. The span is the value's; the key starts before it. */
+interface Member extends Span {
+	key: string;
+	keyStart: number;
+}
+
+/** One item of an object or a list: from its first character, its key included. */
+type Item = Span;
+
+/** One replacement. Never overlaps another of the same change. */
+interface Edit extends Span {
+	text: string;
+}
+
+/** How a text is laid out, for what is added to it. */
+interface Style {
+	/** Its line break, or null where it is all on one line. */
+	eol: string | null;
+	/** One step of indentation. */
+	unit: string;
+	/** What stands between a colon and its value. */
+	colon: string;
+}
+
+const SPACE = ' \t\n\r';
+
+function skipSpace(text: string, at: number): number {
+	let next = at;
+	while (next < text.length && SPACE.includes(text[next] ?? '')) next++;
+	return next;
+}
+
+/** One past the closing quote of the string that opens at `at`. */
+function stringEnd(text: string, at: number): number {
+	let next = at + 1;
+	while (next < text.length && text[next] !== '"') next += text[next] === '\\' ? 2 : 1;
+	return next + 1;
+}
+
+/** One past the last character of the value that starts at `at`. */
+function valueEnd(text: string, at: number): number {
+	const first = text[at];
+	if (first === '"') return stringEnd(text, at);
+	let next = at;
+	if (first !== '{' && first !== '[') {
+		while (next < text.length && !`${SPACE},]}`.includes(text[next] ?? '')) next++;
+		return next;
+	}
+	let depth = 0;
+	while (next < text.length) {
+		const char = text[next];
+		if (char === '"') {
+			next = stringEnd(text, next);
+			continue;
+		}
+		if (char === '{' || char === '[') depth++;
+		if (char === '}' || char === ']') depth--;
+		next++;
+		if (depth === 0) return next;
+	}
+	return next;
+}
+
+/** The whole document's one value. */
+export function rootSpan(text: string): Span {
+	const start = skipSpace(text, 0);
+	return { start, end: valueEnd(text, start) };
+}
+
+/** An object's members, in the order they are written. */
+function membersOf(text: string, object: Span): Member[] {
+	const members: Member[] = [];
+	let at = skipSpace(text, object.start + 1);
+	while (at < object.end && text[at] === '"') {
+		const keyStart = at;
+		const keyEnd = stringEnd(text, at);
+		const start = skipSpace(text, skipSpace(text, keyEnd) + 1);
+		const end = valueEnd(text, start);
+		members.push({ key: JSON.parse(text.slice(keyStart, keyEnd)) as string, keyStart, start, end });
+		at = skipSpace(text, end);
+		if (text[at] === ',') at = skipSpace(text, at + 1);
+	}
+	return members;
+}
+
+/** A list's elements, in order. */
+export function elementsOf(text: string, list: Span): Span[] {
+	const elements: Span[] = [];
+	let at = skipSpace(text, list.start + 1);
+	while (at < list.end && text[at] !== ']') {
+		const end = valueEnd(text, at);
+		elements.push({ start: at, end });
+		at = skipSpace(text, end);
+		if (text[at] === ',') at = skipSpace(text, at + 1);
+	}
+	return elements;
+}
+
+/** The value an object holds under `key`, the last where it is written twice, or null. */
+export function memberSpan(text: string, object: Span, key: string): Span | null {
+	const found = membersOf(text, object).filter((member) => member.key === key).at(-1);
+	return found === undefined ? null : { start: found.start, end: found.end };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether two parsed values say the same, whatever order their keys are in. */
+export function sameJson(left: unknown, right: unknown): boolean {
+	if (Array.isArray(left)) {
+		return (
+			Array.isArray(right) &&
+			left.length === right.length &&
+			left.every((one, at) => sameJson(one, (right as unknown[])[at]))
+		);
+	}
+	if (!isObject(left)) return left === right;
+	if (!isObject(right)) return false;
+	const keys = Object.keys(left);
+	return (
+		keys.length === Object.keys(right).length &&
+		keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
+	);
+}
+
+function styleOf(text: string): Style {
+	const root = rootSpan(text);
+	const inside = text.slice(root.start, root.end);
+	const eol = /\r\n|\n|\r/.exec(inside)?.[0] ?? null;
+	const unit = /[\r\n]([ \t]+)\S/.exec(inside)?.[1] ?? '  ';
+	const colon = /^\{\s*"(?:[^"\\]|\\.)*"\s*:([ \t]*)/.exec(inside)?.[1] ?? ' ';
+	return { eol, unit, colon };
+}
+
+/** The spaces and tabs the line holding `at` starts with. */
+function indentAt(text: string, at: number): string {
+	const line = Math.max(text.lastIndexOf('\n', at - 1), text.lastIndexOf('\r', at - 1)) + 1;
+	return /^[ \t]*/.exec(text.slice(line, at))?.[0] ?? '';
+}
+
+function isScalar(value: unknown): boolean {
+	return typeof value !== 'object' || value === null;
+}
+
+function isFlat(value: unknown): boolean {
+	return isScalar(value) || Object.values(value as object).every(isScalar);
+}
+
+/** A value on one line. */
+function inline(value: unknown, style: Style): string {
+	const comma = style.colon === '' ? ',' : ', ';
+	if (Array.isArray(value)) return `[${value.map((one) => inline(one, style)).join(comma)}]`;
+	if (!isObject(value)) return JSON.stringify(value);
+	const keys = Object.keys(value);
+	if (keys.length === 0) return '{}';
+	const pad = style.eol === null || style.colon === '' ? '' : ' ';
+	const members = keys.map((key) => `${JSON.stringify(key)}:${style.colon}${inline(value[key], style)}`);
+	return `{${pad}${members.join(comma)}${pad}}`;
+}
+
+/** A value as the text around it would write one, its own lines indented from `indent`. */
+function printed(value: unknown, style: Style, indent: string): string {
+	const { eol } = style;
+	if (eol === null || isScalar(value) || Object.keys(value as object).length === 0) return inline(value, style);
+	const deeper = indent + style.unit;
+	const lines = (open: string, items: string[], close: string): string =>
+		`${open}${eol}${items.map((item) => deeper + item).join(`,${eol}`)}${eol}${indent}${close}`;
+	if (Array.isArray(value)) {
+		// A list of words, or of one small thing, reads better on its key's own line.
+		if (value.every(isScalar) || (value.length === 1 && isFlat(value[0]))) return inline(value, style);
+		return lines('[', value.map((one) => (isFlat(one) ? inline(one, style) : printed(one, style, deeper))), ']');
+	}
+	const object = value as Record<string, unknown>;
+	return lines(
+		'{',
+		Object.keys(object).map((key) => `${JSON.stringify(key)}:${style.colon}${printed(object[key], style, deeper)}`),
+		'}',
+	);
+}
+
+/** What stands before each new item of a container that holds some already. */
+function gapIn(text: string, items: readonly Item[], container: Span, style: Style): string {
+	const [first, second] = items;
+	if (first === undefined) return '';
+	// Before the second item, since a list on one line pads its first differently.
+	const from = second === undefined ? container.start + 1 : text.indexOf(',', first.end) + 1;
+	const gap = text.slice(from, (second ?? first).start);
+	return second === undefined && !/[\r\n]/.test(gap) ? (style.colon === '' ? '' : ' ') : gap;
+}
+
+/** A new item's text after `gap`: on one line where the item beside it is. */
+function printedAfter(value: unknown, gap: string, beside: string, style: Style): string {
+	const indent = /[\r\n]([ \t]*)$/.exec(gap)?.[1];
+	if (indent === undefined || (isFlat(value) && !/[\r\n]/.test(beside))) return inline(value, style);
+	return printed(value, style, indent);
+}
+
+/**
+ * What a container's items become: `kept` in their own order, each with what is
+ * added straight after it, and what is added before all of them.
+ */
+interface Rearranged {
+	kept: readonly boolean[];
+	/** Added items as text without their gap, by the index they follow, -1 for the start. */
+	added: ReadonlyMap<number, readonly string[]>;
+}
+
+/** Take items out of a container and put others in, commas and spacing included. */
+function rearrange(items: readonly Item[], container: Span, gap: string, { kept, added }: Rearranged): Edit[] {
+	const edits: Edit[] = [];
+	const joined = (at: number): string => (added.get(at) ?? []).map((one) => `,${gap}${one}`).join('');
+	const firstKept = kept.indexOf(true);
+	const inside = { start: container.start + 1, end: container.end - 1 };
+	if (firstKept === -1) {
+		// Nothing stays, so what is added stands alone. The caller fills an empty one.
+		return [{ ...inside, text: '' }];
+	}
+	const start = items[firstKept]?.start ?? inside.start;
+	const before = (added.get(-1) ?? []).map((one) => `${one},${gap}`).join('');
+	if (firstKept > 0 || before !== '') {
+		edits.push({ start: items[0]?.start ?? start, end: start, text: before });
+	}
+	// Each kept item, then what follows it up to the next kept one.
+	for (let at = firstKept; at !== -1; ) {
+		const next = kept.indexOf(true, at + 1);
+		const text = Array.from({ length: (next === -1 ? items.length : next) - at }, (_, step) => joined(at + step)).join('');
+		const from = items[at]?.end ?? inside.end;
+		const gone = (next === -1 ? items.length : next) - at > 1;
+		if (gone && next === -1) edits.push({ start: from, end: items.at(-1)?.end ?? from, text });
+		// The comma and the spacing before the next kept item stay as they were.
+		else if (gone) edits.push({ start: from, end: items[next - 1]?.end ?? from, text });
+		else if (text !== '') edits.push({ start: from, end: from, text });
+		at = next;
+	}
+	return edits;
+}
+
+/** Which elements of one list are which of another: pairs of equal ones, in order. */
+function equalPairs(was: readonly unknown[], now: readonly unknown[]): [number, number][] {
+	const longest = Array.from({ length: was.length + 1 }, () => new Array<number>(now.length + 1).fill(0));
+	const at = (i: number, j: number): number => longest[i]?.[j] ?? 0;
+	for (let i = was.length - 1; i >= 0; i--) {
+		for (let j = now.length - 1; j >= 0; j--) {
+			(longest[i] as number[])[j] = sameJson(was[i], now[j])
+				? at(i + 1, j + 1) + 1
+				: Math.max(at(i + 1, j), at(i, j + 1));
+		}
+	}
+	const pairs: [number, number][] = [];
+	for (let i = 0, j = 0; i < was.length && j < now.length; ) {
+		if (sameJson(was[i], now[j])) pairs.push([i++, j++]);
+		else if (at(i + 1, j) >= at(i, j + 1)) i++;
+		else j++;
+	}
+	return pairs;
+}
+
+/** What turns the value at `span` into `now`, and touches nothing that stays. */
+function editsFor(text: string, span: Span, now: unknown, style: Style): Edit[] {
+	const was = JSON.parse(text.slice(span.start, span.end)) as unknown;
+	if (sameJson(was, now)) return [];
+	const whole = (): Edit[] => [{ ...span, text: printed(now, style, indentAt(text, span.start)) }];
+
+	if (isObject(was) && isObject(now)) {
+		const members = membersOf(text, span);
+		const kept = members.map(({ key }) => Object.hasOwn(now, key));
+		if (!kept.includes(true)) return whole();
+		const items = members.map(({ keyStart, end }) => ({ start: keyStart, end }));
+		const gap = gapIn(text, items, span, style);
+		const added = Object.keys(now)
+			.filter((key) => !Object.hasOwn(was, key))
+			.map((key) => {
+				const indent = /[\r\n]([ \t]*)$/.exec(gap)?.[1];
+				const value = indent === undefined ? inline(now[key], style) : printed(now[key], style, indent);
+				return `${JSON.stringify(key)}:${style.colon}${value}`;
+			});
+		return [
+			...rearrange(items, span, gap, { kept, added: new Map([[members.length - 1, added]]) }),
+			...members.flatMap((member, at) => {
+				const last = !members.some(({ key }, later) => later > at && key === member.key);
+				return kept[at] === true && last ? editsFor(text, member, now[member.key], style) : [];
+			}),
+		];
+	}
+
+	if (Array.isArray(was) && Array.isArray(now)) {
+		const items = elementsOf(text, span);
+		const gap = gapIn(text, items, span, style);
+		const kept = items.map(() => false);
+		const added = new Map<number, string[]>();
+		const nested: Edit[] = [];
+		const beside = text.slice(items[0]?.start ?? 0, items[0]?.end ?? 0);
+		let [i, j] = [0, 0];
+		for (const [oldAt, newAt] of [...equalPairs(was, now), [was.length, now.length] as const]) {
+			// Between two that stay, one is changed in place for as long as both sides have one.
+			for (; i < oldAt && j < newAt; i++, j++) {
+				kept[i] = true;
+				nested.push(...editsFor(text, items[i] as Item, (now as unknown[])[j], style));
+			}
+			for (; j < newAt; j++) {
+				const one = printedAfter((now as unknown[])[j], gap, beside, style);
+				added.set(i - 1, [...(added.get(i - 1) ?? []), one]);
+			}
+			if (oldAt < was.length) kept[oldAt] = true;
+			[i, j] = [oldAt + 1, newAt + 1];
+		}
+		if (!kept.includes(true)) return whole();
+		return [...rearrange(items, span, gap, { kept, added }), ...nested];
+	}
+	return whole();
+}
+
+function applied(text: string, edits: readonly Edit[]): string {
+	return [...edits]
+		.sort((left, right) => right.start - left.start || right.end - left.end)
+		.reduce((held, edit) => held.slice(0, edit.start) + edit.text + held.slice(edit.end), text);
+}
+
+/** Changes one value of a text. `compendium-edit.ts` takes it as an argument to be checked against. */
+export type Splice = (text: string, span: Span, now: unknown) => string;
+
+/** `text` with the value at `span` turned into `now`, and every other character as it was. */
+export const spliceValue: Splice = (text, span, now) =>
+	applied(text, editsFor(text, span, now, styleOf(text)));
+
+/** What taking an element out of a list removed, so it can be put back where it was. */
+export interface CutElement {
+	text: string;
+	/** Every character removed, its comma and spacing included. */
+	cut: string;
+	/** Where in the new text they go back. */
+	at: number;
+	/** The element's own characters. */
+	element: string;
+}
+
+/** Take the element at `index` out of the list at `list`. */
+export function cutElement(text: string, list: Span, index: number): CutElement | null {
+	const items = elementsOf(text, list);
+	const item = items[index];
+	if (item === undefined) return null;
+	const [before, after] = [items[index - 1], items[index + 1]];
+	const gone: Span =
+		after !== undefined
+			? { start: item.start, end: after.start }
+			: before !== undefined
+				? { start: before.end, end: item.end }
+				: { start: list.start + 1, end: list.end - 1 };
+	return {
+		text: text.slice(0, gone.start) + text.slice(gone.end),
+		cut: text.slice(gone.start, gone.end),
+		at: gone.start,
+		element: text.slice(item.start, item.end),
+	};
+}
+
+/** Put an element into the list at `list` after the one at `after`, -1 for first, exactly as written. */
+export function insertElement(text: string, list: Span, after: number, element: string): string {
+	const items = elementsOf(text, list);
+	const style = styleOf(text);
+	const [first] = items;
+	if (first === undefined) {
+		const indent = indentAt(text, list.start);
+		const inside = style.eol === null ? element : `${style.eol}${indent}${style.unit}${element}${style.eol}${indent}`;
+		return `${text.slice(0, list.start + 1)}${inside}${text.slice(list.end - 1)}`;
+	}
+	const gap = gapIn(text, items, list, style);
+	const before = items[after];
+	return before === undefined
+		? `${text.slice(0, first.start)}${element},${gap}${text.slice(first.start)}`
+		: `${text.slice(0, before.end)},${gap}${element}${text.slice(before.end)}`;
+}
+
+/** Add a value to the end of the list at `list`, laid out as the ones before it. */
+export function appendElement(text: string, list: Span, value: unknown): string {
+	const items = elementsOf(text, list);
+	const style = styleOf(text);
+	const last = items.at(-1);
+	if (last === undefined) {
+		return insertElement(text, list, -1, printed(value, style, indentAt(text, list.start) + style.unit));
+	}
+	const gap = gapIn(text, items, list, style);
+	return insertElement(text, list, items.length - 1, printedAfter(value, gap, text.slice(last.start, last.end), style));
+}
+
+/** A value as a new file holds it: two spaces a step, and a last line break. */
+export function newJson(value: unknown): string {
+	return `${printed(value, { eol: '\n', unit: '  ', colon: ' ' }, '')}\n`;
+}

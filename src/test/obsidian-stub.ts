@@ -1409,7 +1409,13 @@ export class Events {
  * cannot produce from any of its own writes.
  */
 export class Vault extends Events {
-	private files = new Map<string, { file: TFile; content: string }>();
+	/**
+	 * `bytes` only for a file made from bytes, whose `content` is what they decode
+	 * to, and `written` only straight after `process` (`cachedRead`).
+	 */
+	private files = new Map<string, { file: TFile; content: string; bytes?: Uint8Array; written?: string }>();
+	/** What `process` is writing now. */
+	private processed: string | null = null;
 	/**
 	 * The vault's name, which the app takes from its folder. Settable, because
 	 * the one reader (a copied component's fingerprint,
@@ -1502,9 +1508,10 @@ export class Vault extends Events {
 		// app's own rule: `getDirectParent` answers `fileMap['/']` for a path
 		// with no slash in it. Every other folder owns its own path.
 		const owner = path === '/' ? '' : path;
-		folder.children = [...this.files.values()]
-			.filter(({ file }) => parentPath(file.path) === owner)
-			.map(({ file }) => file);
+		folder.children = [
+			...[...this.folders.values()].filter((one) => one !== folder && one.path !== '/' && parentPath(one.path) === owner),
+			...[...this.files.values()].map(({ file }) => file).filter((file) => parentPath(file.path) === owner),
+		];
 		return folder;
 	}
 
@@ -1619,22 +1626,46 @@ export class Vault extends Events {
 		return file;
 	}
 
+	/** A new file out of bytes, which need not be UTF-8. The app's member. */
+	async createBinary(path: string, data: ArrayBuffer): Promise<TFile> {
+		const bytes = new Uint8Array(data.slice(0));
+		const file = await this.create(path, new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes));
+		file.stat.size = bytes.length;
+		this.files.set(file.path, { file, content: this.rawContent(file.path) ?? '', bytes });
+		return file;
+	}
+
+	/**
+	 * The file's text, **without a byte order mark**. Measured in Obsidian 1.16.2:
+	 * `read` and `cachedRead` hide the mark and nothing else, while `process` hands
+	 * it over and `readBinary` gives the exact bytes
+	 * (`docs/features/compendium-entry-editor.md`, **Writing one thing**).
+	 */
 	async read(file: TFile): Promise<string> {
-		return this.files.get(file.path)?.content ?? '';
+		return (this.files.get(file.path)?.content ?? '').replace(/^\ufeff/, '');
+	}
+
+	/** The file's exact bytes. */
+	async readBinary(file: TFile): Promise<ArrayBuffer> {
+		const held = this.files.get(file.path);
+		if (held === undefined) throw new Error(`ENOENT: no such file, open '${file.path}'`);
+		// Copied, since the app reads the disk afresh every time.
+		return new Uint8Array(held.bytes ?? new TextEncoder().encode(held.content)).buffer;
 	}
 
 	/**
 	 * The app's cached read, which differs from `read` only in where the text
 	 * comes from: a cache the app invalidates on every write. This double keeps
-	 * no cache to go stale, so the two answer the same text — which is the
-	 * app's answer too, for a file nothing is writing at that moment.
+	 * one thing of it: **straight after `process`, the text as it was written, a
+	 * byte order mark included**, measured in 1.16.2. The app drops it once it
+	 * notices the file changed; here it stays until the next write.
 	 */
 	async cachedRead(file: TFile): Promise<string> {
-		return this.read(file);
+		return this.files.get(file.path)?.written ?? this.read(file);
 	}
 
 	async modify(file: TFile, content: string): Promise<void> {
-		this.files.set(file.path, { file, content });
+		this.files.set(file.path, { file, content, ...(this.processed === content ? { written: content } : {}) });
 		// Later than before even within one millisecond, as two saves always are.
 		file.stat = {
 			...file.stat,
@@ -1686,10 +1717,22 @@ export class Vault extends Events {
 	 * handed the file's current contents, and a callback that throws writes
 	 * nothing. `layouts.ts` refuses a duplicate name by throwing, and a stub that
 	 * wrote anyway would pass a test the app fails.
+	 *
+	 * **The contents keep a byte order mark**, unlike `read`'s, and one returned as
+	 * it was is not written: both measured in Obsidian 1.16.2.
+	 *
+	 * **A file deleted meanwhile is refused**, before the callback is asked, and is
+	 * not made again (`npm run vault:check -- compendium-entry-editor`).
 	 */
 	async process(file: TFile, fn: (data: string) => string): Promise<string> {
-		const content = fn(await this.read(file));
-		await this.modify(file, content);
+		await Promise.resolve();
+		const held = this.files.get(file.path)?.content;
+		if (held === undefined) throw new Error(`ENOENT: no such file or directory, open '${file.path}'`);
+		const content = fn(held);
+		if (content !== held) {
+			this.processed = content;
+			await this.modify(file, content).finally(() => (this.processed = null));
+		}
 		return content;
 	}
 
@@ -2083,6 +2126,20 @@ export class View extends Component {
 
 	async onClose(): Promise<void> {}
 
+	/**
+	 * How the app itself puts a view in its tab: attach, load, then `onOpen`.
+	 *
+	 * **Undocumented, and modelled because a view can take the name by accident**:
+	 * 1.16.2's `View` is `async open(e){e.appendChild(this.containerEl);…load();
+	 * await this.onOpen()}`, so a view with an `open` of its own is handed the
+	 * tab's element in its place and never opens.
+	 */
+	async open(into: HTMLElement): Promise<void> {
+		into.replaceChildren(this.containerEl);
+		this.load();
+		await this.onOpen();
+	}
+
 	getState(): Record<string, unknown> {
 		return {};
 	}
@@ -2393,10 +2450,8 @@ export class WorkspaceLeaf {
 	 */
 	async open<T extends View>(view: T): Promise<T> {
 		this.view = view;
-		this.containerEl.replaceChildren(view.containerEl);
 		view.titleEl.textContent = view.getDisplayText();
-		view.load();
-		await view.onOpen();
+		await view.open(this.containerEl);
 		return view;
 	}
 
@@ -2423,6 +2478,17 @@ export class WorkspaceLeaf {
 	 * "the pane opens the chosen layout in the same leaf" unassertable.
 	 */
 	viewStates: { type: string; state?: Record<string, unknown> }[] = [];
+
+	/** What this shows, as the app answers it: the view's own type and state. */
+	getViewState(): { type: string; state?: Record<string, unknown> } {
+		const { view } = this;
+		return view === null ? { type: 'empty' } : { type: view.getViewType(), state: view.getState() };
+	}
+
+	/** Show a file in the view its extension has: here a note, in the app's markdown view. */
+	async openFile(file: TFile): Promise<void> {
+		await this.setViewState({ type: 'markdown', state: { file: file.path } });
+	}
 
 	/**
 	 * Whether a `setViewState` is still running here, and **a second call made

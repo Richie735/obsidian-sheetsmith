@@ -2,7 +2,8 @@
  * The compendium folder: which systems it holds, and one of them read whole
  * (`docs/features/compendium.md`, **Q5. When files are read**).
  *
- * The only module that touches the vault for a compendium. **Nothing is read
+ * The only module that reads the vault for a compendium, but for the bytes of a
+ * file about to be changed (`compendium-writer.ts`). **Nothing is read
  * until something asks**, so a vault holding none pays nothing, and a sheet on a
  * layout naming none asks nothing. What is read is kept for one system, the last
  * one asked for, and an entry file is read again only where the vault says it
@@ -12,7 +13,9 @@
  * arriving mid-read leaves what was read marked stale, and the next use reads
  * the changed file.
  *
- * It never writes: no part of this plugin writes a compendium file.
+ * It never writes. `compendium-writer.ts` is the one module that does, only when
+ * the user saves, deletes or puts back something in the compendium editor
+ * (SPEC §3.4).
  */
 
 import { App, normalizePath, TFile } from 'obsidian';
@@ -43,6 +46,12 @@ export interface SystemList {
 	problems: readonly CompendiumProblem[];
 }
 
+/** One system, and the folder it was read from. */
+export interface OpenSystem {
+	folder: string;
+	system: CompendiumSystem;
+}
+
 /** A file's parse, and what says whether it still holds. */
 interface Kept<T> {
 	mtime: number;
@@ -58,7 +67,7 @@ export class Compendiums {
 	private readonly declarations = new Map<string, Kept<SystemRead>>();
 	/** The entry files of the one system kept, by path. */
 	private books = new Map<string, Kept<BookFile>>();
-	private held: { folder: string; stamp: number; system: CompendiumSystem } | null = null;
+	private held: (OpenSystem & { stamp: number }) | null = null;
 	/** Moves with every event under the folder and with the folder itself, so a read knows what overtook it. */
 	private stamp = 0;
 	private queue: Promise<unknown> = Promise.resolve();
@@ -87,8 +96,21 @@ export class Compendiums {
 	}
 
 	/** One system read whole, or null where the folder holds none with this id. */
-	open(id: string): Promise<CompendiumSystem | null> {
+	async open(id: string): Promise<CompendiumSystem | null> {
+		return (await this.openAt(id))?.system ?? null;
+	}
+
+	/** The same, with the system's own folder by its whole vault path. */
+	openAt(id: string): Promise<OpenSystem | null> {
 		return this.inTurn(() => this.load(id));
+	}
+
+	/**
+	 * Whether a system's kinds are still the ones last read: false from the moment
+	 * its `system.json` changes until something asks for the system again.
+	 */
+	holdsKinds(folder: string): boolean {
+		return this.declarations.has(`${folder}/${SYSTEM_FILE}`);
 	}
 
 	/** Hear that something under the folder changed. Returns the way to stop. */
@@ -212,13 +234,13 @@ export class Compendiums {
 		};
 	}
 
-	private async load(id: string): Promise<CompendiumSystem | null> {
+	private async load(id: string): Promise<OpenSystem | null> {
 		const { stamp } = this;
 		const { systems } = await this.declared();
 		const found = systems.find((one) => tieKey(one.id) === tieKey(id));
 		if (found === undefined) return null;
 		const { folder, read } = found;
-		if (this.held?.folder === folder && this.held.stamp === stamp) return this.held.system;
+		if (this.held?.folder === folder && this.held.stamp === stamp) return this.held;
 		if (this.held?.folder !== folder) this.books = new Map();
 
 		const own = `${folder}/${SYSTEM_FILE}`;
@@ -235,6 +257,7 @@ export class Compendiums {
 					() => ({
 						ok: false,
 						file: inside,
+						text: '',
 						problems: [{ file: inside, said: 'It could not be read. Check that it opens.' }],
 					}),
 				),
@@ -245,7 +268,7 @@ export class Compendiums {
 		}
 		const system = assembleSystem(read.system, books, read.problems);
 		this.held = { folder, stamp, system };
-		return system;
+		return this.held;
 	}
 }
 

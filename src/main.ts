@@ -1,6 +1,8 @@
 import { Plugin } from 'obsidian';
 import { closePopover } from './ui/popover';
 import { registerCommands } from './commands';
+import { OwnBooks } from './compendium-own';
+import { CompendiumWriter } from './compendium-writer';
 import { Compendiums, registerCompendiumEvents } from './compendiums';
 import {
 	DEFAULT_SETTINGS,
@@ -55,6 +57,16 @@ export default class SheetsmithPlugin extends Plugin {
 	 * nothing until a sheet or the layout editor asks it to.
 	 */
 	compendiums = new Compendiums(this.app, () => this.settings.compendiumFolder);
+	/** Which of its books the user says are theirs, and so may be written. */
+	ownBooks = new OwnBooks({
+		held: () => this.settings.ownBooks,
+		keep: async (books) => {
+			this.settings.ownBooks = books;
+			await this.saveSettings();
+		},
+	});
+	/** Its one writer (`docs/features/compendium-entry-editor.md`). */
+	compendiumWriter = new CompendiumWriter(this.app, this.compendiums, this.ownBooks);
 
 	async onload() {
 		await this.loadSettings();
@@ -136,6 +148,10 @@ export default class SheetsmithPlugin extends Plugin {
 		const compendiums = this.settings.compendiumFolder.trim();
 		this.settings.compendiumFolder =
 			compendiums === '' ? DEFAULT_SETTINGS.compendiumFolder : compendiums;
+		const { ownBooks } = this.settings as { ownBooks: unknown };
+		this.settings.ownBooks = Array.isArray(ownBooks)
+			? ownBooks.filter((book): book is string => typeof book === 'string')
+			: DEFAULT_SETTINGS.ownBooks;
 	}
 
 	async saveSettings() {
