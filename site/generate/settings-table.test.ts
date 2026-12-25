@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getComponent } from '../../src/components';
+import { TEXT } from '../../src/en';
 import type { ConfigFieldSpec } from '../../src/types';
 import { PAGES } from '../samples';
 import { walkLayout } from '../../src/view/grid-cells';
@@ -340,7 +341,8 @@ describe('a page settings table', () => {
 	it("names each column type by the editor's Holds menu and the rest of the line by its literals", () => {
 		const source = readFileSync(new URL('../../src/editor/list-fields.ts', import.meta.url), 'utf8');
 		const from = source.indexOf('const COLUMN_TYPE_LABELS');
-		const block = source.slice(from, source.indexOf('};', from));
+		// One of them is the plugin's shared text.
+		const block = source.slice(from, source.indexOf('};', from)).replace('TEXT.yesOrNo', `'${TEXT.yesOrNo}'`);
 		for (const [type, word] of Object.entries(COLUMN_TYPE_WORDS)) expect(block, type).toContain(`${type}: '${word}',`);
 		expect(source).toContain(`labelled(line, '${SHORT_HEADING}')`);
 		expect(source).toContain(`text: '${ROW_VALUE_BUTTON}'`);

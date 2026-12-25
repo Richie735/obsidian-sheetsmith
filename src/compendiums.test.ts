@@ -63,6 +63,7 @@ describe('what is read, and when', () => {
 		expect(await compendiums.list()).toEqual({
 			systems: [{ folder: FOLDER, id: 'emberfall', name: 'Emberfall' }],
 			problems: [],
+			unread: [],
 		});
 		expect(reads).toEqual([`${FOLDER}/system.json`]);
 		await compendiums.list();
@@ -186,5 +187,23 @@ describe('a folder that is not a compendium', () => {
 		const system = await reader().open('emberfall');
 		expect(system?.entries).toHaveLength(5);
 		expect(system?.problems.map((one) => one.file)).toEqual(['core-rules.json']);
+	});
+});
+
+describe('whether the kinds are still the ones read', () => {
+	it('is no once a file that declares any changed, and yes again once it is read', async () => {
+		const compendiums = reader();
+		await app.vault.create(`${FOLDER}/kinds.json`, JSON.stringify({ book: { id: 'kinds', name: 'Kinds' }, kinds: [{ id: 'vessel' }], entries: [] }));
+		await compendiums.open('emberfall');
+		expect(compendiums.holdsKinds(FOLDER)).toBe(true);
+		// One that declares none says nothing of them.
+		compendiums.changed(`${FOLDER}/core-rules.json`);
+		expect(compendiums.holdsKinds(FOLDER)).toBe(true);
+		for (const path of ['kinds.json', 'system.json']) {
+			compendiums.changed(`${FOLDER}/${path}`);
+			expect(compendiums.holdsKinds(FOLDER)).toBe(false);
+			await compendiums.open('emberfall');
+			expect(compendiums.holdsKinds(FOLDER)).toBe(true);
+		}
 	});
 });

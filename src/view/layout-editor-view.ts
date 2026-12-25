@@ -28,6 +28,7 @@ import {
 	ViewStateResult,
 	WorkspaceLeaf,
 } from 'obsidian';
+import type { EditorTarget } from '../editor/compendium-editor';
 import {
 	LayoutEditorHost,
 	LayoutEditorSection,
@@ -43,6 +44,7 @@ import {
 } from '../layouts';
 import type SheetsmithPlugin from '../main';
 import { TEXT } from '../en';
+import { openCompendiumEditor } from './compendium-editor-view';
 import { LayoutJsonView } from './layout-json-view';
 import { redirectToJson, toggleLayoutMode } from './layout-mode';
 import { flushSheets, refreshSheets, reloadSheets } from './open-sheets';
@@ -328,6 +330,10 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	 */
 	editAsJson(): void {
 		void toggleLayoutMode(this.plugin, this);
+	}
+
+	openCompendium(target: EditorTarget | null): void {
+		void openCompendiumEditor(this.plugin, target);
 	}
 
 	/** The toggle is about to switch this leaf to the JSON view of the file. */

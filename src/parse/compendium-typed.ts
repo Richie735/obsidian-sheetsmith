@@ -15,15 +15,19 @@
 
 import { expressionProblem, parseExpression } from '../formula/expression';
 import { CompendiumKind, EntryModifier, EntryValue, KindField, TypedEffect } from '../types';
-import { readModifiers, typedEntryValue } from './compendium';
+import { CompendiumSystem, EntryPlace, parseTie, readModifiers, tieKey, typedEntryValue } from './compendium';
 import { isJsonObject, JsonObject } from './compendium-edit';
+import { numberText } from './json-spelling';
 import { sameJson } from './json-splice';
 import { spellTypedEffect } from './modifier-cell';
 
-/** One field's value as typed. Nothing in it is an emptied field. */
+/**
+ * One field's value as typed. Nothing in it is an emptied field. `items` is the
+ * list a text was made of when its field changed type, where its lines alone would
+ * not give that list back.
+ */
 export type TypedValue =
-	| { type: 'text' | 'prose'; value: string }
-	| { type: 'number'; value: string }
+	| { type: 'text' | 'prose' | 'number'; value: string; items?: readonly string[] }
 	| { type: 'toggle'; value: boolean | null }
 	| { type: 'list'; value: readonly string[] };
 
@@ -207,6 +211,91 @@ export function typedFrom(type: KindField['type'], value: EntryValue): TypedValu
 	return { type, value: String(value) };
 }
 
+/** Where an entry's values are written, as far as their spelling goes. */
+export type Source = Pick<EntryPlace, 'raw' | 'spelled'>;
+
+/** The entry a copy that has no place yet was made of, by what it replaces, or null. */
+export function copiedFrom({ replaces }: JsonObject, { places }: Pick<CompendiumSystem, 'places'>): EntryPlace | null {
+	const tie = typeof replaces === 'string' ? parseTie(replaces) : null;
+	return tie === null ? null : (places.get(tieKey(tie)) ?? null);
+}
+
+/**
+ * A value of another type than its field now has, as if it had been typed as the
+ * new one, or null where that would lose anything: a number is text, a text that
+ * is a number's own spelling is that number, and a text is a list of one.
+ *
+ * A number is the text its file has for it, since `2.50` and one of twenty digits
+ * print as something else. So where `source` does not hold it any more it is not
+ * converted.
+ */
+export function converted(entry: JsonObject, { id, type }: Pick<KindField, 'id' | 'type'>, source: Source | null): TypedValue | null {
+	const raw = rawField(entry, id);
+	if (raw === undefined || typedEntryValue(raw, type) !== undefined) return null;
+	const only: unknown = Array.isArray(raw) && raw.length === 1 ? (raw as unknown[])[0] : undefined;
+	switch (type) {
+		case 'number':
+			return typeof raw === 'string' && canWrite({ type, value: raw }) && String(Number(raw)) === raw.trim() ? { type, value: raw.trim() } : null;
+		case 'list':
+			return typeof raw === 'string' && raw.trim() !== '' ? { type, value: [raw] } : null;
+		case 'toggle':
+			return null;
+		default:
+			if (typeof raw === 'number') {
+				if (source === null || rawField(source.raw, id) !== raw) return null;
+				return { type, value: numberText(source.spelled && rawField(source.spelled, id)) ?? String(raw) };
+			}
+			return typeof only === 'string' ? { type, value: only } : null;
+	}
+}
+
+/** Every value of an entry that opening it converts, by field id, but for those typed in. */
+export function conversionsOf(
+	{ base, typed }: EntryHeld,
+	fields: readonly Pick<KindField, 'id' | 'type'>[],
+	source: Source | null,
+): Readonly<Record<string, TypedValue>> {
+	return Object.fromEntries(
+		fields.flatMap((field) => {
+			const value = typed.fields?.[field.id] === undefined ? converted(base, field, source) : null;
+			return value === null ? [] : [[field.id, value] as const];
+		}),
+	);
+}
+
+/**
+ * What was typed in a field that has another type by now, as typed in the one it
+ * has. A box holds any text, so half a number and all of a sentence go along, to be
+ * corrected there, and a list is a line for each item both ways.
+ *
+ * Yes or no has no place for a text, so it stays as it was typed, and half a number
+ * becomes text, which a file can hold.
+ */
+export function typedAs({ type }: Pick<KindField, 'type'>, typed: TypedValue): TypedValue {
+	if (typed.type === type) return typed;
+	const { value } = typed;
+	const text = value === null ? '' : typeof value === 'boolean' ? (value ? 'yes' : 'no') : typeof value === 'object' ? value.join('\n') : value;
+	const items = typed.type === 'list' ? (typed.value.some((item) => breaksIn(item) > 0) ? typed.value : undefined) : typed.type === 'toggle' ? undefined : typed.items;
+	switch (type) {
+		case 'toggle':
+			if (text === '') return { type, value: null };
+			if (text === 'yes' || text === 'no') return { type, value: text === 'yes' };
+			return canWrite(typed) ? typed : { type: 'text', value: text };
+		case 'list':
+			return { type, value: items ?? (text === '' ? [] : text.split(/\r\n|[\r\n]/)) };
+		default:
+			return { type, value: text, ...(items === undefined ? {} : { items }) };
+	}
+}
+
+/** A raw value as if it had been typed in a field it fits, whatever type the field has. */
+function typedAny(raw: unknown): TypedValue | null {
+	if (typeof raw === 'number') return { type: 'number', value: String(raw) };
+	if (typeof raw === 'boolean') return { type: 'toggle', value: raw };
+	if (Array.isArray(raw) && raw.every((one) => typeof one === 'string')) return { type: 'list', value: raw };
+	return typeof raw === 'string' ? { type: 'text', value: raw } : null;
+}
+
 /** A field's raw value as if it had been typed, its spelling kept. Null where no control can hold it. */
 function typedRaw(raw: unknown, type: KindField['type']): TypedValue | null {
 	if (raw === undefined) return emptyValue(type);
@@ -220,9 +309,16 @@ function shownIn({ base, typed }: EntryHeld, part: EntryPart): unknown {
 	return typed.fields?.[part.id] ?? typedRaw(rawField(base, part.id), part.type);
 }
 
-/** Whether a part still shows what it did: nobody typed in it since. */
+/**
+ * Whether a part still shows what it did: nobody typed in it since. A field that
+ * changed type meanwhile shows the same in another box, which nobody typed.
+ */
 export function showsStill(part: EntryPart, then: EntryHeld, now: EntryHeld): boolean {
-	return sameJson(shownIn(then, part) ?? null, shownIn(now, part) ?? null);
+	const same = sameJson(shownIn(then, part) ?? null, shownIn(now, part) ?? null);
+	if (same || typeof part === 'string') return same;
+	const valueIn = ({ base, typed }: EntryHeld): TypedValue | null => typed.fields?.[part.id] ?? typedAny(rawField(base, part.id));
+	const [was, is] = [valueIn(then), valueIn(now)];
+	return was !== null && is !== null && was.type !== is.type && sameJson(typedAs(is, was), is);
 }
 
 /**
@@ -257,7 +353,7 @@ export function withPartBack(part: EntryPart, before: EntryHeld, now: EntryHeld,
 }
 
 /** What was typed, with no `fields` where none was, which would read as something typed. */
-function withoutNone({ fields, ...typed }: TypedEntry): TypedEntry {
+export function withoutNone({ fields, ...typed }: TypedEntry): TypedEntry {
 	return fields === undefined || Object.keys(fields).length === 0 ? typed : { ...typed, fields };
 }
 
@@ -275,7 +371,8 @@ export function settled(typed: TypedEntry, entry: JsonObject): TypedEntry {
 	};
 }
 
-export function isUntouched(typed: TypedEntry): boolean {
+/** Whether nothing was typed, in an entry or in anything else held the same way. */
+export function isUntouched(typed: object): boolean {
 	return Object.keys(typed).length === 0;
 }
 

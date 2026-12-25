@@ -30,6 +30,7 @@ import {
 	SYSTEM_FILE,
 	SystemRead,
 	tieKey,
+	UnreadFile,
 } from './parse/compendium';
 
 /** One system the folder holds, as a menu offers it. */
@@ -44,7 +45,12 @@ export interface ListedSystem {
 export interface SystemList {
 	systems: readonly ListedSystem[];
 	problems: readonly CompendiumProblem[];
+	/** Every `system.json` that is no game as it stands. Its id is known only from its text. */
+	unread: readonly UnreadFile[];
 }
+
+/** What a `system.json` reads as, with its text where that is no game. */
+type DeclarationRead = (SystemRead & { ok: true }) | (SystemRead & { ok: false; text: string });
 
 /** One system, and the folder it was read from. */
 export interface OpenSystem {
@@ -64,10 +70,12 @@ const YIELD_AFTER = 16;
 
 export class Compendiums {
 	/** Every `system.json` read so far, by path. */
-	private readonly declarations = new Map<string, Kept<SystemRead>>();
+	private readonly declarations = new Map<string, Kept<DeclarationRead>>();
 	/** The entry files of the one system kept, by path. */
 	private books = new Map<string, Kept<BookFile>>();
 	private held: (OpenSystem & { stamp: number }) | null = null;
+	/** Whether a book that declares kinds changed since the held system was read. */
+	private kindsMoved = false;
 	/** Moves with every event under the folder and with the folder itself, so a read knows what overtook it. */
 	private stamp = 0;
 	private queue: Promise<unknown> = Promise.resolve();
@@ -87,10 +95,11 @@ export class Compendiums {
 	/** Every system in the folder. Reads each one's `system.json` and nothing else. */
 	list(): Promise<SystemList> {
 		return this.inTurn(async () => {
-			const { systems, problems } = await this.declared();
+			const { systems, problems, unread } = await this.declared();
 			return {
 				systems: systems.map(({ folder, id, name }) => ({ folder, id, name })),
 				problems,
+				unread,
 			};
 		});
 	}
@@ -107,10 +116,16 @@ export class Compendiums {
 
 	/**
 	 * Whether a system's kinds are still the ones last read: false from the moment
-	 * its `system.json` changes until something asks for the system again.
+	 * its `system.json` changes, or a book of it that declares any, until something
+	 * asks for the system again.
 	 */
 	holdsKinds(folder: string): boolean {
-		return this.declarations.has(`${folder}/${SYSTEM_FILE}`);
+		return this.declarations.has(`${folder}/${SYSTEM_FILE}`) && !this.kindsMoved;
+	}
+
+	/** Whether nothing under the folder has changed since this was read. */
+	isCurrent(opened: OpenSystem): boolean {
+		return this.held?.system === opened.system && this.held.stamp === this.stamp;
 	}
 
 	/** Hear that something under the folder changed. Returns the way to stop. */
@@ -131,6 +146,8 @@ export class Compendiums {
 		if (inside.length === 0) return;
 		for (const path of inside) {
 			this.declarations.delete(path);
+			const book = this.books.get(path)?.read;
+			if (book?.ok === true && book.declared.length > 0) this.kindsMoved = true;
 			this.books.delete(path);
 		}
 		this.stamp += 1;
@@ -181,11 +198,13 @@ export class Compendiums {
 	private async declared(): Promise<{
 		systems: (ListedSystem & { read: SystemRead & { ok: true } })[];
 		problems: CompendiumProblem[];
+		unread: UnreadFile[];
 	}> {
 		const root = this.folder;
 		const cut = root.length + 1;
 		const files = this.files(root);
 		const problems: CompendiumProblem[] = [];
+		const unread: UnreadFile[] = [];
 		const systems: (ListedSystem & { read: SystemRead & { ok: true } })[] = [];
 		const names = new Set(
 			files
@@ -204,17 +223,22 @@ export class Compendiums {
 				});
 				continue;
 			}
-			const read = await this.parsed<SystemRead>(
+			const read = await this.parsed<DeclarationRead>(
 				file,
 				this.declarations,
-				(text) => readSystem(text, shown),
+				(text) => {
+					const made = readSystem(text, shown);
+					return made.ok ? made : { ...made, text };
+				},
 				() => ({
 					ok: false,
+					text: '',
 					problem: { file: shown, said: 'It could not be read. Check that it opens.' },
 				}),
 			);
 			if (!read.ok) {
 				problems.push(read.problem);
+				unread.push({ file: shown, text: read.text });
 				continue;
 			}
 			const { id } = read.system;
@@ -231,6 +255,7 @@ export class Compendiums {
 		return {
 			systems: systems.sort((left, right) => left.name.localeCompare(right.name)),
 			problems,
+			unread,
 		};
 	}
 
@@ -246,6 +271,8 @@ export class Compendiums {
 		const own = `${folder}/${SYSTEM_FILE}`;
 		const files = this.files(folder).filter((file) => file.path !== own);
 		const books: BookFile[] = [];
+		// From before they are read, so one that changes meanwhile is heard.
+		this.kindsMoved = false;
 		let since = Date.now();
 		for (const file of files) {
 			const inside = file.path.slice(folder.length + 1);

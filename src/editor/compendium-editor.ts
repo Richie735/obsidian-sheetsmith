@@ -17,21 +17,25 @@
  */
 
 import { Notice, setIcon } from 'obsidian';
-import { DeletedEntry, EntryDraft, entryTag, isSaved, newTag, versionTag } from '../compendium-drafts';
+import { Deleted, Draft, EntryDraft, entryTag, isSaved, KindDraft, kindTag, newTag, versionTag } from '../compendium-drafts';
 import type { OpenSystem, SystemList } from '../compendiums';
 import { messageOf } from '../error-message';
-import { EntryPlace, leftOut, leftOutIn, missingSystem, nameOnOneLine, problemText, SYSTEM_FILE, tieKey } from '../parse/compendium';
-import { BookName, JsonObject } from '../parse/compendium-edit';
-import { isUntouched, settled } from '../parse/compendium-typed';
-import { sameJson } from '../parse/json-splice';
+import { TEXT } from '../en';
+import { HOMEBREW_BOOK } from '../compendium-own';
+import { EntryPlace, kindIn, leftOut, leftOutIn, missingSystem, nameOnOneLine, problemText, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { BookName, bookName, JsonObject } from '../parse/compendium-edit';
 import { drawSelectFace } from '../ui/select-face';
-import { offerUndo } from '../ui/undo-notice';
-import { EntryForm, EntryStanding } from './compendium-entry-form';
+import { EntryForm } from './compendium-entry-form';
 import { EntryList, ListSettings } from './compendium-entry-list';
 import { EntryPage, ReadEntry, versionOf } from './compendium-entry-page';
+import type { EntryStanding } from './compendium-entry-session';
 import { GamePage } from './compendium-game-form';
+import { KindForm } from './compendium-kind-form';
+import { fileOfKind, kindDraftOf, KindStanding } from './compendium-kind-session';
+import { NewGameForm } from './compendium-new-game-form';
 import { CoveredTop, createCoveredTop } from './covered-top';
-import { EditorServices, Page, PageHost, Shown } from './compendium-page';
+import { drawButton, EditorServices, Page, PageHost, Shown, shownOf } from './compendium-page';
+import { putBackDeleted } from './compendium-put-back';
 
 /** What the tab remembers. */
 export interface EditorState {
@@ -41,11 +45,14 @@ export interface EditorState {
 
 /** What somebody outside asks the editor to open. */
 export interface EditorTarget {
-	game: string;
+	/** The game, or null for a new one. */
+	game: string | null;
 	/** An entry, by its tie. */
 	entry?: string;
 	/** A new entry of a kind, with a name to begin with. */
 	write?: { kind: string; name: string };
+	/** A kind, by its id. */
+	kind?: string;
 }
 
 export interface EditorHost extends EditorServices {
@@ -91,7 +98,7 @@ export class CompendiumEditor implements PageHost {
 	private showing: Shown = NOTHING;
 	private page: Page = { shown: NOTHING, focus: () => undefined, destroy: () => undefined };
 	/** Each new form nothing was typed in yet, which no store holds. */
-	private fresh: EntryDraft | null = null;
+	private fresh: Draft | null = null;
 	/** Moves with every read, so one overtaken by the next draws nothing. */
 	private turn = 0;
 	private closed = false;
@@ -134,6 +141,8 @@ export class CompendiumEditor implements PageHost {
 				shown: () => this.showing,
 				open: (shown) => this.show(shown),
 				write: (kind, name) => this.write(kind, name),
+				newGame: () => this.newGame(),
+				addKind: () => this.addKind(),
 				sticks: (scroller, row) => this.covered.watch(scroller, row),
 			},
 			half.createDiv('sheetsmith-compendium-editor-scroller'),
@@ -173,29 +182,36 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	/** Show what was asked for from outside the tab. What was being typed is kept. */
-	async open({ game, entry, write }: EditorTarget): Promise<void> {
-		if (this.game === null || tieKey(this.game) !== tieKey(game)) this.toGame(game);
+	async open({ game, entry, write, kind }: EditorTarget): Promise<void> {
+		if (game === null) {
+			this.newGame();
+			return;
+		}
+		this.switchTo(game);
 		if (entry !== undefined) this.showing = { page: 'entry', tie: entry };
+		else if (kind !== undefined) this.showing = { page: 'kind', id: kind };
+		else if (write === undefined) this.showing = { page: 'game' };
 		await this.refresh();
 		if (write !== undefined) this.write(write.kind, write.name);
 		else if (entry !== undefined) {
 			this.settings.kind = this.opened?.system.byTie.get(tieKey(entry))?.kind ?? this.settings.kind;
 			this.drawList();
 			this.page.focus();
-		}
+		} else this.page.focus();
 	}
 
 	async save(): Promise<void> {
-		if (this.page instanceof EntryForm) await this.page.save();
+		await this.page.save?.();
 	}
 
 	get canSave(): boolean {
-		return this.page instanceof EntryForm;
+		return this.page.save !== undefined;
 	}
 
 	/* --- What a page asks ---------------------------------------------------- */
 
-	show(shown: Shown): void {
+	show(shown: Shown, game = ''): void {
+		this.switchTo(game);
 		this.showing = shown;
 		this.follow();
 		const { showing } = this;
@@ -208,13 +224,14 @@ export class CompendiumEditor implements PageHost {
 		});
 	}
 
-	moved(shown: Shown): void {
+	moved(shown: Shown, game = ''): void {
+		this.switchTo(game);
 		this.showing = shown;
 		this.host.changed();
 		void this.refresh();
 	}
 
-	start(draft: EntryDraft): void {
+	start(draft: Draft): void {
 		this.fresh = draft;
 		this.show({ page: 'draft', tag: draft.tag });
 	}
@@ -231,8 +248,8 @@ export class CompendiumEditor implements PageHost {
 		else this.page.focus();
 	}
 
-	putBack(entry: DeletedEntry, undoing = false): void {
-		void this.bringBack(entry, undoing);
+	putBack(gone: Deleted, undoing = false): void {
+		void this.bringBack(gone, undoing);
 	}
 
 	sticks(row: HTMLElement): void {
@@ -271,11 +288,16 @@ export class CompendiumEditor implements PageHost {
 		this.games = games;
 		this.opened = opened;
 		if (opened !== null) this.dropSaved(opened);
-		this.follow();
-		const page = opened === null ? null : await this.route(opened, this.showing, stale);
+		if (this.follow()) {
+			// It became something of another game, which is to be read first.
+			void this.refresh();
+			return;
+		}
+		const fresh = this.newGameShown();
+		const page = fresh ?? (opened === null ? null : await this.route(opened, this.showing, stale));
 		if (stale()) return;
 		page?.();
-		if (opened === null) {
+		if (page === null) {
 			const gone = this.game === null ? '' : missingSystem(this.game, this.compendiums.folder);
 			this.mount(() => new MessagePage(this.beside, this.showing, this.showing.page === 'none' ? '' : gone));
 		}
@@ -293,28 +315,50 @@ export class CompendiumEditor implements PageHost {
 		const key = tieKey(system.id);
 		if (this.swept.has(key)) return;
 		this.swept.add(key);
-		for (const draft of this.drafts.of(system.id)) {
+		for (const draft of [...this.drafts.every(system.id), ...this.drafts.every('')]) {
 			if (!this.drafts.isWriting(draft.tag) && isSaved(draft, system)) this.drafts.drop(draft.tag, this);
 		}
 	}
 
-	/** A new entry that was saved meanwhile is shown under its own name. */
-	private follow(): void {
-		const { showing } = this;
-		if (showing.page !== 'draft' || this.drafts.get(showing.tag) !== null) return;
-		const became = this.drafts.becameOf(showing.tag);
-		if (became !== null) this.showing = { page: 'entry', tie: `${became.book.id}/${became.id}` };
+	/** Something new that was saved meanwhile is shown under its own name. Answers whether that took the tab to another game. */
+	private follow(): boolean {
+		const { showing, game } = this;
+		if (showing.page !== 'draft' || this.drafts.get<Draft>(showing.tag) !== null) return false;
+		const became = this.drafts.becameOf<Draft>(showing.tag);
+		if (became === null) return false;
+		this.switchTo(became.system);
+		this.showing = shownOf(became);
+		return this.game !== game;
+	}
+
+	/** The form on a new game, which needs no game to be there, where that is what is shown. */
+	private newGameShown(): (() => void) | null {
+		const { showing, page } = this;
+		const draft = showing.page === 'draft' ? this.draftBy(showing.tag) : null;
+		if (draft?.what !== 'game') return null;
+		return () => (page instanceof NewGameForm && page.tag === draft.tag ? page.refresh() : this.mount(() => new NewGameForm(this, this.beside, draft)));
+	}
+
+	/** Something new by its draft's tag, whether or not anything is typed in it yet. */
+	private draftBy(tag: string): Draft | null {
+		return this.drafts.get<Draft>(tag) ?? (this.fresh?.tag === tag ? this.fresh : null);
 	}
 
 	/** What to draw beside the list for `shown`, as the files are. */
 	private async route(opened: OpenSystem, shown: Shown, stale: () => boolean): Promise<() => void> {
 		const { page } = this;
 		if (shown.page === 'game') {
-			return () => (page instanceof GamePage ? page.refresh(opened) : this.mount(() => new GamePage(this, this.beside, opened)));
+			const problem = this.own.hasGame(opened.system.id) ? await this.writer.problemIn(opened, SYSTEM_FILE) : null;
+			return () =>
+				page instanceof GamePage && tieKey(page.game) === tieKey(opened.system.id)
+					? page.refresh(opened, problem)
+					: this.mount(() => new GamePage(this, this.beside, opened, problem));
 		}
+		if (shown.page === 'kind') return this.routeKind(opened, shown.id, shown);
 		if (shown.page === 'draft') {
-			const draft = this.drafts.get(shown.tag) ?? (this.fresh?.tag === shown.tag ? this.fresh : null);
-			return this.form(draft, { opened, place: null, problem: null }, shown);
+			const draft = this.draftBy(shown.tag);
+			if (draft?.what === 'kind') return this.kindForm(opened, draft);
+			return this.form(draft?.what === undefined ? draft : null, { opened, place: null, problem: null }, shown);
 		}
 		if (shown.page === 'none') return () => this.mount(() => new MessagePage(this.beside, shown, IDLE));
 
@@ -353,6 +397,36 @@ export class CompendiumEditor implements PageHost {
 		return () => this.mount(() => new EntryPage(this, this.beside, opened, entry, problem, () => this.makeVersion(entry)));
 	}
 
+	/** The same for a kind. It is always a form, since something can be added to any. */
+	private async routeKind(opened: OpenSystem, id: string, shown: Shown): Promise<() => void> {
+		const { page } = this;
+		const tag = kindTag(opened.system.id, id);
+		const waiting = this.drafts.get<KindDraft>(tag);
+		const last = page instanceof KindForm && page.tag === tag ? page.held : null;
+		if (waiting === null && kindIn(opened.system, id) === null) {
+			// Told already, by the page that saw it go.
+			if (page instanceof MessagePage && page.shown === shown) return () => undefined;
+			const said = last === null
+				? `${opened.system.name} has no kind called "${id}" any more.`
+				: `${typeof last.base.name === 'string' ? nameOnOneLine(last.base.name) : id} is no longer in ${last.file ?? last.book?.name ?? SYSTEM_FILE}.`;
+			return () => {
+				// Said by the focus on it where whoever was here is taken to it.
+				if (!this.mount(() => new MessagePage(this.beside, shown, said)) && last !== null) this.say(said);
+			};
+		}
+		return this.kindForm(opened, waiting ?? last ?? kindDraftOf(this, opened, tag, id));
+	}
+
+	/** A form on a kind's draft, knowing whether the file it goes into can be written. */
+	private async kindForm(opened: OpenSystem, draft: KindDraft): Promise<() => void> {
+		const { page } = this;
+		const open = page instanceof KindForm && page.tag === draft.tag ? page : null;
+		// The open one may have been sent to another file with nothing typed yet, which no store holds.
+		const at = open?.held ?? draft;
+		const standing: KindStanding = { opened, problem: at.newBook === true ? null : await this.writer.problemIn(opened, fileOfKind(this, opened, at), 'kinds') };
+		return () => (open !== null && this.page === open ? open.refresh(standing) : this.mount(() => new KindForm(this, this.beside, draft, standing)));
+	}
+
 	/** A form on a draft: the one that is open, or a new one. */
 	private form(draft: EntryDraft | null, standing: EntryStanding, shown: Shown): () => void {
 		if (draft === null) return () => this.mount(() => new MessagePage(this.beside, shown, 'This was saved or discarded.'));
@@ -374,7 +448,9 @@ export class CompendiumEditor implements PageHost {
 
 	private drawGames(): void {
 		const { gameRow, games, game } = this;
+		const had = gameRow.contains(gameRow.ownerDocument.activeElement) ? (gameRow.ownerDocument.activeElement as HTMLElement).tagName : null;
 		gameRow.empty();
+		// With no game there the list says so, over the same button.
 		if (games === null || games.systems.length === 0) return;
 		const id = this.menuId;
 		gameRow.createEl('label', { text: 'Game', attr: { for: id } });
@@ -389,6 +465,13 @@ export class CompendiumEditor implements PageHost {
 			this.host.changed();
 			void this.refresh();
 		});
+		drawButton(gameRow, TEXT.newGame, () => this.newGame());
+		if (had !== null) gameRow.querySelector<HTMLElement>(had)?.focus();
+	}
+
+	/** Go to a game, or stay where it is the one that is open or none is named. */
+	private switchTo(game: string): void {
+		if (game !== '' && (this.game === null || tieKey(this.game) !== tieKey(game))) this.toGame(game);
 	}
 
 	private toGame(game: string): void {
@@ -407,11 +490,10 @@ export class CompendiumEditor implements PageHost {
 		const { folder } = this.compendiums;
 		this.list.draw(
 			null,
-			game === null
-				? `No game is in "${folder}" yet. A game is a folder there with a ${SYSTEM_FILE} file in it. The Sheetsmith guide has one to copy.`
-				: missingSystem(game, folder),
+			game === null ? `No game is in "${folder}" yet.` : missingSystem(game, folder),
 			(games?.problems ?? []).map(problemText),
-			game === null ? [] : this.drafts.of(game),
+			[...(game === null ? [] : this.drafts.every(game)), ...this.drafts.every('')],
+			games !== null && games.systems.length === 0,
 		);
 	}
 
@@ -439,7 +521,7 @@ export class CompendiumEditor implements PageHost {
 
 	/** Something was typed, saved, dropped or deleted, here or in another tab. */
 	private onDraft(): void {
-		if (this.page instanceof GamePage && this.opened !== null) this.page.refresh(this.opened);
+		if (this.page instanceof GamePage) this.page.paintLists();
 		this.list.repaint();
 	}
 
@@ -448,12 +530,12 @@ export class CompendiumEditor implements PageHost {
 	/** The user's book a new entry starts in, or a new one where they have none. */
 	private bookToWrite(opened: OpenSystem): Pick<EntryDraft, 'book' | 'newBook'> {
 		const { system } = opened;
-		const mine = system.books.filter(({ id }) => this.own.has(system.id, id));
+		const mine = this.own.booksOf(system);
 		const last = this.drafts.lastBook(system.id);
 		const book = mine.find(({ id }) => last !== null && tieKey(id) === tieKey(last)) ?? mine.at(-1);
 		return book === undefined
-			? { newBook: true, book: this.writer.newBook(opened, 'Homebrew') }
-			: { book: named(book) };
+			? { newBook: true, book: this.writer.newBook(opened, HOMEBREW_BOOK) }
+			: { book: bookName(book) };
 	}
 
 	/** A new entry of a kind, on its own page. */
@@ -501,77 +583,28 @@ export class CompendiumEditor implements PageHost {
 		});
 	}
 
-	private async bringBack(asked: DeletedEntry, undoing: boolean): Promise<void> {
-		// A notice may hold it as it was before another way back was pressed.
-		const entry = this.drafts.deletedIn(asked.system).find(({ tag }) => tag === asked.tag) ?? asked;
-		if (this.typedSince(entry)) {
-			this.refuseBack(entry, undoing);
-			return;
-		}
-		// Back already, unless it was deleted once more since.
-		const there = entry.back === true ? await this.placeOf(entry) : null;
-		const outcome = there === null ? await this.writer.putBack(entry, entry.cut) : { state: 'back' as const, file: there.file };
-		if (outcome.state !== 'back') {
-			const said = `Not put back. ${outcome.said}`;
-			new Notice(said);
-			this.say(said);
-			return;
-		}
-		// Text put back for it while it was gone may be what the entry says, now that it is there.
-		const waiting = this.drafts.get(entryTag(entry.system, entry.book.id, entry.id));
-		const opened = waiting === null ? null : await this.compendiums.openAt(entry.system).catch(() => null);
-		if (waiting !== null && opened !== null && isSaved(waiting, opened.system)) this.drafts.drop(waiting.tag, this);
-		// Typed or brought back while it went: the entry is there, and the text kept with it waits its turn.
-		const left: DeletedEntry = { ...entry, file: outcome.file, back: true };
-		if (this.typedSince(left)) {
-			this.drafts.isBack(left);
-			this.refuseBack(left, undoing);
-			return;
-		}
-		// Its unsaved text first, so a copy too many is the worst an ending here leaves.
-		const { draft } = entry;
-		if (draft !== undefined && this.drafts.get(draft.tag) === null) {
-			this.drafts.keep(draft);
-			this.drafts.flush();
-		}
-		this.drafts.dropDeleted(entry.tag);
-		const said = `Put back ${entry.name} in ${outcome.file}.`;
+	/** The form on a new kind. */
+	addKind(): void {
+		const { opened } = this;
+		if (opened !== null) this.start(kindDraftOf(this, opened, newTag(), null));
+	}
+
+	/** The form on a new game. */
+	private newGame(): void {
+		this.start({ what: 'game', tag: newTag(), system: '', book: null, file: null, id: null, base: {}, typed: {} });
+	}
+
+	private async bringBack(asked: Deleted, undoing: boolean): Promise<void> {
+		const said = await putBackDeleted(this, asked, undoing);
+		if (said === null) return;
 		if (this.closed) {
 			new Notice(said);
 			return;
 		}
 		this.say(said);
-		if (this.game !== null && tieKey(this.game) === tieKey(entry.system) && this.showing.page !== 'game') {
-			this.show({ page: 'entry', tie: `${entry.book.id}/${entry.id}` });
-		}
+		if (this.game === null || tieKey(this.game) !== tieKey(asked.system) || this.showing.page === 'game') return;
+		this.show(asked.what === 'kind' ? { page: 'kind', id: asked.id } : { page: 'entry', tie: `${asked.book.id}/${asked.id}` });
 	}
-
-	/** Where a deleted entry is in the files now, or null where it is in none. */
-	private async placeOf({ system, book, id }: DeletedEntry): Promise<EntryPlace | null> {
-		const opened = await this.compendiums.openAt(system).catch(() => null);
-		return opened?.system.places.get(tieKey(`${book.id}/${id}`)) ?? null;
-	}
-
-	/** One entry holds one unsaved text, and neither of these is anywhere else. */
-	private refuseBack(entry: DeletedEntry, undoing: boolean): void {
-		const said = `${undoing ? 'Not undone' : 'Not put back'}. You have typed in ${entry.name} since. Save or discard that first.`;
-		if (undoing) offerUndo(said, () => this.putBack(entry, true));
-		else new Notice(said);
-		this.say(said);
-	}
-
-	/** Whether other text waits for a deleted entry than what was kept with it, and says more than the entry does. */
-	private typedSince({ system, book, id, cut, draft, back }: DeletedEntry): boolean {
-		const waiting = this.drafts.get(entryTag(system, book.id, id));
-		if (waiting === null || draft === undefined || sameJson(waiting.typed, draft.typed)) return false;
-		// Once it is back its file says for itself, and anything that waits is a change.
-		return back === true || !isUntouched(settled(waiting.typed, JSON.parse(cut.element) as JsonObject));
-	}
-}
-
-/** A book as a draft holds one. */
-function named({ id, name, updates }: BookName): BookName {
-	return { id, name, ...(updates === undefined ? {} : { updates }) };
 }
 
 /** An entry as it stands in its file, nothing typed. */
@@ -580,7 +613,7 @@ function draftOf(system: string, books: readonly BookName[], tag: string, { file
 		tag,
 		system,
 		kind: String((raw as JsonObject & { kind?: string }).kind),
-		book: named(books.find((one) => tieKey(one.id) === tieKey(book)) ?? { id: book, name: book }),
+		book: bookName(books.find((one) => tieKey(one.id) === tieKey(book)) ?? { id: book, name: book }),
 		file,
 		id,
 		base: raw,

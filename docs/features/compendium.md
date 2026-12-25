@@ -430,6 +430,12 @@ The rules of the format:
 - **A book may span files.** Each names the book's `id`. `name` and `updates` may be
   in any one of them. Where two disagree the first by path is used, and it is
   reported.
+- **A book may declare kinds too**, under `kinds` beside `entries` and spelled as in
+  `system.json`. A kind whose id the game has adds its fields after the game's. Any other id is
+  a new kind. `system.json` is read first, then books by path. Where two declare one field, the
+  first is used, and a later one of another type is reported. A kind takes the first name given
+  for it, or its id where none is. Why a book may do this is in
+  `docs/features/compendium-entry-editor.md`, **Whose `system.json` it is**.
 - **What replaces what.** In a book that `updates` another, an entry with the same
   kind and id replaces the older one. In any book, `replaces` names one entry, of
   the same kind, by `book/entry`. A replaced entry sits behind the picker's switch,
@@ -467,7 +473,7 @@ the fix:
 | --- | --- |
 | A file is not valid JSON, or names no book | That file |
 | `system.json` is missing or invalid | That system, which is not listed |
-| An entry has no id, no name or one that is only spaces, or a kind the system does not declare | That entry |
+| An entry has no id, no name or one that is only spaces, or a kind that neither the system nor a book declares | That entry |
 | A name holds a line break | Nothing. It is read as one space, and reported |
 | Prose opens a code block and never closes it | Nothing. A pick closes it, and it is reported |
 | A value does not match its field's type | That value |

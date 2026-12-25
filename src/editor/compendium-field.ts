@@ -15,9 +15,13 @@
  * the sentences say is `compendium-report.ts`'s; what a missing system or kind is
  * called is the picker's own (`parse/compendium.ts`), so the editor and the sheet
  * name one fault one way.
+ *
+ * **Two of them open the compendium editor**, on what the menu beside the button
+ * holds (`docs/features/compendium-entry-editor.md`, **Q3. Where it opens, and
+ * how to get there**). Opening a tab is the view's, so each only asks.
  */
 
-import { Setting } from 'obsidian';
+import { ButtonComponent, Setting } from 'obsidian';
 import { PickedField } from '../components/picked-record';
 import { isName } from '../formula/expression';
 import {
@@ -28,8 +32,10 @@ import {
 	problemText,
 	tieKey,
 } from '../parse/compendium';
+import { TEXT } from '../en';
 import { compendiumSystem, Layout } from '../parse/layout';
 import { CompendiumKind, ComponentConfig, ConfigFieldSpec } from '../types';
+import type { EditorTarget } from './compendium-editor';
 import { CompendiumReading } from './compendium-reading';
 import {
 	missingTemplateFields,
@@ -49,6 +55,8 @@ export interface CompendiumFieldContext {
 	redraw: () => void;
 	errors: Map<string, string>;
 	reading: CompendiumReading;
+	/** Show the compendium editor on something, or where it was last left. */
+	openCompendium: (target: EditorTarget | null) => void;
 }
 
 /** The menus' first option: nothing chosen, which the file holds as no key. */
@@ -90,6 +98,30 @@ export function fillMenu(
 		held.disabled = true;
 	}
 	select.value = stored;
+}
+
+/** The way to the compendium editor beside a menu, drawn once there is something to open. */
+interface EditorButton {
+	/** Null while it is not known, or where the menu holds what is not there. */
+	offer: (text: string | null, target?: EditorTarget | null) => void;
+	attach: (button: ButtonComponent) => void;
+}
+
+function editorButton(token: string, context: CompendiumFieldContext): EditorButton {
+	let drawn!: ButtonComponent;
+	let opens: EditorTarget | null = null;
+	return {
+		attach: (button) => {
+			drawn = button.onClick(() => context.openCompendium(opens));
+			drawn.buttonEl.dataset.sheetsmithFocus = token;
+			drawn.buttonEl.hidden = true;
+		},
+		offer: (text, target = null) => {
+			opens = target;
+			drawn.buttonEl.hidden = text === null;
+			if (text !== null) drawn.setButtonText(text);
+		},
+	};
 }
 
 /** A report's lines under a field, said politely when they arrive. */
@@ -198,6 +230,7 @@ export function renderCompendiumSettings(
 	const raw = layout.compendium?.system;
 	const stored = raw === undefined || typeof raw === 'string' ? compendiumSystem(layout) : JSON.stringify(raw);
 	let select!: HTMLSelectElement;
+	const editor = editorButton('compendium-edit', context);
 	new Setting(form)
 		.setName('Compendium')
 		.setDesc(SYSTEM_DESCRIPTION)
@@ -212,7 +245,8 @@ export function renderCompendiumSettings(
 				context.persist();
 				context.redraw();
 			});
-		});
+		})
+		.addButton(editor.attach);
 	const systems = reportEl(form);
 
 	let names: LineListField | null = null;
@@ -262,6 +296,9 @@ export function renderCompendiumSettings(
 		);
 		const missing = list !== null && stored !== '' && match === undefined;
 		showFieldError(select, missing ? missingSystem(stored, now.folder) : null, context.errors);
+		if (list !== null && found.length === 0) editor.offer(TEXT.newGame, { game: null });
+		else if (match !== undefined) editor.offer(TEXT.editCompendium, { game: match.id });
+		else editor.offer(list === null || missing ? null : TEXT.editCompendium);
 		fillReport(systems, (list?.problems ?? []).map(problemText));
 		if (list !== null && found.length === 0 && stored === '') {
 			systems.createDiv({
@@ -350,6 +387,7 @@ export function renderKindField(
 	const id = compendiumSystem(layout);
 	const stored = pickedKind(config);
 	let select!: HTMLSelectElement;
+	const editor = editorButton(`${token}-edit`, context);
 	new Setting(form)
 		.setName(field.label)
 		.setDesc(field.description)
@@ -362,7 +400,8 @@ export function renderKindField(
 				context.persist();
 				context.redraw();
 			});
-		});
+		})
+		.addButton(editor.attach);
 	const say = (message: string | null): void => showFieldError(select, message, context.errors);
 	if (id === '') {
 		fillMenu(select, [], stored, false);
@@ -380,6 +419,8 @@ export function renderKindField(
 			stored,
 			system !== undefined,
 		);
+		if (system == null || held === null) editor.offer(null);
+		else editor.offer(TEXT.editThisKind, { game: system.id, kind: held.id });
 		if (system === undefined) say(null);
 		else if (system === null) say(missingSystem(id, folder));
 		else say(stored !== '' && held === null ? missingKind(system, stored) : null);

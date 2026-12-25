@@ -10,17 +10,17 @@
  *
  * **What the editor keeps outside the vault is put back here**, since the
  * runner's hashes cover neither the plugin's settings nor the device's storage:
- * each check starts with the four books marked and nothing kept, and ends with
- * the marks, the drafts and the deleted entries it found.
+ * each check starts with the four books marked, no game marked and nothing kept,
+ * and ends with the marks, the drafts and what was deleted lately as it found them.
  *
  * Every byte compared is read off the disk, never through the app.
  */
 
-import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { boxOf, component, onPhone, openPicker, PICKER, pickButton, recordAt, row, shut, tabUntil } from '../compendium-drive.mjs';
-import { BROKEN, CORE_RULES, fixtureFiles, LATIN, LAYOUT, MARKED, MORE, MY_TABLE, NO_LIST, NOTE, OWN, SYSTEM } from '../compendium-editor-fixture.mjs';
+import { ADD, boxOf, component, onPhone, openPicker, PICKER, pickButton, recordAt, row, shut, tabUntil } from '../compendium-drive.mjs';
+import { BROKEN, CORE_RULES, fixtureFiles, LATIN, LAYOUT, MADE, MARKED, MORE, MY_TABLE, NO_LIST, NOTE, OWN, SYSTEM, SYSTEM_JSON } from '../compendium-editor-fixture.mjs';
 import {
 	clickAt,
 	noteBytes,
@@ -50,6 +50,9 @@ const BUILT = Object.fromEntries(Object.entries(fixtureFiles()).map(([path, held
 /** The vault files these checks may change, as vault paths. */
 export const fixtures = Object.keys(BUILT);
 
+/** What the check that makes a game makes, which it also takes away again. */
+export const created = [MADE.system, MADE.book];
+
 /* --- What is kept outside the vault --------------------------------------- */
 
 const PLUGIN = 'app.plugins.plugins.sheetsmith';
@@ -68,11 +71,12 @@ async function reloadPlugin(ctx) {
 }
 
 /** Reload with these marks and these keys, and nothing of the editor open. */
-async function setKept(ctx, own, keys) {
+async function setKept(ctx, { own, games }, keys) {
 	await ctx.close();
 	await ctx.evaluate(`(async () => {
 		const plugin = ${PLUGIN};
 		plugin.settings.ownBooks = ${JSON.stringify(own)};
+		plugin.settings.ownGames = ${JSON.stringify(games)};
 		await plugin.saveData(plugin.settings);
 		// Before the keys: a tab stores what is typed in it as it closes.
 		app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).forEach((leaf) => leaf.detach());
@@ -90,16 +94,19 @@ async function setKept(ctx, own, keys) {
  */
 let asFound = null;
 
+/** What is marked as the user's now, in both settings. */
+const marks = (ctx) => ctx.evaluate(`(({ ownBooks, ownGames }) => ({ own: [...(ownBooks ?? [])], games: [...(ownGames ?? [])] }))(${PLUGIN}.settings)`);
+
 /** Run `body` with these books marked and nothing kept, and put both back after it. */
 async function staged(ctx, books, body) {
 	const settings = join(ctx.vault, '.obsidian/plugins/sheetsmith/data.json');
 	asFound ??= {
 		bytes: existsSync(settings) ? readFileSync(settings) : null,
-		own: await ctx.evaluate(`[...(${PLUGIN}.settings.ownBooks ?? [])]`),
+		marked: await marks(ctx),
 		keys: await kept(ctx),
 	};
-	const { bytes, own, keys } = asFound;
-	await setKept(ctx, books.map((book) => `${SYSTEM}/${book}`), {});
+	const { bytes, marked, keys } = asFound;
+	await setKept(ctx, { own: books.map((book) => `${SYSTEM}/${book}`), games: [] }, {});
 	let failure = null;
 	try {
 		await ctx.open();
@@ -108,9 +115,9 @@ async function staged(ctx, books, body) {
 		failure = thrown;
 	}
 	try {
-		await setKept(ctx, own, keys);
+		await setKept(ctx, marked, keys);
 		if (bytes !== null) writeFileSync(settings, bytes);
-		ctx.expect(await ctx.evaluate(`${PLUGIN}.settings.ownBooks`), own, 'the marks are put back as the run found them');
+		ctx.expect(await marks(ctx), marked, 'the marks are put back as the run found them');
 		ctx.expect(await kept(ctx), keys, 'the device keeps what it did before');
 	} catch (thrown) {
 		if (failure === null) throw thrown;
@@ -403,6 +410,35 @@ function expectAdded(ctx, before, after, name) {
 	const added = JSON.parse(after.slice(head.length + 1, after.length - tail.length));
 	ctx.log(JSON.stringify(added));
 	ctx.expect({ kind: added.kind, name: added.name, rank: added.fields?.rank }, { kind: 'knack', name, rank: 3 }, 'what was typed is what was added');
+}
+
+/* --- A game and its kinds --------------------------------------------------- */
+
+const savedIn = (ctx, file) => until(async () => (await stateLine(ctx)) === `Saved in ${file}`, OPEN_BOUND_MS, `The form did not say it was saved in ${file}.`);
+const inApp = (ctx, path) => until(() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(path)}) !== null`), OPEN_BOUND_MS, `${path} was not made.`);
+const madeJson = (ctx, path) => JSON.parse(noteBytes(ctx, path).toString('utf8'));
+
+/** Add a field to the kind on screen, and name it. */
+async function addField(ctx, name) {
+	await clickAt(ctx, button('Add field'), 'Add field');
+	const boxes = `${found('[data-field^="kind-"][data-field$="-name"]')}.filter((el) => el.querySelector('textarea') !== null)`;
+	await until(() => ctx.evaluate(`${boxes}.at(-1)?.querySelector('textarea').value === ''`), OPEN_BOUND_MS, 'No empty field was added.');
+	await fill(ctx, await ctx.evaluate(`${boxes}.at(-1).dataset.field`), name);
+}
+
+/** Press Save, for what is in no file yet. */
+async function saveNew(ctx, path, file) {
+	await clickAt(ctx, button('Save'), 'Save');
+	await inApp(ctx, path);
+	await savedIn(ctx, file);
+}
+
+/** The folder a check made, taken away again as it made it, whatever came of the check. */
+async function takeAway(ctx) {
+	for (const path of created) rmSync(join(ctx.vault, path), { force: true });
+	// Only where they are empty: anything else in them is not the check's.
+	for (const folder of [`${MADE.folder}/homebrew`, MADE.folder]) if (existsSync(join(ctx.vault, folder))) rmdirSync(join(ctx.vault, folder));
+	await until(() => ctx.evaluate(`app.vault.getFolderByPath(${JSON.stringify(MADE.folder)}) === null`), OPEN_BOUND_MS, 'The app still has the folder of the game that was made.');
 }
 
 /** Hold the app's next write until it is let go. */
@@ -896,6 +932,92 @@ const steps = [
 		async run(ctx) {
 			await leaveWithAChoice(ctx, clickAt, 'desktop');
 			await onPhone(ctx, () => leaveWithAChoice(ctx, tapAt, 'phone'));
+		},
+	},
+	{
+		name: 'a game, a kind and an entry made here are picked on a sheet',
+		async run(ctx) {
+			try {
+				await openEditor(ctx);
+				await clickAt(ctx, button('New game'), 'New game');
+				await until(() => ctx.evaluate(titleIs('New game')), OPEN_BOUND_MS, 'The form of a new game did not open.');
+				await fill(ctx, 'name', MADE.name);
+				ctx.expect(existsSync(join(ctx.vault, MADE.folder)), false, 'nothing is made before Save');
+				await saveNew(ctx, MADE.system, 'system.json');
+				ctx.expect(madeJson(ctx, MADE.system).system, { id: MADE.id, name: MADE.name }, 'the game is what was typed');
+				ctx.expect((await marks(ctx)).games, [MADE.id], "and is marked as the user's");
+
+				await clickAt(ctx, button('Add kind'), 'Add kind');
+				await until(() => ctx.evaluate(titleIs('New kind')), OPEN_BOUND_MS, 'The form of a new kind did not open.');
+				await fill(ctx, 'name', 'Spell');
+				await addField(ctx, 'Range');
+				ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'new-kind')}`);
+				const bare = noteBytes(ctx, MADE.system);
+				await clickAt(ctx, button('Save'), 'Save');
+				await writtenOnce(ctx, MADE.system, bare);
+				await savedIn(ctx, 'system.json');
+				ctx.expect(madeJson(ctx, MADE.system).kinds, [{ id: 'spell', name: 'Spell', fields: [{ id: 'range', name: 'Range', type: 'text' }] }], 'the kind is what was typed');
+
+				await clickAt(ctx, button('New spell'), 'New spell');
+				await until(() => ctx.evaluate(titleIs('New spell')), OPEN_BOUND_MS, 'The form of a new spell did not open.');
+				await fill(ctx, 'name', 'Paper lantern');
+				await fill(ctx, 'field-range', '30 paces');
+				await saveNew(ctx, MADE.book, 'homebrew/homebrew.json');
+
+				// The fixture's own layout on the new game for as long as this takes, since a sheet picks from the one it names.
+				await ctx.close();
+				await outside(ctx, LAYOUT, swapped(BUILT[LAYOUT], `"system": "${SYSTEM}"`, `"system": "${MADE.id}"`));
+				await ctx.open();
+				const before = noteBytes(ctx, note);
+				await openPicker(ctx, SPELLS);
+				await clickAt(ctx, boxOf('Paper lantern'), 'the checkbox of Paper lantern');
+				await clickAt(ctx, ADD, 'Add');
+				await shut(ctx);
+				const after = await writtenOnce(ctx, note, before);
+				const text = after.toString('utf8');
+				ctx.expect([text.includes('### Paper lantern'), text.includes('Range: 30 paces'), text.includes('Compendium entry: homebrew/paper-lantern')], [true, true, true], 'the note holds the entry picked');
+				return { note: after };
+			} finally {
+				await ctx.close();
+				await outside(ctx, LAYOUT, BUILT[LAYOUT]);
+				await takeAway(ctx);
+			}
+		},
+	},
+	{
+		name: "a field added to a kind of somebody else's game goes into my book",
+		async run(ctx) {
+			const system = noteBytes(ctx, SYSTEM_JSON);
+			const table = noteBytes(ctx, MY_TABLE);
+			await openEditor(ctx);
+			await clickAt(ctx, `${found('.sheetsmith-compendium-editor-row')}.find((el) => el.textContent.startsWith('Emberfall workshop: '))`, "the game's own row");
+			await until(() => ctx.evaluate(titleIs('Emberfall workshop')), OPEN_BOUND_MS, 'The page of the game did not open.');
+			const kind = `${found('.sheetsmith-compendium-editor-page button.sheetsmith-compendium-editor-row')}.find((el) => el.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent === 'Spell')`;
+			await clickAt(ctx, kind, 'the row of Spell');
+			await until(() => ctx.evaluate(titleIs('Spell')), OPEN_BOUND_MS, 'The page of Spell did not open.');
+			await choose(ctx, boxIn('book', 'select'), 'My table');
+			const said = await ctx.evaluate(`${EDITOR}.querySelector('[data-field="book"]').textContent`);
+			ctx.log(said);
+			ctx.expect(
+				[said.includes('Will be saved in homebrew/my-table-more.json'), said.includes('is not marked as yours'), await ctx.evaluate(`${button('This game is mine')} !== undefined`)],
+				[true, true, true],
+				'before Save it says which file, and offers the mark',
+			);
+			await addField(ctx, 'Mishap');
+			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'kind')}`);
+			const after = await save(ctx, MORE);
+			const [added] = JSON.parse(after.toString('utf8')).kinds;
+			ctx.expect(added, { id: 'spell', fields: [{ id: 'mishap', name: 'Mishap', type: 'text' }] }, 'the file declares that field alone');
+			// What was there before is there still, in one run before the new part and one after it.
+			const old = BUILT[MORE];
+			let start = 0;
+			while (start < old.length && old[start] === after[start]) start++;
+			expectBytes(after.subarray(after.length - (old.length - start)), old.subarray(start), 'every byte around the new part is as it was');
+			ctx.expect(allWindows(after), true, 'every line ends as Windows ends one');
+			expectBytes(noteBytes(ctx, SYSTEM_JSON), system, 'system.json is byte-identical');
+			expectBytes(noteBytes(ctx, MY_TABLE), table, "and so is the book's other file");
+			await openEntry(ctx, 'Spell', 'Tide step, the long way');
+			ctx.expect(await ctx.evaluate(`${boxIn('field-mishap')} != null`), true, 'an entry of the kind has the field');
 		},
 	},
 	{

@@ -3,7 +3,8 @@
  * (`docs/features/compendium-entry-editor.md`, **Writing one thing**).
  *
  * **It decides whether a file may be written at all**: only a file this can read
- * as a book, with a list of entries. And it never trusts its own splice. What
+ * as a book, with a list of entries, or as a game, with a list of kinds. And it
+ * never trusts its own splice. What
  * comes out is parsed again and has to be the old file with that one change, or
  * the change is refused and the file stays as it is.
  *
@@ -18,6 +19,8 @@
 
 import { BYTE_ORDER_MARK, isCompendiumId, tieKey } from './compendium';
 import { lineAt, syntaxErrorOffset } from './json-position';
+import { originsOf } from './compendium-origins';
+import { keepsNumbers, KnownItems } from './json-spelling';
 import {
 	appendElement,
 	cutElement,
@@ -51,8 +54,13 @@ export interface BookName {
 	updates?: string;
 }
 
+/** A book by its name alone, as its own file and a draft hold it. */
+export function bookName({ id, name, updates }: BookName): BookName {
+	return { id, name, ...(updates === undefined ? {} : { updates }) };
+}
+
 /** A file that may be changed. */
-export interface OpenedBook {
+export interface OpenedFile {
 	ok: true;
 	file: string;
 	/** The file's byte order mark, or nothing. */
@@ -60,9 +68,32 @@ export interface OpenedBook {
 	/** The file after it. */
 	text: string;
 	root: JsonObject;
+}
+
+/** A book's file, whose entries may be changed. */
+export interface OpenedBook extends OpenedFile {
 	/** The book's id, as written. */
 	book: string;
 	entries: readonly unknown[];
+}
+
+/** A file whose kinds may be changed: a book's, or `system.json`. */
+export interface OpenedKinds extends OpenedFile {
+	/** The book's id, as written, or null for `system.json`. */
+	book: string | null;
+	/** None where a book has no such list yet. */
+	kinds: readonly unknown[];
+}
+
+/** A `system.json`, whose name may be changed as well. */
+export interface OpenedSystem extends OpenedKinds {
+	book: null;
+	system: JsonObject;
+}
+
+/** The id of the game a file is of, as written, or null where it is no `system.json`. */
+export function gameOf({ root }: OpenedFile): string | null {
+	return namedIn(root, 'system');
 }
 
 export type Changed = { ok: true; text: string } | Refusal;
@@ -71,9 +102,10 @@ export function isJsonObject(value: unknown): value is JsonObject {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Read a file's whole text for a change. `file` is its path inside the game's folder. */
-export function openBook(whole: string, file: string): OpenedBook | Refusal {
-	const refuse = (said: string): Refusal => ({ ok: false, said: `${file} ${said}` });
+const refuseIn = (file: string, said: string): Refusal => ({ ok: false, said: `${file} ${said}` });
+
+/** The start of every change: the text as JSON, its mark set aside. `null` for a root that is no object. */
+function openJson(whole: string, file: string): (Omit<OpenedFile, 'root'> & { root: JsonObject | null }) | Refusal {
 	const mark = whole.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK : '';
 	const text = whole.slice(mark.length);
 	let root: unknown;
@@ -82,17 +114,56 @@ export function openBook(whole: string, file: string): OpenedBook | Refusal {
 	} catch {
 		const offset = syntaxErrorOffset(text);
 		const where = offset === null ? '' : ` at line ${lineAt(text, offset)}`;
-		return refuse(`is not valid JSON${where}. Fix it there in a text editor, then try again.`);
+		return refuseIn(file, `is not valid JSON${where}. Fix it there in a text editor, then try again.`);
 	}
-	const named = isJsonObject(root) ? root.book : undefined;
+	return { ok: true, file, mark, text, root: isJsonObject(root) ? root : null };
+}
+
+/** The usable id a root names under `key`, or null. */
+function namedIn(root: JsonObject | null, key: 'book' | 'system'): string | null {
+	const named = root?.[key];
 	const id = isJsonObject(named) && typeof named.id === 'string' ? named.id.trim() : '';
-	if (!isJsonObject(root) || !isCompendiumId(id)) {
-		return refuse('names no book. Give it "book": { "id": "…", "name": "…" } in a text editor, then try again.');
+	return isCompendiumId(id) ? id : null;
+}
+
+/** Read a book's whole text for a change to an entry. `file` is its path inside the game's folder. */
+export function openBook(whole: string, file: string): OpenedBook | Refusal {
+	const open = openJson(whole, file);
+	if (!open.ok) return open;
+	const { root } = open;
+	const book = namedIn(root, 'book');
+	if (root === null || book === null) {
+		return refuseIn(file, 'names no book. Give it "book": { "id": "…", "name": "…" } in a text editor, then try again.');
 	}
 	if (!Array.isArray(root.entries)) {
-		return refuse('has no "entries" list. Give it one in a text editor, then try again.');
+		return refuseIn(file, 'has no "entries" list. Give it one in a text editor, then try again.');
 	}
-	return { ok: true, file, mark, text, root, book: id, entries: root.entries as unknown[] };
+	return { ...open, root, book, entries: root.entries as unknown[] };
+}
+
+/** The same for a change to a kind it declares. One that declares none yet gets the list with its first. */
+export function openBookKinds(whole: string, file: string): OpenedKinds | Refusal {
+	const open = openBook(whole, file);
+	if (!open.ok) return open;
+	const { kinds } = open.root;
+	if (kinds !== undefined && !Array.isArray(kinds)) {
+		return refuseIn(file, 'holds "kinds" that is not a list. Make it a list in a text editor, then try again.');
+	}
+	return { ...open, kinds: (kinds ?? []) as unknown[] };
+}
+
+/** Read a `system.json` for a change to the game's name or to a kind. */
+export function openSystem(whole: string, file: string): OpenedSystem | Refusal {
+	const open = openJson(whole, file);
+	if (!open.ok) return open;
+	const { root } = open;
+	if (root === null || namedIn(root, 'system') === null) {
+		return refuseIn(file, 'names no system. Give it "system": { "id": "…", "name": "…" } in a text editor, then try again.');
+	}
+	if (!Array.isArray(root.kinds)) {
+		return refuseIn(file, 'has no "kinds" list. Give it one in a text editor, then try again.');
+	}
+	return { ...open, root, book: null, kinds: root.kinds as unknown[], system: root.system as JsonObject };
 }
 
 /** Why a file that is not UTF-8 is not written. */
@@ -100,69 +171,135 @@ export function notUtf8(file: string, line: number): string {
 	return `${file} is not saved as UTF-8 text (line ${line}), so saving here would damage it. Save it as UTF-8 in a text editor, then try again.`;
 }
 
-/** Where the entries are in the text. */
-function entriesSpan({ text }: OpenedBook): Span {
-	return memberSpan(text, rootSpan(text), 'entries') as Span;
+/** A list of a file's that a change is made in. */
+interface ListIn {
+	open: OpenedFile;
+	key: 'entries' | 'kinds';
+	items: readonly unknown[];
+}
+
+const entriesOf = (open: OpenedBook): ListIn => ({ open, key: 'entries', items: open.entries });
+const kindsOf = (open: OpenedKinds): ListIn => ({ open, key: 'kinds', items: open.kinds });
+
+/** Where the list is in the text, or null where the file has none yet. */
+function listSpan({ open: { text }, key }: ListIn): Span | null {
+	return memberSpan(text, rootSpan(text), key);
 }
 
 /** The changed text with its mark back in front, where it says what it should and nothing else. */
-function checked(open: OpenedBook, text: string, entries: readonly unknown[]): Changed {
+function checked(open: OpenedFile, text: string, now: JsonObject, known: KnownItems | null = null): Changed {
 	let said: unknown;
 	try {
 		said = JSON.parse(text);
 	} catch {
 		said = undefined;
 	}
-	if (sameJson(said, { ...open.root, entries })) return { ok: true, text: open.mark + text };
+	if (sameJson(said, { ...open.root, ...now }) && keepsNumbers(open.text, text, known)) return { ok: true, text: open.mark + text };
+	return unsure(open);
+}
+
+/** The change cannot be made alone, or nothing can tell whether it was. */
+function unsure({ file }: OpenedFile): Refusal {
 	return {
 		ok: false,
-		said: `${open.file} could not be changed without changing something else in it, so it was left as it is. Make this change in a text editor.`,
+		said: `${file} could not be changed without changing something else in it, so it was left as it is. Make this change in a text editor.`,
 	};
 }
 
-/** Turn the entry at `at` into `now`. What it keeps, it keeps as it was written. */
+function changeIn(list: ListIn, at: number, now: JsonObject, splice: Splice, from: readonly number[] | null = null): Changed {
+	const { open, key, items } = list;
+	const span = elementsOf(open.text, listSpan(list) as Span)[at] as Span;
+	const text = splice(open.text, span, now, from === null ? null : { list: now.modifiers, from });
+	const known = from === null ? null : { way: [key, at, 'modifiers'], from };
+	return checked(open, text, { [key]: items.map((one, index) => (index === at ? now : one)) }, known);
+}
+
+function addTo(list: ListIn, item: unknown): Changed {
+	const { open, key, items } = list;
+	const span = listSpan(list);
+	const now = { [key]: [...items, item] };
+	const text = span === null
+		? spliceValue(open.text, rootSpan(open.text), { ...open.root, ...now })
+		: appendElement(open.text, span, item);
+	return checked(open, text, now);
+}
+
+/**
+ * Turn the entry at `at` into `now`. What it keeps, it keeps as it was written.
+ * `readAs` has what each of its modifiers was read as, undefined for a new one,
+ * where they were changed: a modifier has no id to tell which it is.
+ */
 export function changeEntry(
 	open: OpenedBook,
 	at: number,
 	now: JsonObject,
+	readAs: readonly unknown[] | null = null,
 	splice: Splice = spliceValue,
 ): Changed {
-	const span = elementsOf(open.text, entriesSpan(open))[at] as Span;
-	return checked(open, splice(open.text, span, now), open.entries.map((one, index) => (index === at ? now : one)));
+	const { text } = open;
+	const list = entriesOf(open);
+	const span = elementsOf(text, listSpan(list) as Span)[at] as Span;
+	const items = readAs === null || !Array.isArray(now.modifiers) ? null : memberSpan(text, span, 'modifiers');
+	if (readAs === null || items === null) return changeIn(list, at, now, splice);
+	const from = originsOf(elementsOf(text, items).map(({ start, end }) => text.slice(start, end)), readAs);
+	return from === null ? unsure(open) : changeIn(list, at, now, splice, from);
 }
 
 /** Add an entry after the ones there are. */
 export function addEntry(open: OpenedBook, entry: JsonObject): Changed {
-	return checked(open, appendElement(open.text, entriesSpan(open), entry), [...open.entries, entry]);
+	return addTo(entriesOf(open), entry);
 }
 
-/** What a delete took out, and what puts it back. */
-export interface CutEntry {
-	/** The entry's own characters. */
+/** The same two of a kind. */
+export function changeKind(open: OpenedKinds, at: number, now: JsonObject, splice: Splice = spliceValue): Changed {
+	return changeIn(kindsOf(open), at, now, splice);
+}
+
+export function addKind(open: OpenedKinds, kind: JsonObject): Changed {
+	return addTo(kindsOf(open), kind);
+}
+
+/** Which of a file's kinds the reader uses under `id`, or -1. */
+export function kindIndex({ kinds }: Pick<OpenedKinds, 'kinds'>, id: string): number {
+	return kinds.findIndex((one) => tieKey(idOf(one)) === tieKey(id));
+}
+
+/** Give the game another name. */
+export function renameGame(open: OpenedSystem, name: string, splice: Splice = spliceValue): Changed {
+	const span = memberSpan(open.text, rootSpan(open.text), 'system') as Span;
+	const system = { ...open.system, name };
+	return checked(open, splice(open.text, span, system), { system });
+}
+
+/** What a delete of an entry or a kind took out, and what puts it back. */
+export interface CutItem {
+	/** Its own characters. */
 	element: string;
 	/** Everything that was removed, and where it goes back while nothing else has changed. */
 	cut: string;
 	at: number;
 	/** What the file was left as, to tell that nothing has. */
 	left: string;
-	/** The id of the entry before it, or null where it was the first. */
+	/** The id of the one before it, or null where it was the first. */
 	after: string | null;
+	/** The other files of its book that held its id already, which is no reason to refuse it back. */
+	beside?: readonly string[];
 }
 
-export type Removed = { ok: true; text: string; cut: CutEntry } | Refusal;
+export type Removed = { ok: true; text: string; cut: CutItem } | Refusal;
 
 function idOf(entry: unknown): string {
 	return isJsonObject(entry) && typeof entry.id === 'string' ? entry.id.trim() : '';
 }
 
-/** Take the entry at `at` out. */
-export function removeEntry(open: OpenedBook, at: number): Removed {
-	const cut = cutElement(open.text, entriesSpan(open), at);
-	if (cut === null) throw new RangeError(`${open.file} has no entry ${at}`);
+function takeOut(list: ListIn, at: number): Removed {
+	const { open, key, items } = list;
+	const cut = cutElement(open.text, listSpan(list) as Span, at);
+	if (cut === null) throw new RangeError(`${open.file} has nothing at ${at} of "${key}"`);
 	const { text } = cut;
-	const done = checked(open, text, open.entries.filter((_, index) => index !== at));
+	const done = checked(open, text, { [key]: items.filter((_, index) => index !== at) });
 	if (!done.ok) return done;
-	const before = open.entries[at - 1];
+	const before = items[at - 1];
 	return {
 		ok: true,
 		text: done.text,
@@ -176,21 +313,47 @@ export function removeEntry(open: OpenedBook, at: number): Removed {
 	};
 }
 
+function putBackIn(list: ListIn, cut: CutItem): Changed {
+	const { open, key, items } = list;
+	const span = listSpan(list);
+	const item = JSON.parse(cut.element) as unknown;
+	// The list itself went meanwhile.
+	if (span === null) return addTo(list, item);
+	const back = (text: string, at: number): Changed =>
+		checked(open, text, { [key]: [...items.slice(0, at), item, ...items.slice(at)] });
+	if (isAsLeft(open, cut)) {
+		const before = elementsOf(open.text, span).filter(({ start }) => start < cut.at);
+		return back(open.text.slice(0, cut.at) + cut.cut + open.text.slice(cut.at), before.length);
+	}
+	const found = cut.after === null ? -1 : items.findIndex((one) => idOf(one) === cut.after);
+	const after = cut.after !== null && found === -1 ? items.length - 1 : found;
+	return back(insertElement(open.text, span, after, cut.element), after + 1);
+}
+
+/** Whether a file is as a delete left it, so that what went goes back whatever else it holds. */
+export function isAsLeft({ text }: OpenedFile, { left }: CutItem): boolean {
+	return fingerprint(text) === left;
+}
+
+/** Take the entry at `at` out. */
+export function removeEntry(open: OpenedBook, at: number): Removed {
+	return takeOut(entriesOf(open), at);
+}
+
+export function removeKind(open: OpenedKinds, at: number): Removed {
+	return takeOut(kindsOf(open), at);
+}
+
 /**
  * Put a deleted entry back: byte for byte where the file is as the delete left
  * it, and otherwise after the entry it followed, or last where that one is gone.
  */
-export function putEntryBack(open: OpenedBook, cut: CutEntry): Changed {
-	const entry = JSON.parse(cut.element) as unknown;
-	const back = (text: string, at: number): Changed =>
-		checked(open, text, [...open.entries.slice(0, at), entry, ...open.entries.slice(at)]);
-	if (fingerprint(open.text) === cut.left) {
-		const before = elementsOf(open.text, entriesSpan(open)).filter(({ start }) => start < cut.at);
-		return back(open.text.slice(0, cut.at) + cut.cut + open.text.slice(cut.at), before.length);
-	}
-	const found = cut.after === null ? -1 : open.entries.findIndex((one) => idOf(one) === cut.after);
-	const after = cut.after !== null && found === -1 ? open.entries.length - 1 : found;
-	return back(insertElement(open.text, entriesSpan(open), after, cut.element), after + 1);
+export function putEntryBack(open: OpenedBook, cut: CutItem): Changed {
+	return putBackIn(entriesOf(open), cut);
+}
+
+export function putKindBack(open: OpenedKinds, cut: CutItem): Changed {
+	return putBackIn(kindsOf(open), cut);
 }
 
 /** Every id in a file, those of entries the reader leaves out included. */
@@ -205,8 +368,17 @@ export function holdsId(open: OpenedBook, id: string): boolean {
 
 /** A new book's file, holding its first entry. */
 export function newBookText(book: BookName, entry: JsonObject): string {
-	const { id, name, updates } = book;
-	return newJson({ book: { id, name, ...(updates === undefined ? {} : { updates }) }, entries: [entry] });
+	return newJson({ book: bookName(book), entries: [entry] });
+}
+
+/** The same holding a kind, beside the empty list the reader asks every book for. */
+export function newBookOfKind(book: BookName, kind: JsonObject): string {
+	return newJson({ book: bookName(book), kinds: [kind], entries: [] });
+}
+
+/** A new game's `system.json`, with no kinds yet. */
+export function newSystemText(system: { id: string; name: string }): string {
+	return newJson({ system: { id: system.id, name: system.name }, kinds: [] });
 }
 
 /**

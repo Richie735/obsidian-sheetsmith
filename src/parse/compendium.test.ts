@@ -16,6 +16,7 @@ import {
 	entryTitle,
 	isReplaced,
 	isTieKey,
+	kindIn,
 	parseTie,
 	problemText,
 	readBook,
@@ -24,6 +25,7 @@ import {
 	replacementsOf,
 	tieOf,
 } from './compendium';
+import { numberText } from './json-spelling';
 import { spellTypedEffect } from './modifier-cell';
 import { EntryModifier } from '../types';
 
@@ -149,7 +151,7 @@ describe('a fault loses only itself', () => {
 		const system = only({ 'a.json': book('a', [{ id: 'x', kind: 'relic' }, { id: 'y' }]) });
 		expect(system.entries.map((entry) => entry.tie)).toEqual(['a/y']);
 		expect(said(system)).toEqual([
-			'a.json, "Name x": Emberfall has no kind called "relic", so it is left out. Use one that system.json declares.',
+			'a.json, "Name x": Emberfall has no kind called "relic", so it is left out. Use a kind it has, or add the file that declares this one.',
 		]);
 	});
 
@@ -202,7 +204,7 @@ describe('a fault loses only itself', () => {
 			'system.json',
 		);
 		if (!read.ok) throw new Error(read.problem.said);
-		expect(read.system).toEqual({
+		expect(read.system).toMatchObject({
 			id: 'a',
 			name: 'a',
 			kinds: [
@@ -223,7 +225,7 @@ describe('what is reported and still read', () => {
 		});
 		expect(system.entries).toHaveLength(2);
 		expect(said(system)).toEqual([
-			'a.json, "Name x": Spell has no field called "school", so it is not shown. Declare it in system.json, or remove it.',
+			'a.json, "Name x": Spell has no field called "school", so it is not shown. Use a field it has, or add the file that declares this one.',
 		]);
 	});
 
@@ -461,4 +463,111 @@ describe('a tie', () => {
 	it('finds its entry whatever its case', () => {
 		expect(entryFor(systemOf(EMBERFALL_FILES), 'Core-Rules/Ember-Lash')?.name).toBe('Ember lash');
 	});
+});
+
+describe('a book that declares kinds', () => {
+	const MISHAP = { id: 'mishap', name: 'Mishap', type: 'prose' };
+	const VESSEL = { id: 'vessel', name: 'Vessel', fields: [{ id: 'crew', name: 'Crew', type: 'number', filter: true }] };
+	const kinds = (id: string, declared: unknown, entries: Record<string, unknown>[] = []): Record<string, unknown> => ({
+		...book(id, entries),
+		kinds: declared,
+	});
+	const fieldsOf = (system: CompendiumSystem, id: string): string[] | undefined => kindIn(system, id)?.fields.map((field) => field.id);
+
+	it('adds a field after the game\'s own, and a kind of its own, for every entry', () => {
+		const system = systemOf({
+			...EMBERFALL_FILES,
+			'homebrew/ours.json': kinds('ours', [{ id: 'Spell', fields: [MISHAP] }, VESSEL], [
+				{ id: 'gull', kind: 'vessel', fields: { crew: 4 } },
+				{ id: 'fog', fields: { mishap: 'You are lost.' } },
+			]),
+			'z.json': book('z', [{ id: 'x', fields: { mishap: 'Damp.' } }]),
+		});
+		expect(said(system)).toEqual([]);
+		expect(system.kinds.map(({ id }) => id)).toEqual(['spell', 'knack', 'vessel']);
+		expect(fieldsOf(system, 'spell')).toEqual(['level', 'casting', 'range', 'paths', 'text', 'stronger', 'mishap']);
+		expect(kindIn(system, 'vessel')).toEqual({ id: 'vessel', name: 'Vessel', fields: [{ id: 'crew', name: 'Crew', type: 'number', filter: true }] });
+		expect(entryFor(system, 'ours/gull')?.values.get('crew')).toBe(4);
+		expect(entryFor(system, 'z/x')?.values.get('mishap')).toBe('Damp.');
+		// Which file says what, which is what a change to it needs.
+		expect(system.declared.map(({ file, book: from, id, name }) => [file, from, id, name])).toEqual([
+			['system.json', null, 'spell', 'Spell'],
+			['system.json', null, 'knack', 'Knack'],
+			['homebrew/ours.json', 'ours', 'Spell', ''],
+			['homebrew/ours.json', 'ours', 'vessel', 'Vessel'],
+		]);
+	});
+
+	it('takes the first of two files, by path, and the first name given', () => {
+		const system = only({
+			'b.json': kinds('b', [{ ...VESSEL, name: 'Boat', fields: [{ id: 'crew', name: 'Hands', type: 'number' }, MISHAP] }]),
+			'a.json': kinds('a', [{ id: 'vessel', fields: [{ id: 'crew', name: 'Crew', type: 'number' }] }]),
+			'c.json': kinds('c', [VESSEL]),
+		});
+		expect(kindIn(system, 'vessel')).toMatchObject({ name: 'Boat', fields: [{ name: 'Crew' }, { name: 'Mishap' }] });
+		// They agree on what it holds, so there is nothing to say.
+		expect(said(system)).toEqual([]);
+	});
+
+	it('uses the game\'s where both have a field, and says so only where the types differ', () => {
+		const spell = { ...EMBERFALL_SYSTEM.kinds[0], fields: [...(EMBERFALL_SYSTEM.kinds[0]?.fields ?? []), { id: 'mishap', name: 'Mishap', type: 'text' }] };
+		const files = (type: string): Record<string, unknown> => ({
+			'system.json': { ...EMBERFALL_SYSTEM, kinds: [spell] },
+			'homebrew/my-table.json': kinds('my-table', [{ id: 'spell', fields: [{ ...MISHAP, type }] }], [{ id: 'fog', fields: { mishap: 'Lost.' } }]),
+		});
+		const same = systemOf(files('text'));
+		expect([said(same), entryFor(same, 'my-table/fog')?.values.get('mishap')]).toEqual([[], 'Lost.']);
+		const other = systemOf(files('prose'));
+		expect(said(other)).toEqual(['homebrew/my-table.json: Spell already has a field called "mishap", as text. That one is used, so remove yours.']);
+		expect(entryFor(other, 'my-table/fog')?.values.get('mishap')).toBe('Lost.');
+	});
+
+	it('keeps what it adds to a kind the game drops, and says the rest is undeclared', () => {
+		const system = systemOf({
+			'system.json': { ...EMBERFALL_SYSTEM, kinds: [] },
+			'a.json': kinds('a', [{ id: 'spell', fields: [MISHAP] }], [{ id: 'fog', fields: { mishap: 'Lost.', range: 'Near' } }]),
+		});
+		expect(entryFor(system, 'a/fog')?.values).toEqual(new Map([['mishap', 'Lost.']]));
+		expect(said(system)).toEqual(['a.json, "Name fog": spell has no field called "range", so it is not shown. Use a field it has, or add the file that declares this one.']);
+	});
+
+	it('keeps its entries where its "kinds" is not a list, and loses only a broken one of a list', () => {
+		const system = only({
+			'a.json': kinds('a', { vessel: VESSEL }, [{ id: 'x' }]),
+			'b.json': kinds('b', [{ name: 'No id' }, VESSEL], [{ id: 'gull', kind: 'vessel' }]),
+		});
+		expect(system.entries.map(({ tie }) => tie)).toEqual(['a/x', 'b/gull']);
+		expect(said(system)).toEqual([
+			'a.json: Its "kinds" is not a list, so it adds none. Make it a list.',
+			'b.json: Kind 1 has no id that can be used, so it is left out. Use letters, digits, - and _, starting with a letter or a digit.',
+		]);
+	});
+
+	it('is needed by another that uses its kind or its field, which says so until it is there', () => {
+		const homebrew = {
+			...EMBERFALL_FILES,
+			'homebrew/homebrew.json': book('homebrew', [
+				{ id: 'gull', kind: 'vessel', name: 'Gull', fields: { crew: 4 } },
+				{ id: 'fog', name: 'Fog walk', fields: { mishap: 'Lost.' } },
+			]),
+		};
+		const alone = systemOf(homebrew);
+		expect(said(alone)).toEqual([
+			'homebrew/homebrew.json, "Gull": Emberfall has no kind called "vessel", so it is left out. Use a kind it has, or add the file that declares this one.',
+			'homebrew/homebrew.json, "Fog walk": Spell has no field called "mishap", so it is not shown. Use a field it has, or add the file that declares this one.',
+		]);
+		expect(entryFor(alone, 'homebrew/gull')).toBeNull();
+		expect(entryFor(alone, 'homebrew/fog')?.name).toBe('Fog walk');
+		const both = systemOf({ ...homebrew, 'homebrew/ours.json': kinds('ours', [{ id: 'spell', fields: [MISHAP] }, VESSEL]) });
+		expect(said(both)).toEqual([]);
+		expect(entryFor(both, 'homebrew/gull')?.values.get('crew')).toBe(4);
+	});
+});
+
+it('reads a file with one text of millions of characters, and its numbers as they are spelled', () => {
+	const long = 'a\\\\\\"9.0 '.repeat(1_200_000);
+	const read = readBook(`{ "book": { "id": "b", "name": "B" }, "entries": [ { "id": "e", "text": "${long}", "n": 2.50 } ] }`, 'b.json');
+	if (!read.ok) throw new Error('not read');
+	expect(read.entries).toEqual([{ id: 'e', text: 'a\\"9.0 '.repeat(1_200_000), n: 2.5 }]);
+	expect(numberText((read.spelled?.[0] as { n: unknown }).n)).toBe('2.50');
 });

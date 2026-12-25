@@ -23,9 +23,10 @@
  */
 
 import { debounce } from 'obsidian';
-import { CompendiumSystem, tieKey } from './parse/compendium';
-import { BookName, CutEntry, isJsonObject, JsonObject } from './parse/compendium-edit';
-import { isUntouched, settled, TypedEntry, withTyped } from './parse/compendium-typed';
+import { CompendiumSystem, KindPlace, kindIn, SYSTEM_FILE, tieKey } from './parse/compendium';
+import { BookName, CutItem, isJsonObject, JsonObject } from './parse/compendium-edit';
+import { conversionsOf, copiedFrom, isUntouched, settled, TypedEntry, withoutNone, withTyped } from './parse/compendium-typed';
+import { settledKind, TypedKind, typedOnto } from './parse/compendium-typed-kind';
 import { sameJson } from './parse/json-splice';
 
 /** The two calls the store is kept through, or a stand-in in memory. */
@@ -35,40 +36,83 @@ export interface DraftStorage {
 	save(key: string, value: unknown): void;
 }
 
-/** One entry with unsaved text. */
-export interface EntryDraft {
-	/** Which form it belongs to (`tagOf`). Never written to a file. */
+/** One thing with unsaved text: an entry, a kind, or a game's name. */
+interface Unsaved<Typed> {
+	/** Which form it belongs to (`entryTag`). Never written to a file. */
 	tag: string;
+	/** The game's id. Nothing for a new game. */
 	system: string;
-	kind: string;
-	book: BookName;
-	/** The book does not exist yet, and is made with this entry. */
+	/** Its book, or null where it is in the game's `system.json`. */
+	book: BookName | null;
+	/** The book does not exist yet, and is made with this. */
 	newBook?: true;
-	/** The entry's file and id when it was read, or null for one never saved. */
+	/** Its file and id when it was read, or null for one never saved. */
 	file: string | null;
 	id: string | null;
-	/** The id a new entry was about to be written under, kept from before the write. */
+	/** The id a new one was about to be written under, kept from before the write. */
 	pending?: string;
-	/** What the entry said when what was typed began. */
+	/** What it said when what was typed began. */
 	base: JsonObject;
-	typed: TypedEntry;
+	typed: Typed;
 }
 
-/** One entry deleted here, and what puts it back. */
-export interface DeletedEntry {
-	tag: string;
-	system: string;
+/** An entry. It says no `what`, as those stored before there was another. */
+export interface EntryDraft extends Unsaved<TypedEntry> {
+	what?: undefined;
 	kind: string;
 	book: BookName;
+}
+
+/**
+ * One file's part of a kind, or a whole new one. `file` is null and `base` empty
+ * where the book it goes into does not declare the kind yet.
+ */
+export interface KindDraft extends Unsaved<TypedKind> {
+	what: 'kind';
+}
+
+/** What was typed of a game: its name. */
+export interface TypedGame {
+	name?: string;
+}
+
+/** A game's name, or a new game. */
+export interface GameDraft extends Unsaved<TypedGame> {
+	what: 'game';
+	book: null;
+}
+
+export type Draft = EntryDraft | KindDraft | GameDraft;
+
+/** One thing deleted here, and what puts it back. */
+interface Gone {
+	tag: string;
+	system: string;
+	/** Its kind's id. A kind's own. */
+	kind: string;
 	file: string;
 	id: string;
 	name: string;
-	cut: CutEntry;
-	/** The entry is in its file again, and only its unsaved text is left to put back. */
+	cut: CutItem;
+	/** It is in its file again, and only its unsaved text is left to put back. */
 	back?: true;
+}
+
+export interface DeletedEntry extends Gone {
+	what?: undefined;
+	book: BookName;
 	/** Its unsaved text, which comes back with it. */
 	draft?: EntryDraft;
 }
+
+/** One file's part of a kind. */
+export interface DeletedKind extends Gone {
+	what: 'kind';
+	book: BookName | null;
+	draft?: KindDraft;
+}
+
+export type Deleted = DeletedEntry | DeletedKind;
 
 export const DRAFT_KEYS = 100;
 export const DELETED_KEY = 'sheetsmith-compendium-deleted';
@@ -83,7 +127,7 @@ export const DRAFT_ROOM = 1024 * 1024;
 export const DRAFT_WAIT = 500;
 
 const LOST = 'Not saved, and lost if Obsidian closes';
-export const TOO_MANY = `${LOST}: ${DRAFT_KEYS} entries are already waiting. Save or discard one.`;
+export const TOO_MANY = `${LOST}: ${DRAFT_KEYS} unsaved texts are already waiting. Save or discard one.`;
 export const NO_ROOM = `${LOST}: there is no room left on this device.`;
 
 /** The draft an entry's form has: one for each entry, whichever tab it is in. */
@@ -96,6 +140,59 @@ export function versionTag(system: string, tie: string): string {
 	return `version:${tieKey(`${system}/${tie}`)}`;
 }
 
+/** The one draft of a kind, whichever file it is to go into. */
+export function kindTag(system: string, id: string): string {
+	return `kind:${tieKey(`${system}/${id}`)}`;
+}
+
+/** The draft of a game's name. */
+export function gameTag(system: string): string {
+	return `game:${tieKey(system)}`;
+}
+
+/** The draft of what a deleted thing was. */
+export function tagOfDeleted(gone: Deleted): string {
+	return gone.what === 'kind' ? kindTag(gone.system, gone.id) : entryTag(gone.system, gone.book.id, gone.id);
+}
+
+/** One file's part of a kind as things stand, or undefined where that file declares none. */
+export function kindPlaceOf(
+	{ declared }: Pick<CompendiumSystem, 'declared'>,
+	{ id, book, file }: Pick<KindDraft, 'id' | 'book' | 'file'>,
+): KindPlace | undefined {
+	return declared.find(
+		(one) =>
+			id !== null &&
+			tieKey(one.id) === tieKey(id) &&
+			(file === null || one.file === file) &&
+			(book === null ? one.book === null : one.book !== null && tieKey(one.book) === tieKey(book.id)),
+	);
+}
+
+/** Where a draft's thing is in the files now, or null where it is nowhere. */
+export function placeOf(draft: Draft, system: CompendiumSystem, id = draft.id): { file: string; raw: JsonObject } | null {
+	if (draft.what === 'game') return id === null ? null : { file: SYSTEM_FILE, raw: system.raw };
+	if (draft.what === 'kind') return kindPlaceOf(system, { ...draft, id }) ?? null;
+	return id === null ? null : (system.places.get(tieKey(`${draft.book.id}/${id}`)) ?? null);
+}
+
+/** What was typed, by whatever a draft is of, without what `now` already says. */
+export function settledIn<D extends Draft>(draft: D, now: JsonObject): D['typed'] {
+	switch (draft.what) {
+		case 'kind':
+			return settledKind(draft.typed, now, draft.base);
+		case 'game':
+			return draft.typed.name === undefined || draft.typed.name.trim() === now.name ? {} : draft.typed;
+		default:
+			return settled(draft.typed, now);
+	}
+}
+
+/** What was typed, to be held over the thing as its file has it now, which may say something else than its `base`. */
+export function typedOver<D extends Draft>(draft: D, now: JsonObject): D['typed'] {
+	return draft.what === 'kind' ? typedOnto(draft.typed, draft.base, now) : settledIn(draft, now);
+}
+
 /** A tag of its own for something new. */
 export function newTag(): string {
 	return `new:${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -105,13 +202,17 @@ export function newTag(): string {
  * Whether what a draft holds is in the files already: it was saved, and Obsidian
  * closed before the draft was dropped.
  */
-export function isSaved(draft: EntryDraft, system: CompendiumSystem): boolean {
+export function isSaved(draft: Draft, system: CompendiumSystem): boolean {
 	const id = draft.id ?? draft.pending;
-	if (id === undefined || tieKey(system.id) !== tieKey(draft.system)) return false;
-	const held = system.places.get(tieKey(`${draft.book.id}/${id}`));
-	if (held === undefined) return false;
-	if (draft.id !== null) return isUntouched(settled(draft.typed, held.raw));
-	return sameJson(besidesId(held.raw), besidesId(withTyped(draft.base, draft.typed)));
+	if (id === undefined) return false;
+	// A new game's draft names no game: it is the one it was about to be.
+	if (tieKey(system.id) !== tieKey(draft.what === 'game' ? id : draft.system)) return false;
+	const held = placeOf(draft, system, id);
+	if (held === null) return false;
+	if (draft.id !== null || draft.what !== undefined) return isUntouched(settledIn(draft, held.raw));
+	// What it converts is no typing, so its draft never holds it, and its save writes it.
+	const fields = { ...conversionsOf(draft, kindIn(system, draft.kind)?.fields ?? [], copiedFrom(draft.base, system)), ...draft.typed.fields };
+	return sameJson(besidesId(held.raw), besidesId(withTyped(draft.base, withoutNone({ ...draft.typed, fields }))));
 }
 
 /** A new entry without the two parts its save adds. */
@@ -124,22 +225,30 @@ function isBook(value: unknown): value is BookName {
 }
 
 /** Whether a stored value is a draft, as far as what reads one relies on. */
-function isDraft(value: unknown): value is EntryDraft {
-	return (
-		isJsonObject(value) &&
-		['tag', 'system', 'kind'].every((key) => typeof value[key] === 'string') &&
-		['file', 'id'].every((key) => value[key] === null || typeof value[key] === 'string') &&
-		isBook(value.book) &&
-		isJsonObject(value.base) &&
-		isJsonObject(value.typed)
-	);
+function isDraft(value: unknown): value is Draft {
+	if (
+		!isJsonObject(value) ||
+		!['tag', 'system'].every((key) => typeof value[key] === 'string') ||
+		!['file', 'id'].every((key) => value[key] === null || typeof value[key] === 'string') ||
+		!isJsonObject(value.base) ||
+		!isJsonObject(value.typed)
+	) return false;
+	switch (value.what) {
+		case undefined:
+			return typeof value.kind === 'string' && isBook(value.book);
+		case 'kind':
+			return value.book === null || isBook(value.book);
+		default:
+			return value.what === 'game' && value.book === null;
+	}
 }
 
-function isDeleted(value: unknown): value is DeletedEntry {
+function isDeleted(value: unknown): value is Deleted {
 	return (
 		isJsonObject(value) &&
+		(value.what === undefined || value.what === 'kind') &&
 		['tag', 'system', 'kind', 'file', 'id', 'name'].every((key) => typeof value[key] === 'string') &&
-		isBook(value.book) &&
+		(isBook(value.book) || (value.what === 'kind' && value.book === null)) &&
 		isJsonObject(value.cut) &&
 		['element', 'cut', 'left'].every((key) => typeof (value.cut as JsonObject)[key] === 'string')
 	);
@@ -148,7 +257,7 @@ function isDeleted(value: unknown): value is DeletedEntry {
 const sizeOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
 interface Held {
-	draft: EntryDraft;
+	draft: Draft;
 	/** Its key's number, or null while the device does not have it. */
 	slot: number | null;
 	/** What its key takes. */
@@ -165,34 +274,40 @@ export class CompendiumDrafts {
 	private readonly held = new Map<string, Held>();
 	/** Numbers whose key holds something that cannot be read, and what it takes. */
 	private readonly unreadable = new Map<number, number>();
-	private gone: DeletedEntry[] = [];
+	private gone: Deleted[] = [];
 	private goneSize = 0;
 	private goneStored = true;
 	/** What the last delete pushed out, by its tag: back again where that delete did not happen. */
-	private pushedOut: { by: string; gone: readonly DeletedEntry[] } = { by: '', gone: [] };
+	private pushedOut: { by: string; gone: readonly Deleted[] } = { by: '', gone: [] };
 	/** The deletes asked for and not yet known to have happened, by tag. */
 	private readonly undecided = new Set<string>();
 	/** The writes on their way, by the draft each was asked for. */
 	private readonly writes = new Map<string, Promise<void>>();
-	/** What each new entry became when it was saved, nothing typed, by the draft it had before. */
-	private readonly saved = new Map<string, EntryDraft>();
+	/** What each new one became when it was saved, nothing typed, by the draft it had before. */
+	private readonly saved = new Map<string, Draft>();
 	private loaded = false;
 	private readonly listeners = new Set<DraftListener>();
 	private readonly store = debounce(() => this.write(), DRAFT_WAIT, true);
 
 	constructor(private readonly storage: DraftStorage) {}
 
-	/** Every draft of a game, the oldest first. */
+	/** Every draft of an entry of a game, the oldest first. */
 	of(system: string): readonly EntryDraft[] {
+		return this.every(system).filter((draft): draft is EntryDraft => draft.what === undefined);
+	}
+
+	/** Every draft of a game, its kinds' and its name's included, the oldest first. A new game's is under no name. */
+	every(system: string): readonly Draft[] {
 		this.open();
 		return [...this.held.values()]
 			.map(({ draft }) => draft)
 			.filter((draft) => tieKey(draft.system) === tieKey(system));
 	}
 
-	get(tag: string): EntryDraft | null {
+	/** One draft. A tag is made for one kind of thing, so whoever has it knows which. */
+	get<D extends Draft = EntryDraft>(tag: string): D | null {
 		this.open();
-		return this.held.get(tag)?.draft ?? null;
+		return (this.held.get(tag)?.draft ?? null) as D | null;
 	}
 
 	/** How many keys hold something that cannot be read. They are left as they are. */
@@ -207,7 +322,7 @@ export class CompendiumDrafts {
 	}
 
 	/** Hold a draft, and store it a moment after the last of these. One that says nothing new is dropped. */
-	keep(draft: EntryDraft, by?: unknown): void {
+	keep(draft: Draft, by?: unknown): void {
 		this.open();
 		// A version's tag is used again once that version was deleted.
 		this.saved.delete(draft.tag);
@@ -274,7 +389,7 @@ export class CompendiumDrafts {
 	 * long as somebody may ask. One saved before is said only to the forms on it, which
 	 * would hold what it said until they read the file.
 	 */
-	becomes(tag: string, entry: EntryDraft, by?: unknown): void {
+	becomes(tag: string, entry: Draft, by?: unknown): void {
 		this.saved.set(tag, { ...entry, typed: {} });
 		// Told whether or not a draft was held, since a form nobody typed in is saved too.
 		if (this.held.has(tag)) this.drop(tag, by);
@@ -283,8 +398,8 @@ export class CompendiumDrafts {
 	}
 
 	/** What an entry became when it was saved, by the draft it had, or null where it was not. */
-	becameOf(tag: string): EntryDraft | null {
-		return this.saved.get(tag) ?? null;
+	becameOf<D extends Draft = EntryDraft>(tag: string): D | null {
+		return (this.saved.get(tag) ?? null) as D | null;
 	}
 
 	/** Store now whatever is waiting: the tab closes, or the app goes to the background. */
@@ -295,6 +410,11 @@ export class CompendiumDrafts {
 
 	/** The game's entries deleted here, the last first. */
 	deletedIn(system: string): readonly DeletedEntry[] {
+		return this.everyDeleted(system).filter((one): one is DeletedEntry => one.what === undefined);
+	}
+
+	/** The same with its kinds. */
+	everyDeleted(system: string): readonly Deleted[] {
 		this.open();
 		return this.gone.filter((one) => tieKey(one.system) === tieKey(system));
 	}
@@ -310,7 +430,7 @@ export class CompendiumDrafts {
 	 * be, since the delete may not happen and the app may end before it is known:
 	 * `settleDeleted` does that, once the file is written.
 	 */
-	keepDeleted(entry: DeletedEntry): void {
+	keepDeleted(entry: Deleted): void {
 		this.open();
 		this.undecided.add(entry.tag);
 		const before = this.besidesDeleted(entry.tag);
@@ -351,14 +471,14 @@ export class CompendiumDrafts {
 	}
 
 	/** A deleted entry is in its file again, and `left` is what there still is to put back. */
-	isBack(left: DeletedEntry): void {
+	isBack(left: Deleted): void {
 		this.open();
 		this.writeDeleted([left, ...this.gone.filter(({ tag }) => tag !== left.tag)]);
 		this.tell('', this);
 	}
 
 	/** The deleted entries as they were before this one. */
-	private besidesDeleted(tag: string): readonly DeletedEntry[] {
+	private besidesDeleted(tag: string): readonly Deleted[] {
 		const { by, gone } = this.pushedOut;
 		return [...this.gone.filter((one) => one.tag !== tag), ...(by === tag ? gone : [])];
 	}
@@ -462,7 +582,7 @@ export class CompendiumDrafts {
 	}
 
 	/** Hold the deleted entries, and store as many of them, from the last, as there is room for. */
-	private writeDeleted(gone: readonly DeletedEntry[]): void {
+	private writeDeleted(gone: readonly Deleted[]): void {
 		const free = this.room + this.goneSize;
 		let kept = gone.length;
 		while (kept > 1 && sizeOf(gone.slice(0, kept)) > free) kept--;
@@ -477,7 +597,7 @@ export class CompendiumDrafts {
 	}
 
 	/** Store these deleted entries, whatever they take, and answer whether the device did. */
-	private storeDeleted(gone: readonly DeletedEntry[]): boolean {
+	private storeDeleted(gone: readonly Deleted[]): boolean {
 		try {
 			this.storage.save(DELETED_KEY, gone.length === 0 ? null : gone);
 		} catch {

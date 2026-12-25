@@ -1,98 +1,19 @@
 // @vitest-environment happy-dom
-import type { App as ObsidianApp } from 'obsidian';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { CompendiumWriter, SaveRequest } from './compendium-writer';
-import { Compendiums, OpenSystem } from './compendiums';
-import { OwnBooks } from './compendium-own';
+import type { OpenSystem } from './compendiums';
 import { BYTE_ORDER_MARK } from './parse/compendium';
-import { CutEntry, JsonObject } from './parse/compendium-edit';
+import type { CutItem, JsonObject } from './parse/compendium-edit';
 import { TypedEntry } from './parse/compendium-typed';
 import { answer, countWrites, enter, openEditorTab } from './test/compendium-editor-tab';
-import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM } from './test/compendium-example';
-import { COMPENDIUM_FOLDER, EMBERFALL_PATH, writeCompendium } from './test/emberfall-vault';
+import { Bench, bench, TABLE } from './test/compendium-writer-bench';
+import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from './test/compendium-example';
+import { EMBERFALL_PATH } from './test/emberfall-vault';
 import { sharedEnds } from './test/json-forms';
-import { App, TFile } from './test/obsidian-stub';
 
 const MINE = 'homebrew/my-table.json';
-const TABLE = { id: 'my-table', name: 'My table' };
-
-interface Bench {
-	app: App;
-	writer: CompendiumWriter;
-	compendiums: Compendiums;
-	own: OwnBooks;
-	held: { books: readonly string[] };
-	/** Every write asked of the vault, by its member and path. */
-	writes: string[];
-	text: (path: string) => string;
-	file: (path: string) => TFile;
-	/** Write from outside, as another program would. */
-	outside: (path: string, text: string) => Promise<void>;
-	raw: (tie: string) => Promise<JsonObject>;
-	request: (tie: string, typed: TypedEntry) => Promise<SaveRequest>;
-}
-
-async function bench(
-	files: Readonly<Record<string, unknown>> = EMBERFALL_FILES,
-	books: readonly string[] = ['emberfall/my-table'],
-): Promise<Bench> {
-	const app = new App();
-	await writeCompendium(app, files);
-	const compendiums = new Compendiums(app as unknown as ObsidianApp, () => COMPENDIUM_FOLDER);
-	for (const event of ['modify', 'create', 'delete', 'rename']) {
-		app.vault.on(event, (file, from) => {
-			compendiums.changed((file as { path: string }).path);
-			if (typeof from === 'string') compendiums.changed(from);
-		});
-	}
-	const held = { books };
-	const own = new OwnBooks({
-		held: () => held.books,
-		keep: async (next) => void (held.books = next),
-	});
-	const writes: string[] = [];
-	for (const member of ['create', 'createFolder', 'process', 'delete', 'rename'] as const) {
-		const real = (app.vault[member] as (...args: unknown[]) => unknown).bind(app.vault);
-		(app.vault as unknown as Record<string, unknown>)[member] = (...args: unknown[]) => {
-			const [at] = args;
-			writes.push(`${member} ${(typeof at === 'string' ? at : (at as { path: string }).path).slice(EMBERFALL_PATH.length + 1)}`);
-			return real(...args);
-		};
-	}
-	const file = (path: string): TFile => {
-		const found = app.vault.getFileByPath(`${EMBERFALL_PATH}/${path}`);
-		if (found === null) throw new Error(`no file ${path}`);
-		return found;
-	};
-	const made: Bench = {
-		app,
-		compendiums,
-		own,
-		held,
-		writes,
-		writer: new CompendiumWriter(app as unknown as ObsidianApp, compendiums, own),
-		file,
-		text: (path) => app.vault.rawContent(`${EMBERFALL_PATH}/${path}`) ?? 'NO FILE',
-		outside: (path, text) => app.vault.modify(file(path), text),
-		raw: async (tie) => {
-			const system = await compendiums.open('emberfall');
-			const place = system?.places.get(tie);
-			if (place === undefined) throw new Error(`no entry ${tie}`);
-			return place.raw;
-		},
-		request: async (tie, typed) => {
-			const system = await compendiums.open('emberfall');
-			const place = system?.places.get(tie);
-			if (place === undefined) throw new Error(`no entry ${tie}`);
-			const { file: at, id, raw } = place;
-			const kind = raw.kind as string;
-			return { system: 'emberfall', kind, book: TABLE, file: at, id, base: raw, typed };
-		},
-	};
-	return made;
-}
 
 const range = (value: string): TypedEntry => ({ fields: { range: { type: 'text', value } } });
 const level = (value: string): TypedEntry => ({ fields: { level: { type: 'number', value } } });
@@ -124,6 +45,18 @@ describe('a save', () => {
 		expect(before.slice(start, -end)).toBe('4');
 		expect(after.slice(start, -end)).toBe('6');
 		expect(writes).toEqual([`process ${MINE}`]);
+	});
+
+	it('keeps a number of a modifier retyped to say what one taken out said', async () => {
+		const [first, second] = ['{ "change": "a += 1", "applies": "always", "ref": 100 }', '{ "change": "b += 1", "applies": "while on", "ref": 12345678901234567891 }'];
+		const holding = (modifiers: string): string =>
+			`{ "book": { "id": "my-table", "name": "My table" }, "entries": [ { "id": "ward", "kind": "spell", "name": "Ward", "modifiers": [ ${modifiers} ] } ] }`;
+		const { writer, request, text } = await bench({ ...EMBERFALL_FILES, [MINE]: holding(`${first}, ${second}`) });
+		const asked = await request('my-table/ward', {
+			modifiers: [{ was: JSON.parse(second) as unknown, typed: { change: 'a += 1', applies: 'always' } }],
+		});
+		expect(await writer.save(asked)).toMatchObject({ state: 'saved' });
+		expect(text(MINE)).toBe(holding(second.replace('b += 1', 'a += 1').replace('while on', 'always')));
 	});
 
 	it('writes nothing where the file already says it', async () => {
@@ -300,7 +233,7 @@ describe('a file changed since it was read', () => {
 			const gone = await saveWith(when, without((kinds) => kinds.filter(({ id }) => id !== 'spell')));
 			expect(gone.outcome).toEqual({
 				state: 'refused',
-				said: 'Emberfall has no kind called "spell" any more. Put it back in system.json, then try again.',
+				said: 'Emberfall has no kind called "spell" any more. Put it back in system.json or in a book, then try again.',
 			});
 			const field = await saveWith(
 				when,
@@ -405,9 +338,9 @@ describe('an entry the game leaves out', () => {
 		}
 		// Nor by putting back what was deleted here before.
 		await at.outside(MINE, whole);
-		const cuts: CutEntry[] = [];
+		const cuts: CutItem[] = [];
 		await at.writer.remove(await at.request(LONG, {}), (one) => cuts.push(one));
-		const outcome = await at.writer.putBack(asked, cuts[0] as CutEntry);
+		const outcome = await at.writer.putBack(asked, cuts[0] as CutItem);
 		expect('said' in outcome && outcome.said).toContain('homebrew/more.json is not valid JSON');
 		expect(at.text(MINE)).not.toContain('long-tide-step');
 	});
@@ -452,7 +385,7 @@ describe('an entry the game leaves out', () => {
 		at.writes.length = 0;
 		const refused = {
 			state: 'refused',
-			said: '"long-tide-step" is in homebrew/my-table.json, but the game leaves it out. Give it a name, and a kind that system.json declares, in a text editor.',
+			said: '"long-tide-step" is in homebrew/my-table.json, but the game leaves it out. Give it a name, and a kind the game has, in a text editor.',
 		};
 		expect(await at.writer.save(asked)).toEqual(refused);
 		expect(await at.writer.save({ ...asked, again: true })).toEqual(refused);
@@ -679,16 +612,16 @@ describe('where a new entry goes', () => {
 });
 
 describe('a delete', () => {
-	async function cutOf(at: Bench, tie: string): Promise<{ cut: CutEntry; asked: SaveRequest }> {
+	async function cutOf(at: Bench, tie: string): Promise<{ cut: CutItem; asked: SaveRequest }> {
 		const asked = await at.request(tie, {});
-		let held: CutEntry | null = null;
+		let held: CutItem | null = null;
 		const outcome = await at.writer.remove(asked, (cut) => {
 			held = cut;
 			expect(at.writes).toEqual([]);
 		});
 		expect(outcome).toEqual({ state: 'deleted', file: MINE });
 		at.writes.length = 0;
-		return { cut: held as unknown as CutEntry, asked };
+		return { cut: held as unknown as CutItem, asked };
 	}
 
 	it('hands over the way back before it writes, and puts it back byte for byte', async () => {
@@ -698,6 +631,26 @@ describe('a delete', () => {
 		expect(at.text(MINE)).not.toBe(before);
 		expect(await at.writer.putBack(asked, cut)).toEqual({ state: 'back', file: MINE });
 		expect(at.text(MINE)).toBe(before);
+	});
+
+	it.each([
+		['its own file', (twin: JsonObject) => ({ [MINE]: { ...MY_TABLE, entries: [...MY_TABLE.entries, twin] } })],
+		['another of its book', (twin: JsonObject) => ({ 'homebrew/z.json': { book: MY_TABLE.book, entries: [twin] } })],
+	])('puts it back byte for byte where %s held a second with its id all along', async (_, more) => {
+		const at = await bench({ ...EMBERFALL_FILES, ...more({ id: 'Long-Tide-Step', kind: 'spell', name: 'Second' }) });
+		const before = at.text(MINE);
+		const { cut, asked } = await cutOf(at, LONG);
+		expect(await at.writer.putBack(asked, cut)).toEqual({ state: 'back', file: MINE });
+		expect(at.text(MINE)).toBe(before);
+	});
+
+	it('is refused back where another file came to hold its id since', async () => {
+		const at = await bench({ ...EMBERFALL_FILES, 'homebrew/z.json': { book: MY_TABLE.book, entries: [] } });
+		const { cut, asked } = await cutOf(at, LONG);
+		await at.outside('homebrew/z.json', JSON.stringify({ book: MY_TABLE.book, entries: [{ id: 'long-tide-step', kind: 'spell', name: 'Second' }] }));
+		at.writes.length = 0;
+		expect(await at.writer.putBack(asked, cut)).toMatchObject({ state: 'refused' });
+		expect(at.writes).toEqual([]);
 	});
 
 	it('asks where any of the entry changed', async () => {
@@ -788,7 +741,7 @@ describe('the tab over it', () => {
 		await answer('Mark as mine');
 		await tab.press('Preview Text');
 		tab.type('field-range', '60 paces');
-		await tab.press('Emberfall: books and deleted entries');
+		await tab.press('Emberfall: kinds and books');
 		await tab.press('New spell');
 		tab.type('name', 'Fog walk');
 		await tab.press('Discard');

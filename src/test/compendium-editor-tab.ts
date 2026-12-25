@@ -76,10 +76,28 @@ export function countWrites(app: App): readonly string[] {
 	return writes;
 }
 
+/** Hold every read of the game from now on, until what this answers is run. */
+export function heldReads({ plugin: { compendiums } }: EditorTab): () => Promise<void> {
+	const real = compendiums.openAt.bind(compendiums);
+	let go = (): void => undefined;
+	const gate = new Promise<void>((resolve) => (go = resolve));
+	compendiums.openAt = async (id) => {
+		const opened = await real(id);
+		await gate;
+		return opened;
+	};
+	return async () => {
+		compendiums.openAt = real;
+		go();
+		await settled();
+	};
+}
+
 export async function openEditorTab({
 	app = new App(),
 	files = EMBERFALL_FILES,
 	own = ['emberfall/my-table'],
+	games = [],
 	into = document.body,
 	plugin = fakePlugin(app),
 }: {
@@ -88,11 +106,14 @@ export async function openEditorTab({
 	files?: Readonly<Record<string, unknown>> | null;
 	/** The books that are the user's, as the settings hold them. */
 	own?: readonly string[];
+	/** The games that are, the same way. */
+	games?: readonly string[];
 	into?: HTMLElement;
 	plugin?: SheetsmithPlugin;
 } = {}): Promise<EditorTab> {
 	if (files !== null) await writeCompendium(app, files);
 	plugin.settings.ownBooks = own;
+	plugin.settings.ownGames = games;
 	// The one thing of `onload` a tab lives on: a file changed anywhere is told.
 	registerCompendiumEvents({ ...plugin, registerEvent: () => undefined } as unknown as SheetsmithPlugin);
 	const view = await openView(app, into, CompendiumEditorView, plugin);

@@ -5,7 +5,7 @@
  */
 
 import type { App, Component } from 'obsidian';
-import type { CompendiumDrafts, DeletedEntry, EntryDraft } from '../compendium-drafts';
+import type { CompendiumDrafts, Deleted, Draft } from '../compendium-drafts';
 import type { OwnBooks } from '../compendium-own';
 import type { CompendiumWriter } from '../compendium-writer';
 import type { Compendiums, OpenSystem } from '../compendiums';
@@ -30,24 +30,35 @@ export type Shown =
 	| { page: 'none' }
 	| { page: 'game' }
 	| { page: 'entry'; tie: string }
+	| { page: 'kind'; id: string }
 	/** Something with no place in a file yet, by its draft's tag. */
 	| { page: 'draft'; tag: string };
 
+/** The page of what a draft is of. */
+export function shownOf(draft: Draft): Shown {
+	const { tag, id } = draft;
+	if (id === null) return { page: 'draft', tag };
+	if (draft.what === 'game') return { page: 'game' };
+	return draft.what === 'kind' ? { page: 'kind', id } : { page: 'entry', tie: `${draft.book.id}/${id}` };
+}
+
 /** What a page asks of the editor. */
 export interface PageHost extends EditorServices {
-	/** Show something else, with focus on it. */
-	show: (shown: Shown) => void;
-	/** The page shows the same thing under another name, its draft having become an entry. */
-	moved: (shown: Shown) => void;
+	/** Show something else, with focus on it: of `game`, or of the one that is open. */
+	show: (shown: Shown, game?: string) => void;
+	/** The page shows the same thing under another name, its draft having been saved. */
+	moved: (shown: Shown, game?: string) => void;
 	/** Open a form on something not in a file yet, nothing typed in it. */
-	start: (draft: EntryDraft) => void;
+	start: (draft: Draft) => void;
+	/** Open the form on a new kind of the game, nothing typed in it. */
+	addKind: () => void;
 	/** The page has nothing more to show: `said` in its place, or the list. */
 	leave: (said?: string) => void;
 	/**
-	 * Put a deleted entry back, and say how it went. `undoing` where it is a
+	 * Put something deleted back, and say how it went. `undoing` where it is a
 	 * notice's Undo, which has to be offered again if it is refused.
 	 */
-	putBack: (entry: DeletedEntry, undoing?: boolean) => void;
+	putBack: (gone: Deleted, undoing?: boolean) => void;
 	/** What stays at the top of the page while it scrolls, just drawn. */
 	sticks: (row: HTMLElement) => void;
 	/** Say something once to a screen reader. */
@@ -60,16 +71,43 @@ export interface Page {
 	readonly shown: Shown;
 	/** Move focus to its title. */
 	focus: () => void;
+	/** Save what is typed in it, where it is a form. */
+	save?: () => Promise<void>;
 	destroy: () => void;
 }
 
-/** Ask once, and mark the book. It writes no file. */
-export function askMine(host: Pick<PageHost, 'app' | 'own'>, opened: OpenSystem, book: { id: string; name: string }, onClosed?: () => void): void {
+/**
+ * Ask once, and mark the book. It writes no file. `onMine` is run where the
+ * answer is yes, the book marked by then, and `onClosed` before it, whatever the
+ * answer is.
+ */
+export function askMine(
+	host: Pick<PageHost, 'app' | 'own'>,
+	opened: OpenSystem,
+	book: { id: string; name: string },
+	onClosed?: () => void,
+	onMine?: () => void,
+): void {
 	new ConfirmModal(
 		host.app,
 		`Mark ${book.name} as yours? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
 		'Mark as mine',
-		() => void host.own.mark(opened.system.id, book.id),
+		() => {
+			void host.own.mark(opened.system.id, book.id);
+			onMine?.();
+		},
+		[],
+		onClosed,
+	).open();
+}
+
+/** The same of a game, whose own file may then be changed. */
+export function askGameMine(host: Pick<PageHost, 'app' | 'own'>, { system: { id, name } }: OpenSystem, onClosed?: () => void): void {
+	new ConfirmModal(
+		host.app,
+		`Mark ${name} as yours? Saving its name, a kind or a field then changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		'Mark as mine',
+		() => void host.own.markGame(id),
 		[],
 		onClosed,
 	).open();
@@ -101,5 +139,14 @@ export function drawButton(into: HTMLElement, text: string, press: () => void, c
 	const button = into.createEl('button', { text, attr: { type: 'button' } });
 	if (cls !== '') button.addClass(cls);
 	button.addEventListener('click', press);
+	return button;
+}
+
+let deletes = 0;
+
+/** The button that deletes, and beside it what that costs, which the form says and the button is described by. */
+export function drawDelete(into: HTMLElement, press: () => void): HTMLButtonElement {
+	const button = drawButton(into, 'Delete', press, 'mod-warning');
+	button.setAttribute('aria-describedby', into.createSpan({ attr: { id: `sheetsmith-compendium-delete-${++deletes}` } }).id);
 	return button;
 }

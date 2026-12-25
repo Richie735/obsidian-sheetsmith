@@ -39,6 +39,13 @@ interface Edit extends Span {
 	text: string;
 }
 
+/** Which old item each item of one new list is, -1 where it is new: what a caller knows, and nothing here guesses. */
+export interface Origins {
+	/** The list itself, found by being the same object. */
+	list: unknown;
+	from: readonly number[];
+}
+
 /** How a text is laid out, for what is added to it. */
 interface Style {
 	/** Its line break, or null where it is all on one line. */
@@ -58,14 +65,14 @@ function skipSpace(text: string, at: number): number {
 }
 
 /** One past the closing quote of the string that opens at `at`. */
-function stringEnd(text: string, at: number): number {
+export function stringEnd(text: string, at: number): number {
 	let next = at + 1;
 	while (next < text.length && text[next] !== '"') next += text[next] === '\\' ? 2 : 1;
 	return next + 1;
 }
 
 /** One past the last character of the value that starts at `at`. */
-function valueEnd(text: string, at: number): number {
+export function valueEnd(text: string, at: number): number {
 	const first = text[at];
 	if (first === '"') return stringEnd(text, at);
 	let next = at;
@@ -156,7 +163,8 @@ function styleOf(text: string): Style {
 	const inside = text.slice(root.start, root.end);
 	const eol = /\r\n|\n|\r/.exec(inside)?.[0] ?? null;
 	const unit = /[\r\n]([ \t]+)\S/.exec(inside)?.[1] ?? '  ';
-	const colon = /^\{\s*"(?:[^"\\]|\\.)*"\s*:([ \t]*)/.exec(inside)?.[1] ?? ' ';
+	const key = skipSpace(inside, 1);
+	const colon = inside[0] === '{' && inside[key] === '"' ? (/^\s*:([ \t]*)/.exec(inside.slice(stringEnd(inside, key)))?.[1] ?? ' ') : ' ';
 	return { eol, unit, colon };
 }
 
@@ -263,20 +271,52 @@ function rearrange(items: readonly Item[], container: Span, gap: string, { kept,
 	return edits;
 }
 
-/** Which elements of one list are which of another: pairs of equal ones, in order. */
-function equalPairs(was: readonly unknown[], now: readonly unknown[]): [number, number][] {
-	const longest = Array.from({ length: was.length + 1 }, () => new Array<number>(now.length + 1).fill(0));
-	const at = (i: number, j: number): number => longest[i]?.[j] ?? 0;
+/** How much a value says: itself, and everything in it. */
+function sizeOf(value: unknown): number {
+	return isScalar(value) ? 1 : Object.values(value as object).reduce((sum: number, one) => sum + sizeOf(one), 1);
+}
+
+/**
+ * How much of an old item stays if a new one is written over it, 0 where they are
+ * two things: an id is never given another value. What one of the two says and
+ * the other does not counts against it, so an item with a key no form shows is
+ * not taken for its neighbour.
+ */
+function likeness(was: unknown, now: unknown): number {
+	if (sameJson(was, now)) return 2 * sizeOf(now) + 2;
+	if (!isObject(was) || !isObject(now)) return 1;
+	if (typeof was.id === 'string' && typeof now.id === 'string' && was.id !== now.id) return 0;
+	const keys = [...new Set([...Object.keys(was), ...Object.keys(now)])];
+	const kept = keys.reduce((sum, key) => {
+		if (!Object.hasOwn(was, key) || !Object.hasOwn(now, key)) return sum - 1;
+		return sameJson(was[key], now[key]) ? sum + 2 * sizeOf(now[key]) : sum;
+	}, 1);
+	return Math.max(1, kept);
+}
+
+/**
+ * Which items of one list are which of another, in order: the pairs that keep the
+ * most of what is there. By place alone, one item taken out and the next changed
+ * would write the second over the first, and every number in it again. Two items
+ * that nothing here tells apart may still be taken for each other, unless the
+ * caller knows `from` where each came.
+ */
+function pairsOf(was: readonly unknown[], now: readonly unknown[], from: readonly number[] | null): [number, number][] {
+	const like = was.map((one, i) => now.map((other, j) => (from === null ? likeness(one, other) : Number(from[j] === i))));
+	const most = Array.from({ length: was.length + 1 }, () => new Array<number>(now.length + 1).fill(0));
+	const at = (i: number, j: number): number => most[i]?.[j] ?? 0;
+	const paired = (i: number, j: number): number => {
+		const kept = like[i]?.[j] ?? 0;
+		return kept === 0 ? 0 : kept + at(i + 1, j + 1);
+	};
 	for (let i = was.length - 1; i >= 0; i--) {
 		for (let j = now.length - 1; j >= 0; j--) {
-			(longest[i] as number[])[j] = sameJson(was[i], now[j])
-				? at(i + 1, j + 1) + 1
-				: Math.max(at(i + 1, j), at(i, j + 1));
+			(most[i] as number[])[j] = Math.max(paired(i, j), at(i + 1, j), at(i, j + 1));
 		}
 	}
 	const pairs: [number, number][] = [];
 	for (let i = 0, j = 0; i < was.length && j < now.length; ) {
-		if (sameJson(was[i], now[j])) pairs.push([i++, j++]);
+		if (paired(i, j) === at(i, j) && paired(i, j) > 0) pairs.push([i++, j++]);
 		else if (at(i + 1, j) >= at(i, j + 1)) i++;
 		else j++;
 	}
@@ -284,7 +324,7 @@ function equalPairs(was: readonly unknown[], now: readonly unknown[]): [number, 
 }
 
 /** What turns the value at `span` into `now`, and touches nothing that stays. */
-function editsFor(text: string, span: Span, now: unknown, style: Style): Edit[] {
+function editsFor(text: string, span: Span, now: unknown, style: Style, origins: Origins | null): Edit[] {
 	const was = JSON.parse(text.slice(span.start, span.end)) as unknown;
 	if (sameJson(was, now)) return [];
 	const whole = (): Edit[] => [{ ...span, text: printed(now, style, indentAt(text, span.start)) }];
@@ -306,7 +346,7 @@ function editsFor(text: string, span: Span, now: unknown, style: Style): Edit[] 
 			...rearrange(items, span, gap, { kept, added: new Map([[members.length - 1, added]]) }),
 			...members.flatMap((member, at) => {
 				const last = !members.some(({ key }, later) => later > at && key === member.key);
-				return kept[at] === true && last ? editsFor(text, member, now[member.key], style) : [];
+				return kept[at] === true && last ? editsFor(text, member, now[member.key], style, origins) : [];
 			}),
 		];
 	}
@@ -314,23 +354,28 @@ function editsFor(text: string, span: Span, now: unknown, style: Style): Edit[] 
 	if (Array.isArray(was) && Array.isArray(now)) {
 		const items = elementsOf(text, span);
 		const gap = gapIn(text, items, span, style);
+		const from = origins?.list === now ? origins.from : null;
+		// One known to be an old item that others passed goes to its new place as it is written.
+		const moved = (one: unknown, at: number): string => {
+			const item = items[from?.[at] ?? -1];
+			if (item === undefined) return printedAfter(one, gap, beside, style);
+			const own = text.slice(item.start, item.end);
+			return applied(own, editsFor(own, rootSpan(own), one, style, null));
+		};
 		const kept = items.map(() => false);
 		const added = new Map<number, string[]>();
 		const nested: Edit[] = [];
 		const beside = text.slice(items[0]?.start ?? 0, items[0]?.end ?? 0);
-		let [i, j] = [0, 0];
-		for (const [oldAt, newAt] of [...equalPairs(was, now), [was.length, now.length] as const]) {
-			// Between two that stay, one is changed in place for as long as both sides have one.
-			for (; i < oldAt && j < newAt; i++, j++) {
-				kept[i] = true;
-				nested.push(...editsFor(text, items[i] as Item, (now as unknown[])[j], style));
+		let [before, next] = [-1, 0];
+		for (const [oldAt, newAt] of [...pairsOf(was, now, from), [was.length, now.length] as const]) {
+			const start = next;
+			const between = (now as unknown[]).slice(start, newAt);
+			if (between.length > 0) added.set(before, between.map((one, nth) => moved(one, start + nth)));
+			if (oldAt < was.length) {
+				kept[oldAt] = true;
+				nested.push(...editsFor(text, items[oldAt] as Item, (now as unknown[])[newAt], style, origins));
 			}
-			for (; j < newAt; j++) {
-				const one = printedAfter((now as unknown[])[j], gap, beside, style);
-				added.set(i - 1, [...(added.get(i - 1) ?? []), one]);
-			}
-			if (oldAt < was.length) kept[oldAt] = true;
-			[i, j] = [oldAt + 1, newAt + 1];
+			[before, next] = [oldAt, newAt + 1];
 		}
 		if (!kept.includes(true)) return whole();
 		return [...rearrange(items, span, gap, { kept, added }), ...nested];
@@ -345,11 +390,11 @@ function applied(text: string, edits: readonly Edit[]): string {
 }
 
 /** Changes one value of a text. `compendium-edit.ts` takes it as an argument to be checked against. */
-export type Splice = (text: string, span: Span, now: unknown) => string;
+export type Splice = (text: string, span: Span, now: unknown, origins?: Origins | null) => string;
 
 /** `text` with the value at `span` turned into `now`, and every other character as it was. */
-export const spliceValue: Splice = (text, span, now) =>
-	applied(text, editsFor(text, span, now, styleOf(text)));
+export const spliceValue: Splice = (text, span, now, origins = null) =>
+	applied(text, editsFor(text, span, now, styleOf(text), origins));
 
 /** What taking an element out of a list removed, so it can be put back where it was. */
 export interface CutElement {

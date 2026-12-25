@@ -132,6 +132,14 @@ describe('one value', () => {
 		expect(changed(text, [{ n: 1 }])).toBe('[{"n":1.0}]');
 	});
 
+	it('writes no item over one with another id, however alike the two are', () => {
+		const text = '[{ "id": "a",  "n": 2.0,  "text": "one", "name": "Same" }, 5]';
+		const other = { id: 'b', n: 2, text: 'one', name: 'Same' };
+		expect(changed(text, [other, 5])).toBe('[{ "id": "b", "n": 2, "text": "one", "name": "Same" }, 5]'.replace('{ ', '{').replace(' }', '}'));
+		// With the id it has, it is that one, and keeps what it says as it is spelled.
+		expect(changed(text, [{ ...other, id: 'a', name: 'New' }, 5])).toBe(text.replace('Same', 'New'));
+	});
+
 	it('changes nothing where nothing changed', () => {
 		const text = ' { "b" : [ 1.0 ,2 ] , "a":null }\r\n';
 		expect(changed(text, { a: null, b: [1, 2] })).toBe(text);

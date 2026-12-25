@@ -10,7 +10,7 @@
  */
 
 /** What a line under a field is about, in the order they are shown. */
-const LINES = ['error', 'break', 'hint', 'now', 'original'] as const;
+const LINES = ['error', 'break', 'cost', 'hint', 'now', 'original'] as const;
 export type FieldLine = (typeof LINES)[number];
 
 let drawn = 0;
@@ -49,6 +49,13 @@ export class FormField {
 	attach(control: HTMLElement): void {
 		this.control = control;
 		control.id = this.id;
+	}
+
+	/** Something of the control's own, right under it and over what is said. */
+	under(cls: string): HTMLElement {
+		const el = this.el.createDiv(cls);
+		this.body.after(el);
+		return el;
 	}
 
 	/** Something beside the label, such as **Preview**. */

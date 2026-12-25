@@ -3,6 +3,7 @@ import { KindField } from '../types';
 import {
 	canWrite,
 	changeText,
+	converted,
 	differenceOf,
 	fitsFields,
 	isUntouched,
@@ -18,6 +19,7 @@ import {
 	valueOf,
 	withTyped,
 } from './compendium-typed';
+import { spelledNumbers } from './json-spelling';
 
 const field = (id: string, type: KindField['type']): KindField => ({ id, name: id, type, filter: false });
 const ENTRY = {
@@ -29,6 +31,18 @@ const ENTRY = {
 	modifiers: [{ change: 'armor += 2', applies: 'always', why: 'wet' }],
 };
 const withField = (id: string, value: TypedValue): TypedEntry => ({ fields: { [id]: value } });
+
+describe('a value of another type than its field has', () => {
+	const entry = { fields: { hue: 2.5 } };
+	const hue = field('hue', 'text');
+
+	it('is the text its file has for a number, and nothing where that file holds another by now', () => {
+		const spelled = spelledNumbers('{"fields":{"hue":2.50}}') as typeof entry;
+		expect(converted(entry, hue, { raw: entry, spelled })).toEqual({ type: 'text', value: '2.50' });
+		expect(converted(entry, hue, { raw: { fields: { hue: 3 } }, spelled })).toBeNull();
+		expect(converted(entry, hue, null)).toBeNull();
+	});
+});
 
 describe('what was typed, as an entry', () => {
 	it.each<[TypedValue, unknown]>([

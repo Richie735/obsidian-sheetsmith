@@ -15,6 +15,8 @@ import { openView, showFile } from '../test/workspace';
 import { lastNotice } from '../test/notice';
 import type SheetsmithPlugin from '../main';
 import { loadPlugin, unloadPlugin } from '../test/plugin-shell';
+import { settled, writeCompendium } from '../test/emberfall-vault';
+import { VIEW_TYPE_COMPENDIUM_EDITOR } from './compendium-editor-view';
 import { LayoutJsonView } from './layout-json-view';
 import { toggleLayoutMode } from './layout-mode';
 
@@ -1270,6 +1272,26 @@ describe('an id rename while a sheet is open', () => {
 		expect(lastNotice()).toBe(
 			'Renamed "pool" to "hp". 1 character note still reads "pool" in modifier cells: Typed. Change those by hand. Undo',
 		);
+	});
+});
+
+describe('the way to the compendium editor', () => {
+	it('opens it in a tab of its own, and this pane stays with what it held', async () => {
+		const app = await vault();
+		await writeCompendium(app);
+		app.workspace.swapsViews = true;
+		const plugin = await loadPlugin(app);
+		const pane = await openView(app, document.body, LayoutEditorView, plugin);
+		await showFile(pane, pathOf('Alpha'));
+		await settled();
+		const before = await app.vault.read(app.vault.getFileByPath(pathOf('Alpha'))!);
+		pane.openCompendium({ game: 'emberfall', kind: 'knack' });
+		await settled();
+		const [leaf] = app.workspace.getLeavesOfType(VIEW_TYPE_COMPENDIUM_EDITOR);
+		expect(leaf?.view?.getState()).toMatchObject({ game: 'emberfall', shown: { page: 'kind', id: 'knack' } });
+		expect((pane.leaf as unknown as { view: unknown }).view).toBe(pane);
+		expect(pane.layoutFile?.path).toBe(pathOf('Alpha'));
+		expect(await app.vault.read(app.vault.getFileByPath(pathOf('Alpha'))!)).toBe(before);
 	});
 });
 

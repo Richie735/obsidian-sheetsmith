@@ -20,6 +20,7 @@ export const NOTE = 'Characters/Compendium workshop.md';
 export const LAYOUT = 'Sheetsmith layouts/Compendium workshop.sheetsmith';
 export const SYSTEM = 'emberfall-workshop';
 export const FOLDER = 'Sheetsmith compendiums/Emberfall workshop';
+export const SYSTEM_JSON = `${FOLDER}/system.json`;
 export const CORE_RULES = `${FOLDER}/core-rules.json`;
 export const MY_TABLE = `${FOLDER}/homebrew/my-table.json`;
 export const MORE = `${FOLDER}/homebrew/my-table-more.json`;
@@ -27,6 +28,16 @@ export const LATIN = `${FOLDER}/homebrew/latin.json`;
 export const MARKED = `${FOLDER}/homebrew/marked.json`;
 export const NO_LIST = `${FOLDER}/homebrew/no-list.json`;
 export const BROKEN = `${FOLDER}/homebrew/broken.json`;
+
+/** The game one check makes, which no fixture holds. */
+const MADE_FOLDER = 'Sheetsmith compendiums/Lantern court';
+export const MADE = {
+	id: 'lantern-court',
+	name: 'Lantern court',
+	folder: MADE_FOLDER,
+	system: `${MADE_FOLDER}/system.json`,
+	book: `${MADE_FOLDER}/homebrew/homebrew.json`,
+};
 
 /** The books the checks say are the user's. */
 export const OWN = ['my-table', 'latin', 'marked', 'no-list'];
@@ -76,7 +87,7 @@ export function fixtureFiles() {
 	const more = book('my-table', 'My table', knack('glass-oath', 'Glass oath'));
 	const latin = book('latin', 'Latin', { id: 'eclat', kind: 'spell', name: 'Éclat', fields: { level: 1 } });
 	return {
-		[`${FOLDER}/system.json`]: swap(system, '{ "id": "emberfall", "name": "Emberfall" }', `{ "id": "${SYSTEM}", "name": "Emberfall workshop" }`),
+		[SYSTEM_JSON]: swap(system, '{ "id": "emberfall", "name": "Emberfall" }', `{ "id": "${SYSTEM}", "name": "Emberfall workshop" }`),
 		[CORE_RULES]: core,
 		[`${FOLDER}/core-revised.json`]: revised,
 		[MY_TABLE]: long,

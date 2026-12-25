@@ -422,3 +422,72 @@ describe('changing the switch in the pane', () => {
 		expect(fieldOf(spells, 'Raised').whileOn).toBe(true);
 	});
 });
+
+/*
+ * The two ways into the compendium editor (`docs/features/compendium-entry-editor.md`,
+ * **Q3**). What the pane asks for is caught here; that a tab opens on it is
+ * `layout-editor-view.test.ts`'s.
+ */
+describe('the ways into the compendium editor', () => {
+	/** What the pane asks to open from now on. */
+	function asked(): unknown[] {
+		const targets: unknown[] = [];
+		harness.pane.openCompendium = (target) => void targets.push(target);
+		return targets;
+	}
+
+	const button = (token: string): HTMLButtonElement => control<HTMLButtonElement>(harness, token);
+
+	it('opens the layout\'s game, and changes nothing in the layout', async () => {
+		const layout = emberfall();
+		await opened(layout);
+		const targets = asked();
+		expect(button('compendium-edit').textContent).toBe('Edit compendium');
+		button('compendium-edit').click();
+		expect(targets).toEqual([{ game: 'emberfall' }]);
+		await unchanged(layout);
+	});
+
+	it('opens the editor where it was left, for a layout that names no game yet', async () => {
+		await opened(fixture());
+		const targets = asked();
+		expect(button('compendium-edit').textContent).toBe('Edit compendium');
+		button('compendium-edit').click();
+		expect(targets).toEqual([null]);
+	});
+
+	it('offers a new game where the folder holds none, and the game once it is there', async () => {
+		harness = await open(fixture());
+		await settled();
+		const targets = asked();
+		expect(button('compendium-edit').textContent).toBe('New game');
+		button('compendium-edit').click();
+		expect(targets).toEqual([{ game: null }]);
+		await writeCompendium(harness.app);
+		harness.plugin.compendiums.changed(`${EMBERFALL_PATH}/system.json`);
+		await settled();
+		expect(button('compendium-edit').textContent).toBe('Edit compendium');
+	});
+
+	it('offers neither for a game that is not there, whose folder may still be on its way', async () => {
+		await opened(emberfall((one) => (one.compendium = { ...one.compendium, system: 'other' })));
+		expect(button('compendium-edit').hidden).toBe(true);
+	});
+
+	it('opens the kind a list picks', async () => {
+		const layout = emberfall();
+		await opened(layout, EMBERFALL_FILES, 'spells');
+		const targets = asked();
+		expect(button('cfg-spells-compendiumKind-edit').textContent).toBe('Edit this kind');
+		button('cfg-spells-compendiumKind-edit').click();
+		expect(targets).toEqual([{ game: 'emberfall', kind: 'spell' }]);
+		await unchanged(layout);
+	});
+
+	it('offers no kind where none is chosen, or the game has it no longer', async () => {
+		await opened(emberfall((_layout, spells) => delete spells.compendiumKind), EMBERFALL_FILES, 'spells');
+		expect(button('cfg-spells-compendiumKind-edit').hidden).toBe(true);
+		await opened(emberfall((_layout, spells) => (spells.compendiumKind = 'rite')), EMBERFALL_FILES, 'spells');
+		expect(button('cfg-spells-compendiumKind-edit').hidden).toBe(true);
+	});
+});

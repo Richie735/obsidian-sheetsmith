@@ -124,6 +124,17 @@ export const TEXT = {
 	makeMyVersion: 'Make my version',
 	thisBookIsMine: 'This book is mine',
 	/**
+	 * The same of a game, and the ways to make one and its kinds: beside the
+	 * editor's **Game** menu, in its empty states and in the layout editor.
+	 */
+	thisGameIsMine: 'This game is mine',
+	newGame: 'New game',
+	addKind: 'Add kind',
+	editCompendium: 'Edit compendium',
+	editThisKind: 'Edit this kind',
+	/** A field that is on or off, as **Holds** names it in the layout editor and on a kind's page. */
+	yesOrNo: 'Yes or no',
+	/**
 	 * What a list of modifier groups is called where a change is aimed at one:
 	 * the **Value** select's optgroup and the chips under it, on the sheet's
 	 * modifier form and the layout editor's **Changes** alike

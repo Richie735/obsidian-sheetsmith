@@ -60,14 +60,23 @@ export default class SheetsmithPlugin extends Plugin {
 	 * nothing until a sheet or the layout editor asks it to.
 	 */
 	compendiums = new Compendiums(this.app, () => this.settings.compendiumFolder);
-	/** Which of its books the user says are theirs, and so may be written. */
-	ownBooks = new OwnBooks({
-		held: () => this.settings.ownBooks,
-		keep: async (books) => {
-			this.settings.ownBooks = books;
-			await this.saveSettings();
+	/** Which of its books and games the user says are theirs, and so may be written. */
+	ownBooks = new OwnBooks(
+		{
+			held: () => this.settings.ownBooks,
+			keep: async (books) => {
+				this.settings.ownBooks = books;
+				await this.saveSettings();
+			},
 		},
-	});
+		{
+			held: () => this.settings.ownGames,
+			keep: async (games) => {
+				this.settings.ownGames = games;
+				await this.saveSettings();
+			},
+		},
+	);
 	/** Its one writer (`docs/features/compendium-entry-editor.md`). */
 	compendiumWriter = new CompendiumWriter(this.app, this.compendiums, this.ownBooks);
 	/** What is typed in its editor and not saved. One store, for every tab. */
@@ -158,10 +167,12 @@ export default class SheetsmithPlugin extends Plugin {
 		const compendiums = this.settings.compendiumFolder.trim();
 		this.settings.compendiumFolder =
 			compendiums === '' ? DEFAULT_SETTINGS.compendiumFolder : compendiums;
-		const { ownBooks } = this.settings as { ownBooks: unknown };
-		this.settings.ownBooks = Array.isArray(ownBooks)
-			? ownBooks.filter((book): book is string => typeof book === 'string')
-			: DEFAULT_SETTINGS.ownBooks;
+		for (const key of ['ownBooks', 'ownGames'] as const) {
+			const own: unknown = this.settings[key];
+			this.settings[key] = Array.isArray(own)
+				? own.filter((one): one is string => typeof one === 'string')
+				: DEFAULT_SETTINGS[key];
+		}
 	}
 
 	async saveSettings() {

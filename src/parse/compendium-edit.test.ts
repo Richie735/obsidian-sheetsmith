@@ -83,14 +83,14 @@ describe('changing one entry', () => {
 	});
 
 	it('refuses a result that differs in anything else', () => {
-		const wrong = changeEntry(opened(HAND), 1, { ...LONG, name: 'New' }, (whole) =>
+		const wrong = changeEntry(opened(HAND), 1, { ...LONG, name: 'New' }, null, (whole) =>
 			whole.replace('Tide step, the long way', 'New').replace('"mine"', '"yours"'),
 		);
 		expect(wrong).toEqual({
 			ok: false,
 			said: 'homebrew/my-table.json could not be changed without changing something else in it, so it was left as it is. Make this change in a text editor.',
 		});
-		expect(changeEntry(opened(HAND), 1, LONG, () => '{').ok).toBe(false);
+		expect(changeEntry(opened(HAND), 1, LONG, null, () => '{').ok).toBe(false);
 	});
 });
 
@@ -164,6 +164,18 @@ describe('putting back', () => {
 		expect(text(putEntryBack(opened(twin.text), twin.cut))).toBe(twins);
 		const last = cutAt(2, twins);
 		expect(text(putEntryBack(opened(last.text), last.cut))).toBe(twins);
+	});
+
+	it('restores each of two that say the same with a number spelled two ways, the file changed or not', () => {
+		for (const twins of ['2.0,"b":[1.0]},{"id":"a","n":2,"b":[1]}', '2,"b":[1]},{"id":"a","n":2.0,"b":[1.0]}']) {
+			const whole = `{"book":{"id":"b"},"entries":[{"id":"a","n":${twins}]}`;
+			for (const at of [0, 1]) {
+				const gone = cutAt(at, whole);
+				expect(text(putEntryBack(opened(gone.text), gone.cut))).toBe(whole);
+				const changed = gone.text.replace('{"id":"b"}', '{"id":"b","name":"B"}');
+				expect(text(putEntryBack(opened(changed), gone.cut))).toContain(gone.cut.element);
+			}
+		}
 	});
 });
 
