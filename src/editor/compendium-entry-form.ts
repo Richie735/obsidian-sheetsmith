@@ -17,7 +17,7 @@
 import type { EntryDraft } from '../compendium-drafts';
 import { TEXT } from '../en';
 import { gameNames } from '../parse/compendium-modifier';
-import { emptyValue, typedFrom, untouchedModifiers } from '../parse/compendium-typed';
+import { untouchedModifiers } from '../parse/compendium-typed';
 import { CompendiumKind } from '../types';
 import { nounInSentence } from '../ui/noun-in-sentence';
 import { BookField, bookKey, drawBookField } from './compendium-book-field';
@@ -203,7 +203,7 @@ export class EntryForm implements Page, FormView {
 			app: this.host.app,
 			game: system.name,
 			names: gameNames(system, draft.id === null ? null : `${draft.book.id}/${draft.id}`),
-			modifiers: draft.typed.modifiers ?? untouchedModifiers(draft.base),
+			modifiers: draft.typed.modifiers ?? untouchedModifiers(draft.base, draft.spelled),
 			onModifiers: (now) => session.type({ modifiers: now }),
 			onRemoved: (said, before) =>
 				offerPart(session, said, 'modifiers', 'The modifiers were', {
@@ -275,7 +275,7 @@ export class EntryForm implements Page, FormView {
 		useField: (field, value, book) => {
 			const { session } = this;
 			const before = session.draft;
-			session.typeField(field.id, value === undefined ? emptyValue(field.type) : typedFrom(field.type, value));
+			session.typeField(field.id, value);
 			this.draw();
 			offerPart(session, `${field.name} is now that of ${book}.`, field, `${field.name} was`, before);
 		},
@@ -283,7 +283,7 @@ export class EntryForm implements Page, FormView {
 			const { session } = this;
 			const before = session.draft;
 			const had = this.modifiersField?.el.contains(this.into.ownerDocument.activeElement) === true;
-			session.type({ modifiers: theirs.map((was) => ({ was })) });
+			session.type({ modifiers: theirs });
 			this.draw();
 			// Those there before are gone, and there may be none.
 			if (had) this.modifierForm?.focus();

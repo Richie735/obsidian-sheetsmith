@@ -10,7 +10,7 @@
  * nothing can be saved there.
  */
 
-import { Deleted, KindDraft, kindTag, placeOf } from '../compendium-drafts';
+import { begunFrom, Deleted, KindDraft, kindTag, placeOf } from '../compendium-drafts';
 import { homesOf, KindHome, sameHome, startOf } from '../compendium-kind-home';
 import type { SavedKind, SaveKindOutcome } from '../compendium-kind-writer';
 import { HOMEBREW_BOOK, notMarkedSentence } from '../compendium-own';
@@ -21,7 +21,7 @@ import type { CutItem, JsonObject } from '../parse/compendium-edit';
 import { AddedField, changesHeld, declares, KindDifference, partChanged, settledKind, TypedField, typedAfterSave, TypedKind, typedOnto } from '../parse/compendium-typed-kind';
 import { sameJson } from '../parse/json-splice';
 import { CompendiumKind } from '../types';
-import { Deletes, FormSession, FormView, Placed, Refusal } from './compendium-form-session';
+import { Deletes, FormSession, FormView, Placed, ReadNow, Refusal } from './compendium-form-session';
 import type { PageHost } from './compendium-page';
 
 /** What the vault and the settings say of a kind, each time either changes. */
@@ -44,7 +44,7 @@ export function kindDraftOf(host: Pick<PageHost, 'own' | 'drafts' | 'writer'>, o
 	if (start === null) return { ...bare, newBook: true, book: host.writer.newBook(opened, HOMEBREW_BOOK), file: null };
 	const draft: KindDraft = { ...bare, ...start };
 	const place = placeOf(draft, system);
-	return { ...draft, file: place?.file ?? null, base: place?.raw ?? {} };
+	return { ...begunFrom(draft, place?.raw ?? {}, place?.spelled), file: place?.file ?? null };
 }
 
 /** The file a draft of a kind would be saved in as things stand. */
@@ -174,7 +174,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		const next: KindDraft = { ...rest, ...to, base: {} };
 		const place = placeOf(next, this.system);
 		const base = place?.raw ?? {};
-		this.draft = { ...next, file: place?.file ?? null, base, typed: settledKind(this.draft.typed, base) };
+		this.draft = { ...begunFrom(next, base, place?.spelled), file: place?.file ?? null, typed: settledKind(this.draft.typed, base) };
 		this.host.drafts.keep(this.draft, this);
 		// Whether that file can be written is yet to be read.
 		this.now = { ...this.now, problem: null };
@@ -189,9 +189,9 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		return { name: false, fields: [] };
 	}
 
-	protected inStep(now: JsonObject, file: string): KindDraft {
+	protected inStep({ now, spelled }: ReadNow, file: string): KindDraft {
 		const { draft } = this;
-		return { ...draft, base: now, file, typed: typedOnto(draft.typed, draft.base, now) };
+		return { ...begunFrom(draft, now, spelled), file, typed: typedOnto(draft.typed, draft.base, now) };
 	}
 
 	typeField(id: string, part: TypedField): void {
@@ -214,6 +214,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		const { drafts, writer } = this.host;
 		const outcome = await writer.kinds.save({
 			...asked,
+			spelled: asked.spelled,
 			again,
 			besides: drafts.every(asked.system).flatMap(({ what, tag, id }) => (what === 'kind' && id !== null && tag !== asked.tag ? [id] : [])),
 			reserve: (id, book) => reserve({ book, pending: id }),
@@ -222,7 +223,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		return outcome;
 	}
 
-	became(asked: KindDraft, { book, id, file, entry, ids }: SavedKind, typed: TypedKind): KindDraft {
+	became(asked: KindDraft, { book, id, file, entry, spelled, ids }: SavedKind, typed: TypedKind): KindDraft {
 		const { system } = asked;
 		return {
 			what: 'kind',
@@ -232,6 +233,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 			file,
 			id,
 			base: entry,
+			spelled,
 			typed: typedAfterSave(asked.typed, typed, ids, entry),
 		};
 	}

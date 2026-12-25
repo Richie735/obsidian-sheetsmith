@@ -4,7 +4,7 @@
  * holds (`compendium-form-session.ts`), of an entry.
  */
 
-import { Deleted, EntryDraft, entryTag, settledIn } from '../compendium-drafts';
+import { begunFrom, Deleted, EntryDraft, entryTag, settledIn } from '../compendium-drafts';
 import { notMarkedSentence } from '../compendium-own';
 import type { DeleteOutcome } from '../compendium-write-outcome';
 import type { SaveOutcome, Saved } from '../compendium-writer';
@@ -27,7 +27,7 @@ import {
 import { sameJson } from '../parse/json-splice';
 import { CompendiumKind, KindField } from '../types';
 import { nounInSentence } from '../ui/noun-in-sentence';
-import { Deletes, FormSession, Refusal } from './compendium-form-session';
+import { Deletes, FormSession, ReadNow, Refusal } from './compendium-form-session';
 
 /** What the vault and the settings say of an entry, each time either changes. */
 export interface EntryStanding {
@@ -159,9 +159,9 @@ export class EntrySession extends FormSession<EntryDraft, EntryStanding, EntryDi
 		return { name: false, kind: false, replaces: false, fields: [], modifiers: false };
 	}
 
-	protected inStep(now: JsonObject, file: string, differs: EntryDifference | null): EntryDraft {
+	protected inStep({ now, spelled }: ReadNow, file: string, differs: EntryDifference | null): EntryDraft {
 		const { draft } = this;
-		return { ...draft, base: now, file, kind: differs?.kind === false || typeof now.kind !== 'string' ? draft.kind : now.kind };
+		return { ...begunFrom(draft, now, spelled), file, kind: differs?.kind === false || typeof now.kind !== 'string' ? draft.kind : now.kind };
 	}
 
 	asking(): EntryDraft {
@@ -175,6 +175,7 @@ export class EntrySession extends FormSession<EntryDraft, EntryStanding, EntryDi
 		const { drafts, writer } = this.host;
 		return writer.save({
 			...asked,
+			spelled: asked.spelled,
 			again,
 			// Unsaved text for an entry that left the file is kept by its id, and one taking that would take its place.
 			besides: drafts
@@ -184,8 +185,8 @@ export class EntrySession extends FormSession<EntryDraft, EntryStanding, EntryDi
 		});
 	}
 
-	became({ system, kind }: EntryDraft, { book, id, file, entry }: Saved, typed: TypedEntry): EntryDraft {
-		const now: EntryDraft = { tag: entryTag(system, book.id, id), system, kind, book, file, id, base: entry, typed };
+	became({ system, kind }: EntryDraft, { book, id, file, entry, spelled }: Saved, typed: TypedEntry): EntryDraft {
+		const now: EntryDraft = { tag: entryTag(system, book.id, id), system, kind, book, file, id, base: entry, spelled, typed };
 		return { ...now, typed: settledIn(now, entry) };
 	}
 

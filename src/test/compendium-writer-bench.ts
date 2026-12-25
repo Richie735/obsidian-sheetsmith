@@ -85,9 +85,9 @@ export async function bench(
 			const system = await compendiums.open('emberfall');
 			const place = system?.places.get(tie);
 			if (place === undefined) throw new Error(`no entry ${tie}`);
-			const { file: at, id, raw } = place;
+			const { file: at, id, raw, spelled } = place;
 			const kind = raw.kind as string;
-			return { system: 'emberfall', kind, book: TABLE, file: at, id, base: raw, typed };
+			return { system: 'emberfall', kind, book: TABLE, file: at, id, base: raw, spelled, typed };
 		},
 	};
 	return made;

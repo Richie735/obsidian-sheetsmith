@@ -14,6 +14,7 @@ import { TEXT } from '../en';
 import { CompendiumEntry, entryTitle, filesOf, kindIn, nameOnOneLine, replacementsOf, tieKey } from '../parse/compendium';
 import { BookName, JsonObject } from '../parse/compendium-edit';
 import { modifiersIn, valueOf } from '../parse/compendium-typed';
+import type { Spelling } from '../parse/json-splice';
 import { series } from '../parse/spelled';
 import { copyableName } from './copyable-name';
 import { askMine, drawButton, drawTitle, heldName, Page, PageHost, saidModifiers, saidValue, Shown } from './compendium-page';
@@ -23,6 +24,8 @@ export interface ReadEntry {
 	book: BookName;
 	kind: string;
 	raw: JsonObject;
+	/** How its file spells its numbers. */
+	spelled?: Spelling;
 }
 
 /** The user's own version of an entry, where they have one. */

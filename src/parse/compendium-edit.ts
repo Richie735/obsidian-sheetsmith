@@ -17,10 +17,10 @@
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */
 
-import { BYTE_ORDER_MARK, isCompendiumId, tieKey } from './compendium';
+import { BYTE_ORDER_MARK, isCompendiumId, tieKey, withoutMark } from './compendium';
 import { lineAt, syntaxErrorOffset } from './json-position';
 import { originsOf } from './compendium-origins';
-import { keepsNumbers, KnownItems } from './json-spelling';
+import { keepsNumbers, KnownItems, spellingOf } from './json-spelling';
 import {
 	appendElement,
 	cutElement,
@@ -31,6 +31,7 @@ import {
 	rootSpan,
 	sameJson,
 	Span,
+	Spelling,
 	Splice,
 	spliceValue,
 } from './json-splice';
@@ -206,48 +207,50 @@ function unsure({ file }: OpenedFile): Refusal {
 	};
 }
 
-function changeIn(list: ListIn, at: number, now: JsonObject, splice: Splice, from: readonly number[] | null = null): Changed {
+function changeIn(list: ListIn, at: number, now: JsonObject, splice: Splice, from: readonly number[] | null = null, spelled?: Spelling): Changed {
 	const { open, key, items } = list;
 	const span = elementsOf(open.text, listSpan(list) as Span)[at] as Span;
-	const text = splice(open.text, span, now, from === null ? null : { list: now.modifiers, from });
+	const text = splice(open.text, span, now, from === null ? null : { list: now.modifiers, from }, spelled);
 	const known = from === null ? null : { way: [key, at, 'modifiers'], from };
 	return checked(open, text, { [key]: items.map((one, index) => (index === at ? now : one)) }, known);
 }
 
-function addTo(list: ListIn, item: unknown): Changed {
+function addTo(list: ListIn, item: unknown, spelled: Spelling | undefined): Changed {
 	const { open, key, items } = list;
 	const span = listSpan(list);
 	const now = { [key]: [...items, item] };
 	const text = span === null
-		? spliceValue(open.text, rootSpan(open.text), { ...open.root, ...now })
-		: appendElement(open.text, span, item);
+		? spliceValue(open.text, rootSpan(open.text), { ...open.root, ...now }, null, { [key]: { [items.length]: spelled } })
+		: appendElement(open.text, span, item, spelled);
 	return checked(open, text, now);
 }
 
 /**
  * Turn the entry at `at` into `now`. What it keeps, it keeps as it was written.
  * `readAs` has what each of its modifiers was read as, undefined for a new one,
- * where they were changed: a modifier has no id to tell which it is.
+ * where they were changed: a modifier has no id to tell which it is. `spelled` is of
+ * what the file may not have, such as a modifier an Undo brought back.
  */
 export function changeEntry(
 	open: OpenedBook,
 	at: number,
 	now: JsonObject,
 	readAs: readonly unknown[] | null = null,
+	spelled?: Spelling,
 	splice: Splice = spliceValue,
 ): Changed {
 	const { text } = open;
 	const list = entriesOf(open);
 	const span = elementsOf(text, listSpan(list) as Span)[at] as Span;
 	const items = readAs === null || !Array.isArray(now.modifiers) ? null : memberSpan(text, span, 'modifiers');
-	if (readAs === null || items === null) return changeIn(list, at, now, splice);
+	if (readAs === null || items === null) return changeIn(list, at, now, splice, null, spelled);
 	const from = originsOf(elementsOf(text, items).map(({ start, end }) => text.slice(start, end)), readAs);
-	return from === null ? unsure(open) : changeIn(list, at, now, splice, from);
+	return from === null ? unsure(open) : changeIn(list, at, now, splice, from, spelled);
 }
 
-/** Add an entry after the ones there are. */
-export function addEntry(open: OpenedBook, entry: JsonObject): Changed {
-	return addTo(entriesOf(open), entry);
+/** Add an entry after the ones there are, its numbers spelled as they were where it is a copy. */
+export function addEntry(open: OpenedBook, entry: JsonObject, spelled?: Spelling): Changed {
+	return addTo(entriesOf(open), entry, spelled);
 }
 
 /** The same two of a kind. */
@@ -255,8 +258,16 @@ export function changeKind(open: OpenedKinds, at: number, now: JsonObject, splic
 	return changeIn(kindsOf(open), at, now, splice);
 }
 
-export function addKind(open: OpenedKinds, kind: JsonObject): Changed {
-	return addTo(kindsOf(open), kind);
+export function addKind(open: OpenedKinds, kind: JsonObject, spelled?: Spelling): Changed {
+	return addTo(kindsOf(open), kind, spelled);
+}
+
+/** How the numbers of one item of a file that can be read are spelled. */
+export function spellingIn(whole: string, key: ListIn['key'], at: number): Spelling | undefined {
+	const text = withoutMark(whole);
+	const list = memberSpan(text, rootSpan(text), key);
+	const item = list === null ? undefined : elementsOf(text, list)[at];
+	return item === undefined ? undefined : spellingOf(text.slice(item.start, item.end));
 }
 
 /** Which of a file's kinds the reader uses under `id`, or -1. */
@@ -318,7 +329,7 @@ function putBackIn(list: ListIn, cut: CutItem): Changed {
 	const span = listSpan(list);
 	const item = JSON.parse(cut.element) as unknown;
 	// The list itself went meanwhile.
-	if (span === null) return addTo(list, item);
+	if (span === null) return addTo(list, item, spellingOf(cut.element));
 	const back = (text: string, at: number): Changed =>
 		checked(open, text, { [key]: [...items.slice(0, at), item, ...items.slice(at)] });
 	if (isAsLeft(open, cut)) {
@@ -367,13 +378,13 @@ export function holdsId(open: OpenedBook, id: string): boolean {
 }
 
 /** A new book's file, holding its first entry. */
-export function newBookText(book: BookName, entry: JsonObject): string {
-	return newJson({ book: bookName(book), entries: [entry] });
+export function newBookText(book: BookName, entry: JsonObject, spelled?: Spelling): string {
+	return newJson({ book: bookName(book), entries: [entry] }, { entries: { 0: spelled } });
 }
 
 /** The same holding a kind, beside the empty list the reader asks every book for. */
-export function newBookOfKind(book: BookName, kind: JsonObject): string {
-	return newJson({ book: bookName(book), kinds: [kind], entries: [] });
+export function newBookOfKind(book: BookName, kind: JsonObject, spelled?: Spelling): string {
+	return newJson({ book: bookName(book), kinds: [kind], entries: [] }, { kinds: { 0: spelled } });
 }
 
 /** A new game's `system.json`, with no kinds yet. */

@@ -20,10 +20,9 @@ import {
 	versionTag,
 } from './compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from './test/compendium-example';
-import { EditorTab, enter, openEditorTab, undo } from './test/compendium-editor-tab';
+import { EditorTab, enter, openEditorTab, restarted, undo } from './test/compendium-editor-tab';
 import { settled } from './test/emberfall-vault';
 import { App, WorkspaceLeaf } from './test/obsidian-stub';
-import { fakePlugin } from './test/plugin';
 
 /** The device's storage, as text by key, and every key written since the last look. */
 class Device implements DraftStorage {
@@ -397,13 +396,6 @@ describe('in the editor\'s tab', () => {
 			const rank = typed.fields?.rank;
 			return rank === undefined ? typed.name : String(rank.value);
 		});
-
-	/** The same vault and device, with the plugin started again. */
-	const restarted = (tab: EditorTab): Promise<EditorTab> => {
-		const plugin = fakePlugin(tab.app);
-		plugin.compendiumDrafts = new CompendiumDrafts(deviceStorage(tab.app));
-		return openEditorTab({ app: tab.app, files: null, plugin });
-	};
 
 	async function typing(): Promise<EditorTab> {
 		const tab = await openEditorTab();

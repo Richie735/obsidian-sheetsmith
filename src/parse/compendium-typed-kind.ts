@@ -19,7 +19,7 @@ import { CompendiumSystem, isCompendiumId, KIND_FIELD_TYPES, kindIn, placesOf, t
 import { isJsonObject, JsonObject } from './compendium-edit';
 import { freeId, idFromName } from './compendium-id';
 import { rawField } from './compendium-typed';
-import { sameJson } from './json-splice';
+import { sameJson, Spelling, spellingAt, spellingsIn } from './json-splice';
 
 /** What a field's boxes hold. */
 export interface FieldParts {
@@ -88,6 +88,12 @@ function withTypedField(raw: JsonObject, { name, type, filter }: TypedField): Js
 	return made;
 }
 
+/** What was typed in the field a raw one is. */
+function changeTo(raw: unknown, { fields = {} }: TypedKind): TypedField | undefined {
+	const id = isJsonObject(raw) ? textOf(raw, 'id') : '';
+	return Object.hasOwn(fields, id) ? fields[id] : undefined;
+}
+
 /**
  * The kind with what was typed in it. `ids` has an id for each field being added,
  * by its tag, and one with none is left out.
@@ -99,18 +105,24 @@ export function withTypedKind(kind: JsonObject, typed: TypedKind, ids: ReadonlyM
 		const id = ids.get(tag) ?? wanted;
 		return id === undefined ? [] : [{ id, name: name.trim(), type, ...(filter ? { filter } : {}) }];
 	});
-	const changes = typed.fields ?? {};
-	if (added.length === 0 && Object.keys(changes).length === 0) return made;
+	if (added.length === 0 && Object.keys(typed.fields ?? {}).length === 0) return made;
 	const held = new Set(heldFields(kind).map(({ raw }) => raw));
 	const fields = rawFields(kind).flatMap((raw) => {
-		const id = isJsonObject(raw) ? textOf(raw, 'id') : '';
-		const change = Object.hasOwn(changes, id) ? changes[id] : undefined;
+		const change = changeTo(raw, typed);
 		// Every one with that id, or the second of two would come back.
 		if (change?.removed === true) return [];
 		return change !== undefined && isJsonObject(raw) && held.has(raw) ? [withTypedField(raw, change)] : [raw];
 	});
 	if (kind.fields !== undefined || added.length > 0) made.fields = [...fields, ...added];
 	return made;
+}
+
+/** How the numbers of what `withTypedKind` makes are spelled: each field that stays as its own, and `fields` that are no list as they are. */
+export function spellingTypedKind(kind: JsonObject, typed: TypedKind, spelled: Spelling | undefined): Spelling | undefined {
+	if (!Array.isArray(kind.fields)) return spelled;
+	const own = spellingAt(spelled, 'fields');
+	const kept = rawFields(kind).flatMap((raw, at) => (changeTo(raw, typed)?.removed === true ? [] : [spellingAt(own, at)]));
+	return { ...spellingsIn(spelled), fields: Object.fromEntries(kept.entries()) };
 }
 
 const sameParts = (left: FieldParts, right: FieldParts): boolean =>

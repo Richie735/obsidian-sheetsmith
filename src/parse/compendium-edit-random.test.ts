@@ -7,10 +7,10 @@
 import { env } from 'node:process';
 import { describe, expect, it } from 'vitest';
 import { chances } from '../test/chances';
-import { changeEntry, changeKind, JsonObject, openBook, openSystem } from './compendium-edit';
-import { TypedModifier, withTyped } from './compendium-typed';
-import { heldFields, TypedField, withTypedKind } from './compendium-typed-kind';
-import { keepsNumbers } from './json-spelling';
+import { addEntry, changeEntry, changeKind, JsonObject, newBookOfKind, newBookText, openBook, openBookKinds, openSystem, putKindBack, removeEntry, removeKind } from './compendium-edit';
+import { spellingTyped, TypedModifier, TypedValue, untouchedModifiers, withTyped } from './compendium-typed';
+import { heldFields, spellingTypedKind, TypedField, withTypedKind } from './compendium-typed-kind';
+import { keepsNumbers, restored, spelled, spellingOf } from './json-spelling';
 import { elementsOf, memberSpan, rootSpan, Span } from './json-splice';
 
 const NUMBERS = ['2.0', '2', '1e2', '100', '0.10', '-0.0', '7'];
@@ -192,6 +192,132 @@ describe('a modifier is the one its row was read from, whatever it says now', ()
 	});
 });
 
+/** A value no form shows, some of it numbers no parse gives back, and some texts that look like one. */
+function anything(random: () => number, depth = 0): string {
+	const of = (texts: readonly string[]): string => texts[Math.floor(random() * texts.length)] as string;
+	if (depth > 3 || random() < 0.5) return of([...NUMBERS, '2.50', '1e3', '-12345678901234567891', '1e999', '"2.50"', '"\\u00002.50"', 'null', 'true']);
+	const parts = Array.from({ length: Math.floor(random() * 4) }, () => anything(random, depth + 1));
+	return random() < 0.5 ? `[ ${parts.join(', ')} ]` : `{ ${parts.map((one, at) => `"${of(['__proto__', 'a', 'n'])}${at % 2 === 0 ? '' : at}": ${one}`).join(', ')} }`;
+}
+
+/** What a restart leaves of a value: what JSON holds of it. */
+const stored = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
+
+describe('a thing written where its file no longer has it keeps every number nobody changed', () => {
+	const TABLE = { id: 'b', name: 'B' };
+	const lastOf = (text: string, key: 'entries' | 'kinds'): unknown => (spelled(text) as Record<string, unknown[]>)[key]?.at(-1);
+
+	it.each(seeds)('as a version, in a new file and in one there is, %i', (seed) => {
+		const random = chances(seed);
+		const fields = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, at) => [`f${at}`, anything(random)] as const);
+		const modifiers = Array.from({ length: Math.floor(random() * 4) }, (_, at): readonly [string, string] => [`armor += ${at}`, anything(random)]);
+		const entry = (held: readonly (readonly [string, string])[], changes: readonly (readonly [string, string])[]): string =>
+			`{ "id": "e", "more": ${more}, "fields": { ${held.map(([id, value]) => `"${id}": ${value}`).join(', ')} }, ` +
+			`"modifiers": [ ${changes.map(([change, ref]) => `{ "change": "${change}", "applies": "always", "ref": ${ref} }`).join(', ')} ] }`;
+		const more = anything(random);
+		const original = entry(fields, modifiers);
+
+		const typed: Record<string, TypedValue> = {};
+		const wantedFields = fields.map(([id, value]) => {
+			if (random() < 0.7) return [id, value] as const;
+			typed[id] = { type: 'number', value: '3.10' };
+			return [id, '3.1'] as const;
+		});
+		let base = JSON.parse(original) as JsonObject;
+		let spelling = spellingOf(original);
+		if (seed % 2 === 0) {
+			spelling = stored(spelling);
+			base = restored(stored(base), spelling) as JsonObject;
+		}
+		let rows = untouchedModifiers(base, spelling);
+		let wantedModifiers = modifiers;
+		if (rows.length > 1 && random() < 0.6) {
+			rows = rows.slice(1).map((row) => ({ ...row, typed: { change: 'might += 1', applies: 'always' } }));
+			wantedModifiers = modifiers.slice(1).map(([, ref]) => ['might += 1', ref]);
+		}
+		const what = { fields: typed, ...(rows.length === modifiers.length ? {} : { modifiers: rows }) };
+		const [now, own] = [withTyped(base, what), spellingTyped(spelling, what)];
+		const wanted = spelled(entry(wantedFields, wantedModifiers));
+
+		const made = newBookText(TABLE, now, own);
+		expect(lastOf(made, 'entries')).toEqual(wanted);
+		// Only the characters of its numbers are another, wherever each line of it is.
+		const bare = (text: string): string => text.replace(/"[^"]*"|null|-?\d[\d.eE+-]*/g, (one) => (one.startsWith('"') ? one : '#'));
+		expect(bare(made)).toBe(bare(newBookText(TABLE, now)));
+
+		const open = openBook('{ "book": { "id": "b" }, "entries": [ { "id": "x", "n": 1.0 } ] }', 'b.json');
+		if (!open.ok) throw new Error(open.said);
+		const added = addEntry(open, now, own);
+		if (!added.ok) throw new Error(added.said);
+		expect(lastOf(added.text, 'entries')).toEqual(wanted);
+		expect(added.text).toContain('{ "id": "x", "n": 1.0 }');
+	});
+
+	it.each(seeds)('as what a delete took out, its file or its list gone, %i', (seed) => {
+		const random = chances(seed);
+		const item = `{ "id": "k", "more": ${anything(random)}, "fields": [ ${anything(random)}, { "id": "f", "type": "text", "in": ${anything(random)} } ] }`;
+		const file = `{ "book": { "id": "b" }, "kinds": [ ${item} ], "entries": [ ${item} ] }`;
+		const open = openBookKinds(file, 'b.json');
+		const book = openBook(file, 'b.json');
+		if (!open.ok || !book.ok) throw new Error('not read');
+		const [kind, entry] = [removeKind(open, 0), removeEntry(book, 0)];
+		if (!kind.ok || !entry.ok) throw new Error('not taken out');
+		for (const [{ element }, key, write] of [[kind.cut, 'kinds', newBookOfKind], [entry.cut, 'entries', newBookText]] as const) {
+			expect(lastOf(write(TABLE, JSON.parse(element) as JsonObject, spellingOf(element)), key)).toEqual(spelled(item));
+		}
+		const without = openBookKinds('{ "book": { "id": "b" }, "rate": 3.0, "entries": [] }', 'b.json');
+		if (!without.ok) throw new Error(without.said);
+		const back = putKindBack(without, kind.cut);
+		if (!back.ok) throw new Error(back.said);
+		expect(lastOf(back.text, 'kinds')).toEqual(spelled(item));
+		expect(back.text).toContain('"rate": 3.0, "entries": []');
+	});
+
+	it.each(seeds)('as a kind saved again, some of its fields taken out, %i', (seed) => {
+		const random = chances(seed);
+		const all = Array.from({ length: 1 + Math.floor(random() * 5) }, (_, at) => `{ "id": "f${at}", "type": "text", "in": ${anything(random)} }`);
+		// One the reader leaves out has its place in the list all the same.
+		if (random() < 0.4) all.splice(Math.floor(random() * all.length), 0, anything(random));
+		const more = anything(random);
+		const kind = (list: readonly string[]): string => `{ "id": "k", "more": ${more}, "fields": [ ${list.join(', ')} ] }`;
+		// One whose fields are no list keeps them as they are.
+		const odd = `{ "id": "k", "more": ${more}, "fields": { "a": ${anything(random)}, "b": ${anything(random)} } }`;
+		const [held, renamed] = [JSON.parse(odd) as JsonObject, { name: 'New' }];
+		const again = newBookOfKind(TABLE, withTypedKind(held, renamed), spellingTypedKind(held, renamed, spellingOf(odd)));
+		expect(lastOf(again, 'kinds')).toEqual({ ...(spelled(odd) as object), name: 'New' });
+		const fields: Record<string, TypedField> = {};
+		const wanted = all.filter((one) => {
+			const id = /^\{ "id": "(f\d)"/.exec(one)?.[1];
+			if (id === undefined || random() < 0.6) return true;
+			fields[id] = { removed: true };
+			return false;
+		});
+		const base = JSON.parse(kind(all)) as JsonObject;
+		const text = newBookOfKind(TABLE, withTypedKind(base, { fields }), spellingTypedKind(base, { fields }, spellingOf(kind(all))));
+		expect(lastOf(text, 'kinds')).toEqual(spelled(kind(wanted)));
+	});
+
+	it.each(seeds)('as modifiers brought back after a save without them, and refuses none it did not, %i', (seed) => {
+		const random = chances(seed);
+		const some = (): string => modifier(CHANGES[Math.floor(random() * 3)] as string, 'always', REFS[Math.floor(random() * REFS.length)] ?? null);
+		const was = Array.from({ length: 1 + Math.floor(random() * 4) }, some);
+		const entry = `{ "id": "e", "modifiers": [ ${was.join(' ,  ')} ] }`;
+		const rows = untouchedModifiers(JSON.parse(entry) as JsonObject, spellingOf(entry));
+		const left = was.filter(() => random() < 0.5);
+		const open = openBook(left.length === 0 ? '{ "book": { "id": "b" }, "entries": [ { "id": "e" } ] }' : entryOf(left), 'b.json');
+		if (!open.ok) throw new Error(open.said);
+		const now = withTyped(open.entries[0] as JsonObject, { modifiers: rows });
+		const save = (own?: ReturnType<typeof spellingTyped>): ReturnType<typeof changeEntry> => changeEntry(open, 0, now, rows.map((row) => row.was), own);
+		const made = save(spellingTyped(undefined, { modifiers: rows }));
+		expect(made.ok).toBe(save().ok);
+		if (!made.ok) return;
+		const got = (lastOf(made.text, 'entries') as { modifiers: unknown[] }).modifiers;
+		// Each that the file had is the file's, and every other is as it was.
+		const readsTwice = was.some((one, at) => was.some((other, to) => to !== at && JSON.stringify(JSON.parse(one)) === JSON.stringify(JSON.parse(other))));
+		if (!readsTwice) expect(got).toEqual((spelled(entry) as { modifiers: unknown[] }).modifiers);
+	});
+});
+
 describe('the check on what a change wrote', () => {
 	const FIELDS = '{ "a": [ { "id": "x", "n": 1.0 }, { "id": "y", "ref": 12345678901234567890 } ], "b": 2.0 }';
 
@@ -237,7 +363,7 @@ describe('the check on what a change wrote', () => {
 	it('refuses a splice that says the same in other digits', () => {
 		const open = openBook('{ "book": { "id": "b" }, "entries": [ { "id": "e", "ref": 2.0 } ] }', 'b.json');
 		if (!open.ok) throw new Error(open.said);
-		const made = changeEntry(open, 0, { id: 'e', ref: 2, name: 'E' }, null, (text) => text.replace('"ref": 2.0', '"ref": 2, "name": "E"'));
+		const made = changeEntry(open, 0, { id: 'e', ref: 2, name: 'E' }, null, undefined, (text) => text.replace('"ref": 2.0', '"ref": 2, "name": "E"'));
 		expect(made.ok).toBe(false);
 	});
 });

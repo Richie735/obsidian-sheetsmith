@@ -11,10 +11,23 @@
 import type { OpenSystem } from '../compendiums';
 import { EntryPlace, entryTitle, KindPlace, nameOnOneLine, parseTie, placesOf, tieKey } from '../parse/compendium';
 import { ENTRY_KEYS, isJsonObject, JsonObject } from '../parse/compendium-edit';
-import { modifierJson, modifiersIn, rawField, sameModifiers, untouchedModifiers, valueOf } from '../parse/compendium-typed';
+import {
+	emptyValue,
+	fieldSpelling,
+	modifierJson,
+	modifiersIn,
+	rawField,
+	sameModifiers,
+	Source,
+	typedFrom,
+	TypedModifier,
+	TypedValue,
+	untouchedModifiers,
+	valueOf,
+} from '../parse/compendium-typed';
 import { sameJson } from '../parse/json-splice';
 import { series } from '../parse/spelled';
-import { EntryValue, KindField } from '../types';
+import { KindField } from '../types';
 import { copyableName } from './copyable-name';
 import { typeOfValue } from '../parse/compendium-typed-kind';
 import { TYPE_SAID } from './compendium-kind-costs';
@@ -27,9 +40,9 @@ import { holdsBreak } from './compendium-text-field';
 /** What the buttons beside these lines ask of the form. */
 export interface NotePresses {
 	stopReplacing: (tie: string) => void;
-	/** Take a field's value from the original, which holds nothing where it is undefined. */
-	useField: (field: KindField, value: EntryValue | undefined, book: string) => void;
-	useModifiers: (theirs: readonly unknown[], book: string) => void;
+	/** Take a field's value from the original. */
+	useField: (field: KindField, value: TypedValue, book: string) => void;
+	useModifiers: (theirs: readonly TypedModifier[], book: string) => void;
 }
 
 /** What each type is, of a value that was one and is kept as another. */
@@ -162,7 +175,7 @@ export function sayOfFields(session: EntrySession, fields: ReadonlyMap<string, F
 	for (const field of kind?.fields ?? []) {
 		const made = fields.get(field.id);
 		if (made === undefined) continue;
-		made.say('original', original?.place == null ? null : originalSays(session, field, original.place.raw, original.entry?.book ?? '', presses));
+		made.say('original', original?.place == null ? null : originalSays(session, field, original.place, original.entry?.book ?? '', presses));
 		const wrong = draft.typed.fields?.[field.id] === undefined && valueOf(draft.base, field).wrong === true;
 		const kept = session.convertedIn(field);
 		made.say(
@@ -178,15 +191,16 @@ export function sayOfFields(session: EntrySession, fields: ReadonlyMap<string, F
 	}
 }
 
-function originalSays(session: EntrySession, field: KindField, raw: JsonObject, book: string, { useField }: Pick<NotePresses, 'useField'>): LineContent | null {
+function originalSays(session: EntrySession, field: KindField, { raw, spelled }: Source, book: string, { useField }: Pick<NotePresses, 'useField'>): LineContent | null {
 	const theirs = valueOf(raw, field);
 	if (theirs.wrong === true) return null;
 	// Both as they are read, so space the reader drops is no difference.
 	const mine = valueOf(session.withField(field), field);
 	if (mine.wrong !== true && sameJson(mine.value ?? null, theirs.value ?? null)) return null;
+	const value = theirs.value === undefined ? emptyValue(field.type) : typedFrom(field.type, theirs.value, fieldSpelling(spelled, field.id));
 	return {
 		...said(`${book} says`, field, raw),
-		button: { text: 'Use this', name: `Use this ${field.name} of ${book}`, press: () => useField(field, theirs.value, book) },
+		button: { text: 'Use this', name: `Use this ${field.name} of ${book}`, press: () => useField(field, value, book) },
 	};
 }
 
@@ -196,13 +210,14 @@ export function sayOfModifiers(session: EntrySession, field: FormField, { useMod
 	const original = originalOf(session);
 	const book = original?.entry?.book ?? '';
 	const held = (draft.typed.modifiers ?? untouchedModifiers(draft.base)).map(modifierJson);
-	const theirs = original?.place == null ? null : modifiersIn(original.place.raw);
+	const place = original?.place ?? null;
+	const theirs = place === null ? [] : modifiersIn(place.raw);
 	field.say(
 		'original',
-		theirs === null || sameModifiers(held, theirs) ? null : modifiersSay(book, theirs, `${book} has no modifiers`, {
+		place === null || sameModifiers(held, theirs) ? null : modifiersSay(book, theirs, `${book} has no modifiers`, {
 			text: 'Use these',
 			name: `Use these modifiers of ${book}`,
-			press: () => useModifiers(theirs, book),
+			press: () => useModifiers(untouchedModifiers(place.raw, place.spelled), book),
 		}),
 	);
 	field.say(

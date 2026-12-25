@@ -16,6 +16,10 @@
  * first would come back. `json-position.ts` finds the first of them, which is why
  * it is not used here.
  *
+ * **A number that is new here and not new to the user is written as it was
+ * spelled**, where the caller says how that is (`Spelling`): a value alone has lost
+ * that.
+ *
  * Pure, and imports nothing (Constraint 5).
  */
 
@@ -44,6 +48,35 @@ export interface Origins {
 	/** The list itself, found by being the same object. */
 	list: unknown;
 	from: readonly number[];
+}
+
+/**
+ * The own characters of the numbers in a value, each under the keys and places that
+ * lead to it: `{ fields: { cost: '2.50' } }`. Only of those whose value prints as
+ * something else (`json-spelling.ts`).
+ *
+ * **It never says what is written, only how**: a number is spelled this way only
+ * where it is that number still, so one that was changed, a text in its place, or
+ * anything a store handed over as this changes nothing.
+ */
+export type Spelling = string | { readonly [step: string]: Spelling | undefined };
+
+const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+
+/** Whether something is the characters of one JSON number. */
+export function isNumberText(text: unknown): text is string {
+	return typeof text === 'string' && JSON_NUMBER.test(text);
+}
+
+/** The parts of a spelling, none where it is a number's or is none. */
+export function spellingsIn(spelled: Spelling | undefined): Readonly<Record<string, Spelling | undefined>> {
+	return typeof spelled === 'object' && spelled !== null ? spelled : {};
+}
+
+/** The spelling of one part of a value. */
+export function spellingAt(spelled: Spelling | undefined, step: string | number): Spelling | undefined {
+	const parts = spellingsIn(spelled);
+	return Object.hasOwn(parts, step) ? parts[step] : undefined;
 }
 
 /** How a text is laid out, for what is added to it. */
@@ -182,34 +215,41 @@ function isFlat(value: unknown): boolean {
 	return isScalar(value) || Object.values(value as object).every(isScalar);
 }
 
+/** A value that holds no other. */
+function scalar(value: unknown, spelled: Spelling | undefined): string {
+	return typeof value === 'number' && isNumberText(spelled) && Number(spelled) === value ? spelled : JSON.stringify(value);
+}
+
 /** A value on one line. */
-function inline(value: unknown, style: Style): string {
+function inline(value: unknown, style: Style, spelled: Spelling | undefined): string {
 	const comma = style.colon === '' ? ',' : ', ';
-	if (Array.isArray(value)) return `[${value.map((one) => inline(one, style)).join(comma)}]`;
-	if (!isObject(value)) return JSON.stringify(value);
+	if (Array.isArray(value)) return `[${value.map((one, at) => inline(one, style, spellingAt(spelled, at))).join(comma)}]`;
+	if (!isObject(value)) return scalar(value, spelled);
 	const keys = Object.keys(value);
 	if (keys.length === 0) return '{}';
 	const pad = style.eol === null || style.colon === '' ? '' : ' ';
-	const members = keys.map((key) => `${JSON.stringify(key)}:${style.colon}${inline(value[key], style)}`);
+	const members = keys.map((key) => `${JSON.stringify(key)}:${style.colon}${inline(value[key], style, spellingAt(spelled, key))}`);
 	return `{${pad}${members.join(comma)}${pad}}`;
 }
 
 /** A value as the text around it would write one, its own lines indented from `indent`. */
-function printed(value: unknown, style: Style, indent: string): string {
+function printed(value: unknown, style: Style, indent: string, spelled: Spelling | undefined): string {
 	const { eol } = style;
-	if (eol === null || isScalar(value) || Object.keys(value as object).length === 0) return inline(value, style);
+	if (eol === null || isScalar(value) || Object.keys(value as object).length === 0) return inline(value, style, spelled);
 	const deeper = indent + style.unit;
 	const lines = (open: string, items: string[], close: string): string =>
 		`${open}${eol}${items.map((item) => deeper + item).join(`,${eol}`)}${eol}${indent}${close}`;
 	if (Array.isArray(value)) {
 		// A list of words, or of one small thing, reads better on its key's own line.
-		if (value.every(isScalar) || (value.length === 1 && isFlat(value[0]))) return inline(value, style);
-		return lines('[', value.map((one) => (isFlat(one) ? inline(one, style) : printed(one, style, deeper))), ']');
+		if (value.every(isScalar) || (value.length === 1 && isFlat(value[0]))) return inline(value, style, spelled);
+		const item = (one: unknown, at: number): string =>
+			isFlat(one) ? inline(one, style, spellingAt(spelled, at)) : printed(one, style, deeper, spellingAt(spelled, at));
+		return lines('[', value.map(item), ']');
 	}
 	const object = value as Record<string, unknown>;
 	return lines(
 		'{',
-		Object.keys(object).map((key) => `${JSON.stringify(key)}:${style.colon}${printed(object[key], style, deeper)}`),
+		Object.keys(object).map((key) => `${JSON.stringify(key)}:${style.colon}${printed(object[key], style, deeper, spellingAt(spelled, key))}`),
 		'}',
 	);
 }
@@ -225,10 +265,10 @@ function gapIn(text: string, items: readonly Item[], container: Span, style: Sty
 }
 
 /** A new item's text after `gap`: on one line where the item beside it is. */
-function printedAfter(value: unknown, gap: string, beside: string, style: Style): string {
+function printedAfter(value: unknown, gap: string, beside: string, style: Style, spelled: Spelling | undefined): string {
 	const indent = /[\r\n]([ \t]*)$/.exec(gap)?.[1];
-	if (indent === undefined || (isFlat(value) && !/[\r\n]/.test(beside))) return inline(value, style);
-	return printed(value, style, indent);
+	if (indent === undefined || (isFlat(value) && !/[\r\n]/.test(beside))) return inline(value, style, spelled);
+	return printed(value, style, indent, spelled);
 }
 
 /**
@@ -323,11 +363,11 @@ function pairsOf(was: readonly unknown[], now: readonly unknown[], from: readonl
 	return pairs;
 }
 
-/** What turns the value at `span` into `now`, and touches nothing that stays. */
-function editsFor(text: string, span: Span, now: unknown, style: Style, origins: Origins | null): Edit[] {
+/** What turns the value at `span` into `now`, and touches nothing that stays. `spelled` is of `now`, for what is new in it. */
+function editsFor(text: string, span: Span, now: unknown, style: Style, origins: Origins | null, spelled: Spelling | undefined): Edit[] {
 	const was = JSON.parse(text.slice(span.start, span.end)) as unknown;
 	if (sameJson(was, now)) return [];
-	const whole = (): Edit[] => [{ ...span, text: printed(now, style, indentAt(text, span.start)) }];
+	const whole = (): Edit[] => [{ ...span, text: printed(now, style, indentAt(text, span.start), spelled) }];
 
 	if (isObject(was) && isObject(now)) {
 		const members = membersOf(text, span);
@@ -339,14 +379,15 @@ function editsFor(text: string, span: Span, now: unknown, style: Style, origins:
 			.filter((key) => !Object.hasOwn(was, key))
 			.map((key) => {
 				const indent = /[\r\n]([ \t]*)$/.exec(gap)?.[1];
-				const value = indent === undefined ? inline(now[key], style) : printed(now[key], style, indent);
+				const own = spellingAt(spelled, key);
+				const value = indent === undefined ? inline(now[key], style, own) : printed(now[key], style, indent, own);
 				return `${JSON.stringify(key)}:${style.colon}${value}`;
 			});
 		return [
 			...rearrange(items, span, gap, { kept, added: new Map([[members.length - 1, added]]) }),
 			...members.flatMap((member, at) => {
 				const last = !members.some(({ key }, later) => later > at && key === member.key);
-				return kept[at] === true && last ? editsFor(text, member, now[member.key], style, origins) : [];
+				return kept[at] === true && last ? editsFor(text, member, now[member.key], style, origins, spellingAt(spelled, member.key)) : [];
 			}),
 		];
 	}
@@ -358,9 +399,9 @@ function editsFor(text: string, span: Span, now: unknown, style: Style, origins:
 		// One known to be an old item that others passed goes to its new place as it is written.
 		const moved = (one: unknown, at: number): string => {
 			const item = items[from?.[at] ?? -1];
-			if (item === undefined) return printedAfter(one, gap, beside, style);
+			if (item === undefined) return printedAfter(one, gap, beside, style, spellingAt(spelled, at));
 			const own = text.slice(item.start, item.end);
-			return applied(own, editsFor(own, rootSpan(own), one, style, null));
+			return applied(own, editsFor(own, rootSpan(own), one, style, null, spellingAt(spelled, at)));
 		};
 		const kept = items.map(() => false);
 		const added = new Map<number, string[]>();
@@ -373,7 +414,7 @@ function editsFor(text: string, span: Span, now: unknown, style: Style, origins:
 			if (between.length > 0) added.set(before, between.map((one, nth) => moved(one, start + nth)));
 			if (oldAt < was.length) {
 				kept[oldAt] = true;
-				nested.push(...editsFor(text, items[oldAt] as Item, (now as unknown[])[newAt], style, origins));
+				nested.push(...editsFor(text, items[oldAt] as Item, (now as unknown[])[newAt], style, origins, spellingAt(spelled, newAt)));
 			}
 			[before, next] = [oldAt, newAt + 1];
 		}
@@ -390,11 +431,11 @@ function applied(text: string, edits: readonly Edit[]): string {
 }
 
 /** Changes one value of a text. `compendium-edit.ts` takes it as an argument to be checked against. */
-export type Splice = (text: string, span: Span, now: unknown, origins?: Origins | null) => string;
+export type Splice = (text: string, span: Span, now: unknown, origins?: Origins | null, spelled?: Spelling) => string;
 
 /** `text` with the value at `span` turned into `now`, and every other character as it was. */
-export const spliceValue: Splice = (text, span, now, origins = null) =>
-	applied(text, editsFor(text, span, now, styleOf(text), origins));
+export const spliceValue: Splice = (text, span, now, origins = null, spelled) =>
+	applied(text, editsFor(text, span, now, styleOf(text), origins, spelled));
 
 /** What taking an element out of a list removed, so it can be put back where it was. */
 export interface CutElement {
@@ -445,18 +486,18 @@ export function insertElement(text: string, list: Span, after: number, element: 
 }
 
 /** Add a value to the end of the list at `list`, laid out as the ones before it. */
-export function appendElement(text: string, list: Span, value: unknown): string {
+export function appendElement(text: string, list: Span, value: unknown, spelled?: Spelling): string {
 	const items = elementsOf(text, list);
 	const style = styleOf(text);
 	const last = items.at(-1);
 	if (last === undefined) {
-		return insertElement(text, list, -1, printed(value, style, indentAt(text, list.start) + style.unit));
+		return insertElement(text, list, -1, printed(value, style, indentAt(text, list.start) + style.unit, spelled));
 	}
 	const gap = gapIn(text, items, list, style);
-	return insertElement(text, list, items.length - 1, printedAfter(value, gap, text.slice(last.start, last.end), style));
+	return insertElement(text, list, items.length - 1, printedAfter(value, gap, text.slice(last.start, last.end), style, spelled));
 }
 
 /** A value as a new file holds it: two spaces a step, and a last line break. */
-export function newJson(value: unknown): string {
-	return `${printed(value, { eol: '\n', unit: '  ', colon: ' ' }, '')}\n`;
+export function newJson(value: unknown, spelled?: Spelling): string {
+	return `${printed(value, { eol: '\n', unit: '  ', colon: ' ' }, '', spelled)}\n`;
 }

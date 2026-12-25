@@ -12,11 +12,13 @@ import { notMarkedSentence } from './compendium-own';
 import type { OpenSystem } from './compendiums';
 import { messageOf } from './error-message';
 import type { BookName, JsonObject, OpenedFile, Refusal } from './parse/compendium-edit';
+import type { Spelling } from './parse/json-splice';
 
 export type Refused = { state: 'refused'; said: string; why?: 'mark' };
 /** The write itself did not happen. Asking again may work. */
 export type Failed = { state: 'failed'; said: string };
-export type Changed = { state: 'changed'; file: string; now: JsonObject };
+/** `spelled` is how the file spells the numbers of `now`. */
+export type Changed = { state: 'changed'; file: string; now: JsonObject; spelled: Spelling | undefined };
 export type Gone = { state: 'gone'; file: string };
 export type DeleteOutcome = { state: 'deleted'; file: string } | Changed | Gone | Refused | Failed;
 export type PutBackOutcome = { state: 'back'; file: string } | Refused | Failed;

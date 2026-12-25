@@ -22,24 +22,29 @@
  * every fault found in it was one of order.
  */
 
-import { Deleted, Draft, isSaved, placeOf, settledIn, typedOver } from '../compendium-drafts';
+import { begunFrom, Deleted, Draft, isSaved, placeOf, settledIn, typedOver } from '../compendium-drafts';
 import type { Changed, DeleteOutcome, Failed, Gone, Refused } from '../compendium-write-outcome';
 import type { CompendiumSystem } from '../parse/compendium';
 import type { CutItem, JsonObject } from '../parse/compendium-edit';
 import { isUntouched } from '../parse/compendium-typed';
-import { sameJson } from '../parse/json-splice';
+import { sameJson, Spelling } from '../parse/json-splice';
 import { PageHost, Shown, shownOf } from './compendium-page';
 
 /** Where a thing is in the files, and what its file says of it. */
 export interface Placed {
 	file: string;
 	raw: JsonObject;
+	/** How that file spells its numbers. */
+	spelled?: Spelling;
 }
+
+/** What was read of a thing's file as a press was answered. */
+export type ReadNow = Pick<Changed, 'now' | 'spelled'>;
 
 /** What is asked before a save or a delete goes on. `F` is what differs, as its form says it. */
 export type Question<F> =
-	| { ask: 'changed'; file: string; now: JsonObject; differs: F }
-	| { ask: 'delete'; file: string; now: JsonObject }
+	| ({ ask: 'changed'; file: string; differs: F } & ReadNow)
+	| ({ ask: 'delete'; file: string } & ReadNow)
 	| { ask: 'gone'; file: string };
 
 export interface Refusal {
@@ -136,7 +141,7 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 	/** The same where it says the same: a press still has to be answered. */
 	abstract readonly nothingDiffers: F;
 	/** What is held, over what its file says now. */
-	protected abstract inStep(now: JsonObject, file: string, differs: F | null): D;
+	protected abstract inStep(read: ReadNow, file: string, differs: F | null): D;
 	/** Write what `asked` holds. `reserve` hears what a new one is about to be. */
 	abstract write(asked: D, again: boolean, reserve: (parts: Partial<D>) => void): Promise<WriteOutcome<S>>;
 	/** What it is once it was saved, `typed` having been typed by then. */
@@ -246,20 +251,20 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 			this.question = gone && !this.untouched ? { ask: 'gone', file: draft.file ?? draft.book?.name ?? '' } : null;
 			return false;
 		}
-		const { raw, file } = place;
+		const { raw, file, spelled } = place;
 		if (!this.untouched && system !== null && isSaved(draft, system)) {
 			host.drafts.drop(draft.tag, this);
-			this.draft = { ...draft, base: raw, file, typed: {} };
+			this.draft = { ...begunFrom(draft, raw, spelled), file, typed: {} };
 			this.question = null;
 			return true;
 		}
 		const differs = this.differs(raw);
 		if (differs !== null && !this.untouched) {
-			this.question = { ask: 'changed', file, now: raw, differs };
+			this.question = { ask: 'changed', file, now: raw, spelled, differs };
 			return false;
 		}
 		this.question = null;
-		this.draft = this.inStep(raw, file, differs);
+		this.draft = this.inStep({ now: raw, spelled }, file, differs);
 		return differs !== null && !first;
 	}
 
@@ -270,8 +275,8 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 	 */
 	type(part: D['typed']): void {
 		const all: D = { ...this.draft, typed: { ...this.draft.typed, ...part } };
-		const changed = this.question === null || this.question.ask === 'gone' ? null : this.question.now;
-		if (changed !== null && !this.writing && isUntouched(settledIn(all, changed))) {
+		const changed = this.question === null || this.question.ask === 'gone' ? null : this.question;
+		if (changed !== null && !this.writing && isUntouched(settledIn(all, changed.now))) {
 			// The file came to say all of it, so there is nothing left to ask.
 			this.useNow(changed);
 			return;
@@ -291,17 +296,17 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 	}
 
 	/** Hold what was typed over the thing as its file has it now. */
-	typedOver(now: JsonObject): void {
-		this.draft = { ...this.inStep(now, this.draft.file ?? '', null), file: this.draft.file, typed: typedOver(this.draft, now) };
+	typedOver(read: ReadNow): void {
+		this.draft = { ...this.inStep(read, this.draft.file ?? '', null), file: this.draft.file, typed: typedOver(this.draft, read.now) };
 		this.host.drafts.keep(this.draft, this);
 		this.question = null;
 		this.view.draw();
 	}
 
 	/** Hold it as its file has it now, and nothing typed. */
-	useNow(now: JsonObject): void {
+	useNow(read: ReadNow): void {
 		this.host.drafts.drop(this.draft.tag, this);
-		this.draft = { ...this.inStep(now, this.draft.file ?? '', null), file: this.draft.file, typed: {} };
+		this.draft = { ...this.inStep(read, this.draft.file ?? '', null), file: this.draft.file, typed: {} };
 		this.question = null;
 		this.view.draw();
 	}

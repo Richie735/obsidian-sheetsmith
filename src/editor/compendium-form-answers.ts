@@ -7,7 +7,7 @@
  * question is always answered the same way.
  */
 
-import type { Draft } from '../compendium-drafts';
+import { begunFrom, Draft } from '../compendium-drafts';
 import { nameOnOneLine } from '../parse/compendium';
 import { discardOnto, discardTyped, saveDraft } from './compendium-form-requests';
 import type { FormSession, Question, Written } from './compendium-form-session';
@@ -97,15 +97,15 @@ function answersTo<D extends Draft, N, F, S extends Written>(
 		case 'changed':
 			return [
 				['Save my changes', () => {
-					session.typedOver(question.now);
+					session.typedOver(question);
 					if (session.changes) save();
 				}],
-				['Discard my changes', () => discardOnto(session, question.now)],
+				['Discard my changes', () => discardOnto(session, question)],
 			];
 		case 'delete':
 			return [
 				['Delete it anyway', () => {
-					session.draft = { ...session.draft, base: question.now };
+					session.draft = begunFrom(session.draft, question.now, question.spelled);
 					remove?.();
 				}],
 				['Keep it', () => {
