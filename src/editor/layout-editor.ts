@@ -26,6 +26,7 @@ import { attachFormulaSuggest, FormulaSuggest } from './formula-suggest';
 import { focusToken, tokenTarget } from './focus-token';
 import { scrollToTop, visibleBox } from './scroll-to-top';
 import { ConfirmModal } from '../ui/confirm-modal';
+import type { EditorTarget } from './compendium-editor';
 import { CompendiumReading } from './compendium-reading';
 import { offerUndo, UNDO_TIMEOUT } from '../ui/undo-notice';
 import { writeClipboard } from '../ui/clipboard';
@@ -228,6 +229,12 @@ export interface LayoutEditorHost {
 	 * replaces which is the view layer's, so the editor only asks.
 	 */
 	editAsJson(): void;
+	/**
+	 * Show the compendium editor in its own tab, on a game, a kind or a new game,
+	 * or where it was last left (`docs/features/compendium-entry-editor.md`,
+	 * **Q3**). This pane stays as it is, open and unsaved edits included.
+	 */
+	openCompendium(target: EditorTarget | null): void;
 	/**
 	 * Put a sentence in the pane's own live region, which outlives every redraw
 	 * (`docs/features/undeclared-modifier-report.md` §6). The pane rebuilds its
@@ -580,6 +587,7 @@ export class LayoutEditorSection {
 			}),
 			namesChanged: () => void this.scanEnrolments(),
 			compendium: this.compendium,
+			openCompendium: (target) => host.openCompendium(target),
 		});
 		// The row's host, and the same mapping again. `redraw` is the wrapped one
 		// above rather than the host's, for the flush and the focus it adds, and

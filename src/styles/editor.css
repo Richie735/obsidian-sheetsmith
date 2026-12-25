@@ -684,6 +684,12 @@
 	display: none;
 }
 
+/* A button beside a menu that has nothing to open yet. The app's button rule sets
+   a `display` of its own, which beats the user agent's `[hidden]`. */
+.sheetsmith-layout-editor-pane .setting-item-control > button[hidden] {
+	display: none;
+}
+
 .sheetsmith-field-problems:not(:empty) {
 	display: flex;
 	flex-direction: column;

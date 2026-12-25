@@ -147,6 +147,7 @@ import {
 	renderTemplateField,
 	TemplateField,
 } from './compendium-field';
+import type { EditorTarget } from './compendium-editor';
 import { CompendiumReading } from './compendium-reading';
 import { commitLineList, LineListField } from './line-list-field';
 import { DEFAULT_COLUMNS, labelTaken, Layout } from '../parse/layout';
@@ -382,6 +383,8 @@ export interface ConfigPanelHost {
 	 * render that asked and is let go of with the layout.
 	 */
 	readonly compendium: CompendiumReading;
+	/** Show the compendium editor, for the compendium's fields. The view's to do. */
+	openCompendium(target: EditorTarget | null): void;
 }
 
 /**
@@ -497,6 +500,7 @@ export class ConfigPanel {
 			redraw: () => this.host.redraw(),
 			errors: this.host.errors,
 			reading: this.host.compendium,
+			openCompendium: (target) => this.host.openCompendium(target),
 		};
 	}
 
