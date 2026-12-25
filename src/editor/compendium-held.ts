@@ -7,7 +7,7 @@
  * form. The store has what is typed, and where nothing is, the file has the entry.
  */
 
-import { EntryDraft, isSaved } from '../compendium-drafts';
+import { begunFrom, EntryDraft, isSaved } from '../compendium-drafts';
 import { tieKey } from '../parse/compendium';
 import { isUntouched } from '../parse/compendium-typed';
 import { sameJson } from '../parse/json-splice';
@@ -31,7 +31,7 @@ export async function heldNow(host: Pick<PageHost, 'drafts' | 'compendiums'>, fr
 	if (drafts.isWriting(last.tag)) return heldNow(host, last);
 	return (
 		drafts.get<EntryDraft>(last.tag) ??
-		(place === undefined ? { ...last, typed: {} } : { ...last, file: place.file, base: place.raw, typed: {} })
+		(place === undefined ? { ...last, typed: {} } : { ...begunFrom(last, place.raw, place.spelled), file: place.file, typed: {} })
 	);
 }
 

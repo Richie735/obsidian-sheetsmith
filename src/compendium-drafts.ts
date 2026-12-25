@@ -25,9 +25,10 @@
 import { debounce } from 'obsidian';
 import { CompendiumSystem, KindPlace, kindIn, SYSTEM_FILE, tieKey } from './parse/compendium';
 import { BookName, CutItem, isJsonObject, JsonObject } from './parse/compendium-edit';
-import { conversionsOf, copiedFrom, isUntouched, settled, TypedEntry, withoutNone, withTyped } from './parse/compendium-typed';
+import { conversionsOf, copiedFrom, isUntouched, settled, TypedEntry, TypedModifier, withoutNone, withTyped } from './parse/compendium-typed';
 import { settledKind, TypedKind, typedOnto } from './parse/compendium-typed-kind';
-import { sameJson } from './parse/json-splice';
+import { restored } from './parse/json-spelling';
+import { sameJson, Spelling } from './parse/json-splice';
 
 /** The two calls the store is kept through, or a stand-in in memory. */
 export interface DraftStorage {
@@ -53,6 +54,11 @@ interface Unsaved<Typed> {
 	pending?: string;
 	/** What it said when what was typed began. */
 	base: JsonObject;
+	/**
+	 * How its file spelled its numbers. Absent where that is how their values print,
+	 * and in one stored before this was held, whose numbers are written from their values.
+	 */
+	spelled?: Spelling;
 	typed: Typed;
 }
 
@@ -169,8 +175,17 @@ export function kindPlaceOf(
 	);
 }
 
+/**
+ * A draft over what its file says now, `spelled` being how that spells its numbers.
+ * It takes both, so a draft moved to another reading never keeps the spelling of the last.
+ */
+export function begunFrom<D extends Draft>(draft: D, now: JsonObject, spelled: Spelling | undefined): D {
+	const { spelled: _, ...rest } = draft;
+	return { ...rest, base: now, ...(spelled === undefined ? {} : { spelled }) } as D;
+}
+
 /** Where a draft's thing is in the files now, or null where it is nowhere. */
-export function placeOf(draft: Draft, system: CompendiumSystem, id = draft.id): { file: string; raw: JsonObject } | null {
+export function placeOf(draft: Draft, system: CompendiumSystem, id = draft.id): { file: string; raw: JsonObject; spelled?: Spelling } | null {
 	if (draft.what === 'game') return id === null ? null : { file: SYSTEM_FILE, raw: system.raw };
 	if (draft.what === 'kind') return kindPlaceOf(system, { ...draft, id }) ?? null;
 	return id === null ? null : (system.places.get(tieKey(`${draft.book.id}/${id}`)) ?? null);
@@ -252,6 +267,19 @@ function isDeleted(value: unknown): value is Deleted {
 		isJsonObject(value.cut) &&
 		['element', 'cut', 'left'].every((key) => typeof (value.cut as JsonObject)[key] === 'string')
 	);
+}
+
+/** A stored draft with the numbers that JSON has only `null` for, which its spelling still tells. */
+function asKept(draft: Draft): Draft {
+	const held = { ...draft, base: restored(draft.base, draft.spelled) as JsonObject };
+	if (held.what !== undefined || !Array.isArray(held.typed.modifiers)) return held;
+	const kept = (one: TypedModifier): TypedModifier => (isJsonObject(one) && 'was' in one ? { ...one, was: restored(one.was, (one as TypedModifier).spelled) } : one);
+	return { ...held, typed: { ...held.typed, modifiers: (held.typed.modifiers as TypedModifier[]).map(kept) } };
+}
+
+/** The same of the text kept with something deleted. */
+function deletedAsKept(gone: Deleted): Deleted {
+	return isDraft(gone.draft) ? ({ ...gone, draft: asKept(gone.draft) } as Deleted) : gone;
 }
 
 const sizeOf = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -518,11 +546,11 @@ export class CompendiumDrafts {
 			if (value === null) continue;
 			// Two keys with one tag can only be a copy too many. The later is left alone.
 			if (isDraft(value) && !this.held.has(value.tag)) {
-				this.held.set(value.tag, { draft: value, slot, size: sizeOf(value), dirty: false, problem: null });
+				this.held.set(value.tag, { draft: asKept(value), slot, size: sizeOf(value), dirty: false, problem: null });
 			} else this.unreadable.set(slot, value === undefined ? 0 : sizeOf(value));
 		}
 		const gone = this.load(DELETED_KEY);
-		this.gone = Array.isArray(gone) ? (gone as unknown[]).filter(isDeleted) : [];
+		this.gone = Array.isArray(gone) ? (gone as unknown[]).filter(isDeleted).map(deletedAsKept) : [];
 		this.goneSize = this.gone.length === 0 ? 0 : sizeOf(this.gone);
 	}
 

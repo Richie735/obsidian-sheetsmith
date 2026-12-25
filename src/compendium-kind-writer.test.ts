@@ -19,10 +19,10 @@ const VESSEL = { id: 'vessel', name: 'Vessel', fields: [{ id: 'crew', name: 'Cre
 
 /** What is asked where the book holds nothing of the kind yet. */
 const toBook = (typed: TypedKind, more: Partial<SaveKindRequest> = {}): SaveKindRequest => ({
-	system: 'emberfall', book: TABLE, id: 'spell', file: null, base: {}, typed, ...more,
+	system: 'emberfall', book: TABLE, id: 'spell', file: null, base: {}, spelled: undefined, typed, ...more,
 });
 const toGame = (typed: TypedKind, more: Partial<SaveKindRequest> = {}): SaveKindRequest => ({
-	system: 'emberfall', book: null, id: 'spell', file: SYSTEM_FILE, base: SPELL as JsonObject, typed, ...more,
+	system: 'emberfall', book: null, id: 'spell', file: SYSTEM_FILE, base: SPELL as JsonObject, spelled: undefined, typed, ...more,
 });
 const kinds = (text: string): unknown => (JSON.parse(text) as { kinds?: unknown }).kinds;
 const problems = async ({ compendiums }: Bench): Promise<readonly unknown[]> => (await compendiums.open('emberfall'))?.problems ?? ['no game'];

@@ -10,7 +10,7 @@ import { notMarkedSentence } from '../compendium-own';
 import type { OpenSystem } from '../compendiums';
 import { CompendiumSystem, nameOnOneLine } from '../parse/compendium';
 import type { JsonObject } from '../parse/compendium-edit';
-import { FormSession, Refusal } from './compendium-form-session';
+import { FormSession, ReadNow, Refusal } from './compendium-form-session';
 
 /** What the vault and the settings say of a game, each time either changes. */
 export interface GameStanding {
@@ -70,7 +70,7 @@ export class GameSession extends FormSession<GameDraft, GameStanding, NameDiffer
 		return 'name';
 	}
 
-	protected inStep(now: JsonObject, file: string): GameDraft {
+	protected inStep({ now }: ReadNow, file: string): GameDraft {
 		return { ...this.draft, base: now, file };
 	}
 

@@ -393,7 +393,7 @@ export class CompendiumEditor implements PageHost {
 				if (!this.mount(() => new MessagePage(this.beside, shown, said))) this.say(said);
 			};
 		}
-		const entry: ReadEntry = { tie: shown.tie, book: held.book, kind: held.kind, raw: held.base };
+		const entry: ReadEntry = { tie: shown.tie, book: held.book, kind: held.kind, raw: held.base, spelled: held.spelled };
 		return () => this.mount(() => new EntryPage(this, this.beside, opened, entry, problem, () => this.makeVersion(entry)));
 	}
 
@@ -558,7 +558,7 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	/** The user's own version of somebody else's entry: a copy, naming what it replaces. */
-	private makeVersion({ tie, kind, raw }: ReadEntry): void {
+	private makeVersion({ tie, kind, raw, spelled }: ReadEntry): void {
 		const { opened } = this;
 		if (opened === null) return;
 		const tag = versionTag(opened.system.id, tie);
@@ -579,6 +579,7 @@ export class CompendiumEditor implements PageHost {
 			file: null,
 			id: null,
 			base: { ...raw, replaces: tie },
+			spelled,
 			typed: {},
 		});
 	}
@@ -608,7 +609,7 @@ export class CompendiumEditor implements PageHost {
 }
 
 /** An entry as it stands in its file, nothing typed. */
-function draftOf(system: string, books: readonly BookName[], tag: string, { file, book, id, raw }: EntryPlace): EntryDraft {
+function draftOf(system: string, books: readonly BookName[], tag: string, { file, book, id, raw, spelled }: EntryPlace): EntryDraft {
 	return {
 		tag,
 		system,
@@ -617,6 +618,7 @@ function draftOf(system: string, books: readonly BookName[], tag: string, { file
 		file,
 		id,
 		base: raw,
+		spelled,
 		typed: {},
 	};
 }

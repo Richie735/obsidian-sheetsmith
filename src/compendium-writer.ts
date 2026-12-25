@@ -65,10 +65,12 @@ import {
 	putEntryBack,
 	Refusal,
 	removeEntry,
+	spellingIn,
 } from './parse/compendium-edit';
 import { freeId, idFromName, takenIds, unreadInTheWay } from './parse/compendium-id';
-import { comparedFields, differenceOf, TypedEntry, unfitFor, withTyped } from './parse/compendium-typed';
-import { sameJson } from './parse/json-splice';
+import { comparedFields, differenceOf, spellingTyped, TypedEntry, unfitFor, withTyped } from './parse/compendium-typed';
+import { spellingOf } from './parse/json-spelling';
+import { sameJson, Spelling } from './parse/json-splice';
 import { decodeUtf8 } from './parse/utf8';
 
 /** An entry, as every request here names one. */
@@ -86,6 +88,8 @@ export interface EntryAddress {
 export interface SaveRequest extends EntryAddress {
 	/** What the entry said when the form was drawn from it. */
 	base: JsonObject;
+	/** How its numbers were spelled, for where it is written whole. */
+	spelled: Spelling | undefined;
 	typed: TypedEntry;
 	/** The book does not exist yet, and is made with this entry. */
 	newBook?: boolean;
@@ -97,7 +101,7 @@ export interface SaveRequest extends EntryAddress {
 	reserve?: (id: string, book: BookName) => void;
 }
 
-export type Saved = { state: 'saved'; book: BookName; id: string; file: string; entry: JsonObject };
+export type Saved = { state: 'saved'; book: BookName; id: string; file: string; entry: JsonObject; spelled: Spelling | undefined };
 
 export type SaveOutcome = Saved | Changed | Gone | Refused | Failed;
 
@@ -192,7 +196,7 @@ export class CompendiumWriter {
 			if ('state' in found) return { outcome: found };
 			const { open, from, file, at, raw } = found;
 			// The whole of it and not only what the form shows, since all of it goes.
-			if (!sameJson(raw, request.base)) return { outcome: { state: 'changed', file: open.file, now: raw } };
+			if (!sameJson(raw, request.base)) return { outcome: { state: 'changed', file: open.file, now: raw, spelled: spellingIn(from, 'entries', at) } };
 			const gone = removeEntry(open, at);
 			if (!gone.ok) return { outcome: refused(gone.said) };
 			const beside = filesWith(opened.system, request.book.id, request.id ?? '').filter((one) => one !== open.file);
@@ -229,7 +233,7 @@ export class CompendiumWriter {
 			}
 			const entry = JSON.parse(cut.element) as JsonObject;
 			const { path, inside } = this.againAt(folder, request);
-			return { create: { path, text: newBookText(request.book, entry) }, done: { state: 'back', file: inside } };
+			return { create: { path, text: newBookText(request.book, entry, spellingOf(cut.element)) }, done: { state: 'back', file: inside } };
 		});
 	}
 
@@ -354,15 +358,15 @@ export class CompendiumWriter {
 		}
 		const { open, from, file, at, raw } = found;
 		if (differenceOf(base, raw, comparedFields(kindIn(opened.system, request.kind), typed)) !== null) {
-			return { outcome: { state: 'changed', file: open.file, now: raw } };
+			return { outcome: { state: 'changed', file: open.file, now: raw, spelled: spellingIn(from, 'entries', at) } };
 		}
 		const unfit = unfitFor(raw, typed);
 		if (unfit !== null) return { outcome: refused(`${open.file}: ${unfit}`) };
 		const now = withTyped(raw, typed);
-		const done: Saved = { state: 'saved', book, id, file: open.file, entry: now };
-		if (sameJson(now, raw)) return { outcome: done };
-		const changed = changeEntry(open, at, now, typed.modifiers?.map(({ was }) => was) ?? null);
-		return changed.ok ? { write: { file, from, to: changed.text }, done } : { outcome: refused(changed.said) };
+		const done = (text: string): Saved => ({ state: 'saved', book, id, file: open.file, entry: now, spelled: spellingIn(text, 'entries', at) });
+		if (sameJson(now, raw)) return { outcome: done(from) };
+		const changed = changeEntry(open, at, now, typed.modifiers?.map(({ was }) => was) ?? null, spellingTyped(undefined, typed));
+		return changed.ok ? { write: { file, from, to: changed.text }, done: done(changed.text) } : { outcome: refused(changed.said) };
 	}
 
 	private async decideNew(opened: OpenSystem, request: SaveRequest): Promise<Decided<SaveOutcome>> {
@@ -394,6 +398,7 @@ export class CompendiumWriter {
 		idFor: (held: readonly string[]) => string | null,
 	): Promise<Decided<SaveOutcome>> {
 		const { book, kind, newBook } = request;
+		const spelled = spellingTyped(request.spelled, request.typed);
 		const inside = this.fileFor({ folder, system }, book, kind);
 		const read = newBook === true ? null : await this.read(folder, inside, openBook);
 		const open = read?.open;
@@ -402,18 +407,16 @@ export class CompendiumWriter {
 		const id = idFor(open === undefined ? [] : idsIn(open));
 		if (id === null) return { outcome: keepsChanging(inside) };
 		const entry = inOrder({ ...held, id, kind: typeof held.kind === 'string' ? held.kind : kind });
-		const done = (file: string): Saved => ({ state: 'saved', book, id, file, entry });
+		const done = (file: string, text: string, at: number): Saved => ({ state: 'saved', book, id, file, entry, spelled: spellingIn(text, 'entries', at) });
 		if (read === null || open === undefined) {
 			const { path, inside: made } =
 				newBook === true ? { path: `${folder}/${inside}`, inside } : this.againAt(folder, request);
-			return {
-				create: { path, text: newBookText(book, entry), ...(newBook === true ? { marks: book } : {}) },
-				done: done(made),
-			};
+			const text = newBookText(book, entry, spelled);
+			return { create: { path, text, ...(newBook === true ? { marks: book } : {}) }, done: done(made, text, 0) };
 		}
-		const added = addEntry(open, entry);
+		const added = addEntry(open, entry, spelled);
 		return added.ok
-			? { write: { file: read.file, from: read.from, to: added.text }, done: done(inside) }
+			? { write: { file: read.file, from: read.from, to: added.text }, done: done(inside, added.text, open.entries.length) }
 			: { outcome: refused(added.said) };
 	}
 

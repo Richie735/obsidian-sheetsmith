@@ -4,6 +4,7 @@
  * button pressed by its words, a file read back.
  */
 
+import { CompendiumDrafts, deviceStorage } from '../compendium-drafts';
 import type { EditorTarget } from '../editor/compendium-editor';
 import { registerCompendiumEvents } from '../compendiums';
 import type SheetsmithPlugin from '../main';
@@ -166,4 +167,11 @@ export async function openEditorTab({
 		text: (path) => app.vault.read(file(path)),
 		file,
 	};
+}
+
+/** The same vault and device, with the plugin started again: only what was stored is left. */
+export function restarted({ app, plugin: { settings } }: EditorTab): Promise<EditorTab> {
+	const plugin = fakePlugin(app);
+	plugin.compendiumDrafts = new CompendiumDrafts(deviceStorage(app));
+	return openEditorTab({ app, files: null, own: settings.ownBooks, games: settings.ownGames, plugin });
 }

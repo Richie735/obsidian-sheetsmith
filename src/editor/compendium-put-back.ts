@@ -11,8 +11,7 @@ import { Notice } from 'obsidian';
 import { Deleted, Draft, isSaved, placeOf, settledIn, tagOfDeleted } from '../compendium-drafts';
 import type { PutBackOutcome } from '../compendium-write-outcome';
 import type { JsonObject } from '../parse/compendium-edit';
-import { isUntouched } from '../parse/compendium-typed';
-import { sameJson } from '../parse/json-splice';
+import { isUntouched, sameTyped } from '../parse/compendium-typed';
 import { offerUndo } from '../ui/undo-notice';
 import type { PageHost } from './compendium-page';
 
@@ -86,7 +85,7 @@ function refuseBack(host: Host, gone: Deleted, undoing: boolean): void {
 function typedSince({ drafts }: Host, gone: Deleted): boolean {
 	const { draft, back, cut } = gone;
 	const waiting = drafts.get<Draft>(tagOfDeleted(gone));
-	if (waiting === null || draft === undefined || sameJson(waiting.typed, draft.typed)) return false;
+	if (waiting === null || draft === undefined || sameTyped(waiting.typed, draft.typed)) return false;
 	// Once it is back its file says for itself, and anything that waits is a change.
 	return back === true || !isUntouched(settledIn(waiting, JSON.parse(cut.element) as JsonObject));
 }

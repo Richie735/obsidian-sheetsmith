@@ -25,6 +25,7 @@ const NEW: SaveRequest = {
 	file: null,
 	id: null,
 	base: {},
+	spelled: undefined,
 	typed: { name: 'Salt wall', ...level('3') },
 };
 

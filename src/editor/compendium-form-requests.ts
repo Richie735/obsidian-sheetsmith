@@ -10,11 +10,11 @@
 import { Notice } from 'obsidian';
 import { Deleted, Draft, isSaved, newTag, settledIn } from '../compendium-drafts';
 import { nameOnOneLine } from '../parse/compendium';
-import type { BookName, JsonObject } from '../parse/compendium-edit';
+import type { BookName } from '../parse/compendium-edit';
 import { isUntouched } from '../parse/compendium-typed';
 import { sameJson } from '../parse/json-splice';
 import { offerUndo } from '../ui/undo-notice';
-import type { Deletes, FormSession, WriteOutcome, Written } from './compendium-form-session';
+import type { Deletes, FormSession, ReadNow, WriteOutcome, Written } from './compendium-form-session';
 import { offerDraft } from './compendium-form-undo';
 import type { PageHost } from './compendium-page';
 
@@ -71,6 +71,7 @@ async function saved<D extends Draft, N, F, S extends Written>(
 			ask: 'changed',
 			file: outcome.file,
 			now: outcome.now,
+			spelled: outcome.spelled,
 			differs: session.differs(outcome.now) ?? session.nothingDiffers,
 		};
 	} else if (outcome.state === 'gone') session.question = { ask: 'gone', file: outcome.file };
@@ -133,11 +134,11 @@ export function discardTyped<D extends Draft, N, F, S extends Written>(session: 
 }
 
 /** The same, onto what the question read of the file, which may be newer than what was read here. */
-export function discardOnto<D extends Draft, N, F, S extends Written>(session: FormSession<D, N, F, S>, now: JsonObject): void {
+export function discardOnto<D extends Draft, N, F, S extends Written>(session: FormSession<D, N, F, S>, read: ReadNow): void {
 	const before = session.draft;
 	const sentence = discardedSaid(session);
 	session.refusal = null;
-	session.useNow(now);
+	session.useNow(read);
 	session.view.focus();
 	offerDraft(session, sentence, before);
 }
@@ -185,7 +186,7 @@ async function deleting<D extends Draft, N, F, S extends Written>(session: FormS
 	drafts.dropDeleted(tag);
 	await settleTyped(session);
 	session.refusal = null;
-	if (outcome.state === 'changed') session.question = { ask: 'delete', file: outcome.file, now: outcome.now };
+	if (outcome.state === 'changed') session.question = { ask: 'delete', file: outcome.file, now: outcome.now, spelled: outcome.spelled };
 	else if (outcome.state === 'gone') session.question = { ask: 'gone', file: outcome.file };
 	else {
 		session.refusal = {

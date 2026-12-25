@@ -46,6 +46,7 @@ import {
 	putKindBack,
 	removeKind,
 	renameGame,
+	spellingIn,
 } from './parse/compendium-edit';
 import { freeId, idFromName, unreadInTheWay } from './parse/compendium-id';
 import {
@@ -54,12 +55,14 @@ import {
 	heldFields,
 	idsForAdded,
 	partChanged,
+	spellingTypedKind,
 	TypedKind,
 	unfitForKind,
 	withTypedKind,
 } from './parse/compendium-typed-kind';
 import { folderNameOf } from './parse/file-name';
-import { sameJson } from './parse/json-splice';
+import { spellingOf } from './parse/json-spelling';
+import { sameJson, Spelling } from './parse/json-splice';
 
 /** One file's part of a kind, as every request here names it. */
 export interface KindAddress extends Target {
@@ -72,6 +75,8 @@ export interface KindAddress extends Target {
 export interface SaveKindRequest extends KindAddress {
 	/** What the file said of the kind when the form was drawn from it. Nothing where it said nothing. */
 	base: JsonObject;
+	/** How its numbers were spelled, for where it is written whole. */
+	spelled: Spelling | undefined;
 	typed: TypedKind;
 	/** The file's part is gone, and the user asked for it to be saved again. */
 	again?: boolean;
@@ -88,6 +93,8 @@ export interface SavedKind {
 	file: string;
 	/** The file's part of the kind as it is now. */
 	entry: JsonObject;
+	/** How its numbers are spelled there. */
+	spelled: Spelling | undefined;
 	/** The id each added field got, by its tag. */
 	ids: ReadonlyMap<string, string>;
 }
@@ -158,7 +165,7 @@ export class KindWriter {
 			if (found === null) return { outcome: this.goneFrom(opened, request) };
 			if (isRefused(found)) return { outcome: found };
 			const { open, from, file, at, raw } = found;
-			if (!sameJson(raw, request.base)) return { outcome: { state: 'changed', file: open.file, now: raw } };
+			if (!sameJson(raw, request.base)) return { outcome: { state: 'changed', file: open.file, now: raw, spelled: spellingIn(from, 'kinds', at) } };
 			const gone = removeKind(open, at);
 			if (!gone.ok) return { outcome: refused(gone.said) };
 			before(gone.cut, open.file);
@@ -190,7 +197,7 @@ export class KindWriter {
 			if (filesOf(system, book.id).length > 0) return { outcome: keepsChanging(book.name) };
 			const { path, inside } = this.hands.againAt(folder, { file: was, book });
 			return {
-				create: { path, text: newBookOfKind(book, JSON.parse(cut.element) as JsonObject) },
+				create: { path, text: newBookOfKind(book, JSON.parse(cut.element) as JsonObject, spellingOf(cut.element)) },
 				done: { state: 'back', file: inside },
 			};
 		});
@@ -207,7 +214,7 @@ export class KindWriter {
 			const now = open.system;
 			const done: SavedGame = { state: 'saved', id, file: SYSTEM_FILE, entry: { ...now, name } };
 			if (now.name === name) return { outcome: done };
-			if (!sameJson(now.name ?? null, was ?? null)) return { outcome: { state: 'changed', file: SYSTEM_FILE, now } };
+			if (!sameJson(now.name ?? null, was ?? null)) return { outcome: { state: 'changed', file: SYSTEM_FILE, now, spelled: undefined } };
 			const renamed = renameGame(open, name);
 			return renamed.ok ? { write: { file, from, to: renamed.text }, done } : { outcome: refused(renamed.said) };
 		});
@@ -279,17 +286,17 @@ export class KindWriter {
 			return this.decideAdded(opened, { ...request, book: into }, spelled, withTypedKind({ id: spelled, ...base }, typed, ids), ids);
 		}
 		const { open, from, file, at, raw } = found;
-		if (partChanged(request, raw) !== null) return { outcome: { state: 'changed', file: open.file, now: raw } };
+		if (partChanged(request, raw) !== null) return { outcome: { state: 'changed', file: open.file, now: raw, spelled: spellingIn(from, 'kinds', at) } };
 		const unfit = unfitForKind(raw, typed);
 		if (unfit !== null) return { outcome: refused(`${open.file}: ${unfit}`) };
 		const taken = takenBy(system, id, typed);
 		if (taken !== null) return { outcome: refused(taken) };
 		const ids = idsForAdded(typed, [...declaredFieldIds(system, id), ...heldFields(raw).map((field) => field.id)]);
 		const now = withTypedKind(raw, typed, ids);
-		const done: SavedKind = { state: 'saved', book, id, file: open.file, entry: now, ids };
-		if (sameJson(now, raw)) return { outcome: done };
+		const done = (text: string): SavedKind => ({ state: 'saved', book, id, file: open.file, entry: now, spelled: spellingIn(text, 'kinds', at), ids });
+		if (sameJson(now, raw)) return { outcome: done(from) };
 		const made = changeKind(open, at, now);
-		return made.ok ? { write: { file, from, to: made.text }, done } : { outcome: refused(made.said) };
+		return made.ok ? { write: { file, from, to: made.text }, done: done(made.text) } : { outcome: refused(made.said) };
 	}
 
 	private async decideNew(opened: OpenSystem, request: SaveKindRequest): Promise<Decided<SaveKindOutcome>> {
@@ -318,26 +325,26 @@ export class KindWriter {
 	): Promise<Decided<SaveKindOutcome>> {
 		const { folder, system } = opened;
 		const { book, file: was, newBook } = request;
-		const done = (file: string): SavedKind => ({ state: 'saved', book, id, file, entry, ids });
+		const spelled = spellingTypedKind(request.base, request.typed, request.spelled);
+		const done = (file: string, text: string, at: number): SavedKind => ({ state: 'saved', book, id, file, entry, spelled: spellingIn(text, 'kinds', at), ids });
 		const inside = newBook === true && book !== null ? this.hands.newFile(folder, book) : this.fileAgain(opened, book, was, id);
 		const read = newBook === true ? null : await this.hands.read(folder, inside, openAs(book));
 		if (read === null) {
 			if (book === null) return { outcome: keepsChanging(SYSTEM_FILE) };
 			if (newBook !== true && system.files.some((one) => one.file === inside)) return { outcome: keepsChanging(inside) };
 			const { path, inside: made } = newBook === true ? { path: `${folder}/${inside}`, inside } : this.hands.againAt(folder, { file: was, book });
-			return {
-				create: { path, text: newBookOfKind(book, entry), ...(newBook === true ? { marks: book } : {}) },
-				done: done(made),
-			};
+			const text = newBookOfKind(book, entry, spelled);
+			return { create: { path, text, ...(newBook === true ? { marks: book } : {}) }, done: done(made, text, 0) };
 		}
 		const { open, from, file } = read;
 		if (!open.ok) return { outcome: refused(open.said) };
 		if (!isOf(open, request)) return { outcome: keepsChanging(inside) };
-		const there = open.kinds[kindIndex(open, id)] as JsonObject | undefined;
+		const place = kindIndex(open, id);
+		const there = open.kinds[place] as JsonObject | undefined;
 		// Its part was moved here and changed, so what is asked is the same as of any other change.
-		if (there !== undefined) return { outcome: declares(request.base) ? { state: 'changed', file: inside, now: there } : keepsChanging(inside) };
-		const added = addKind(open, entry);
-		return added.ok ? { write: { file, from, to: added.text }, done: done(inside) } : { outcome: refused(added.said) };
+		if (there !== undefined) return { outcome: declares(request.base) ? { state: 'changed', file: inside, now: there, spelled: spellingIn(from, 'kinds', place) } : keepsChanging(inside) };
+		const added = addKind(open, entry, spelled);
+		return added.ok ? { write: { file, from, to: added.text }, done: done(inside, added.text, open.kinds.length) } : { outcome: refused(added.said) };
 	}
 
 	/** The file a part goes into: the one it was in, where that is its book's still. */
