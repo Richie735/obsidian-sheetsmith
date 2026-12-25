@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { expectBytes } from './expectation.mjs';
 import { adoptableLeaf } from './leaves.mjs';
 import { cropPng } from './png-crop.mjs';
 import { sha256 } from './vault-guard.mjs';
@@ -87,7 +88,7 @@ const controlExpr = (label, name) =>
 
 /**
  * Poll `probe` until it returns something other than null or false, or throw
- * `what` after `bound` ms. Exported so a check waiting on the app (a rebuild
+ * `what` after `bound` ms, which may be asked for only then. Exported so a check waiting on the app (a rebuild
  * drawn, a row shown) polls on the same terms as everything here.
  */
 export async function until(probe, bound, what) {
@@ -95,7 +96,7 @@ export async function until(probe, bound, what) {
 	for (;;) {
 		const value = await probe();
 		if (value !== null && value !== undefined && value !== false) return value;
-		if (Date.now() - start > bound) throw new Error(what);
+		if (Date.now() - start > bound) throw new Error(typeof what === 'function' ? what() : what);
 		await wait(POLL_MS);
 	}
 }
@@ -434,6 +435,7 @@ const KEYS = {
 	Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
 	Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
 	Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+	Backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
 	Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 },
 	ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
 	ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
@@ -543,18 +545,49 @@ export const noteBytes = (ctx, path) => readFileSync(join(ctx.vault, path));
 export const noteHash = (ctx, path) => sha256(noteBytes(ctx, path));
 
 /**
- * Wait until the note's bytes differ from `before`, and return them. Throws
- * after `WRITE_BOUND_MS` with nothing written.
+ * Wait until the note's bytes differ from `before`, and return them once they
+ * are whole. Throws after `WRITE_BOUND_MS` with nothing written, or with the file
+ * emptied and never filled, which is said as what it is.
+ *
+ * **The app empties a file before it writes it** (`fs.writeFile`), so a look in
+ * between reads no bytes. On an idle machine that lasts a tenth of a
+ * millisecond; with every core busy, one look in seven landed there, and a check
+ * then failed on a file that was right. So an empty file is one on its way, and
+ * what is there has to be there again at the next look.
+ *
+ * Two looks are a tenth of a second apart, so a wrong write put right after them,
+ * or a second one, is not seen. Where a check says "those bytes and no others",
+ * or counts, it asks `writtenOnce`.
  */
-export async function waitForWrite(ctx, path, before) {
+export async function waitForWrite(ctx, path, before, bound = WRITE_BOUND_MS) {
+	let last = null;
+	let empty = false;
 	return until(
 		() => {
 			const now = noteBytes(ctx, path);
-			return now.equals(before) ? null : now;
+			empty = now.length === 0;
+			if (now.length === 0 || now.equals(before)) {
+				last = null;
+				return null;
+			}
+			const whole = last !== null && now.equals(last);
+			last = now;
+			return whole ? now : null;
 		},
-		WRITE_BOUND_MS,
-		`Nothing was written to ${path} within ${WRITE_BOUND_MS / 1000}s.`,
+		bound,
+		() => (empty ? `${path} was emptied, and nothing was in it after ${bound / 1000}s.` : `Nothing was written to ${path} within ${bound / 1000}s.`),
 	);
+}
+
+/**
+ * Wait for a write, then wait out `SETTLE_MS`, and return the bytes where they
+ * are still those of the first. Throws where the file was written again.
+ */
+export async function writtenOnce(ctx, path, before, { bound, after = SETTLE_MS } = {}) {
+	const first = await waitForWrite(ctx, path, before, bound);
+	await wait(after);
+	expectBytes(noteBytes(ctx, path), first, `${path} was written again after the first time`);
+	return first;
 }
 
 /**

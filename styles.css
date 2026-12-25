@@ -206,7 +206,8 @@ body {
    composed surface sits under captures the theme's muted here, at no
    specificity, before anything below it redefines `--text-muted`, and beside it
    the raised colour: that capture mixed 60% with `--text-normal`. The roots are
-   the sheet view, the layout editor pane and the picker, and the four that
+   the sheet view, the layout editor pane, the compendium editor pane and the
+   picker, and the four that
    hang off the body outside them: the anchored panel, the snapshots window, the
    compendium picker, and the **Reset triggers** menu's unbound name and reason,
    each its own root since the menu is the app's. A composed
@@ -233,6 +234,7 @@ body {
 		.sheetsmith-panel,
 		.sheetsmith-snapshots-modal,
 		.sheetsmith-compendium-picker-modal,
+		.sheetsmith-compendium-editor-pane,
 		.sheetsmith-trigger-name,
 		.sheetsmith-trigger-reason
 	):not(
@@ -243,6 +245,7 @@ body {
 				.sheetsmith-panel,
 				.sheetsmith-snapshots-modal,
 				.sheetsmith-compendium-picker-modal,
+				.sheetsmith-compendium-editor-pane,
 				.sheetsmith-trigger-name,
 				.sheetsmith-trigger-reason
 			)
@@ -269,6 +272,7 @@ body {
 		.sheetsmith-panel,
 		.sheetsmith-snapshots-modal,
 		.sheetsmith-compendium-picker-modal,
+		.sheetsmith-compendium-editor-pane,
 		.sheetsmith-trigger-name,
 		.sheetsmith-trigger-reason
 	)
@@ -279,6 +283,7 @@ body {
 		.sheetsmith-panel,
 		.sheetsmith-snapshots-modal,
 		.sheetsmith-compendium-picker-modal,
+		.sheetsmith-compendium-editor-pane,
 		.sheetsmith-trigger-name,
 		.sheetsmith-trigger-reason
 	) {
@@ -1730,6 +1735,12 @@ body {
 	outline: none;
 }
 
+/* Under the sentence of a kind with no entries, where no foot holds it. */
+.sheetsmith-compendium-picker-modal .modal-content > .sheetsmith-compendium-picker-write {
+	align-self: flex-start;
+	margin-top: var(--size-4-3);
+}
+
 .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-scroller {
 	flex: 1 1 auto;
 	min-height: 0;
@@ -1745,7 +1756,8 @@ body {
 	gap: var(--size-4-2);
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter {
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter,
+.sheetsmith-compendium-editor-filter {
 	display: flex;
 	flex: 1 1 110px;
 	flex-direction: column;
@@ -1784,7 +1796,9 @@ body {
 	cursor: pointer;
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul {
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul,
+.sheetsmith-compendium-editor-problems ul,
+.sheetsmith-compendium-editor-wrongs {
 	margin-block: var(--size-2-2);
 	padding-inline-start: var(--size-4-4);
 	color: var(--text-muted);
@@ -1957,6 +1971,18 @@ body {
 	overflow-wrap: anywhere;
 }
 
+/* Its own width, at the start: it leaves the picker, so it is not the way on. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-edit {
+	align-self: flex-start;
+}
+
+/* A phone's button has the preview's own fill in the light theme and no edge,
+   so on it the button reads as a line of text. */
+.is-phone .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-edit {
+	border: 1px solid var(--background-modifier-border-hover);
+	background-color: var(--background-primary);
+}
+
 .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-said {
 	margin: 0;
 	padding-inline-start: var(--size-4-3);
@@ -2050,7 +2076,9 @@ body {
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open,
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems summary,
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-none button,
-	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-more,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-foot button,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-edit,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-write,
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-add {
 		min-height: 44px;
 	}
@@ -7496,11 +7524,29 @@ body {
 /* The one action a notice carries — **Undo**, or **Copy layout**
    (`ui/undo-notice.ts`'s `offerAction`). Sits inside a Notice, which has its own
    colours to read against. Named for the markup rather than for undo, since the
-   third caller's link copies. */
-a.sheetsmith-notice-action {
+   third caller's link copies.
+
+   **A button in the shape of a link, in the line of the sentence**, so every part
+   of the app's button is taken off it. The class three times, over the app's
+   tablet padding at (0,2,1). */
+.sheetsmith-notice-action.sheetsmith-notice-action.sheetsmith-notice-action {
+	display: inline;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
 	color: inherit;
+	font: inherit;
 	cursor: pointer;
 	text-decoration: underline;
+}
+
+.sheetsmith-notice-action.sheetsmith-notice-action.sheetsmith-notice-action:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
 }
 
 /* ---------------------------------------------------------------------------
@@ -18882,7 +18928,7 @@ a.sheetsmith-notice-action {
    review looked at was a native checkbox adrift in a 182px track.
 
    **The scope is `checkField`'s, not this one class's.** `checkField` in
-   `editor/list-fields.ts` and `checkIn` in `compendium-picker.ts` are the only
+   `editor/list-fields.ts` and `drawEntryCheck` in `ui/entry-check.ts` are the only
    things in the plugin that make a bare checkbox, and each stamps the label
    before it makes the input, so the class is
    where every one of them ends up rather than where the only one happens to be.
@@ -19220,4 +19266,736 @@ a.sheetsmith-notice-action {
    which passes (8.44:1 on `#1c1c1c`). Re-measure rather than adjusting by eye. */
 .theme-light .sheetsmith-json-text .tok-string {
 	color: var(--color-blue);
+}
+
+/*
+ * The compendium editor's tab (`docs/features/compendium-entry-editor.md`,
+ * **The editor**): the list of a game's entries beside the page of one.
+ *
+ * Scoped throughout to its own pane, which nothing of a sheet or of the layout
+ * editor is ever drawn in, so where it stands in the cascade decides nothing
+ * between them. The sheet of a picker is `shared.css`'s.
+ */
+
+/* **The pane scrolls nothing itself**: each half does, so the list keeps its
+   place while a page is read, and on a phone a page's own head stays put. So the
+   padding the app gives a view is given to the halves instead. Two classes, over
+   the app's own two. */
+.view-content.sheetsmith-compendium-editor-pane.sheetsmith-compendium-editor-pane {
+	container-type: inline-size;
+	container-name: sheetsmith-compendium-editor;
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+.sheetsmith-compendium-editor-pane [hidden] {
+	display: none;
+}
+
+/* **Back to Aramil**, over both halves whichever is showing. */
+.sheetsmith-compendium-editor-back-to {
+	flex: 0 0 auto;
+	padding: var(--size-4-2) var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-editor-back-to button,
+.sheetsmith-compendium-editor-back {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--size-2-2);
+	max-width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* Over the app's tablet rule, which sets a button's padding at (0,2,1). */
+.sheetsmith-compendium-editor-pane.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-back-to button,
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-back {
+	padding-block: var(--size-2-2);
+}
+
+.sheetsmith-compendium-editor-back-to button > span:first-child,
+.sheetsmith-compendium-editor-back > span:first-child {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+.sheetsmith-compendium-editor {
+	/* Holds the live region, which is out of flow. */
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.sheetsmith-compendium-editor-list,
+.sheetsmith-compendium-editor-page {
+	min-width: 0;
+	min-height: 0;
+}
+
+/* **One half at a time is the base case**, and the button back to the list is
+   what says so: the editor reads whether it is shown rather than a width of its
+   own (`editor/compendium-editor.ts`). */
+.sheetsmith-compendium-editor-list {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+}
+
+.sheetsmith-compendium-editor-scroller {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: var(--size-4-2) var(--size-4-3) max(var(--safe-area-inset-bottom, 0px), var(--size-4-8));
+	overflow-y: auto;
+}
+
+.sheetsmith-compendium-editor-page {
+	flex: 1 1 auto;
+	padding: 0 var(--size-4-3) max(var(--safe-area-inset-bottom, 0px), var(--size-4-8));
+	overflow-y: auto;
+}
+
+/* A phone's own bar floats over the foot of a tab, and the app says how much of
+   it that takes. Two classes of the app's, since only under them is it a length. */
+.is-phone:is(.is-floating-nav, .auto-full-screen) :is(.sheetsmith-compendium-editor-scroller, .sheetsmith-compendium-editor-page) {
+	padding-bottom: max(var(--size-4-8), calc(var(--view-bottom-spacing) + var(--size-4-4)));
+	scroll-padding-bottom: calc(var(--view-bottom-spacing) + var(--size-4-4));
+}
+
+.sheetsmith-compendium-editor:not(.sheetsmith-compendium-editor-on-page) .sheetsmith-compendium-editor-page,
+.sheetsmith-compendium-editor.sheetsmith-compendium-editor-on-page .sheetsmith-compendium-editor-list {
+	display: none;
+}
+
+.sheetsmith-compendium-editor-back {
+	margin-block: var(--size-4-2);
+}
+
+/* **Both halves from 720px**: a list of 280, which holds a name of thirty
+   characters, and a form of 440, a label over a box about sixty wide. The list
+   grows to a third and stops at 340, where a longer line says nothing more. */
+@container sheetsmith-compendium-editor (min-width: 720px) {
+	.sheetsmith-compendium-editor .sheetsmith-compendium-editor-list,
+	.sheetsmith-compendium-editor.sheetsmith-compendium-editor-on-page .sheetsmith-compendium-editor-list {
+		display: flex;
+		flex: 0 0 clamp(280px, 33%, 340px);
+		border-inline-end: 1px solid var(--background-modifier-border);
+	}
+
+	.sheetsmith-compendium-editor .sheetsmith-compendium-editor-page,
+	.sheetsmith-compendium-editor:not(.sheetsmith-compendium-editor-on-page) .sheetsmith-compendium-editor-page {
+		display: block;
+		padding-inline: var(--size-4-6);
+	}
+
+	.sheetsmith-compendium-editor .sheetsmith-compendium-editor-back {
+		display: none;
+	}
+}
+
+/* --- The list ------------------------------------------------------------ */
+
+.sheetsmith-compendium-editor-game {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-3) var(--size-4-3) var(--size-2-2);
+}
+
+.sheetsmith-compendium-editor-game:empty {
+	display: none;
+}
+
+.sheetsmith-compendium-editor-game .sheetsmith-select-stack,
+.sheetsmith-compendium-editor-game select {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-editor-game label,
+.sheetsmith-compendium-editor-filter label,
+.sheetsmith-compendium-editor-field label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-editor-pane h4 {
+	margin: var(--size-4-4) 0 var(--size-2-2);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-compendium-editor-rows,
+.sheetsmith-compendium-editor-books {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Some themes draw a bullet of their own in front of every item, `list-style` or not. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows.sheetsmith-compendium-editor-rows > li::before,
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-books.sheetsmith-compendium-editor-books > li::before {
+	content: none;
+}
+
+/* **Every inherited button property set here**, for the picker row's reason: the
+   app centers a bare button, clamps its height and keeps it on one line. Three
+   classes, over the app's tablet padding at (0,2,1). */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: var(--size-2-1);
+	width: 100%;
+	height: auto;
+	min-height: 0;
+	padding: var(--size-4-2);
+	border-radius: var(--radius-s);
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-weight: var(--font-normal);
+	line-height: var(--line-height-tight);
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row:hover {
+		/* A composed ground: muted reads the raised muted (tokens.css). */
+		--text-muted: var(--sheetsmith-muted-raised);
+		background-color: var(--background-modifier-hover);
+	}
+}
+
+/* What is open beside the list. An edge as well as a fill, since forced colors
+   draws no fill. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row[aria-current] {
+	--text-muted: var(--sheetsmith-muted-raised);
+	background-color: var(--background-modifier-hover);
+	border-inline-start: 3px solid var(--interactive-accent);
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
+	padding-inline-start: calc(var(--size-4-2) - 3px);
+}
+
+.sheetsmith-compendium-editor-row-name {
+	font-size: var(--font-ui-medium);
+}
+
+.sheetsmith-compendium-editor-row-detail {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-editor-unsaved:not(:empty) {
+	margin-bottom: var(--size-4-4);
+}
+
+/* **It stays while the rows scroll under it**, so what a search found can come up
+   to it over a phone's keyboard without taking it away. */
+.sheetsmith-compendium-editor-search {
+	position: sticky;
+	/* To the scroller's edge: it sticks inside the padding, and rows would show over it. */
+	top: calc(-1 * var(--size-4-2));
+	z-index: 1;
+	margin-top: var(--size-2-2);
+	padding-block: var(--size-4-2);
+	background-color: var(--background-primary);
+}
+
+.sheetsmith-compendium-editor-search input[type='search'] {
+	width: 100%;
+}
+
+.sheetsmith-compendium-editor-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-3);
+}
+
+.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-switch,
+.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-problems {
+	flex: 1 0 100%;
+}
+
+.sheetsmith-compendium-editor-filter select,
+.sheetsmith-compendium-editor-field select {
+	width: 100%;
+	text-overflow: ellipsis;
+}
+
+.sheetsmith-compendium-editor-switch {
+	cursor: pointer;
+}
+
+.sheetsmith-compendium-editor-problems {
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-editor-problems summary {
+	cursor: pointer;
+}
+
+.sheetsmith-compendium-editor-scroller p {
+	margin-block: var(--size-4-2);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-editor-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+	padding-top: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.sheetsmith-compendium-editor-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	margin-block: var(--size-4-2);
+}
+
+/* --- The page ------------------------------------------------------------ */
+
+/* As wide as text reads well, and not centered: it belongs to the list. */
+.sheetsmith-compendium-editor-beside {
+	max-width: 680px;
+	overflow-wrap: anywhere;
+}
+
+/* **At the top and staying there**, since a phone's keyboard covers the foot. */
+.sheetsmith-compendium-editor-head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2) var(--size-4-4);
+	padding-block: var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+}
+
+.sheetsmith-compendium-editor-heading {
+	flex: 1 1 180px;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-editor-title {
+	margin: 0;
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+/* A long name gives the form its room back: two lines of it, and the box under
+   it holds the whole. */
+.sheetsmith-compendium-editor-head .sheetsmith-compendium-editor-title {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.sheetsmith-compendium-editor-beside > .sheetsmith-compendium-editor-title {
+	margin-block: var(--size-4-4) var(--size-4-3);
+}
+
+/* Focused by the editor as its page opens, never reached with Tab, so it is a
+   place to read on from and not a control: no ring around it. */
+.sheetsmith-compendium-editor-title:focus,
+.sheetsmith-compendium-editor-message:focus {
+	outline: none;
+}
+
+.sheetsmith-compendium-editor-state {
+	margin-top: var(--size-2-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* It asks for something, so it reads at full contrast. */
+.sheetsmith-compendium-editor-state.sheetsmith-compendium-editor-warns {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-editor-actions {
+	display: flex;
+	flex: 0 0 auto;
+	gap: var(--size-4-2);
+	margin-inline-start: auto;
+}
+
+/* What stands in the way of a save, or what is to be answered before one. */
+.sheetsmith-compendium-editor-message {
+	margin-block: var(--size-4-3);
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-inline-start: 3px solid var(--text-warning);
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-medium);
+}
+
+.sheetsmith-compendium-editor-beside > p.sheetsmith-compendium-editor-message {
+	padding-inline: 0;
+	border: 0;
+	color: var(--text-muted);
+}
+
+.sheetsmith-compendium-editor-message .sheetsmith-compendium-editor-buttons {
+	margin-bottom: 0;
+}
+
+.sheetsmith-compendium-editor-about,
+.sheetsmith-compendium-editor-note {
+	margin-block: var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-editor-about:empty,
+.sheetsmith-compendium-editor-note:empty {
+	display: none;
+}
+
+.sheetsmith-compendium-editor-about > div + div {
+	margin-top: var(--size-2-2);
+}
+
+/* The chip raises the muted token for its ground, and has to read it again
+   there: the app colors `code` with a token of its own. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-about .sheetsmith-copyable {
+	color: var(--text-muted);
+}
+
+/* --- A field ------------------------------------------------------------- */
+
+.sheetsmith-compendium-editor-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	min-width: 0;
+	margin-block: var(--size-4-3);
+}
+
+.sheetsmith-compendium-editor-field-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-field-head button[aria-pressed='true'] {
+	border: 1px solid var(--interactive-accent);
+}
+
+.sheetsmith-compendium-editor-unlabeled {
+	margin-block: var(--size-4-2) 0;
+}
+
+.sheetsmith-compendium-editor-unlabeled > label,
+.sheetsmith-compendium-editor-unlabeled > .sheetsmith-compendium-editor-control {
+	display: none;
+}
+
+/* **A box as tall as its text, with nothing measured** (`editor/compendium-text-field.ts`):
+   a copy of the text stands behind the area in one grid cell and holds it open.
+   The two have to break their lines alike, so everything that decides a line is
+   set on both. */
+.sheetsmith-grow {
+	display: grid;
+	min-width: 0;
+}
+
+.sheetsmith-grow::after {
+	content: attr(data-text) ' ';
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.sheetsmith-grow > textarea,
+.sheetsmith-grow::after {
+	grid-area: 1 / 1;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	min-height: var(--input-height);
+	padding: var(--size-2-2) var(--size-4-2);
+	border: var(--input-border-width) solid transparent;
+	font-family: inherit;
+	font-size: var(--font-ui-small);
+	line-height: var(--line-height-normal);
+	letter-spacing: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: normal;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-grow > textarea {
+	border-color: var(--background-modifier-border);
+	/* Several lines in the app's one-line shape would run into its round ends. */
+	border-radius: var(--textarea-radius, var(--input-radius));
+	resize: none;
+	overflow: hidden;
+}
+
+.sheetsmith-compendium-editor-long .sheetsmith-grow > textarea,
+.sheetsmith-compendium-editor-long .sheetsmith-grow::after {
+	min-height: 5.5em;
+}
+
+.sheetsmith-compendium-editor-items {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+}
+
+.sheetsmith-compendium-editor-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-editor-line button {
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-editor-line.sheetsmith-compendium-editor-error {
+	color: var(--text-error);
+}
+
+.sheetsmith-compendium-editor-line.sheetsmith-compendium-editor-break {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-wrong .sheetsmith-grow > textarea {
+	border-color: var(--text-error);
+}
+
+.sheetsmith-compendium-editor-quoted {
+	flex: 1 0 100%;
+	min-width: 0;
+	padding-inline-start: var(--size-4-2);
+	border-inline-start: 2px solid var(--background-modifier-border-hover);
+	white-space: pre-wrap;
+}
+
+.sheetsmith-compendium-editor-preview {
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background-color: var(--background-secondary);
+}
+
+.sheetsmith-compendium-editor-preview > div > :first-child,
+.sheetsmith-compendium-editor-facts dd > :first-child {
+	margin-top: 0;
+}
+
+.sheetsmith-compendium-editor-preview > div > :last-child,
+.sheetsmith-compendium-editor-facts dd > :last-child {
+	margin-bottom: 0;
+}
+
+/* --- Modifiers ----------------------------------------------------------- */
+
+.sheetsmith-compendium-editor-modifier {
+	margin-block: var(--size-4-3);
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.sheetsmith-compendium-editor-parts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+	gap: var(--size-4-3);
+	align-items: start;
+}
+
+.sheetsmith-compendium-editor-parts > .sheetsmith-compendium-editor-field {
+	margin-block: 0;
+}
+
+.sheetsmith-compendium-editor-parts .sheetsmith-select-stack {
+	width: 100%;
+}
+
+.sheetsmith-compendium-editor-parts > .sheetsmith-compendium-editor-part-change {
+	grid-column: 1 / -1;
+}
+
+.sheetsmith-compendium-editor-modifier-foot {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-modifier-foot code {
+	min-width: 0;
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-editor-modifier-foot .clickable-icon {
+	flex: 0 0 auto;
+	margin-inline-start: auto;
+}
+
+.sheetsmith-compendium-editor-delete {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2) var(--size-4-3);
+	margin-top: var(--size-4-8);
+	padding-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-editor-delete span {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+
+/* --- An entry to read, and a game's page ---------------------------------- */
+
+.sheetsmith-compendium-editor-facts {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	margin-block: var(--size-4-4);
+}
+
+.sheetsmith-compendium-editor-facts dt {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+}
+
+.sheetsmith-compendium-editor-facts dd {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+.sheetsmith-compendium-editor-facts dd > * {
+	white-space: normal;
+}
+
+.sheetsmith-compendium-editor-books > li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-3);
+	padding-block: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-editor-books > li:first-child {
+	border-top: 0;
+}
+
+.sheetsmith-compendium-editor-row-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-editor-books > li > :not(.sheetsmith-compendium-editor-row-text) {
+	flex: 0 0 auto;
+}
+
+/* **An outline in the accent on every control**, the picker's mark and for its
+   reasons: the app's own ring is a shadow, which forced colors discard. */
+.sheetsmith-compendium-editor-pane :is(button, select, input, textarea, summary):focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+	box-shadow: none;
+}
+
+.sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row:focus-visible {
+	outline-offset: -2px;
+}
+
+/* **Clear of what sticks to the top**, the search over the list and the head over
+   the form, or a control reached with the keyboard is scrolled to and hidden
+   behind it. How tall that is, `editor/covered-top.ts` measures: the head takes
+   one line or several.
+
+   Over the form it is on what scrolls, since Chrome brings a text box into view by
+   its caret, which no margin of the box moves. Over the list it is on each control,
+   for the same reason: the search is what sticks there, and a letter typed in it
+   would scroll the list to be clear of itself. The head's buttons are in view
+   already, and give the room back. */
+.sheetsmith-compendium-editor-page {
+	scroll-padding-top: calc(var(--sheetsmith-covered-top, 0px) + var(--size-4-2));
+}
+
+.sheetsmith-compendium-editor-head button {
+	scroll-margin-top: calc(-1 * (var(--sheetsmith-covered-top, 0px) + var(--size-4-2)));
+}
+
+.sheetsmith-compendium-editor-scroller :is(button, select, summary, input:not([type='search'])) {
+	scroll-margin-top: calc(var(--sheetsmith-covered-top, 0px) + var(--size-4-2));
+}
+
+/* **Under a finger** (UI.md §7): every row, box, menu and button at least 44px. */
+@media (pointer: coarse) {
+	.sheetsmith-compendium-editor-pane :is(button, select, summary, input[type='search'], .sheetsmith-compendium-editor-switch),
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row,
+	.sheetsmith-compendium-editor-pane .sheetsmith-grow > textarea,
+	.sheetsmith-compendium-editor-pane .sheetsmith-grow::after {
+		min-height: 44px;
+	}
+
+	/* The chip that copies an entry's id sits in a line of text, which grows to hold it. */
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-about .sheetsmith-copyable {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		margin-block: var(--size-2-1);
+		padding-inline: var(--size-4-2);
+	}
+
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-long .sheetsmith-grow > textarea,
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-long .sheetsmith-grow::after {
+		min-height: 5.5em;
+	}
+
+	/* 16px, under which iOS zooms the page in on a tap. */
+	.sheetsmith-compendium-editor-pane .sheetsmith-grow > textarea,
+	.sheetsmith-compendium-editor-pane .sheetsmith-grow::after {
+		padding-block: var(--size-4-2);
+		font-size: max(16px, var(--font-ui-small));
+	}
+
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-switch,
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-modifier-foot .clickable-icon {
+		min-width: 44px;
+	}
 }

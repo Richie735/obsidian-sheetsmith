@@ -46,7 +46,7 @@ import { showAsMarkdown } from './open-as-markdown';
 import { ReaderPosture } from './reader-posture';
 import { drawSheetGrid } from './sheet-draw';
 import { BannerPart, drawSnapshotBanner } from './snapshot-banner';
-import { VIEW_TYPE_SHEET } from './sheet-view';
+import { VIEW_TYPE_SHEET } from './sheet-view-type';
 import { VIEW_TYPE_SNAPSHOT } from './snapshot-view-type';
 import type { LinkContext } from '../types';
 

@@ -78,9 +78,36 @@ export interface CompendiumBook {
 	updates?: string;
 }
 
+/** Where an entry is written, and what its file says of it. */
+export interface EntryPlace {
+	/** Its file, by its path inside the system's folder. */
+	file: string;
+	/** The id of its book, and its own, as the file spells them. */
+	book: string;
+	id: string;
+	/** The entry as parsed, with everything in it that no field shows. */
+	raw: Readonly<Record<string, unknown>>;
+}
+
+/** One entry file that names a book. */
+export interface EntryFile {
+	file: string;
+	book: string;
+	/** Every id written in it, those of entries left out included. */
+	ids: readonly string[];
+	/** The kind of each entry in it, as written. */
+	kinds: readonly string[];
+}
+
 /** One system, read whole. */
 export interface CompendiumSystem extends SystemDeclaration {
 	books: readonly CompendiumBook[];
+	/** Every file that names a book, by path. */
+	files: readonly EntryFile[];
+	/** Every other one, whose entries come back once it is fixed. */
+	unread: readonly UnreadFile[];
+	/** Where each usable entry is written, by `tieKey`. */
+	places: ReadonlyMap<string, EntryPlace>;
 	/** Every usable entry, by file path and then by its place in the file. */
 	entries: readonly CompendiumEntry[];
 	problems: readonly CompendiumProblem[];
@@ -165,6 +192,30 @@ export function missingKind(system: Pick<SystemDeclaration, 'name'>, kind: strin
 	return `${system.name} has no kind called "${kind}". Choose one it has${where === undefined ? '' : ` ${where}`}.`;
 }
 
+/** Why an entry cannot be saved: the kind it is of was taken out of the system. */
+export function kindGone(system: Pick<SystemDeclaration, 'name'>, kind: string): string {
+	return `${system.name} has no kind called "${kind}" any more. Put it back in ${SYSTEM_FILE}, then try again.`;
+}
+
+/**
+ * Why an entry that is in its file is not in the game. What the reader requires
+ * of one is `entryIndex`'s, and the id is not in question, being what found it.
+ */
+export function leftOut(file: string, id: string): string {
+	return `"${id}" is in ${file}, but the game leaves it out. Give it a name, and a kind that ${SYSTEM_FILE} declares, in a text editor.`;
+}
+
+/** The file holding an entry the reader left out, or null where no file of its book has the id. */
+export function leftOutIn(
+	{ files, places }: Pick<CompendiumSystem, 'files' | 'places'>,
+	book: string,
+	id: string,
+): string | null {
+	if (places.has(tieKey(`${book}/${id}`))) return null;
+	const file = files.find((one) => tieKey(one.book) === tieKey(book) && one.ids.some((held) => tieKey(held) === tieKey(id)));
+	return file?.file ?? null;
+}
+
 /** A parsed JSON object, read by own property only. */
 class Fields {
 	constructor(private readonly held: object) {}
@@ -192,8 +243,12 @@ function fieldsOf(value: unknown): Fields | null {
 		: null;
 }
 
+/** What some editors put in front of a file's text. The app hides it from a read, but not from one straight after a write. */
+export const BYTE_ORDER_MARK = '\ufeff';
+
 /** The text as a JSON object, or what stops it being one. */
-function readObject(text: string): Fields | string {
+function readObject(whole: string): Fields | string {
+	const text = whole.startsWith(BYTE_ORDER_MARK) ? whole.slice(1) : whole;
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
@@ -297,6 +352,13 @@ export function readSystem(text: string, file: string): SystemRead {
 	};
 }
 
+/** A file that is no book as it stands: what it holds is known only from its text. */
+export interface UnreadFile {
+	file: string;
+	/** Nothing where the file could not be opened either. */
+	text: string;
+}
+
 /** One entry file, read as far as its own text allows. */
 export type BookFile =
 	| {
@@ -307,11 +369,11 @@ export type BookFile =
 			entries: readonly unknown[];
 			problems: readonly CompendiumProblem[];
 	  }
-	| { ok: false; file: string; problems: readonly CompendiumProblem[] };
+	| UnreadFile & { ok: false; problems: readonly CompendiumProblem[] };
 
 /** Read one entry file's text. `file` is its path inside the system's folder. */
 export function readBook(text: string, file: string): BookFile {
-	const refuse = (said: string): BookFile => ({ ok: false, file, problems: [{ file, said }] });
+	const refuse = (said: string): BookFile => ({ ok: false, file, text, problems: [{ file, said }] });
 	const root = readObject(text);
 	if (typeof root === 'string') return refuse(root);
 	const book = fieldsOf(root.get('book'));
@@ -343,13 +405,38 @@ export function readBook(text: string, file: string): BookFile {
 	};
 }
 
+/**
+ * Which of a file's entries the reader uses under `id`, or -1: the first that has
+ * it, a name and a kind the system declares. A change goes to this one.
+ */
+export function entryIndex(
+	entries: readonly unknown[],
+	id: string,
+	kinds: readonly CompendiumKind[],
+): number {
+	return entries.findIndex((raw) => {
+		const entry = fieldsOf(raw);
+		return (
+			entry !== null &&
+			tieKey(entry.text('id')) === tieKey(id) &&
+			entry.text('name') !== '' &&
+			kindIn({ kinds }, entry.text('kind')) !== null
+		);
+	});
+}
+
+/** A name as a heading holds it: one line, and nothing around it. */
+export function nameOnOneLine(name: string): string {
+	return oneLine(name).name;
+}
+
 /** Files in the order every "first" in this module means: by path. */
 function byPath(left: { file: string }, right: { file: string }): number {
 	return left.file < right.file ? -1 : left.file > right.file ? 1 : 0;
 }
 
 /** What a value of each type has to be, as a problem says it. */
-const TYPE_RULE: Readonly<Record<KindFieldType, string>> = {
+export const TYPE_RULE: Readonly<Record<KindFieldType, string>> = {
 	text: 'text in quotation marks',
 	number: 'a number with no quotation marks',
 	toggle: 'true or false',
@@ -358,7 +445,7 @@ const TYPE_RULE: Readonly<Record<KindFieldType, string>> = {
 };
 
 /** A value of its field's type, null where it holds nothing, or undefined where it is wrong. */
-function typedEntryValue(raw: unknown, type: KindFieldType): EntryValue | null | undefined {
+export function typedEntryValue(raw: unknown, type: KindFieldType): EntryValue | null | undefined {
 	switch (type) {
 		case 'number':
 			return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
@@ -378,7 +465,7 @@ function typedEntryValue(raw: unknown, type: KindFieldType): EntryValue | null |
 }
 
 /** Read an entry's modifiers. One that cannot be read loses only itself. */
-function readModifiers(
+export function readModifiers(
 	raw: unknown,
 	report: (said: string) => void,
 ): EntryModifier[] {
@@ -528,7 +615,7 @@ export function assembleSystem(
 
 	const placed: PlacedEntry[] = [];
 	const byTie = new Map<string, CompendiumEntry>();
-	const heldIn = new Map<string, string>();
+	const places = new Map<string, EntryPlace>();
 	/** Undeclared fields, once a file and kind rather than once an entry. */
 	const undeclared = new Set<string>();
 	for (const { file, book, entries } of good) {
@@ -566,10 +653,10 @@ export function assembleSystem(
 				return;
 			}
 			const tie = `${book.id}/${id}`;
-			const first = heldIn.get(tieKey(tie));
+			const first = places.get(tieKey(tie));
 			if (first !== undefined) {
 				report(
-					`The id "${tie}" is already used in ${first}, so this one is left out. Give it an id of its own.`,
+					`The id "${tie}" is already used in ${first.file}, so this one is left out. Give it an id of its own.`,
 				);
 				return;
 			}
@@ -620,7 +707,7 @@ export function assembleSystem(
 				);
 			}
 			byTie.set(tieKey(tie), made);
-			heldIn.set(tieKey(tie), file);
+			places.set(tieKey(tie), { file, book: book.id, id, raw: raw as Record<string, unknown> });
 			placed.push({
 				entry: made,
 				id: tieKey(id),
@@ -634,6 +721,14 @@ export function assembleSystem(
 	return {
 		...system,
 		books: [...books.values()],
+		files: good.map(({ file, book, entries }) => ({
+			file,
+			book: book.id,
+			ids: entries.flatMap((raw) => fieldsOf(raw)?.text('id') || []),
+			kinds: entries.flatMap((raw) => fieldsOf(raw)?.text('kind') || []),
+		})),
+		unread: files.flatMap((one) => (one.ok ? [] : [{ file: one.file, text: one.text }])),
+		places,
 		entries: placed.map(({ entry }) => entry),
 		byTie,
 		...linkReplacements(placed, books, byTie),

@@ -369,6 +369,50 @@ const COMPENDIUM_SHOTS = [
 );
 
 /**
+ * The compendium editor (`docs/features/compendium-entry-editor.md`, **Held by
+ * the harness**), through `harness/compendium-editor-pane.ts`: each state in light
+ * and dark, with both halves and at a phone's width with one.
+ */
+const COMPENDIUM_EDITOR_SHOTS = [
+	{ view: 'entry', desktop: '1200,1100', phone: '380,1300' },
+	{ view: 'list', phone: '380,1100' },
+	{ view: 'read', desktop: '1200,700', phone: '380,800' },
+	{ view: 'read-homebrew', desktop: '1200,700', phone: '380,800' },
+	{ view: 'modifiers', desktop: '1200,1850', phone: '380,3000' },
+	{ view: 'breaks', desktop: '1200,1100', phone: '380,1300' },
+	{ view: 'conflict', desktop: '1200,1200', phone: '380,1500' },
+	{ view: 'gone', desktop: '1200,1100', phone: '380,1300' },
+	{ view: 'refused', desktop: '1200,900', phone: '380,900' },
+	{ view: 'empty', desktop: '1200,600', phone: '380,600' },
+	{ view: 'game', desktop: '1200,700', phone: '380,800' },
+	{ view: 'new', desktop: '1200,1100', phone: '380,1200' },
+].flatMap(({ view, desktop, phone }) =>
+	['light', 'dark'].flatMap((theme) => {
+		const query = `surface=compendium-editor&theme=${theme}&view=${view}&bar=off`;
+		const name = `compendium-editor-${view}`;
+		return [
+			...(desktop === undefined ? [] : [{ name: `${name}-${theme}`, query, size: desktop }]),
+			{ name: `${name}-phone-${theme}`, query, size: phone, platform: 'phone' },
+		];
+	}),
+).concat(
+	['light', 'dark', 'forced-colors'].map((palette) => ({
+		name: `compendium-editor-focused-${palette}`,
+		query: `surface=compendium-editor&theme=${palette === 'dark' ? 'dark' : 'light'}&view=focused&bar=off`,
+		size: '1200,900',
+		...(palette === 'forced-colors' ? { flags: ['--force-high-contrast'] } : {}),
+	})),
+	// A phone set to text half as large again, where nothing may be cut or scroll
+	// sideways. `text=` would not do: this tab reads only the app's `--font-ui-*`.
+	['entry', 'list', 'modifiers', 'refused'].map((view) => ({
+		name: `compendium-editor-${view}-phone-large`,
+		query: `surface=compendium-editor&theme=light&view=${view}&bar=off&scale=1.5`,
+		size: view === 'modifiers' ? '380,4600' : '380,2600',
+		platform: 'phone',
+	})),
+);
+
+/**
  * The `pinned-add` state at a 520px container with its wide Table scrolled to one
  * end; the caller appends `left` or `right`. `:has()` picks the one table with a
  * text column, which is the wide one.
@@ -2840,6 +2884,7 @@ export const DEFAULTS = [
 	 */
 	...SNAPSHOT_MODAL_SHOTS,
 	...COMPENDIUM_SHOTS,
+	...COMPENDIUM_EDITOR_SHOTS,
 	/*
 	 * The sheet's header with the `history` action beside **Open as Markdown**,
 	 * under a stand-in tab strip whose snapshot tab shows the same icon.

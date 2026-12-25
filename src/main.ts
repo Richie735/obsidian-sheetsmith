@@ -1,6 +1,9 @@
 import { Plugin } from 'obsidian';
 import { closePopover } from './ui/popover';
 import { registerCommands } from './commands';
+import { CompendiumDrafts, deviceStorage } from './compendium-drafts';
+import { OwnBooks } from './compendium-own';
+import { CompendiumWriter } from './compendium-writer';
 import { Compendiums, registerCompendiumEvents } from './compendiums';
 import {
 	DEFAULT_SETTINGS,
@@ -19,11 +22,13 @@ import {
 	VIEW_TYPE_LAYOUT_EDITOR,
 } from './view/layout-editor-view';
 import { UnsavedLayouts } from './editor/unsaved-layouts';
+import { CompendiumEditorView, VIEW_TYPE_COMPENDIUM_EDITOR } from './view/compendium-editor-view';
 import { LayoutJsonView } from './view/layout-json-view';
 import { VIEW_TYPE_LAYOUT_JSON } from './view/layout-view-types';
 import { registerLayoutExtension } from './view/layout-extension';
 import { registerLayoutFileEvents } from './view/layout-file-events';
-import { SheetView, VIEW_TYPE_SHEET } from './view/sheet-view';
+import { SheetView } from './view/sheet-view';
+import { VIEW_TYPE_SHEET } from './view/sheet-view-type';
 import { SnapshotView } from './view/snapshot-view';
 import { VIEW_TYPE_SNAPSHOT } from './view/snapshot-view-type';
 
@@ -55,6 +60,18 @@ export default class SheetsmithPlugin extends Plugin {
 	 * nothing until a sheet or the layout editor asks it to.
 	 */
 	compendiums = new Compendiums(this.app, () => this.settings.compendiumFolder);
+	/** Which of its books the user says are theirs, and so may be written. */
+	ownBooks = new OwnBooks({
+		held: () => this.settings.ownBooks,
+		keep: async (books) => {
+			this.settings.ownBooks = books;
+			await this.saveSettings();
+		},
+	});
+	/** Its one writer (`docs/features/compendium-entry-editor.md`). */
+	compendiumWriter = new CompendiumWriter(this.app, this.compendiums, this.ownBooks);
+	/** What is typed in its editor and not saved. One store, for every tab. */
+	compendiumDrafts = new CompendiumDrafts(deviceStorage(this.app));
 
 	async onload() {
 		await this.loadSettings();
@@ -72,6 +89,10 @@ export default class SheetsmithPlugin extends Plugin {
 		this.registerView(
 			VIEW_TYPE_LAYOUT_JSON,
 			(leaf) => new LayoutJsonView(leaf, this),
+		);
+		this.registerView(
+			VIEW_TYPE_COMPENDIUM_EDITOR,
+			(leaf) => new CompendiumEditorView(leaf, this),
 		);
 		// Registered after the view, so it runs before the view's own teardown
 		// (cleanups run last registered first) and before `onunload`: every
@@ -93,6 +114,7 @@ export default class SheetsmithPlugin extends Plugin {
 		registerOpenAsSheetMenu(this);
 		registerLayoutFileEvents(this);
 		registerCompendiumEvents(this);
+		this.register(() => this.compendiumDrafts.flush());
 		registerConversionOffer(this);
 		// Last, and caught inside: the app throws where another plugin already
 		// holds the extension, and nothing above may be skipped because of it.
@@ -136,6 +158,10 @@ export default class SheetsmithPlugin extends Plugin {
 		const compendiums = this.settings.compendiumFolder.trim();
 		this.settings.compendiumFolder =
 			compendiums === '' ? DEFAULT_SETTINGS.compendiumFolder : compendiums;
+		const { ownBooks } = this.settings as { ownBooks: unknown };
+		this.settings.ownBooks = Array.isArray(ownBooks)
+			? ownBooks.filter((book): book is string => typeof book === 'string')
+			: DEFAULT_SETTINGS.ownBooks;
 	}
 
 	async saveSettings() {

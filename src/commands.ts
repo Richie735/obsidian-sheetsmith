@@ -4,6 +4,7 @@ import { chooseLayoutForNewCharacter } from './characters';
 import { TEXT } from './en';
 import { convertJsonLayouts } from './layout-conversion';
 import { chooseStarterLayout } from './starters/picker';
+import { CompendiumEditorView, openCompendiumEditor } from './view/compendium-editor-view';
 import { LayoutEditorView, openLayoutEditor } from './view/layout-editor-view';
 import { LayoutJsonView } from './view/layout-json-view';
 import { toggleLayoutMode } from './view/layout-mode';
@@ -49,6 +50,24 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		id: 'open-layout-editor',
 		name: 'Open layout editor',
 		callback: () => void openLayoutEditor(plugin),
+	});
+
+	plugin.addCommand({
+		id: 'open-compendium-editor',
+		name: TEXT.openCompendiumEditor,
+		callback: () => void openCompendiumEditor(plugin),
+	});
+
+	// As well as the view's own Mod+S, so the chord can be rebound.
+	plugin.addCommand({
+		id: 'save-in-compendium-editor',
+		name: TEXT.saveInCompendiumEditor,
+		checkCallback: (checking) => {
+			const view = plugin.app.workspace.getActiveViewOfType(CompendiumEditorView);
+			if (!view?.canSave) return false;
+			if (!checking) view.save();
+			return true;
+		},
 	});
 
 	// A plain `callback`, not a `checkCallback`: cold start is exactly the

@@ -326,14 +326,14 @@ export const isThemeMuted = (reading) => Boolean(reading?.exact && reading.sameR
  * **Every root that captures the theme's muted**, as a selector: the sheet
  * view, the layout editor pane and the component picker, and off the body the
  * anchored panel, the snapshots window, the compendium picker and the **Reset
- * triggers** menu's two lines, each of which declares `--sheetsmith-theme-muted: var(--text-muted)`
+ * triggers** menu's two lines, and the compendium editor's tab, each of which declares `--sheetsmith-theme-muted: var(--text-muted)`
  * at no specificity (`docs/UI.md` §1, `docs/features/muted-text-contrast.md`).
  * A check reads the theme's muted where the stylesheet captured it, so the two
  * cannot disagree about what "the theme's muted" is. The stylesheet's capture
  * rule is the source: `contrast.test.mjs` reads its list and holds this to it.
  */
 export const MUTED_ROOTS =
-	'.sheetsmith-view, .sheetsmith-layout-editor-pane, .sheetsmith-picker, .sheetsmith-panel, .sheetsmith-snapshots-modal, .sheetsmith-compendium-picker-modal, .sheetsmith-trigger-name, .sheetsmith-trigger-reason';
+	'.sheetsmith-view, .sheetsmith-layout-editor-pane, .sheetsmith-picker, .sheetsmith-panel, .sheetsmith-snapshots-modal, .sheetsmith-compendium-picker-modal, .sheetsmith-compendium-editor-pane, .sheetsmith-trigger-name, .sheetsmith-trigger-reason';
 
 /**
  * **The page's copy of this file's arithmetic**, as source: every plain

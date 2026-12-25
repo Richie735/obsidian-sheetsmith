@@ -16,7 +16,7 @@
 
 import { App, Notice } from 'obsidian';
 import type { Compendiums } from '../compendiums';
-import { CompendiumPicker } from '../compendium-picker';
+import { CompendiumPicker, PickerEdit } from '../compendium-picker';
 import { messageOf } from '../error-message';
 import {
 	CompendiumSystem,
@@ -79,6 +79,8 @@ export interface CompendiumHost {
 	trial: (id: string) => SheetTrial;
 	/** Why a pick made on this render may not be written now, or null where it may. */
 	refusal: () => Promise<PickRefusal | null>;
+	/** Open the compendium editor, on what a picker opened here asks for. */
+	edit?: (target: PickerEdit) => void;
 }
 
 export function compendiumContext(host: CompendiumHost): CompendiumContext {
@@ -107,6 +109,7 @@ export function compendiumContext(host: CompendiumHost): CompendiumContext {
 				names,
 				folder: compendiums.folder,
 				open: () => compendiums.open(system),
+				...(host.edit === undefined ? {} : { edit: host.edit }),
 			}).open(),
 		source: async (tie) => tieSource(tie, system, await compendiums.open(system)),
 		trial: host.trial,

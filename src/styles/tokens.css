@@ -199,7 +199,8 @@ body {
    composed surface sits under captures the theme's muted here, at no
    specificity, before anything below it redefines `--text-muted`, and beside it
    the raised colour: that capture mixed 60% with `--text-normal`. The roots are
-   the sheet view, the layout editor pane and the picker, and the four that
+   the sheet view, the layout editor pane, the compendium editor pane and the
+   picker, and the four that
    hang off the body outside them: the anchored panel, the snapshots window, the
    compendium picker, and the **Reset triggers** menu's unbound name and reason,
    each its own root since the menu is the app's. A composed
@@ -226,6 +227,7 @@ body {
 		.sheetsmith-panel,
 		.sheetsmith-snapshots-modal,
 		.sheetsmith-compendium-picker-modal,
+		.sheetsmith-compendium-editor-pane,
 		.sheetsmith-trigger-name,
 		.sheetsmith-trigger-reason
 	):not(
@@ -236,6 +238,7 @@ body {
 				.sheetsmith-panel,
 				.sheetsmith-snapshots-modal,
 				.sheetsmith-compendium-picker-modal,
+				.sheetsmith-compendium-editor-pane,
 				.sheetsmith-trigger-name,
 				.sheetsmith-trigger-reason
 			)
@@ -262,6 +265,7 @@ body {
 		.sheetsmith-panel,
 		.sheetsmith-snapshots-modal,
 		.sheetsmith-compendium-picker-modal,
+		.sheetsmith-compendium-editor-pane,
 		.sheetsmith-trigger-name,
 		.sheetsmith-trigger-reason
 	)
@@ -272,6 +276,7 @@ body {
 		.sheetsmith-panel,
 		.sheetsmith-snapshots-modal,
 		.sheetsmith-compendium-picker-modal,
+		.sheetsmith-compendium-editor-pane,
 		.sheetsmith-trigger-name,
 		.sheetsmith-trigger-reason
 	) {

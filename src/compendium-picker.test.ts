@@ -10,6 +10,7 @@ import { EMBERFALL_LAYOUT_PATH, EMBERFALL_PATH, openEmberfall, OpenedSheet, sett
 import { modalButton, modalIsOpen, openModal, pressModalButton } from './test/modal';
 import { MarkdownRenderer, Notice, Scope, TextFileView } from './test/obsidian-stub';
 import { PickRequest } from './types';
+import { CompendiumEditorView, VIEW_TYPE_COMPENDIUM_EDITOR } from './view/compendium-editor-view';
 
 /*
  * The picker, opened by its button on a real sheet over a vault holding the
@@ -842,6 +843,88 @@ describe('nothing to list', () => {
 		expect(lines[0]).toMatch(/^broken\.json: It is not valid JSON/);
 		expect(lines[1]).toMatch(/^odd\.json: It names no book/);
 		expect(rows()).toHaveLength(4);
+	});
+});
+
+describe('the ways into the compendium editor', () => {
+	/** A sheet whose workspace swaps the editor's tab in, as the app does. */
+	async function withEditor(note = character(), options: Parameters<typeof openEmberfall>[1] = {}): Promise<OpenedSheet> {
+		const sheet = await openEmberfall(note, options);
+		sheet.app.workspace.swapsViews = true;
+		sheet.app.viewRegistry.viewByType[VIEW_TYPE_COMPENDIUM_EDITOR] = (leaf) =>
+			new CompendiumEditorView(leaf as never, sheet.plugin) as never;
+		press(sheet);
+		await settled();
+		return sheet;
+	}
+	const editor = (sheet: OpenedSheet): CompendiumEditorView | null =>
+		sheet.app.workspace
+			.getLeavesOfType(VIEW_TYPE_COMPENDIUM_EDITOR)
+			.map((leaf) => leaf.view as unknown as CompendiumEditorView)[0] ?? null;
+	const click = async (selector: string): Promise<void> => {
+		one(selector).click();
+		await settled();
+	};
+
+	it('opens an entry from its preview, once the picker has closed', async () => {
+		const sheet = await withEditor();
+		row('Lantern ward').querySelector<HTMLButtonElement>('.sheetsmith-compendium-picker-open')?.click();
+		expect(text('.sheetsmith-compendium-picker-edit')).toBe('Open in compendium editor');
+		await click('.sheetsmith-compendium-picker-edit');
+		expect(modalIsOpen()).toBe(false);
+		expect(editor(sheet)?.contentEl.textContent).toContain('core-revised/lantern-ward');
+	});
+
+	it('writes a new one from under the list, by the name nothing had', async () => {
+		const sheet = await withEditor();
+		expect(text('.sheetsmith-compendium-picker-foot .sheetsmith-compendium-picker-write')).toBe('Write a new spell');
+		const search = one('.sheetsmith-compendium-picker-search') as HTMLInputElement;
+		search.value = 'Moonrise ';
+		search.dispatchEvent(new Event('input'));
+		await click('.sheetsmith-compendium-picker-write');
+		const name = editor(sheet)?.contentEl.querySelector<HTMLTextAreaElement>('[data-field="name"] textarea');
+		expect(name?.value).toBe('Moonrise');
+	});
+
+	it('names nothing where the search found something', async () => {
+		const sheet = await withEditor();
+		const search = one('.sheetsmith-compendium-picker-search') as HTMLInputElement;
+		search.value = 'Lantern';
+		search.dispatchEvent(new Event('input'));
+		await click('.sheetsmith-compendium-picker-write');
+		expect(editor(sheet)?.contentEl.querySelector<HTMLTextAreaElement>('[data-field="name"] textarea')?.value).toBe('');
+	});
+
+	it('offers it where the kind has none', async () => {
+		const sheet = await withEditor(character(), { files: { 'system.json': EMBERFALL_SYSTEM } });
+		expect(openModal().textContent).toContain('Emberfall has no spells yet.');
+		await click('.sheetsmith-compendium-picker-write');
+		expect(editor(sheet)).not.toBeNull();
+	});
+
+	it('asks where something is chosen, and Cancel keeps the picker and the choices', async () => {
+		const sheet = await withEditor();
+		for (const name of ['Cinder lash', 'Lantern ward']) row(name).querySelector('input')?.click();
+		await click('.sheetsmith-compendium-picker-write');
+		const asked = (): HTMLElement | undefined =>
+			Array.from(document.querySelectorAll<HTMLElement>('.modal')).find((modal) => modal.textContent?.includes('Open the compendium editor?'));
+		const answer = async (words: string): Promise<void> => {
+			Array.from(asked()?.querySelectorAll('button') ?? []).find((button) => button.textContent === words)?.click();
+			await settled();
+		};
+		expect(asked()?.textContent).toContain('Open the compendium editor? The 2 spells you chose are not added.');
+		await answer('Cancel');
+		expect(asked()).toBeUndefined();
+		expect(text('.sheetsmith-compendium-picker-chosen')).toBe('2 chosen');
+		expect(editor(sheet)).toBeNull();
+		row('Cinder lash').querySelector('input')?.click();
+		await click('.sheetsmith-compendium-picker-write');
+		expect(asked()?.textContent).toContain('The spell you chose is not added.');
+		const before = sheet.text();
+		await answer('Open editor');
+		expect(modalIsOpen()).toBe(false);
+		expect(editor(sheet)).not.toBeNull();
+		expect(sheet.text()).toBe(before);
 	});
 });
 

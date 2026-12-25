@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { expect as expectSame } from './expectation.mjs';
+import { expect as expectSame, expectBytes } from './expectation.mjs';
 
 describe('a check\'s expectation', () => {
 	it('takes the same values in another key order, at any depth', () => {
@@ -20,5 +20,14 @@ describe('a check\'s expectation', () => {
 		expect(() => expectSame(null, undefined, 'the label')).toThrow();
 		expect(() => expectSame(1, '1', 'the count')).toThrow();
 		expect(() => expectSame(null, null, 'the label')).not.toThrow();
+	});
+});
+
+describe('two files held to the same bytes', () => {
+	it('pass where they are, and say which bytes differ where they are not', () => {
+		const wanted = Buffer.from('{ "range": "45 paces" }');
+		expect(() => expectBytes(Buffer.from(wanted), wanted, 'the file')).not.toThrow();
+		expect(() => expectBytes(Buffer.from('{ "range": "45 paces40 paces" }'), wanted, 'the file')).toThrow(/^the file: differs from byte 20\. Read 31 bytes, .*45 paces40 paces.*; expected 23, /);
+		expect(() => expectBytes(Buffer.alloc(0), wanted, 'the file')).toThrow('the file: differs from byte 0. Read 0 bytes, ""; expected 23,');
 	});
 });

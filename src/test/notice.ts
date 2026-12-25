@@ -18,9 +18,10 @@ export function lastNotice(): string | null | undefined {
 }
 
 /** The link a notice carries — the last one raised, unless told which. */
-export function noticeLink(notice = Notice.instances.at(-1)): HTMLAnchorElement {
-	const link = notice?.messageEl.querySelector('a.sheetsmith-notice-action');
-	if (!link?.instanceOf(HTMLAnchorElement)) throw new Error('no link on that notice');
+export function noticeLink(notice = Notice.instances.at(-1)): HTMLButtonElement {
+	// By its tag as well: the action has to be something a key can reach.
+	const link = notice?.messageEl.querySelector('button.sheetsmith-notice-action');
+	if (!link?.instanceOf(HTMLButtonElement)) throw new Error('no link on that notice');
 	return link;
 }
 

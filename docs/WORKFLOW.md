@@ -149,6 +149,17 @@ so `lint.yml` first sees the work when the release lands on main, after the
 gates have already run locally at every land. That is the accepted cost of a
 one-machine repository with no reviewer to open a pull request for.
 
+**Before 0.15.0 is released**, and not before any of its features lands. `/release` stops while
+either is open, and this paragraph goes with the release:
+
+- [ ] **Snapshots and reset triggers, checked in the app.** **Undo** in a notice became a button for
+      them too, and their checks could not run: rebuild `Characters/Corwin.md` from
+      `docs/features/character-snapshots.md` and `Characters/Ilse.md` from
+      `docs/features/placed-trigger-buttons.md` in the test vault, never writing over a file that is
+      there. Then run `npm run vault:check` for `character-snapshots` and for `reset-triggers-command`.
+- [ ] **The owner's checks on a real phone and with a screen reader**
+      (`docs/features/compendium-entry-editor.md`, **Checked by the owner**).
+
 ## Commits
 
 One uncommitted tree through steps 2 to 6, on the run's own work branch.

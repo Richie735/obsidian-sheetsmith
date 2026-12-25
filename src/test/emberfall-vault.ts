@@ -41,8 +41,9 @@ export async function writeCompendium(
 ): Promise<void> {
 	await app.vault.createFolder(COMPENDIUM_FOLDER);
 	await app.vault.createFolder(EMBERFALL_PATH);
-	await app.vault.createFolder(`${EMBERFALL_PATH}/homebrew`);
 	for (const [path, value] of Object.entries(files)) {
+		const folder = path.includes('/') ? `${EMBERFALL_PATH}/${path.slice(0, path.lastIndexOf('/'))}` : EMBERFALL_PATH;
+		if (app.vault.getFolderByPath(folder) === null) await app.vault.createFolder(folder);
 		await app.vault.create(
 			`${EMBERFALL_PATH}/${path}`,
 			typeof value === 'string' ? value : JSON.stringify(value),

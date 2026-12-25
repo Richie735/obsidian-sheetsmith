@@ -20,6 +20,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { ADD, boxOf, component, lastRecord, listed, onPhone, openPicker, PICKER, pickButton, recordAt, row, SEARCH, shut, tabUntil } from '../compendium-drive.mjs';
 import { CORE_RULES, fixtureFiles, LAYOUT, NOTE, TWO_PICKS } from '../compendium-fixture.mjs';
 import {
 	choose,
@@ -27,20 +28,19 @@ import {
 	closeEditor,
 	EDITOR_ROOT,
 	installFixture,
-	LABELS,
 	noteBytes,
 	OPEN_BOUND_MS,
 	openEditor,
 	press,
 	ROOT,
 	selectAll,
-	setMobileEmulation,
 	settle,
 	tapAt,
 	type,
 	until,
 	wait,
 	waitForWrite,
+	writtenOnce,
 } from '../drive.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
@@ -75,25 +75,6 @@ const LOOSE = 'Loose spells';
 /** The records the note starts with, by their place in Spells. */
 const TIED = { ember: 1, gone: 2, tide: 3 };
 
-const PICKER = "document.querySelector('.sheetsmith-compendium-picker-modal')";
-const SEARCH = `${PICKER}?.querySelector('.sheetsmith-compendium-picker-search')`;
-const ADD = `${PICKER}?.querySelector('.sheetsmith-compendium-picker-add')`;
-
-/** An expression yielding a component's element on the opened sheet, by its label. */
-const component = (label) =>
-	`[...${ROOT}.querySelectorAll(${JSON.stringify(LABELS)})].find((el) => el.textContent === ${JSON.stringify(label)})?.parentElement`;
-
-const pickButton = (label) => `${component(label)}?.querySelector('.sheetsmith-record-pick')`;
-const recordAt = (label, at) => `${component(label)}?.querySelectorAll('.sheetsmith-record')[${at}]`;
-const lastRecord = (label) => `[...(${component(label)}?.querySelectorAll('.sheetsmith-record') ?? [])].at(-1)`;
-
-/** A row of the open picker, by its entry's name and, where two share one, its book. */
-const row = (name, book = '') =>
-	`[...(${PICKER}?.querySelectorAll('.sheetsmith-compendium-picker-row') ?? [])].find((el) =>
-		el.querySelector('.sheetsmith-compendium-picker-name')?.textContent === ${JSON.stringify(name)} &&
-		el.querySelector('.sheetsmith-compendium-picker-detail')?.textContent.startsWith(${JSON.stringify(book)}))`;
-const boxOf = (name, book) => `${row(name, book)}?.querySelector('input')`;
-
 /** The lines of a row that are seen, of those laid out both as they rest and as they warn. */
 const SEEN = `[...el.querySelectorAll('.sheetsmith-compendium-picker-mark')].filter((mark) => getComputedStyle(mark).visibility === 'visible')`;
 
@@ -105,18 +86,6 @@ const rows = (ctx) =>
 	}))`);
 
 const namesOf = (found) => found.map(({ name }) => name);
-
-/** Wait until the open picker lists its entries. */
-const listed = (ctx) => until(async () => (await rows(ctx)).length > 0, OPEN_BOUND_MS, 'The picker listed no entries.');
-
-/** Wait until no picker is open. */
-const shut = (ctx) => until(() => ctx.evaluate(`${PICKER} === null`), OPEN_BOUND_MS, 'The picker did not close.');
-
-/** Open a list's picker with a press, `by` a click or a tap, and wait for its rows. */
-async function openPicker(ctx, label, by = clickAt) {
-	await by(ctx, pickButton(label), `From compendium in "${label}"`);
-	await listed(ctx);
-}
 
 /** Type a search over whatever Search holds, with Search already focused. */
 async function search(ctx, text, expected) {
@@ -136,7 +105,7 @@ async function pick(ctx, label, ...names) {
 	for (const name of names) await clickAt(ctx, boxOf(name), `the checkbox of ${name}`);
 	await clickAt(ctx, ADD, 'the Add button');
 	await shut(ctx);
-	return waitForWrite(ctx, note, before);
+	return writtenOnce(ctx, note, before);
 }
 
 /** The two picks are the only change, at the end, with every byte before them as it was. */
@@ -175,15 +144,6 @@ const problems = (ctx) =>
 
 /** Every notice on screen. */
 const notices = (ctx) => ctx.evaluate(`[...document.querySelectorAll('.notice')].map((el) => el.textContent)`);
-
-/** Press Tab, or Shift+Tab, until `focused` holds. */
-async function tabUntil(ctx, focused, what, { shift = false, most = 120 } = {}) {
-	for (let pressed = 0; pressed < most; pressed++) {
-		if (await ctx.evaluate(focused)) return;
-		await press(ctx, 'Tab', { shift });
-	}
-	throw new Error(`${what} was not reached in ${most} presses of Tab.`);
-}
 
 /** A row as a tick could change it: its lines, their icons, its height, and the bar's words. */
 const rowNow = (ctx, name) =>
@@ -254,36 +214,6 @@ async function tickedWarns(ctx, by, names, shot) {
 	}
 }
 
-/** Run `each` on the app's own phone emulation at 380 wide with touch on, and put the app back whatever it threw. */
-async function onPhone(ctx, each) {
-	let failure = null;
-	let switched = false;
-	try {
-		switched = true;
-		await setMobileEmulation(ctx, true);
-		await ctx.send('Emulation.setDeviceMetricsOverride', { width: 380, height: 800, deviceScaleFactor: 3, mobile: true });
-		await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-		await wait(500);
-		// The reload took the runner's handle on its tab, which `open` adopts again.
-		await ctx.open();
-		await each();
-	} catch (thrown) {
-		failure = thrown;
-	}
-	try {
-		await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => undefined);
-		await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
-		if (switched) {
-			await setMobileEmulation(ctx, false);
-			await ctx.open();
-		}
-	} catch (thrown) {
-		if (failure === null) failure = thrown;
-		else ctx.log(`and leaving the emulation failed too: ${thrown.message}`);
-	}
-	if (failure !== null) throw failure;
-}
-
 const steps = [
 	{
 		name: 'two entries picked by searching land as exactly two records',
@@ -299,7 +229,7 @@ const steps = [
 			ctx.expect(await ctx.evaluate(`${ADD}.textContent`), 'Add 2 spells', 'the button counts both, though a search hides one');
 			await clickAt(ctx, ADD, 'the Add button');
 			await shut(ctx);
-			expectTwoPicks(ctx, before, await waitForWrite(ctx, note, before));
+			expectTwoPicks(ctx, before, await writtenOnce(ctx, note, before));
 		},
 	},
 	{
@@ -357,7 +287,7 @@ const steps = [
 			await selectAll(ctx);
 			await type(ctx, 'Ward training (heavy wards)');
 			await press(ctx, 'Enter');
-			const after = (await waitForWrite(ctx, note, before)).toString('utf8');
+			const after = (await writtenOnce(ctx, note, before)).toString('utf8');
 			const [head, first, second, third] = parts;
 			ctx.expect(
 				after,
@@ -420,7 +350,7 @@ const steps = [
 			await press(ctx, 'Space');
 			await press(ctx, 'Enter', { mod: true });
 			await shut(ctx);
-			expectTwoPicks(ctx, before, await waitForWrite(ctx, note, before));
+			expectTwoPicks(ctx, before, await writtenOnce(ctx, note, before));
 			await until(
 				() => ctx.evaluate(`${component(SPELLS)}?.contains(document.activeElement)`),
 				OPEN_BOUND_MS,
@@ -449,7 +379,7 @@ const steps = [
 				ctx.log(`shot: ${await ctx.shotOf(PICKER, 'picker')}`);
 				await tapAt(ctx, ADD, 'the Add button');
 				await shut(ctx);
-				expectTwoPicks(ctx, before, await waitForWrite(ctx, note, before));
+				expectTwoPicks(ctx, before, await writtenOnce(ctx, note, before));
 			});
 		},
 	},

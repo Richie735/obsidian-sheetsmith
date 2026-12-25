@@ -18,6 +18,9 @@
  */
 
 import type { App as ObsidianApp } from 'obsidian';
+import { CompendiumDrafts, deviceStorage } from '../compendium-drafts';
+import { OwnBooks } from '../compendium-own';
+import { CompendiumWriter } from '../compendium-writer';
 import { Compendiums } from '../compendiums';
 import type SheetsmithPlugin from '../main';
 import { UnsavedLayouts } from '../editor/unsaved-layouts';
@@ -35,10 +38,19 @@ export const LAYOUT_FOLDER = 'Sheetsmith layouts';
 
 export function fakePlugin(app: App): SheetsmithPlugin {
 	const settings = { ...DEFAULT_SETTINGS, layoutFolder: LAYOUT_FOLDER };
+	const real = app as unknown as ObsidianApp;
+	const compendiums = new Compendiums(real, () => settings.compendiumFolder);
+	const ownBooks = new OwnBooks({
+		held: () => settings.ownBooks,
+		keep: async (books) => void (settings.ownBooks = books),
+	});
 	return {
 		app,
 		settings,
-		compendiums: new Compendiums(app as unknown as ObsidianApp, () => settings.compendiumFolder),
+		compendiums,
+		ownBooks,
+		compendiumWriter: new CompendiumWriter(real, compendiums, ownBooks),
+		compendiumDrafts: new CompendiumDrafts(deviceStorage(app)),
 		unsavedLayouts: new UnsavedLayouts(),
 		jsonLayouts: new Set<string>(),
 		async saveSettings() {},

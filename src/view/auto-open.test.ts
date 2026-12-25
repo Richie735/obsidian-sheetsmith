@@ -7,7 +7,8 @@ import { LAYOUT_FOLDER } from '../test/plugin';
 import { fixture } from '../test/layout-editor-pane';
 import { loadPlugin, unloadPlugin } from '../test/plugin-shell';
 import { openView, showFile } from '../test/workspace';
-import { SheetView, VIEW_TYPE_SHEET } from './sheet-view';
+import { SheetView } from './sheet-view';
+import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 /*
  * When a note may switch to a sheet (SPEC §8), driven through the plugin's own

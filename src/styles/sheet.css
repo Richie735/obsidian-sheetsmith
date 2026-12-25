@@ -5419,11 +5419,29 @@ body {
 /* The one action a notice carries — **Undo**, or **Copy layout**
    (`ui/undo-notice.ts`'s `offerAction`). Sits inside a Notice, which has its own
    colours to read against. Named for the markup rather than for undo, since the
-   third caller's link copies. */
-a.sheetsmith-notice-action {
+   third caller's link copies.
+
+   **A button in the shape of a link, in the line of the sentence**, so every part
+   of the app's button is taken off it. The class three times, over the app's
+   tablet padding at (0,2,1). */
+.sheetsmith-notice-action.sheetsmith-notice-action.sheetsmith-notice-action {
+	display: inline;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
 	color: inherit;
+	font: inherit;
 	cursor: pointer;
 	text-decoration: underline;
+}
+
+.sheetsmith-notice-action.sheetsmith-notice-action.sheetsmith-notice-action:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
 }
 
 /* ---------------------------------------------------------------------------

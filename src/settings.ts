@@ -27,6 +27,12 @@ export interface SheetsmithSettings {
 	characterFolder: string;
 	/** Vault folder holding one folder per game's compendium (`docs/features/compendium.md`). */
 	compendiumFolder: string;
+	/**
+	 * The compendium books the user says are theirs, as `system/book`
+	 * (`compendium-own.ts`). Changed in the compendium editor and shown in no row
+	 * here.
+	 */
+	ownBooks: readonly string[];
 	/** Open notes carrying the layout key in sheet view rather than markdown view. */
 	openInSheetView: boolean;
 }
@@ -35,6 +41,7 @@ export const DEFAULT_SETTINGS: SheetsmithSettings = {
 	layoutFolder: 'Sheetsmith layouts',
 	characterFolder: '',
 	compendiumFolder: 'Sheetsmith compendiums',
+	ownBooks: [],
 	openInSheetView: true,
 };
 

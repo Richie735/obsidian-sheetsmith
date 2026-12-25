@@ -11,8 +11,8 @@
  * ORDER IS THE CASCADE. Equal specificity is settled by what comes last, so
  * the sequence below is a design decision, not an alphabetical accident:
  * tokens first because everything is entitled to override them, then the
- * vocabulary both surfaces share, then the sheet, then the editor. The sheet
- * and the editor never target the same element — the class ownership is
+ * vocabulary both surfaces share, then the sheet, then the two editors. The sheet
+ * and the editors never target the same element — the class ownership is
  * disjoint by construction — so their order relative to each other is free;
  * their order relative to `shared` is not.
  */
@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** Cascade order. Read the note above before changing it. */
-export const PARTS = ['tokens', 'shared', 'sheet', 'editor'];
+export const PARTS = ['tokens', 'shared', 'sheet', 'editor', 'compendium-editor'];
 
 const BANNER = `/*
  * GENERATED FILE — do not edit.

@@ -20,7 +20,8 @@ import {
 	unloadPlugin,
 } from '../test/plugin-shell';
 import { openView, showFile } from '../test/workspace';
-import { SheetView, VIEW_TYPE_SHEET } from './sheet-view';
+import { SheetView } from './sheet-view';
+import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 /*
  * The toggle SPEC §8 promises, in both directions: two header actions and two

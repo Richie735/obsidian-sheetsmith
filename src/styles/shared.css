@@ -1419,6 +1419,12 @@
 	outline: none;
 }
 
+/* Under the sentence of a kind with no entries, where no foot holds it. */
+.sheetsmith-compendium-picker-modal .modal-content > .sheetsmith-compendium-picker-write {
+	align-self: flex-start;
+	margin-top: var(--size-4-3);
+}
+
 .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-scroller {
 	flex: 1 1 auto;
 	min-height: 0;
@@ -1434,7 +1440,8 @@
 	gap: var(--size-4-2);
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter {
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter,
+.sheetsmith-compendium-editor-filter {
 	display: flex;
 	flex: 1 1 110px;
 	flex-direction: column;
@@ -1473,7 +1480,9 @@
 	cursor: pointer;
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul {
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul,
+.sheetsmith-compendium-editor-problems ul,
+.sheetsmith-compendium-editor-wrongs {
 	margin-block: var(--size-2-2);
 	padding-inline-start: var(--size-4-4);
 	color: var(--text-muted);
@@ -1646,6 +1655,18 @@
 	overflow-wrap: anywhere;
 }
 
+/* Its own width, at the start: it leaves the picker, so it is not the way on. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-edit {
+	align-self: flex-start;
+}
+
+/* A phone's button has the preview's own fill in the light theme and no edge,
+   so on it the button reads as a line of text. */
+.is-phone .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-edit {
+	border: 1px solid var(--background-modifier-border-hover);
+	background-color: var(--background-primary);
+}
+
 .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-said {
 	margin: 0;
 	padding-inline-start: var(--size-4-3);
@@ -1739,7 +1760,9 @@
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-open,
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems summary,
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-none button,
-	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-more,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-foot button,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-edit,
+	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-write,
 	.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-add {
 		min-height: 44px;
 	}

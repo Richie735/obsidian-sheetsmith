@@ -39,7 +39,7 @@ import {
 	WorkspaceLeaf,
 } from './test/obsidian-stub';
 import { fakePlugin, LAYOUT_FOLDER } from './test/plugin';
-import { VIEW_TYPE_SHEET } from './view/sheet-view';
+import { VIEW_TYPE_SHEET } from './view/sheet-view-type';
 
 const LAYOUT = 'Starter 5e';
 
