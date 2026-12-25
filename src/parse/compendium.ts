@@ -25,7 +25,8 @@
  */
 
 import { lineAt, syntaxErrorOffset } from './json-position';
-import { spelledNumbers } from './json-spelling';
+import { spellingOf } from './json-spelling';
+import { Spelling, spellingAt } from './json-splice';
 import { holdsSeparator, parseModifierPart } from './modifier-cell';
 import { openFenceAtEnd } from './open-fence';
 import {
@@ -65,6 +66,8 @@ export interface KindPlace {
 	fields: readonly KindField[];
 	/** The kind as parsed, with everything in it that no form shows. */
 	raw: Readonly<Record<string, unknown>>;
+	/** How its file spells its numbers. Absent where that is how their values print. */
+	spelled?: Spelling;
 }
 
 /** One fault, as small as it could be kept. */
@@ -107,8 +110,8 @@ export interface EntryPlace {
 	id: string;
 	/** The entry as parsed, with everything in it that no field shows. */
 	raw: Readonly<Record<string, unknown>>;
-	/** The same with each number as its file spells it (`json-spelling.ts`). Absent where that is how its value prints. */
-	spelled?: Readonly<Record<string, unknown>>;
+	/** How its file spells its numbers. Absent where that is how their values print. */
+	spelled?: Spelling;
 }
 
 /** One entry file that names a book. */
@@ -278,7 +281,7 @@ function fieldsOf(value: unknown): Fields | null {
 /** What some editors put in front of a file's text. The app hides it from a read, but not from one straight after a write. */
 export const BYTE_ORDER_MARK = '\ufeff';
 
-const withoutMark = (whole: string): string => (whole.startsWith(BYTE_ORDER_MARK) ? whole.slice(1) : whole);
+export const withoutMark = (whole: string): string => (whole.startsWith(BYTE_ORDER_MARK) ? whole.slice(1) : whole);
 
 /** The text as a JSON object, or what stops it being one. */
 function readObject(whole: string): Fields | string {
@@ -330,7 +333,7 @@ export function readSystem(text: string, file: string): SystemRead {
 
 	const problems: CompendiumProblem[] = [];
 	// Named by its place in the system's folder, as a book is, and not by `file`, which may say the folder.
-	const declared = readKinds(rawKinds as unknown[], SYSTEM_FILE, null, (said) => void problems.push({ file, said }));
+	const declared = readKinds(rawKinds as unknown[], spellingAt(spellingOf(withoutMark(text)), 'kinds'), SYSTEM_FILE, null, (said) => void problems.push({ file, said }));
 	return {
 		ok: true,
 		system: {
@@ -345,7 +348,7 @@ export function readSystem(text: string, file: string): SystemRead {
 }
 
 /** One file's `kinds`. A broken kind or field loses only itself. */
-function readKinds(raw: readonly unknown[], file: string, book: string | null, report: (said: string) => void): KindPlace[] {
+function readKinds(raw: readonly unknown[], spelled: Spelling | undefined, file: string, book: string | null, report: (said: string) => void): KindPlace[] {
 	const kinds: KindPlace[] = [];
 	raw.forEach((one, at) => {
 		const kind = fieldsOf(one);
@@ -393,7 +396,8 @@ function readKinds(raw: readonly unknown[], file: string, book: string | null, r
 				filter: field.get('filter') === true,
 			});
 		});
-		kinds.push({ file, book, id, name, fields, raw: one as Record<string, unknown> });
+		const own = spellingAt(spelled, at);
+		kinds.push({ file, book, id, name, fields, raw: one as Record<string, unknown>, ...(own === undefined ? {} : { spelled: own }) });
 	});
 	return kinds;
 }
@@ -440,8 +444,8 @@ export type BookFile =
 			book: { id: string; name: string; updates: string };
 			/** The entries as parsed: which are usable depends on the system's kinds. */
 			entries: readonly unknown[];
-			/** The same with its numbers as they are spelled, where any is not as its value prints. */
-			spelled?: readonly unknown[];
+			/** How their numbers are spelled, where any is not as its value prints. */
+			spelled?: Spelling;
 			/** The kinds it declares, which add to the system's. */
 			declared: readonly KindPlace[];
 			problems: readonly CompendiumProblem[];
@@ -477,15 +481,16 @@ export function readBook(text: string, file: string): BookFile {
 	if (kinds !== undefined && !Array.isArray(kinds)) {
 		problems.push({ file, said: 'Its "kinds" is not a list, so it adds none. Make it a list.' });
 	}
-	const spelled = fieldsOf(spelledNumbers(withoutMark(text)))?.get('entries');
+	const spelled = spellingOf(withoutMark(text));
+	const ofEntries = spellingAt(spelled, 'entries');
 	return {
 		ok: true,
 		file,
 		book: { id, name: oneLine(book.text('name')).name, updates },
 		entries: Array.isArray(entries) ? (entries as unknown[]) : [],
-		...(Array.isArray(spelled) ? { spelled: spelled as unknown[] } : {}),
+		...(ofEntries === undefined ? {} : { spelled: ofEntries }),
 		declared: Array.isArray(kinds)
-			? readKinds(kinds as unknown[], file, id, (said) => void problems.push({ file, said }))
+			? readKinds(kinds as unknown[], spellingAt(spelled, 'kinds'), file, id, (said) => void problems.push({ file, said }))
 			: [],
 		problems,
 	};
@@ -795,12 +800,13 @@ export function assembleSystem(
 				);
 			}
 			byTie.set(tieKey(tie), made);
+			const own = spellingAt(spelled, at);
 			places.set(tieKey(tie), {
 				file,
 				book: book.id,
 				id,
 				raw: raw as Record<string, unknown>,
-				...(spelled === undefined ? {} : { spelled: spelled[at] as Record<string, unknown> }),
+				...(own === undefined ? {} : { spelled: own }),
 			});
 			placed.push({
 				entry: made,

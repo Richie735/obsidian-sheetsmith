@@ -17,24 +17,27 @@ import { expressionProblem, parseExpression } from '../formula/expression';
 import { CompendiumKind, EntryModifier, EntryValue, KindField, TypedEffect } from '../types';
 import { CompendiumSystem, EntryPlace, parseTie, readModifiers, tieKey, typedEntryValue } from './compendium';
 import { isJsonObject, JsonObject } from './compendium-edit';
-import { numberText } from './json-spelling';
-import { sameJson } from './json-splice';
+import { isNumberText, sameJson, Spelling, spellingAt, spellingsIn } from './json-splice';
 import { spellTypedEffect } from './modifier-cell';
 
 /**
  * One field's value as typed. Nothing in it is an emptied field. `items` is the
  * list a text was made of when its field changed type, where its lines alone would
- * not give that list back.
+ * not give that list back. `spelled` is the characters of a number that came from a
+ * file by a press, and not by a key. A text or a list made of it holds them too, for
+ * where its field is a number again.
  */
 export type TypedValue =
-	| { type: 'text' | 'prose' | 'number'; value: string; items?: readonly string[] }
+	| { type: 'text' | 'prose' | 'number'; value: string; items?: readonly string[]; spelled?: string }
 	| { type: 'toggle'; value: boolean | null }
-	| { type: 'list'; value: readonly string[] };
+	| { type: 'list'; value: readonly string[]; spelled?: string };
 
 /** One modifier of the form. */
 export interface TypedModifier {
 	/** The modifier as a file has it, which is what is written while nothing is typed. */
 	was?: unknown;
+	/** How that file spells its numbers, for where it has to be written again. */
+	spelled?: Spelling;
 	typed?: {
 		/** The change by its parts, or as one line where the form has no field for all of it. */
 		change: TypedEffect | string;
@@ -56,6 +59,8 @@ export interface TypedEntry {
 /** An entry as a form holds it: what it said, and what was typed over that. */
 export interface EntryHeld {
 	base: JsonObject;
+	/** How the file it was read from spells its numbers. */
+	spelled?: Spelling;
 	typed: TypedEntry;
 }
 
@@ -153,6 +158,11 @@ export function rawField(entry: JsonObject, id: string): unknown {
 	return isJsonObject(fields) && Object.hasOwn(fields, id) ? fields[id] : undefined;
 }
 
+/** How a field's value in an entry is spelled, where that is not how it prints. */
+export function fieldSpelling(spelled: Spelling | undefined, id: string): Spelling | undefined {
+	return spellingAt(spellingAt(spelled, 'fields'), id);
+}
+
 /** A field's value as it is read: absent where it is empty, and `wrong` where it is not of its type. */
 export function valueOf(entry: JsonObject, field: KindField): { value?: EntryValue; wrong?: true } {
 	const raw = rawField(entry, field.id);
@@ -198,17 +208,31 @@ export function withTyped(entry: JsonObject, typed: TypedEntry): JsonObject {
 	return made;
 }
 
+/**
+ * How the numbers of what `withTyped` makes are spelled: as the entry's own, but
+ * for the parts that were typed, each of which brought its own or is new.
+ */
+export function spellingTyped(spelled: Spelling | undefined, { fields, modifiers }: TypedEntry): Spelling {
+	const made = { ...spellingsIn(spelled) };
+	if (fields !== undefined) {
+		const typed = Object.entries(fields).filter(([, value]) => canWrite(value));
+		made.fields = { ...spellingsIn(made.fields), ...Object.fromEntries(typed.map(([id, value]) => [id, 'spelled' in value ? value.spelled : undefined])) };
+	}
+	if (modifiers !== undefined) made.modifiers = Object.fromEntries(modifiers.map((one, at) => [at, one.spelled]));
+	return made;
+}
+
 /** The value a control shows for nothing. */
 export function emptyValue(type: KindField['type']): TypedValue {
 	if (type === 'toggle') return { type, value: null };
 	return type === 'list' ? { type, value: [] } : { type, value: '' };
 }
 
-/** A read value as if it had been typed. */
-export function typedFrom(type: KindField['type'], value: EntryValue): TypedValue {
+/** A read value as if it had been typed, a number with the characters its file has for it. */
+export function typedFrom(type: KindField['type'], value: EntryValue, spelled?: Spelling): TypedValue {
 	if (type === 'toggle') return { type, value: value === true };
 	if (type === 'list') return { type, value: typeof value === 'object' ? value : [String(value)] };
-	return { type, value: String(value) };
+	return { type, value: String(value), ...(type === 'number' && typeof spelled === 'string' ? { spelled } : {}) };
 }
 
 /** Where an entry's values are written, as far as their spelling goes. */
@@ -243,7 +267,8 @@ export function converted(entry: JsonObject, { id, type }: Pick<KindField, 'id' 
 		default:
 			if (typeof raw === 'number') {
 				if (source === null || rawField(source.raw, id) !== raw) return null;
-				return { type, value: numberText(source.spelled && rawField(source.spelled, id)) ?? String(raw) };
+				const own = fieldSpelling(source.spelled, id);
+				return { type, value: typeof own === 'string' ? own : String(raw) };
 			}
 			return typeof only === 'string' ? { type, value: only } : null;
 	}
@@ -263,28 +288,37 @@ export function conversionsOf(
 	);
 }
 
+/** The characters a typed number came from its file with, while it is that number still, or those in its box. */
+function numberText({ value, spelled }: { value: string; spelled?: unknown }): string {
+	return isNumberText(spelled) && Number(spelled) === Number(value) ? spelled : value;
+}
+
 /**
  * What was typed in a field that has another type by now, as typed in the one it
  * has. A box holds any text, so half a number and all of a sentence go along, to be
  * corrected there, and a list is a line for each item both ways.
  *
  * Yes or no has no place for a text, so it stays as it was typed, and half a number
- * becomes text, which a file can hold.
+ * becomes text, which a file can hold. A number that came from a file is the text
+ * that file has for it, as in `converted`, and is that number again if its field is
+ * one again, while nobody typed in between.
  */
 export function typedAs({ type }: Pick<KindField, 'type'>, typed: TypedValue): TypedValue {
 	if (typed.type === type) return typed;
-	const { value } = typed;
+	const value = typed.type === 'number' ? numberText(typed) : typed.value;
 	const text = value === null ? '' : typeof value === 'boolean' ? (value ? 'yes' : 'no') : typeof value === 'object' ? value.join('\n') : value;
 	const items = typed.type === 'list' ? (typed.value.some((item) => breaksIn(item) > 0) ? typed.value : undefined) : typed.type === 'toggle' ? undefined : typed.items;
+	// Only what a number from a file became holds these, and typing in it drops them.
+	const own = 'spelled' in typed && typed.spelled === text && isNumberText(text) ? { spelled: text } : {};
 	switch (type) {
 		case 'toggle':
 			if (text === '') return { type, value: null };
 			if (text === 'yes' || text === 'no') return { type, value: text === 'yes' };
-			return canWrite(typed) ? typed : { type: 'text', value: text };
+			return canWrite(typed) ? typed : { type: 'text', value: text, ...own };
 		case 'list':
-			return { type, value: items ?? (text === '' ? [] : text.split(/\r\n|[\r\n]/)) };
+			return { type, value: items ?? (text === '' ? [] : text.split(/\r\n|[\r\n]/)), ...own };
 		default:
-			return { type, value: text, ...(items === undefined ? {} : { items }) };
+			return { type, value: type === 'number' && 'spelled' in own ? String(Number(text)) : text, ...(items === undefined ? {} : { items }), ...own };
 	}
 }
 
@@ -297,16 +331,38 @@ function typedAny(raw: unknown): TypedValue | null {
 }
 
 /** A field's raw value as if it had been typed, its spelling kept. Null where no control can hold it. */
-function typedRaw(raw: unknown, type: KindField['type']): TypedValue | null {
+function typedRaw(raw: unknown, type: KindField['type'], spelled?: Spelling): TypedValue | null {
 	if (raw === undefined) return emptyValue(type);
-	return typedEntryValue(raw, type) === undefined ? null : typedFrom(type, raw as EntryValue);
+	return typedEntryValue(raw, type) === undefined ? null : typedFrom(type, raw as EntryValue, spelled);
+}
+
+/** A part without how its numbers are spelled, which is no difference between two of them. */
+function unspelled<T extends object>(part: T): T {
+	const { spelled: _, ...more } = part as T & { spelled?: Spelling };
+	return more as T;
+}
+
+/** Whether the same was typed in an entry, wherever each number in it came from, or in anything else held the same way. */
+export function sameTyped(left: object, right: object): boolean {
+	const bare = (typed: object): unknown => {
+		const { fields = {}, modifiers, ...more } = typed as TypedEntry;
+		return [more, Object.fromEntries(Object.entries(fields).map(([id, value]) => [id, unspelled(value)])), modifiers?.map(unspelled)];
+	};
+	return sameJson(bare(left), bare(right));
+}
+
+/** What is typed in a field, or null where nothing is. */
+function typedIn({ typed }: EntryHeld, id: string): TypedValue | null {
+	const value = typed.fields?.[id];
+	return value === undefined ? null : unspelled(value);
 }
 
 /** What one part shows, typed or not. */
-function shownIn({ base, typed }: EntryHeld, part: EntryPart): unknown {
+function shownIn(held: EntryHeld, part: EntryPart): unknown {
+	const { base, typed } = held;
 	if (part === 'replaces') return typed.stopReplacing === true ? undefined : base.replaces;
 	if (part === 'modifiers') return typed.modifiers?.map(modifierJson) ?? modifiersIn(base);
-	return typed.fields?.[part.id] ?? typedRaw(rawField(base, part.id), part.type);
+	return typedIn(held, part.id) ?? typedRaw(rawField(base, part.id), part.type);
 }
 
 /**
@@ -316,9 +372,10 @@ function shownIn({ base, typed }: EntryHeld, part: EntryPart): unknown {
 export function showsStill(part: EntryPart, then: EntryHeld, now: EntryHeld): boolean {
 	const same = sameJson(shownIn(then, part) ?? null, shownIn(now, part) ?? null);
 	if (same || typeof part === 'string') return same;
-	const valueIn = ({ base, typed }: EntryHeld): TypedValue | null => typed.fields?.[part.id] ?? typedAny(rawField(base, part.id));
+	// A number with its characters, which are what it became as a text.
+	const valueIn = (held: EntryHeld): TypedValue | null => held.typed.fields?.[part.id] ?? typedAny(rawField(held.base, part.id));
 	const [was, is] = [valueIn(then), valueIn(now)];
-	return was !== null && is !== null && was.type !== is.type && sameJson(typedAs(is, was), is);
+	return was !== null && is !== null && was.type !== is.type && sameJson(unspelled(typedAs(is, was)), unspelled(is));
 }
 
 /**
@@ -340,13 +397,13 @@ export function withPartBack(part: EntryPart, before: EntryHeld, now: EntryHeld,
 		const { modifiers: _, ...typed } = now.typed;
 		const held = before.typed.modifiers;
 		if (held === undefined && !moved && sameJson(before.base.modifiers ?? null, now.base.modifiers ?? null)) return typed;
-		return left({ ...typed, modifiers: held ?? untouchedModifiers(before.base) });
+		return left({ ...typed, modifiers: held ?? untouchedModifiers(before.base, before.spelled) });
 	}
 	const { [part.id]: _, ...fields } = now.typed.fields ?? {};
 	const raw = rawField(before.base, part.id);
 	const held = before.typed.fields?.[part.id];
 	const untouched = held === undefined && sameJson(raw ?? null, rawField(now.base, part.id) ?? null);
-	const value = held ?? typedRaw(raw, part.type);
+	const value = held ?? typedRaw(raw, part.type, fieldSpelling(before.spelled, part.id));
 	// One that no field can type out stays untouched, whatever the file says.
 	if (untouched && (!moved || value === null)) return left({ ...now.typed, fields });
 	return value === null ? null : left({ ...now.typed, fields: { ...fields, [part.id]: value } });
@@ -377,8 +434,12 @@ export function isUntouched(typed: object): boolean {
 }
 
 /** The form's modifiers as they start: each one of the entry's, untouched. */
-export function untouchedModifiers(entry: JsonObject): readonly TypedModifier[] {
-	return modifiersIn(entry).map((was) => ({ was }));
+export function untouchedModifiers(entry: JsonObject, spelled?: Spelling): readonly TypedModifier[] {
+	const all = spellingAt(spelled, 'modifiers');
+	return modifiersIn(entry).map((was, at) => {
+		const own = spellingAt(all, at);
+		return { was, ...(own === undefined ? {} : { spelled: own }) };
+	});
 }
 
 /**

@@ -83,14 +83,14 @@ describe('changing one entry', () => {
 	});
 
 	it('refuses a result that differs in anything else', () => {
-		const wrong = changeEntry(opened(HAND), 1, { ...LONG, name: 'New' }, null, (whole) =>
+		const wrong = changeEntry(opened(HAND), 1, { ...LONG, name: 'New' }, null, undefined, (whole) =>
 			whole.replace('Tide step, the long way', 'New').replace('"mine"', '"yours"'),
 		);
 		expect(wrong).toEqual({
 			ok: false,
 			said: 'homebrew/my-table.json could not be changed without changing something else in it, so it was left as it is. Make this change in a text editor.',
 		});
-		expect(changeEntry(opened(HAND), 1, LONG, null, () => '{').ok).toBe(false);
+		expect(changeEntry(opened(HAND), 1, LONG, null, undefined, () => '{').ok).toBe(false);
 	});
 });
 

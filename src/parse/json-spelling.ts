@@ -5,12 +5,13 @@
  * `2.0` and `2` are one value once parsed, and so are two numbers of twenty
  * digits. So comparing what two texts say cannot see that a number was printed
  * again, and a number made text out of its value may be another number. This
- * reads a text with each number as its own characters.
+ * reads a text with each number as its own characters, to compare two texts by, and
+ * takes out of one what its values lost, to be written with them (`Spelling`).
  *
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */
 
-import { Origins, sameJson, Span, stringEnd, valueEnd } from './json-splice';
+import { isNumberText, Origins, sameJson, Span, Spelling, spellingAt, stringEnd, valueEnd } from './json-splice';
 
 /** What marks a number read as text. */
 const NUMBER = '\u0000';
@@ -42,18 +43,42 @@ export function spelled(text: string): unknown {
 	return JSON.parse(pieces.join('') + text.slice(from)) as unknown;
 }
 
-/** The same, or null where every number is spelled as its value is printed, which is most files. */
-export function spelledNumbers(text: string): unknown {
-	for (const { start, end } of numbersIn(text)) {
-		const number = text.slice(start, end);
-		if (String(Number(number)) !== number) return spelled(text);
-	}
-	return null;
+const printsAsSpelled = (number: string): boolean => String(Number(number)) === number;
+
+/**
+ * How deep a number is still looked for. Nobody writes one this deep, and going on
+ * runs out of stack, which would stop the whole game being read.
+ */
+const DEEPEST = 200;
+
+/** What of a text read this way its values would not print. */
+function lostIn(value: unknown, depth = 0): Spelling | undefined {
+	if (isNumber(value)) return printsAsSpelled(value.slice(1)) ? undefined : value.slice(1);
+	if (typeof value !== 'object' || value === null || depth > DEEPEST) return undefined;
+	const parts = Object.entries(value).flatMap(([step, part]) => {
+		const lost = lostIn(part, depth + 1);
+		return lost === undefined ? [] : [[step, lost] as const];
+	});
+	return parts.length === 0 ? undefined : Object.fromEntries(parts);
 }
 
-/** A number's own characters, out of a text read this way, or null where it is none. */
-export function numberText(value: unknown): string | null {
-	return isNumber(value) ? value.slice(1) : null;
+/** What parsing a valid JSON text loses of its numbers, or undefined where it loses nothing, as with most files. */
+export function spellingOf(text: string): Spelling | undefined {
+	for (const { start, end } of numbersIn(text)) {
+		if (!printsAsSpelled(text.slice(start, end))) return lostIn(spelled(text));
+	}
+	return undefined;
+}
+
+/**
+ * A value as it was before a store of JSON held it, which has `null` for a number
+ * too large to be one, such as `1e999`. Its spelling says where one was.
+ */
+export function restored(value: unknown, spelling: Spelling | undefined): unknown {
+	if (value === null) return isNumberText(spelling) && !Number.isFinite(Number(spelling)) ? Number(spelling) : null;
+	if (typeof value !== 'object' || typeof spelling !== 'object') return value;
+	if (Array.isArray(value)) return value.map((one, at) => restored(one, spellingAt(spelling, at)));
+	return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, restored(one, spellingAt(spelling, key))]));
 }
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>

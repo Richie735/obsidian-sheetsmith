@@ -25,7 +25,7 @@ import {
 	replacementsOf,
 	tieOf,
 } from './compendium';
-import { numberText } from './json-spelling';
+import { spellingAt } from './json-splice';
 import { spellTypedEffect } from './modifier-cell';
 import { EntryModifier } from '../types';
 
@@ -569,5 +569,5 @@ it('reads a file with one text of millions of characters, and its numbers as the
 	const read = readBook(`{ "book": { "id": "b", "name": "B" }, "entries": [ { "id": "e", "text": "${long}", "n": 2.50 } ] }`, 'b.json');
 	if (!read.ok) throw new Error('not read');
 	expect(read.entries).toEqual([{ id: 'e', text: 'a\\"9.0 '.repeat(1_200_000), n: 2.5 }]);
-	expect(numberText((read.spelled?.[0] as { n: unknown }).n)).toBe('2.50');
+	expect(spellingAt(spellingAt(read.spelled, 0), 'n')).toBe('2.50');
 });
