@@ -1,6 +1,7 @@
 import { Plugin } from 'obsidian';
 import { closePopover } from './ui/popover';
 import { registerCommands } from './commands';
+import { CompendiumDrafts, deviceStorage } from './compendium-drafts';
 import { OwnBooks } from './compendium-own';
 import { CompendiumWriter } from './compendium-writer';
 import { Compendiums, registerCompendiumEvents } from './compendiums';
@@ -67,6 +68,8 @@ export default class SheetsmithPlugin extends Plugin {
 	});
 	/** Its one writer (`docs/features/compendium-entry-editor.md`). */
 	compendiumWriter = new CompendiumWriter(this.app, this.compendiums, this.ownBooks);
+	/** What is typed in its editor and not saved. One store, for every tab. */
+	compendiumDrafts = new CompendiumDrafts(deviceStorage(this.app));
 
 	async onload() {
 		await this.loadSettings();
@@ -105,6 +108,7 @@ export default class SheetsmithPlugin extends Plugin {
 		registerOpenAsSheetMenu(this);
 		registerLayoutFileEvents(this);
 		registerCompendiumEvents(this);
+		this.register(() => this.compendiumDrafts.flush());
 		registerConversionOffer(this);
 		// Last, and caught inside: the app throws where another plugin already
 		// holds the extension, and nothing above may be skipped because of it.

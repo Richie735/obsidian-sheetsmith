@@ -18,6 +18,7 @@
  */
 
 import type { App as ObsidianApp } from 'obsidian';
+import { CompendiumDrafts, deviceStorage } from '../compendium-drafts';
 import { OwnBooks } from '../compendium-own';
 import { CompendiumWriter } from '../compendium-writer';
 import { Compendiums } from '../compendiums';
@@ -49,6 +50,7 @@ export function fakePlugin(app: App): SheetsmithPlugin {
 		compendiums,
 		ownBooks,
 		compendiumWriter: new CompendiumWriter(real, compendiums, ownBooks),
+		compendiumDrafts: new CompendiumDrafts(deviceStorage(app)),
 		unsavedLayouts: new UnsavedLayouts(),
 		jsonLayouts: new Set<string>(),
 		async saveSettings() {},
