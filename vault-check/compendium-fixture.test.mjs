@@ -66,14 +66,14 @@ describe('writing the fixture', () => {
 	afterEach(() => rmSync(vault, { recursive: true, force: true }));
 
 	it('writes every file, then refuses to write over any of them', () => {
-		expect(writeFixture(vault)).toEqual(Object.keys(files));
+		expect(writeFixture(vault, files)).toEqual(Object.keys(files));
 		expect(readFileSync(join(vault, NOTE), 'utf8')).toBe(files[NOTE]);
-		expect(() => writeFixture(vault)).toThrow(NOTE);
+		expect(() => writeFixture(vault, files)).toThrow(NOTE);
 	});
 
 	it('writes none where one is taken', () => {
 		writeFixture(vault, { [LAYOUT]: 'mine' });
-		expect(() => writeFixture(vault)).toThrow('Nothing was written');
+		expect(() => writeFixture(vault, files)).toThrow('Nothing was written');
 		expect(readFileSync(join(vault, LAYOUT), 'utf8')).toBe('mine');
 		expect(() => readFileSync(join(vault, NOTE))).toThrow();
 	});

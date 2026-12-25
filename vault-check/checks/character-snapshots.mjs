@@ -458,7 +458,7 @@ async function typeLabel(ctx, label) {
 
 /** Wait for the take's notice, and the modal closed under it; returns its Open link. */
 async function tookNotice(ctx, label) {
-	const link = `[...document.querySelectorAll('.notice')].find((el) => el.textContent.startsWith(${JSON.stringify(`Snapshot "${label}" taken.`)}))?.querySelector('a.sheetsmith-notice-action')`;
+	const link = `[...document.querySelectorAll('.notice')].find((el) => el.textContent.startsWith(${JSON.stringify(`Snapshot "${label}" taken.`)}))?.querySelector('.sheetsmith-notice-action')`;
 	await until(() => ctx.evaluate(`${link} != null`), WRITE_BOUND_MS, `No notice said "${label}" was taken.`);
 	// **Pressed only once it has stopped moving.** A notice slides in from
 	// `translateX(350px)` and moves up as one above it goes, so a press at a

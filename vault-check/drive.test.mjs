@@ -4,9 +4,13 @@
  * emulated would.
  */
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearStage } from './drive.mjs';
+import { clearStage, waitForWrite, writtenOnce } from './drive.mjs';
 
 /** An app with `modals` open, each taking `escapes` presses, or only its close button where that is infinite. */
 function app({ modals = 0, escapes = 1, mobile = false, silent = 0, stuck = false } = {}) {
@@ -98,5 +102,38 @@ describe('clearing the screen after a failed check', () => {
 		const ctx = app({ modals: 1, silent: 5 });
 		expect(await clear(ctx)).toBeNull();
 		expect(ctx.state.modals).toBe(0);
+	});
+});
+
+describe('waiting for a write', () => {
+	let vault;
+	beforeEach(() => void (vault = mkdtempSync(join(tmpdir(), 'sheetsmith-drive-'))));
+	afterEach(() => rmSync(vault, { recursive: true }));
+
+	it('takes neither an emptied file nor one half written for what was written', async () => {
+		const put = (text) => writeFileSync(join(vault, 'note.md'), text);
+		put('before');
+		const written = waitForWrite({ vault }, 'note.md', Buffer.from('before'));
+		// As the app writes: emptied, then filled, with the machine busy in between.
+		for (const [after, text] of [[50, ''], [300, 'aft'], [350, 'after']]) setTimeout(() => put(text), after);
+		expect((await written).toString()).toBe('after');
+	});
+
+	it('says a file that stays empty was emptied, and one left alone was not written', async () => {
+		writeFileSync(join(vault, 'note.md'), '');
+		await expect(waitForWrite({ vault }, 'note.md', Buffer.from('before'), 200)).rejects.toThrow('note.md was emptied, and nothing was in it after 0.2s.');
+		writeFileSync(join(vault, 'note.md'), 'before');
+		await expect(waitForWrite({ vault }, 'note.md', Buffer.from('before'), 200)).rejects.toThrow('Nothing was written to note.md within 0.2s.');
+	});
+
+	it('takes no write for the one asked for where another follows it', async () => {
+		const put = (text) => writeFileSync(join(vault, 'note.md'), text);
+		for (const [texts, fails] of [[['right'], false], [['right', 'wrong'], true], [['wrong', 'right'], true]]) {
+			put('before');
+			for (const [at, text] of texts.entries()) setTimeout(() => put(text), 50 + at * 300);
+			const written = writtenOnce({ vault }, 'note.md', Buffer.from('before'), { after: 500 });
+			if (fails) await expect(written).rejects.toThrow('note.md was written again after the first time');
+			else expect((await written).toString()).toBe('right');
+		}
 	});
 });

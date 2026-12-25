@@ -45,6 +45,6 @@ export async function apply(ctx) {
 
 /** Press the latest **Undo** for real, and wait for the note to be back as the run found it. */
 export async function undo(ctx) {
-	await clickAt(ctx, `${UNDO}.at(-1)?.querySelector('a.sheetsmith-notice-action')`, 'Undo');
+	await clickAt(ctx, `${UNDO}.at(-1)?.querySelector('.sheetsmith-notice-action')`, 'Undo');
 	await until(() => noteBytes(ctx, ctx.note).equals(ctx.original), WRITE_BOUND_MS, 'Undo did not put the note back.');
 }

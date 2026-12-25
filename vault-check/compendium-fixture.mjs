@@ -27,7 +27,7 @@ export const FOLDER = 'Sheetsmith compendiums/Emberfall';
 export const CORE_RULES = `${FOLDER}/core-rules.json`;
 
 /** A record's block and text, as the note holds one. */
-const record = (name, lines, body) => `### ${name}\n\n\`\`\`sheet\n${lines.join('\n')}\n\`\`\`\n\n${body}\n`;
+export const record = (name, lines, body) => `### ${name}\n\n\`\`\`sheet\n${lines.join('\n')}\n\`\`\`\n\n${body}\n`;
 
 const EMBER = ['Level: 0', 'Casting time: 1 action', 'Range: Near'];
 
@@ -87,8 +87,8 @@ ${record(
 	'Warm light flares as a blow lands.\n\n*Ash, Tide*',
 )}`;
 
-/** Every fixture file by its vault path: the recipe's, in the order it lists them. */
-export function fixtureFiles() {
+/** The feature doc's own examples: the compendium's files as text, and the layout as data. */
+export function documented() {
 	const doc = readFileSync(join(REPOSITORY, 'docs', 'features', 'compendium.md'), 'utf8');
 	const blocks = [...doc.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map(([, text]) => text);
 	const files = blocks.filter((text) => /^\{\s*"(system|book)": \{/.test(text));
@@ -96,7 +96,13 @@ export function fixtureFiles() {
 	if (files.length !== 4 || example === undefined) {
 		throw new Error('docs/features/compendium.md does not hold the four files and the layout the fixture is built from.');
 	}
-	const layout = JSON.parse(example);
+	const [system, core, revised, table] = files;
+	return { system, core, revised, table, layout: JSON.parse(example) };
+}
+
+/** Every fixture file by its vault path: the recipe's, in the order it lists them. */
+export function fixtureFiles() {
+	const { system, core, revised, table, layout } = documented();
 	layout.name = 'Compendium variations';
 	layout.components.push({
 		id: 'loose_spells',
@@ -107,7 +113,6 @@ export function fixtureFiles() {
 		compendiumKind: 'spell',
 		fields: [{ key: 'Level', type: 'level', levels: ['Spark', 'First', 'Second'], from: 'level' }],
 	});
-	const [system, core, revised, table] = files;
 	return {
 		[`${FOLDER}/system.json`]: system,
 		[CORE_RULES]: core,
@@ -123,7 +128,7 @@ export function fixtureFiles() {
 export const taken = (vault, files) => Object.keys(files).filter((path) => existsSync(join(vault, path)));
 
 /** Write every file, or throw having written none. */
-export function writeFixture(vault, files = fixtureFiles()) {
+export function writeFixture(vault, files) {
 	const found = taken(vault, files);
 	if (found.length > 0) throw new Error(`Nothing was written, since these are already in the vault:\n  ${found.join('\n  ')}`);
 	for (const [path, text] of Object.entries(files)) {
@@ -133,7 +138,8 @@ export function writeFixture(vault, files = fixtureFiles()) {
 	return Object.keys(files);
 }
 
-function main() {
+/** Write a fixture into the vault `SHEETSMITH_TEST_VAULT` names, or say why not. Its exit code. */
+export function buildFixture(files) {
 	const vault = process.env.SHEETSMITH_TEST_VAULT;
 	const problem =
 		vault === undefined || vault === ''
@@ -144,7 +150,7 @@ function main() {
 		return 2;
 	}
 	try {
-		for (const path of writeFixture(vault)) process.stdout.write(`wrote ${path}\n`);
+		for (const path of writeFixture(vault, files)) process.stdout.write(`wrote ${path}\n`);
 		return 0;
 	} catch (error) {
 		process.stdout.write(`REFUSED ${error.message}\n`);
@@ -152,6 +158,7 @@ function main() {
 	}
 }
 
-if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	process.exitCode = main();
-}
+/** Whether a module is the command being run. */
+export const isCommand = (url) => process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(url);
+
+if (isCommand(import.meta.url)) process.exitCode = buildFixture(fixtureFiles());
