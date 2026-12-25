@@ -10,10 +10,11 @@
  * run first and the class's own handler finds the flag already saying which of
  * the two it is. Typing arms; focus and blur disarm.
  *
- * **Two consumers, one extraction, on the one-step tier** (`docs/PATTERNS.md`
- * §1): the formula inputs in the layout editor and a Record set's group name on
- * the sheet each carried this wiring, and the whole of the risk is the
- * ordering, which a comment in each cannot hold. What stays with each caller is
+ * **Three consumers, one extraction, on the one-step tier** (`docs/PATTERNS.md`
+ * §1): the formula inputs in the layout editor, a Record set's group name on the
+ * sheet and a modifier's fields in the compendium editor each need this wiring,
+ * and the whole of the risk is the ordering, which a comment in each cannot
+ * hold. What stays with each caller is
  * what differs — the formula field's accept splices text and dispatches an
  * `input`, so it passes `suspended` to keep that dispatch from re-arming; a
  * group name's accept replaces the whole value and has nothing to suspend.
@@ -37,7 +38,7 @@ export interface Armed {
  * write is not read as the reader asking for a list.
  */
 export function armOnTyping(
-	input: HTMLInputElement,
+	input: HTMLElement,
 	state: Armed,
 	suspended: () => boolean = () => false,
 ): (suggest: { close(): void }) => void {
