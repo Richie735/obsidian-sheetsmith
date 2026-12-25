@@ -46,8 +46,11 @@ import {
 import { valueText } from './parse/entry-template';
 import { series } from './parse/spelled';
 import { CompendiumKind, EntryValue, PickedEntry, PickedRecord, PickRequest, PickSource } from './types';
+import type { EditorTarget } from './editor/compendium-editor';
+import { TEXT } from './en';
+import { ConfirmModal } from './ui/confirm-modal';
 import { drawEntryCheck } from './ui/entry-check';
-import { countOf, pluralInSentence } from './ui/noun-in-sentence';
+import { countOf, nounInSentence, pluralInSentence } from './ui/noun-in-sentence';
 
 /** How long a run of drawing may hold the screen before it lets a frame through. */
 const YIELD_AFTER = 16;
@@ -65,7 +68,12 @@ export interface PickerOptions {
 	folder: string;
 	/** Read the system, or null where the folder holds none with that id. */
 	open: () => Promise<CompendiumSystem | null>;
+	/** Open the compendium editor on an entry or a new one, where whoever opened this can. */
+	edit?: (target: PickerEdit) => void;
 }
+
+/** What the picker asks the editor for: an entry, or a new one of the kind. */
+export type PickerEdit = Omit<EditorTarget, 'game'>;
 
 /** An entry as a component is handed it, its modifiers in the layout's names. */
 export function pickedEntry(
@@ -266,6 +274,7 @@ export class CompendiumPicker extends Modal {
 		const entries = system.entries.filter((entry) => entry.kind === kind.id).sort(byNameThenBook);
 		if (entries.length === 0) {
 			this.refuse(`${system.name} has no ${this.plural} yet.`, system);
+			this.drawWrite(this.contentEl, kind);
 			return;
 		}
 		this.index(system, kind, entries);
@@ -400,6 +409,7 @@ export class CompendiumPicker extends Modal {
 			this.drawPage();
 			if (next !== undefined) this.rows.get(next.key)?.box.focus();
 		});
+		if (this.source !== null) this.drawWrite(foot, this.source.kind);
 
 		const bar = this.contentEl.createDiv('sheetsmith-compendium-picker-bar');
 		this.chosenCount = bar.createSpan('sheetsmith-compendium-picker-chosen');
@@ -407,6 +417,41 @@ export class CompendiumPicker extends Modal {
 		this.addButton.addEventListener('click', () => this.add());
 		this.live = bar.createDiv({ cls: 'sheetsmith-sr-only', attr: { 'aria-live': 'polite' } });
 		this.paintBar();
+	}
+
+	/** **Write a new spell**, under the list whether or not anything is in it. */
+	private drawWrite(into: HTMLElement, kind: CompendiumKind): void {
+		if (this.options.edit === undefined) return;
+		into
+			.createEl('button', {
+				cls: 'sheetsmith-compendium-picker-write',
+				text: `Write a new ${nounInSentence(kind.name)}`,
+			})
+			.addEventListener('click', () => {
+				// What was looked for and is not there is what is about to be written.
+				const name = this.shown.length === 0 ? this.search.value.trim() : '';
+				this.leaveFor({ write: { kind: kind.id, name } });
+			});
+	}
+
+	/** Close, then open the editor: this would lie over its tab. Asks first where a choice would be lost. */
+	private leaveFor(target: PickerEdit): void {
+		const { edit, request } = this.options;
+		if (edit === undefined) return;
+		const go = (): void => {
+			this.close();
+			edit(target);
+		};
+		const { size } = this.chosen;
+		if (size === 0) {
+			go();
+			return;
+		}
+		const lost =
+			size === 1
+				? `The ${nounInSentence(request.noun)} you chose is not added.`
+				: `The ${countOf(size, request.noun)} you chose are not added.`;
+		new ConfirmModal(this.app, `Open the compendium editor? ${lost}`, 'Open editor', go).open();
 	}
 
 	private drawSwitch(
@@ -704,6 +749,12 @@ export class CompendiumPicker extends Modal {
 			}
 		}
 		if (record.body !== '') this.drawProse(el, record.body, owner, pressed);
+		if (this.options.edit !== undefined) {
+			el.createEl('button', { cls: 'sheetsmith-compendium-picker-edit', text: TEXT.openInCompendiumEditor }).addEventListener(
+				'click',
+				() => this.leaveFor({ entry: one.entry.tie }),
+			);
+		}
 		if (pressed) this.showPreview();
 	}
 

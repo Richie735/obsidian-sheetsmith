@@ -38,6 +38,7 @@ import { modifierTargetSource } from '../formula/modifier-targets';
 import { FormulaEnv } from '../formula/resolve';
 import { compendiumNames, compendiumSystem, Layout, serialiseLayout } from '../parse/layout';
 import {
+	CompendiumContext,
 	ComponentConfig,
 	ComponentDefinition,
 	LinkContext,
@@ -69,6 +70,7 @@ import { sheetTrial } from './sheet-trial';
 import { FunctionLibrary } from '../formula/expression';
 import { SheetCompare } from './compare-session';
 import { compendiumContext, PickRefusal } from './compendium-context';
+import { openCompendiumEditor } from './compendium-editor-view';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 /**
@@ -785,17 +787,29 @@ export class SheetView extends TextFileView {
 		// compendium folder (`docs/features/compendium.md`, **Q5**).
 		const system = compendiumSystem(layout);
 		const file = this.file;
-		const compendium =
-			system === ''
-				? undefined
-				: compendiumContext({
-						app: this.app,
-						compendiums: this.plugin.compendiums,
-						system,
-						names: compendiumNames(layout),
-						refusal: () => this.pickRefusal(file, note.layoutName, layout),
-						trial: (id) => sheetTrial(drawn, id),
-					});
+		// By component, since the editor's way back lands on the button its picker
+		// was opened from.
+		const compendiumFor = (id: string): { compendium?: CompendiumContext } => {
+			if (system === '') return {};
+			return {
+				compendium: compendiumContext({
+					app: this.app,
+					compendiums: this.plugin.compendiums,
+					system,
+					names: compendiumNames(layout),
+					refusal: () => this.pickRefusal(file, note.layoutName, layout),
+					trial: (record) => sheetTrial(drawn, record),
+					edit: (target) => {
+						if (file === null) return;
+						void openCompendiumEditor(
+							this.plugin,
+							{ ...target, game: system },
+							{ note: file.path, component: id, leaf: this.leaf },
+						);
+					},
+				}),
+			};
+		};
 
 		// What a formula field on the sheet may name, built once per render by the
 		// assembly the layout editor uses, and read only when a popup answers.
@@ -820,7 +834,7 @@ export class SheetView extends TextFileView {
 					walk.map((entry) => entry.config.id),
 				),
 				onChange: (edited: unknown) => this.applyEdit(component, config, edited),
-				...(compendium === undefined ? {} : { compendium }),
+				...compendiumFor(config.id),
 				resource: (target) => this.resourceUrl(target),
 				suggestFile: (input, commit) => {
 					this.fileSuggests.push(
