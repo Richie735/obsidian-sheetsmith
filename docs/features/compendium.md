@@ -457,7 +457,8 @@ The rules of the format:
   line break would push the rest of the name into the text, and a blank `###` is no
   heading, so that record would vanish.
 - **Undeclared fields are kept and reported.** They stay in the file, which nothing
-  in this run writes, and the preview does not show them.
+  in this run writes, and the preview does not show them. The editor for entries keeps
+  them too (`docs/features/compendium-entry-editor.md`).
 
 **A problem stays as small as it can.** Each reads as the file, then the entry, then
 the fix:
@@ -1146,7 +1147,8 @@ In the settings tab, a row after **Character folder**:
   while what it says is reported. `names` that holds anything but strings is reported.
 - **Older versions of the plugin** keep the layout's keys, which they carry verbatim,
   and keep the tie, which is undeclared to them.
-- **The plugin never writes a compendium file in this run.**
+- **The plugin never writes a compendium file in this run.** Run 2 does, within limits
+  (`docs/features/compendium-entry-editor.md`).
 
 ## Acceptance criteria
 
@@ -1461,8 +1463,9 @@ Before these, one fix of its own: `fix: Stop a Pool's window listeners outliving
 
 ## Deliberately not doing
 
-**Later runs, by the brief:** an editor for entries (run 2), importing a file from
-elsewhere (run 3), and an SRD compendium with starters that use one (run 4).
+**Later runs, by the brief:** an editor for entries (run 2,
+`docs/features/compendium-entry-editor.md`), importing a file from elsewhere (run 3), and
+an SRD compendium with starters that use one (run 4).
 
 **Later, with no run yet, by the brief:** refreshing a picked record on request, saving a
 typed record as an entry, entries that bring other entries, questions while picking,

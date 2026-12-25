@@ -296,9 +296,25 @@ src/
                    by two callers in two folders
   compendiums.ts   the compendium folder: which systems it holds, each read when
                    asked for, kept while it is current and re-read as its
-                   files change. The only module that reads one of its files
+                   files change. The only module that reads one of its files,
+                   but for the writer below
+  compendium-list.ts
+                   the rule a search of entries follows, shared by the picker
+                   and the compendium editor
+  compendium-prose.ts
+                   an entry's text drawn by the app with its links inert,
+                   shared by the same two
   compendium-picker.ts
                    the modal a player picks compendium entries from
+  compendium-own.ts
+                   which books the user said are theirs, and which button
+                   leads where a book is not
+  compendium-writer.ts
+                   every write into the compendium folder. It reads the file
+                   it is about to change, by its bytes
+  compendium-drafts.ts
+                   compendium text not saved yet and entries deleted lately,
+                   kept on the device and outside the vault
   characters.ts    creating a character note: its path, its bytes, and the
                    gesture that opens it
   component-rename-migration.ts
@@ -905,6 +921,19 @@ compare draw and disconnects it wherever it disconnects `headlineFit`. **Two
 jobs keep two observers rather than one shared**: each callback knows its own
 targets, and neither learns the other exists. A third watcher needs its own
 argument of this kind, not this one's.
+
+**The compendium editor's tab owns one**, `editor/covered-top.ts` [checked:
+`covered-top.test.ts`]. Its two halves scroll, and what sticks to the top of
+each hides a control focused behind it unless the scroller is told how much is
+covered. **No fixed number is right**: the entry form's head takes a line more
+while a question waits and is twice as tall at a large text size, and a font or
+a width change moves it with nothing drawn. It is the editor's and not the
+view's because the editor is what draws both halves and closes them, as
+`layout-editor.ts` is to its own pane. **One for both rows**: they ask one question,
+so whoever draws a row names it and gets no observer of its own. The callback
+writes one custom property that only scroll margin and padding read, which
+resizes neither row, so it cannot loop. It is disconnected when the editor
+is destroyed.
 
 ### The paint closure
 
