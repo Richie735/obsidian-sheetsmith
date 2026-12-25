@@ -23,7 +23,9 @@
  * under a finger, and what is written is what the preview showed.
  */
 
-import { App, Component, MarkdownRenderer, Modal, setIcon } from 'obsidian';
+import { App, Component, Modal, setIcon } from 'obsidian';
+import { answersSearch, folded, PAGE, problemsSummary, searchWords } from './compendium-list';
+import { drawInertProse } from './compendium-prose';
 import { messageOf } from './error-message';
 import { translateChange } from './formula/translate-names';
 import {
@@ -44,10 +46,8 @@ import {
 import { valueText } from './parse/entry-template';
 import { series } from './parse/spelled';
 import { CompendiumKind, EntryValue, PickedEntry, PickedRecord, PickRequest, PickSource } from './types';
+import { drawEntryCheck } from './ui/entry-check';
 import { countOf, pluralInSentence } from './ui/noun-in-sentence';
-
-/** How many rows are drawn at first, and how many **Show more** adds. */
-const PAGE = 100;
 
 /** How long a run of drawing may hold the screen before it lets a frame through. */
 const YIELD_AFTER = 16;
@@ -125,21 +125,9 @@ interface Mark {
 /** What a row shows of a value that is a number and nothing else. */
 const BARE_NUMBER = /^-?\d+(?:\.\d+)?$/;
 
-/** A name with its case and accents folded, so neither decides a match. */
-function folded(text: string): string {
-	return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-}
-
 /** A name as it is compared with a record's: its case and how it is encoded aside. Both were trimmed when read. */
 function sameName(text: string): string {
 	return text.normalize().toLowerCase();
-}
-
-/** A checkbox in a label of its own, so the whole label is what a finger presses. */
-function checkIn(into: HTMLElement, className: string): { el: HTMLElement; box: HTMLInputElement } {
-	const el = into.createEl('label', { cls: 'sheetsmith-entry-check' });
-	el.addClass(className);
-	return { el, box: el.createEl('input', { type: 'checkbox' }) };
 }
 
 /** An icon and its words, one line of a row. */
@@ -426,7 +414,7 @@ export class CompendiumPicker extends Modal {
 		text: string,
 		set: (on: boolean) => void,
 	): { el: HTMLElement; box: HTMLInputElement } {
-		const { el, box } = checkIn(into, 'sheetsmith-compendium-picker-switch');
+		const { el, box } = drawEntryCheck(into, 'sheetsmith-compendium-picker-switch');
 		el.createSpan({ text });
 		box.addEventListener('change', () => {
 			set(box.checked);
@@ -440,7 +428,7 @@ export class CompendiumPicker extends Modal {
 	private drawProblems(into: HTMLElement, { problems }: CompendiumSystem): void {
 		if (problems.length === 0) return;
 		const details = into.createEl('details', 'sheetsmith-compendium-picker-problems');
-		details.createEl('summary', { text: `${countOf(problems.length, 'problem')} in this compendium` });
+		details.createEl('summary', { text: problemsSummary(problems.length) });
 		const list = details.createEl('ul');
 		for (const problem of problems) list.createEl('li', { text: problemText(problem) });
 	}
@@ -461,12 +449,12 @@ export class CompendiumPicker extends Modal {
 	/** Work out which entries are left, and draw the first page of them. */
 	private refilter(): void {
 		if (this.system === null) return;
-		const asked = folded(this.search.value).split(/\s+/).filter((one) => one !== '');
+		const asked = searchWords(this.search.value);
 		this.shown = this.listed.filter(
 			(one) =>
 				// What was chosen stays findable, so **Chosen only** shows a replaced one too.
 				(this.chosenOnly ? this.chosen.has(one.key) : this.showReplaced || !one.replaced) &&
-				asked.every((part) => one.name.includes(part)) &&
+				answersSearch(one.name, asked) &&
 				this.filters.every(({ chosen }, at) => chosen === '' || (one.facets[at] ?? []).includes(chosen)),
 		);
 		this.reopen = this.preview?.key ?? this.reopen;
@@ -543,7 +531,7 @@ export class CompendiumPicker extends Modal {
 		el.toggleClass('sheetsmith-compendium-picker-here', this.isHere(one));
 		el.toggleClass('sheetsmith-compendium-picker-ticked', this.chosen.has(one.key));
 		const line = el.createDiv('sheetsmith-compendium-picker-line');
-		const { box } = checkIn(line, 'sheetsmith-compendium-picker-check');
+		const { box } = drawEntryCheck(line, 'sheetsmith-compendium-picker-check');
 		box.checked = this.chosen.has(one.key);
 		// The book with the name, since two entries may share one.
 		box.setAttribute('aria-labelledby', `${id}-name ${id}-detail`);
@@ -722,16 +710,10 @@ export class CompendiumPicker extends Modal {
 	/** The record's text as the app draws markdown, or as written where it cannot. */
 	private drawProse(into: HTMLElement, body: string, owner: Component, pressed: boolean): void {
 		const prose = into.createDiv('sheetsmith-compendium-picker-prose');
-		// A link would leave the picker, and everything chosen with it.
-		prose.addEventListener('click', (event) => {
-			if ((event.target as HTMLElement).closest('a.internal-link') !== null) event.preventDefault();
-		});
-		MarkdownRenderer.render(this.app, body, prose, '', owner)
-			.catch(() => prose.setText(body))
+		void drawInertProse(this.app, body, prose, owner).then(() => {
 			// Drawn after the press was answered, and usually most of its height.
-			.finally(() => {
-				if (pressed && this.preview?.owner === owner) this.showPreview();
-			});
+			if (pressed && this.preview?.owner === owner) this.showPreview();
+		});
 	}
 
 	private closePreview(): void {

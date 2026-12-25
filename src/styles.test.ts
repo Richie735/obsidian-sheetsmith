@@ -2495,8 +2495,8 @@ describe('the flag rule\'s scope names every bare checkbox there is', () => {
 	 *
 	 * The claim holds because `checkField` in `editor/list-fields.ts` is the
 	 * layout editor's sole factory — its own header records that a fourth copy of
-	 * the pattern is what earned it a function (PATTERNS §1) — and `checkIn` in
-	 * `compendium-picker.ts` is the picker's, and each stamps the label before it
+	 * the pattern is what earned it a function (PATTERNS §1) — and `drawEntryCheck`
+	 * in `ui/entry-check.ts` is everything else's, and each stamps the label before it
 	 * makes the input. So the scope tracks the factories rather than happening to
 	 * name the one class that exists today.
 	 *
