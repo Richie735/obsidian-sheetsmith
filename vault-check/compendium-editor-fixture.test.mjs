@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseLayout } from '../src/parse/layout';
 import { systemOf } from '../src/test/compendium-example';
-import { FOLDER, fixtureFiles, LATIN, LAYOUT, MARKED, MORE, MY_TABLE, NOTE, OWN, SYSTEM } from './compendium-editor-fixture.mjs';
+import { FOLDER, fixtureFiles, LATIN, LAYOUT, MADE, MARKED, MORE, MY_TABLE, NOTE, OWN, SYSTEM } from './compendium-editor-fixture.mjs';
 
 const files = fixtureFiles();
 /** What the app hands over: its bytes as UTF-8, whatever they are, less a byte order mark. */
@@ -44,9 +44,17 @@ describe('the compendium editor fixture', () => {
 		expect([...Buffer.from(files[MARKED]).subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 	});
 
+	it('leaves the game a check makes to that check', () => {
+		expect(Object.keys(files).filter((path) => path.startsWith(MADE.folder))).toEqual([]);
+		const spells = parseLayout(files[LAYOUT]).components.find(({ type, compendiumKind }) => type === 'record-set' && compendiumKind === 'spell');
+		expect(spells?.fields.some(({ key }) => key === 'Range')).toBe(true);
+	});
+
 	it('has a layout for its game, named by the note', () => {
 		const layout = parseLayout(files[LAYOUT]);
 		expect(layout.compendium.system).toBe(SYSTEM);
+		// The check of a new game puts that game's id in its place.
+		expect(files[LAYOUT].split(`"system": "${SYSTEM}"`)).toHaveLength(2);
 		expect(files[NOTE].startsWith(`---\nsheet-layout: ${layout.name}\n---\n`)).toBe(true);
 	});
 });
