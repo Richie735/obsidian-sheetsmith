@@ -662,7 +662,8 @@ after the last key, and at once when the tab closes or the app goes to the backg
 - **When:** the view's `visibilitychange` and `pagehide`, and its own close. The workspace's
   `quit` event is not relied on: `obsidian.d.ts` says it is "Not guaranteed to actually run".
 - **What it holds:** the game, the book, the id, what was typed, and what the entry said when
-  it was opened. So on the way back Q8 applies: if the entry changed meanwhile, it asks.
+  it was opened, with the characters of each number that would print differently, such as `2.50`. So on
+  the way back Q8 applies: if the entry changed meanwhile, it asks.
   **Nothing typed is ever dropped because a file changed**, unlike a layout's draft.
 - **A new entry has no id yet**, so its draft gets a random tag when the first letter is typed. The
   tag is kept inside the draft, stays on the device and is never written to a file. Each press of
@@ -731,6 +732,12 @@ copy.
 the entry's own characters, and inside it the member that changed, and replaces only those.
 An entry with one field changed keeps its other fields' exact spelling, `2.0` included.
 
+**What has to be written whole keeps its numbers' characters too**: a version of an entry, an entry or a
+kind saved or put back where its file or its list is gone, and a modifier brought back after its removal
+was saved. Beside each value read from a file goes how its numbers were spelled, only for those the value
+would print differently. It says how a number is written and never which: where the two disagree, the
+value is written.
+
 **This was prototyped** outside the repository, over the three example books of `compendium.md` as
 they are, with Windows line endings, tabs, four spaces, on one line, with trailing blank space, and
 with no last line break. In 231 cases, each entry was renamed, given a new key and deleted.
@@ -746,7 +753,7 @@ changing the last of 5,000 entries took about 20 ms.
 | A field nobody changed in the form | Not written, even where the control shows it differently, such as `\r\n` in a text |
 | Two entries with one id | The first is changed, as it is the one the reader uses. The second is reported |
 | One key twice in an entry | The last is changed, since `JSON.parse` uses that one. Emptying the field removes both, or the first would come back |
-| A number the change does not touch, `2.0` or one of twenty digits | Kept as it is spelled, wherever its item in a list goes, but for the limits on a modifier's below. Any other save that would print one again is refused, since parsing the result cannot show that |
+| A number the change does not touch, `2.0` or one of twenty digits | Kept as it is spelled, wherever its item in a list goes and in a copy of its entry too, but for the limits on a modifier's below. Any other save that would print one again is refused, since parsing the result cannot show that |
 | Windows line endings, tabs, one long line, trailing space | Kept, and new text follows the file |
 | A byte order mark at the start | Kept, and the file is written. Obsidian hides the mark when run 1 reads the file, so such a book is already listed and nothing is wrong with it |
 | Not saved as UTF-8 | **Refused.** Such a file reads with `�` for each lost letter and still parses, so writing it back would destroy them all. The prototype showed it |
@@ -770,14 +777,15 @@ by the keys no field shows.
   nothing typed is lost.
 - **Of two that read the same and differ only in spacing or in the order of their keys**, the one that
   stays may be the other.
-- **A modifier the file no longer has is written from its value**, such as one put back by **Undo** after
-  its removal was saved, so a number of more than about 16 digits in an unknown key is rounded there.
+- **Text kept on the device before a number's characters were kept with it** has only the values. What the
+  file no longer has is written from those, so `2.50` becomes `2.5`, a number of more than about 16 digits
+  is rounded, and one too large to be a number, such as `1e999`, becomes `null`. What the file still has
+  keeps its characters, but for a modifier with a `1e999` in it where one was typed in: the form then says
+  the entry changed in its file, and **Save my changes** writes that whole modifier from its values.
+- **A number more than 200 lists or objects deep** is written from its value where its thing is written whole.
 - **Of two that read exactly the same and differ only in how a number no field shows is spelled**, where
   one is removed in the form and the other is changed outside before Save, the save goes through once its
   question is answered with **Save my changes**, and the one kept takes the removed one's number.
-- **A number too large to be one, such as `1e999`, in a key of a modifier that no field shows** becomes
-  `null` where a modifier was typed in and the app restarts before Save, since a stored draft cannot hold
-  it: the form then says the entry changed in its file, and **Save my changes** writes the `null`.
 
 `pathOffset` in `parse/json-position.ts` finds the *first* of two equal keys, so it cannot
 be used here as it is.
@@ -843,8 +851,8 @@ entry's text is then still kept on the device, but the file may not be.
 
 | Module | Job |
 | --- | --- |
-| `src/parse/json-splice.ts` | Find, replace, add and remove one member or element in JSON text. Pure |
-| `src/parse/json-spelling.ts` | How a JSON text spells its numbers, and whether a change kept that. Pure |
+| `src/parse/json-splice.ts` | Find, replace, add and remove one member or element in JSON text, each number in the characters it is given with. Pure |
+| `src/parse/json-spelling.ts` | How a JSON text spells its numbers, which of those a value would not print, and whether a change kept them. Pure |
 | `src/parse/compendium-origins.ts` | Which modifier of a file each modifier of a save is. Pure |
 | `src/parse/compendium-edit.ts` | A change to one game, kind or entry, as new file text or the reason there is none. Pure |
 | `src/parse/compendium-id.ts` | An id from a name. Pure |
@@ -1078,7 +1086,12 @@ large landing, because the writer, the drafts and Q8 are in it whole. It was not
 - [x] **[2]** `compendium-edit-random.test.ts`: random changes to a kind's fields and to modifiers keep
       every number nobody changed as it was spelled. Of modifiers removed, retyped, added and replaced by
       **Use these**, each keeps its own characters by the row it was read from, or the save is refused, in
-      a file nobody else changed.
+      a file nobody else changed. A version, an entry or a kind put back where its file or list is gone, and
+      a modifier brought back, keep every number too.
+- [x] **[2]** `compendium-numbers.test.ts`: `2.50`, `1.0`, `1e3` and one of twenty digits, in a field, in a
+      key no field shows and in a modifier, keep their characters through **Make my version**, **Undo**,
+      **Put back**, **Save it again**, **Use this** and **Use these**, also after a restart. Text stored
+      without those characters still opens, saves and goes back.
 - [x] **[2]** `compendium-kind-form.test.ts`: in a game that is not marked, an existing kind and a new
       one each name the file before Save, with **This game is mine** beside it. On yes nothing typed is
       lost, the page names `system.json`, Save writes there and the book keeps its bytes. Where one of the
