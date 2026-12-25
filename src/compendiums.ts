@@ -68,6 +68,8 @@ export class Compendiums {
 	/** The entry files of the one system kept, by path. */
 	private books = new Map<string, Kept<BookFile>>();
 	private held: (OpenSystem & { stamp: number }) | null = null;
+	/** Whether a book that declares kinds changed since the held system was read. */
+	private kindsMoved = false;
 	/** Moves with every event under the folder and with the folder itself, so a read knows what overtook it. */
 	private stamp = 0;
 	private queue: Promise<unknown> = Promise.resolve();
@@ -107,10 +109,11 @@ export class Compendiums {
 
 	/**
 	 * Whether a system's kinds are still the ones last read: false from the moment
-	 * its `system.json` changes until something asks for the system again.
+	 * its `system.json` changes, or a book of it that declares any, until something
+	 * asks for the system again.
 	 */
 	holdsKinds(folder: string): boolean {
-		return this.declarations.has(`${folder}/${SYSTEM_FILE}`);
+		return this.declarations.has(`${folder}/${SYSTEM_FILE}`) && !this.kindsMoved;
 	}
 
 	/** Hear that something under the folder changed. Returns the way to stop. */
@@ -131,6 +134,8 @@ export class Compendiums {
 		if (inside.length === 0) return;
 		for (const path of inside) {
 			this.declarations.delete(path);
+			const book = this.books.get(path)?.read;
+			if (book?.ok === true && book.declared.length > 0) this.kindsMoved = true;
 			this.books.delete(path);
 		}
 		this.stamp += 1;
@@ -246,6 +251,8 @@ export class Compendiums {
 		const own = `${folder}/${SYSTEM_FILE}`;
 		const files = this.files(folder).filter((file) => file.path !== own);
 		const books: BookFile[] = [];
+		// From before they are read, so one that changes meanwhile is heard.
+		this.kindsMoved = false;
 		let since = Date.now();
 		for (const file of files) {
 			const inside = file.path.slice(folder.length + 1);

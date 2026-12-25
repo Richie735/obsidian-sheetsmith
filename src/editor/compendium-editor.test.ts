@@ -678,7 +678,7 @@ describe('changing under the form', () => {
 		expect((await bookIn(tab, MINE)).entries[0]?.fields).toMatchObject({ range: '45 paces' });
 	});
 
-	const LEFT_OUT = '"salt-oath" is in homebrew/my-table.json, but the game leaves it out. Give it a name, and a kind that system.json declares, in a text editor.';
+	const LEFT_OUT = '"salt-oath" is in homebrew/my-table.json, but the game leaves it out. Give it a name, and a kind the game has, in a text editor.';
 
 	it('keeps an entry whose kind was mistyped in the file, and never says it is gone', async () => {
 		for (const typed of [false, true]) {
@@ -708,7 +708,7 @@ describe('changing under the form', () => {
 			await tab.app.vault.modify(tab.file('system.json'), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds }));
 			await settled();
 			expect(tab.page().textContent).toContain(
-				`${typed ? 'Not saved. ' : ''}Emberfall has no kind called "knack" any more. Put it back in system.json, then try again.`,
+				`${typed ? 'Not saved. ' : ''}Emberfall has no kind called "knack" any more. Put it back in system.json or in a book, then try again.`,
 			);
 			expect(tab.page().textContent).not.toContain('no longer in');
 			expect(tab.control('name').value).toBe('Salt oath');

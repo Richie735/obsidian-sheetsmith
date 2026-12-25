@@ -300,7 +300,7 @@ describe('a file changed since it was read', () => {
 			const gone = await saveWith(when, without((kinds) => kinds.filter(({ id }) => id !== 'spell')));
 			expect(gone.outcome).toEqual({
 				state: 'refused',
-				said: 'Emberfall has no kind called "spell" any more. Put it back in system.json, then try again.',
+				said: 'Emberfall has no kind called "spell" any more. Put it back in system.json or in a book, then try again.',
 			});
 			const field = await saveWith(
 				when,
@@ -452,7 +452,7 @@ describe('an entry the game leaves out', () => {
 		at.writes.length = 0;
 		const refused = {
 			state: 'refused',
-			said: '"long-tide-step" is in homebrew/my-table.json, but the game leaves it out. Give it a name, and a kind that system.json declares, in a text editor.',
+			said: '"long-tide-step" is in homebrew/my-table.json, but the game leaves it out. Give it a name, and a kind the game has, in a text editor.',
 		};
 		expect(await at.writer.save(asked)).toEqual(refused);
 		expect(await at.writer.save({ ...asked, again: true })).toEqual(refused);

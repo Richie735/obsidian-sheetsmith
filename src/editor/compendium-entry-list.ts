@@ -186,7 +186,7 @@ export class EntryList {
 		if (drafts.length === 0 && lost === 0) return;
 		into.createEl('h4', { text: 'Not saved', attr: { id: `${this.id}-unsaved` } });
 		if (lost > 0) {
-			into.createEl('p', { text: `${lost === 1 ? '1 unsaved entry' : `${lost} unsaved entries`} could not be read. What is there is left on this device.` });
+			into.createEl('p', { text: `${lost === 1 ? '1 unsaved text' : `${lost} unsaved texts`} could not be read. What is there is left on this device.` });
 		}
 		const list = into.createEl('ul', { cls: 'sheetsmith-compendium-editor-rows', attr: { 'aria-labelledby': `${this.id}-unsaved` } });
 		for (const draft of drafts) {

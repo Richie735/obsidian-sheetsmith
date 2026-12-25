@@ -5,8 +5,8 @@
  *
  * **Two steps, because one is cached and the other is not.** `readBook` depends
  * on the file's text alone, so a file that did not change is never parsed twice;
- * `assembleSystem` checks every entry against the kinds `system.json` declares
- * and works out what replaces what, which any one file changing can alter.
+ * `assembleSystem` puts together the kinds `system.json` and the books declare,
+ * checks every entry against them and works out what replaces what, which any one file changing can alter.
  *
  * **A problem stays as small as it can**: a broken file loses that file, a
  * broken entry that entry, a wrong value that value. Every loss is a
@@ -40,11 +40,28 @@ export const SYSTEM_FILE = 'system.json';
 
 export const KIND_FIELD_TYPES = ['text', 'number', 'toggle', 'list', 'prose'] as const satisfies readonly KindFieldType[];
 
-/** What `system.json` declares. */
+/** What `system.json` declares, or, in a system read whole, that and what its books add. */
 export interface SystemDeclaration {
 	id: string;
 	name: string;
 	kinds: readonly CompendiumKind[];
+	/** What each file says of a kind, in the order they are read. `kinds` is what they come to. */
+	declared: readonly KindPlace[];
+}
+
+/** One kind as one file declares it, which may be all of it or a part. */
+export interface KindPlace {
+	/** The file, by its path inside the system's folder. */
+	file: string;
+	/** Its book's id, or null for `system.json`. */
+	book: string | null;
+	id: string;
+	/** Nothing where this file gives it none. */
+	name: string;
+	/** Those that can be used. */
+	fields: readonly KindField[];
+	/** The kind as parsed, with everything in it that no form shows. */
+	raw: Readonly<Record<string, unknown>>;
 }
 
 /** One fault, as small as it could be kept. */
@@ -194,7 +211,7 @@ export function missingKind(system: Pick<SystemDeclaration, 'name'>, kind: strin
 
 /** Why an entry cannot be saved: the kind it is of was taken out of the system. */
 export function kindGone(system: Pick<SystemDeclaration, 'name'>, kind: string): string {
-	return `${system.name} has no kind called "${kind}" any more. Put it back in ${SYSTEM_FILE}, then try again.`;
+	return `${system.name} has no kind called "${kind}" any more. Put it back in ${SYSTEM_FILE} or in a book, then try again.`;
 }
 
 /**
@@ -202,7 +219,7 @@ export function kindGone(system: Pick<SystemDeclaration, 'name'>, kind: string):
  * of one is `entryIndex`'s, and the id is not in question, being what found it.
  */
 export function leftOut(file: string, id: string): string {
-	return `"${id}" is in ${file}, but the game leaves it out. Give it a name, and a kind that ${SYSTEM_FILE} declares, in a text editor.`;
+	return `"${id}" is in ${file}, but the game leaves it out. Give it a name, and a kind the game has, in a text editor.`;
 }
 
 /** The file holding an entry the reader left out, or null where no file of its book has the id. */
@@ -282,8 +299,8 @@ export function readSystem(text: string, file: string): SystemRead {
 	const refuse = (said: string): SystemRead => ({ ok: false, problem: { file, said } });
 	const root = readObject(text);
 	if (typeof root === 'string') return refuse(root);
-	const declared = fieldsOf(root.get('system'));
-	const id = declared?.text('id') ?? '';
+	const named = fieldsOf(root.get('system'));
+	const id = named?.text('id') ?? '';
 	if (!isCompendiumId(id)) {
 		return refuse(
 			`It names no system. Give it "system": { "id": "…", "name": "…" }. ${ID_RULE}`,
@@ -295,23 +312,38 @@ export function readSystem(text: string, file: string): SystemRead {
 	}
 
 	const problems: CompendiumProblem[] = [];
-	const report = (said: string): void => void problems.push({ file, said });
-	const kinds: CompendiumKind[] = [];
-	(rawKinds as unknown[]).forEach((raw, at) => {
-		const kind = fieldsOf(raw);
-		const kindId = kind?.text('id') ?? '';
-		if (kind === null || !isCompendiumId(kindId)) {
+	// Named by its place in the system's folder, as a book is, and not by `file`, which may say the folder.
+	const declared = readKinds(rawKinds as unknown[], SYSTEM_FILE, null, (said) => void problems.push({ file, said }));
+	return {
+		ok: true,
+		system: {
+			id,
+			name: oneLine(named?.text('name') ?? '').name || id,
+			kinds: mergeKinds(declared),
+			declared,
+		},
+		problems,
+	};
+}
+
+/** One file's `kinds`. A broken kind or field loses only itself. */
+function readKinds(raw: readonly unknown[], file: string, book: string | null, report: (said: string) => void): KindPlace[] {
+	const kinds: KindPlace[] = [];
+	raw.forEach((one, at) => {
+		const kind = fieldsOf(one);
+		const id = kind?.text('id') ?? '';
+		if (kind === null || !isCompendiumId(id)) {
 			report(`Kind ${at + 1} has no id that can be used, so it is left out. ${ID_RULE}`);
 			return;
 		}
-		if (kinds.some((other) => tieKey(other.id) === tieKey(kindId))) {
-			report(`Two kinds have the id "${kindId}". The first is used. Rename the other.`);
+		if (kinds.some((other) => tieKey(other.id) === tieKey(id))) {
+			report(`Two kinds have the id "${id}". The first is used. Rename the other.`);
 			return;
 		}
-		const kindName = oneLine(kind.text('name')).name || kindId;
+		const name = oneLine(kind.text('name')).name;
 		const rawFields = kind.get('fields');
 		if (rawFields !== undefined && !Array.isArray(rawFields)) {
-			report(`${kindName} holds "fields" that is not a list, so it has none. Make it a list.`);
+			report(`${name || id} holds "fields" that is not a list, so it has none. Make it a list.`);
 		}
 		const fields: KindField[] = [];
 		(Array.isArray(rawFields) ? (rawFields as unknown[]) : []).forEach((rawField, index) => {
@@ -319,20 +351,20 @@ export function readSystem(text: string, file: string): SystemRead {
 			const fieldId = field?.text('id') ?? '';
 			if (field === null || !isCompendiumId(fieldId)) {
 				report(
-					`Field ${index + 1} of ${kindName} has no id that can be used, so it is left out. ${ID_RULE}`,
+					`Field ${index + 1} of ${name || id} has no id that can be used, so it is left out. ${ID_RULE}`,
 				);
 				return;
 			}
 			if (fields.some((other) => other.id === fieldId)) {
 				report(
-					`${kindName} has two fields with the id "${fieldId}". The first is used. Rename the other.`,
+					`${name || id} has two fields with the id "${fieldId}". The first is used. Rename the other.`,
 				);
 				return;
 			}
-			const type = KIND_FIELD_TYPES.find((one) => one === field.get('type'));
+			const type = KIND_FIELD_TYPES.find((held) => held === field.get('type'));
 			if (type === undefined) {
 				report(
-					`The field "${fieldId}" of ${kindName} has no type that can be read, so it is left out. Use text, number, toggle, list or prose.`,
+					`The field "${fieldId}" of ${name || id} has no type that can be read, so it is left out. Use text, number, toggle, list or prose.`,
 				);
 				return;
 			}
@@ -343,13 +375,36 @@ export function readSystem(text: string, file: string): SystemRead {
 				filter: field.get('filter') === true,
 			});
 		});
-		kinds.push({ id: kindId, name: kindName, fields });
+		kinds.push({ file, book, id, name, fields, raw: one as Record<string, unknown> });
 	});
-	return {
-		ok: true,
-		system: { id, name: oneLine(declared?.text('name') ?? '').name || id, kinds },
-		problems,
-	};
+	return kinds;
+}
+
+/**
+ * The game's kinds out of what every file declares, `system.json` first and then
+ * books by path. A kind declared again adds its fields after the ones there are.
+ * Of a field declared twice the first is used, which is said only where the two
+ * disagree on what it holds.
+ */
+function mergeKinds(
+	declared: readonly KindPlace[],
+	report: (file: string, said: string) => void = () => undefined,
+): readonly CompendiumKind[] {
+	const kinds = new Map<string, { id: string; name: string; fields: KindField[] }>();
+	for (const { file, id, name, fields } of declared) {
+		const key = tieKey(id);
+		const kind = kinds.get(key) ?? { id, name: '', fields: [] };
+		kinds.set(key, kind);
+		if (kind.name === '') kind.name = name;
+		for (const field of fields) {
+			const first = kind.fields.find((one) => one.id === field.id);
+			if (first === undefined) kind.fields.push(field);
+			else if (first.type !== field.type) {
+				report(file, `${kind.name || kind.id} already has a field called "${field.id}", as ${first.type}. That one is used, so remove yours.`);
+			}
+		}
+	}
+	return [...kinds.values()].map(({ id, name, fields }) => ({ id, name: name || id, fields }));
 }
 
 /** A file that is no book as it stands: what it holds is known only from its text. */
@@ -367,6 +422,8 @@ export type BookFile =
 			book: { id: string; name: string; updates: string };
 			/** The entries as parsed: which are usable depends on the system's kinds. */
 			entries: readonly unknown[];
+			/** The kinds it declares, which add to the system's. */
+			declared: readonly KindPlace[];
 			problems: readonly CompendiumProblem[];
 	  }
 	| UnreadFile & { ok: false; problems: readonly CompendiumProblem[] };
@@ -396,11 +453,18 @@ export function readBook(text: string, file: string): BookFile {
 	if (!Array.isArray(entries)) {
 		problems.push({ file, said: 'It holds no entries. Add an "entries" list.' });
 	}
+	const kinds = root.get('kinds');
+	if (kinds !== undefined && !Array.isArray(kinds)) {
+		problems.push({ file, said: 'Its "kinds" is not a list, so it adds none. Make it a list.' });
+	}
 	return {
 		ok: true,
 		file,
 		book: { id, name: oneLine(book.text('name')).name, updates },
 		entries: Array.isArray(entries) ? (entries as unknown[]) : [],
+		declared: Array.isArray(kinds)
+			? readKinds(kinds as unknown[], file, id, (said) => void problems.push({ file, said }))
+			: [],
 		problems,
 	};
 }
@@ -611,7 +675,9 @@ export function assembleSystem(
 	];
 	const good = files.filter((file): file is BookFile & { ok: true } => file.ok);
 	const books = mergeBooks(good, problems);
-	const kinds = new Map(system.kinds.map((kind) => [tieKey(kind.id), kind]));
+	const everyKind = [...system.declared, ...good.flatMap((file) => file.declared)];
+	const merged = mergeKinds(everyKind, (file, said) => void problems.push({ file, said }));
+	const kinds = new Map(merged.map((kind) => [tieKey(kind.id), kind]));
 
 	const placed: PlacedEntry[] = [];
 	const byTie = new Map<string, CompendiumEntry>();
@@ -647,8 +713,8 @@ export function assembleSystem(
 			if (kind === undefined) {
 				report(
 					kindId === ''
-						? `It has no kind, so it is left out. Add a "kind" that ${SYSTEM_FILE} declares.`
-						: `${system.name} has no kind called "${kindId}", so it is left out. Use one that ${SYSTEM_FILE} declares.`,
+						? 'It has no kind, so it is left out. Add a "kind" the game has.'
+						: `${system.name} has no kind called "${kindId}", so it is left out. Use a kind it has, or add the file that declares this one.`,
 				);
 				return;
 			}
@@ -674,7 +740,7 @@ export function assembleSystem(
 					if (undeclared.has(once)) continue;
 					undeclared.add(once);
 					report(
-						`${kind.name} has no field called "${key}", so it is not shown. Declare it in ${SYSTEM_FILE}, or remove it.`,
+						`${kind.name} has no field called "${key}", so it is not shown. Use a field it has, or add the file that declares this one.`,
 					);
 					continue;
 				}
@@ -720,6 +786,8 @@ export function assembleSystem(
 
 	return {
 		...system,
+		kinds: merged,
+		declared: everyKind,
 		books: [...books.values()],
 		files: good.map(({ file, book, entries }) => ({
 			file,

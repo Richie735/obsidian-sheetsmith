@@ -83,7 +83,7 @@ export const DRAFT_ROOM = 1024 * 1024;
 export const DRAFT_WAIT = 500;
 
 const LOST = 'Not saved, and lost if Obsidian closes';
-export const TOO_MANY = `${LOST}: ${DRAFT_KEYS} entries are already waiting. Save or discard one.`;
+export const TOO_MANY = `${LOST}: ${DRAFT_KEYS} unsaved texts are already waiting. Save or discard one.`;
 export const NO_ROOM = `${LOST}: there is no room left on this device.`;
 
 /** The draft an entry's form has: one for each entry, whichever tab it is in. */
