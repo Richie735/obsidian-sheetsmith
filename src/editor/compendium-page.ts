@@ -63,13 +63,26 @@ export interface Page {
 	destroy: () => void;
 }
 
-/** Ask once, and mark the book. It writes no file. */
-export function askMine(host: Pick<PageHost, 'app' | 'own'>, opened: OpenSystem, book: { id: string; name: string }, onClosed?: () => void): void {
+/**
+ * Ask once, and mark the book. It writes no file. `onMine` is run where the
+ * answer is yes, the book marked by then, and `onClosed` before it, whatever the
+ * answer is.
+ */
+export function askMine(
+	host: Pick<PageHost, 'app' | 'own'>,
+	opened: OpenSystem,
+	book: { id: string; name: string },
+	onClosed?: () => void,
+	onMine?: () => void,
+): void {
 	new ConfirmModal(
 		host.app,
 		`Mark ${book.name} as yours? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
 		'Mark as mine',
-		() => void host.own.mark(opened.system.id, book.id),
+		() => {
+			void host.own.mark(opened.system.id, book.id);
+			onMine?.();
+		},
 		[],
 		onClosed,
 	).open();

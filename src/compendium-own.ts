@@ -11,7 +11,7 @@
  * Kept as `system/book`, compared as a tie is.
  */
 
-import { tieKey } from './parse/compendium';
+import { CompendiumBook, CompendiumSystem, tieKey } from './parse/compendium';
 
 /** The settings as this reads and writes them. */
 export interface OwnBooksSetting {
@@ -63,12 +63,22 @@ export const HOMEBREW_FOLDER = 'homebrew';
 /**
  * Whether **This book is mine** leads for a book in these files: every one of
  * them sits in a folder named `homebrew`, in any case, inside the game's folder.
- * A hint for which button comes first, since plugin settings may not reach every
- * device. It marks nothing.
+ * A hint for which button comes first and which books a menu offers to mark, since
+ * plugin settings may not reach every device. It marks nothing.
  */
 export function looksOwn(files: readonly string[]): boolean {
 	return (
 		files.length > 0 &&
 		files.every((file) => file.split('/').slice(0, -1).some((folder) => folder.toLowerCase() === HOMEBREW_FOLDER))
+	);
+}
+
+/** The books not marked as the user's that look like theirs, which a menu of their books offers to mark. */
+export function likelyOwn(
+	{ id: system, books, files }: Pick<CompendiumSystem, 'id' | 'books' | 'files'>,
+	own: Pick<OwnBooks, 'has'>,
+): readonly CompendiumBook[] {
+	return books.filter(
+		({ id }) => !own.has(system, id) && looksOwn(files.filter((one) => tieKey(one.book) === tieKey(id)).map(({ file }) => file)),
 	);
 }

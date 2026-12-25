@@ -86,6 +86,8 @@ export class EntrySession {
 	behind = false;
 	/** The form is gone, and nothing drawn is seen. */
 	closed = false;
+	/** What the boxes were last drawn from, besides what is held. */
+	private drewFrom: unknown;
 	private readonly unlisten: () => void;
 
 	constructor(
@@ -101,6 +103,7 @@ export class EntrySession {
 			else if (by !== this) this.takeOver();
 		});
 		this.settle(true);
+		this.drewFrom = this.drawsFrom();
 	}
 
 	close(): void {
@@ -194,16 +197,21 @@ export class EntrySession {
 			return;
 		}
 		this.behind = false;
-		const before = this.now;
 		this.now = now;
 		const asked = this.question;
 		const moved = this.settle(false);
-		const { kind } = this;
-		const was = kindIn(before.opened.system, this.draft.kind);
-		const redraw = moved || !sameJson(kind, was) || !sameJson(before.opened.system.books, now.opened.system.books);
+		const from = this.drawsFrom();
+		const redraw = moved || !sameJson(from, this.drewFrom);
+		this.drewFrom = from;
 		if (redraw) this.view.draw();
 		else this.view.paint();
 		if (this.question !== null && asked === null) this.host.say(this.questionSaid(this.question));
+	}
+
+	/** What a box or a menu here is drawn from: the kind, the books, and which of those are the user's. */
+	private drawsFrom(): unknown {
+		const { id: system, books } = this.now.opened.system;
+		return [this.kind, books, books.filter(({ id }) => this.host.own.has(system, id)).map(({ id }) => id)];
 	}
 
 	/**

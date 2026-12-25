@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { countWrites, EditorTab, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, openEditorTab, undo } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { lastNotice } from '../test/notice';
 import { Notice } from '../test/obsidian-stub';
@@ -932,5 +932,94 @@ describe('the form around them', () => {
 		expect(now).not.toBe(box);
 		expect(document.activeElement).toBe(now);
 		expect(now.selectionStart).toBe(4);
+	});
+});
+
+describe('the Book menu, on a device without the marks', () => {
+	const book = (id: string, name: string): Loose => ({ book: { id, name }, entries: [] });
+	const FILES = {
+		...EMBERFALL_FILES,
+		'homebrew/first.json': book('homebrew', 'Homebrew'),
+		'Homebrew/second.json': book('homebrew-2', 'homebrew'),
+		// On both sides, so it is no hint.
+		'homebrew/split.json': book('split', 'Split'),
+		'split-more.json': book('split', 'Split'),
+	};
+	const choices = (tab: EditorTab): (string | null)[] => Array.from(tab.control('book').querySelectorAll('option')).map((one) => one.textContent);
+	const face = (tab: EditorTab): string | null | undefined => tab.field('book').querySelector('.sheetsmith-select-face')?.textContent;
+	const choose = async (tab: EditorTab, words: string): Promise<void> => {
+		const option = Array.from(tab.control('book').querySelectorAll('option')).find((one) => one.textContent === words);
+		tab.type('book', option?.value ?? words);
+		await settled();
+	};
+	const start = async (own: readonly string[], files: Loose = FILES): Promise<EditorTab> => {
+		const tab = await openEditorTab({ files, own });
+		await tab.open({ write: { kind: 'spell', name: 'Fog walk' } });
+		return tab;
+	};
+
+	it('offers each book whose every file is in a homebrew folder, after a new one, and says the id of two of one name', async () => {
+		const tab = await start([]);
+		expect(choices(tab)).toEqual([
+			'New book…',
+			'This book is mine: homebrew (homebrew-2)…',
+			'This book is mine: Homebrew (homebrew)…',
+			'This book is mine: My table…',
+		]);
+	});
+
+	it('says the id beside a book of that name that is marked too, and offers none where every one is', async () => {
+		const some = await start(['emberfall/homebrew']);
+		expect(choices(some)).toEqual(['Homebrew (homebrew)', 'New book…', 'This book is mine: homebrew (homebrew-2)…', 'This book is mine: My table…']);
+		const all = await start(['emberfall/my-table'], EMBERFALL_FILES);
+		expect(choices(all)).toEqual(['My table', 'New book…']);
+	});
+
+	it('asks, and on yes marks the book and puts the entry in it, with what was typed', async () => {
+		const tab = await start([]);
+		tab.type('field-range', 'Far');
+		tab.type('book-name', 'Night book');
+		const before = await tab.text(MINE);
+		const writes = countWrites(tab.app);
+		await choose(tab, 'This book is mine: My table…');
+		// Not chosen until the question is answered.
+		expect(document.querySelector('.modal')?.textContent).toContain('Mark My table as yours? Saving an entry then changes its file.');
+		expect([tab.control('book').value, face(tab), tab.control('book-name').value]).toEqual(['', 'New book…', 'Night book']);
+		expect(tab.plugin.settings.ownBooks).toEqual([]);
+
+		await answer('Mark as mine');
+		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
+		expect(face(tab)).toBe('My table');
+		expect(line(tab, 'book', 'hint')).toBe(`Will be saved in ${MINE}`);
+		expect([tab.control('name').value, tab.control('field-range').value]).toEqual(['Fog walk', 'Far']);
+		expect(document.activeElement).toBe(tab.control('book'));
+		expect(writes).toEqual([]);
+		expect(await tab.text(MINE)).toBe(before);
+
+		await tab.press('Save');
+		expect(JSON.parse(await tab.text(MINE))).toMatchObject({ entries: [{}, {}, { id: 'fog-walk', name: 'Fog walk', fields: { range: 'Far' } }] });
+	});
+
+	it('is as it was after Cancel, a typed name of a new book included', async () => {
+		const tab = await start([]);
+		tab.type('field-range', 'Far');
+		tab.type('book-name', 'Night book');
+		const held = tab.plugin.compendiumDrafts.of('emberfall');
+		const writes = countWrites(tab.app);
+		await choose(tab, 'This book is mine: My table…');
+		await answer('Cancel');
+		expect(tab.plugin.settings.ownBooks).toEqual([]);
+		expect([face(tab), tab.control('book-name').value, tab.control('field-range').value]).toEqual(['New book…', 'Night book', 'Far']);
+		expect(tab.plugin.compendiumDrafts.of('emberfall')).toEqual(held);
+		expect(document.activeElement).toBe(tab.control('book'));
+		expect(writes).toEqual([]);
+	});
+
+	it('follows a mark made elsewhere', async () => {
+		const tab = await start([]);
+		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
+		await settled();
+		expect(choices(tab)).toContain('My table');
+		expect(choices(tab)).not.toContain('This book is mine: My table…');
 	});
 });
