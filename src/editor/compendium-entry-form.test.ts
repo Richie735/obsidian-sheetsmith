@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, countWrites, EditorTab, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, heldReads, openEditorTab, undo } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { lastNotice } from '../test/notice';
 import { Notice } from '../test/obsidian-stub';
@@ -116,6 +116,241 @@ describe('each type of field', () => {
 	});
 });
 
+/** A field whose kind gave it another type since the entry was written (**Q2**). */
+describe('a field that changed type', () => {
+	it.each([
+		['a number, now text', 'hue', 3, '3', 'Was a number. Save to keep it as text.', '3'],
+		['a text that is a number', 'weight', '1.5', '1.5', 'Was text. Save to keep it as a number.', 1.5],
+		['a text, now a list', 'uses', 'one, two', 'one, two', 'Was text. Save to keep it as a list.', ['one, two']],
+		['a list of one, now long text', 'text', ['Rings.'], 'Rings.', 'Was a list. Save to keep it as text.', 'Rings.'],
+	])('shows %s, converted, and Save writes it', async (_, id, held, shown, said, saves) => {
+		const { tab, saved } = await charm({ [id]: held });
+		const before = await tab.text(MINE);
+		expect(tab.control(`field-${id}`).value).toBe(shown);
+		expect(line(tab, `field-${id}`, 'now')).toBe(said);
+		// Opening it is nothing of the user's: no draft, and no row that says so.
+		expect(tab.plugin.compendiumDrafts.of('emberfall')).toEqual([]);
+		expect(tab.el.textContent).not.toContain('kept on this device');
+		expect(await tab.text(MINE)).toBe(before);
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ [id]: saves });
+		expect(line(tab, `field-${id}`, 'now')).toBeNull();
+	});
+
+	it.each([
+		['a list of two, now text', 'hue', ['red', 'blue'], '["red","blue"]', 'text'],
+		['a text that is no number', 'weight', '007', '"007"', 'a number'],
+		['a number, now yes or no', 'cursed', 1, '1', 'yes or no'],
+	])('shows %s under the field, with nothing filled in', async (_, id, held, quoted, type) => {
+		const { tab } = await charm({ [id]: held });
+		const writes = countWrites(tab.app);
+		expect(tab.control(`field-${id}`).value).toBe('');
+		expect(line(tab, `field-${id}`, 'now')).toBe(`The file holds ${quoted} here, which is not ${type}. It stays in the file until this is filled in.`);
+		await tab.press('Save');
+		expect(writes).toEqual([]);
+	});
+
+	it('is saved with what is typed elsewhere, and typed over like any other', async () => {
+		const { tab, saved } = await charm({ hue: 3, weight: '2' });
+		tab.type('field-hue', 'red');
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ hue: 'red', weight: 2 });
+	});
+
+	it.each(['2.50', '12345678901234567890', '1e2', '-0.10'])('shows the number %s as its file has it, and saves that', async (spelled) => {
+		const { tab } = await charm({ hue: 0 });
+		await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('"hue":0', `"hue":${spelled}`));
+		await settled();
+		expect(tab.control('field-hue').value).toBe(spelled);
+		await tab.press('Save');
+		expect(await tab.text(MINE)).toContain(`"hue":"${spelled}"`);
+	});
+
+	it('is copied into a version of it as its own file has it', async () => {
+		const [lash, ...rest] = CORE_RULES.entries;
+		const core = JSON.stringify({ ...CORE_RULES, entries: [{ ...lash, fields: { range: 0 } }, ...rest] }).replace('"range":0', '"range":2.50');
+		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core } });
+		await tab.open({ entry: 'core-rules/ember-lash' });
+		await tab.press('Make my version');
+		expect(tab.control('field-range').value).toBe('2.50');
+		await tab.press('Save');
+		expect(await tab.text(MINE)).toMatch(/"range":\s*"2\.50"/);
+	});
+
+	it('says in the head that opening it converted a value', async () => {
+		const { tab } = await charm({ hue: 3 });
+		expect(tab.page().textContent).toContain('Not saved yet, a value was converted');
+		await tab.press('Save');
+		expect(tab.page().textContent).toContain(`Saved in ${MINE}`);
+		expect(tab.page().textContent).not.toContain('a value was converted');
+	});
+});
+
+/** What is typed is nowhere else, so no change to the kind may drop it (**Q8**). */
+describe('text typed in a field that then changes type', () => {
+	const retype = async (tab: EditorTab, id: string, type: string): Promise<void> => {
+		const fields = CHARM.fields.map((one) => (one.id === id ? { ...one, type } : one));
+		await tab.app.vault.modify(tab.file('system.json'), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds: [...EMBERFALL_SYSTEM.kinds, { ...CHARM, fields }] }));
+		await settled();
+	};
+	/** The same of a spell's range. */
+	const retypeRange = async (tab: EditorTab, type: string): Promise<void> => {
+		await tab.app.vault.modify(tab.file('system.json'), (await tab.text('system.json')).replace(/("id":"range","name":"Range","type":)"\w+"/, `$1"${type}"`));
+		await settled();
+	};
+
+	it.each([
+		['with its form open', false, 'list', 'far off'],
+		['with its form closed', true, 'list', 'far off'],
+		['into yes or no', false, 'toggle', ''],
+	])('comes back by the Undo of what took its place meanwhile, %s', async (_, closes, type, shown) => {
+		const tab = await version({});
+		tab.type('field-range', 'far off');
+		await tab.press('Use this Range of Core rules');
+		const old = Notice.instances.at(-1);
+		if (closes) await tab.open({ entry: 'core-rules/ember-lash' });
+		await retypeRange(tab, type);
+		await undo(old);
+		if (closes) await tab.open({ entry: STEP });
+		expect(tab.control('field-range').value).toBe(shown);
+		expect(tab.field('field-range').textContent + tab.control('field-range').value).toContain('far off');
+		expect(Notice.instances.some(({ messageEl }) => messageEl.textContent?.startsWith('Not undone'))).toBe(false);
+	});
+
+	it('is offered again where its Undo has to be refused', async () => {
+		const tab = await version({});
+		tab.type('field-range', 'far off');
+		await tab.press('Use this Range of Core rules');
+		const theirs = tab.control('field-range').value;
+		const old = Notice.instances.at(-1);
+		tab.type('field-range', 'nearer');
+		await undo(old);
+		expect(lastNotice()).toContain('Not undone. Range was changed again since.');
+		tab.type('field-range', theirs);
+		await undo();
+		expect(tab.control('field-range').value).toBe('far off');
+	});
+
+	it.each([
+		['two items', ['fire', 'ice'], ['fire', 'ice']],
+		['an item that holds a line break', ['Ash,\nat dusk', 'ice'], ['Ash,\nat dusk', 'ice']],
+	])('is the list it was once that is a list again, with %s', async (_, items, saves) => {
+		const { tab, saved } = await charm({ uses: ['a\nb'] });
+		const boxes = Array.from(tab.field('field-uses').querySelectorAll('textarea'));
+		boxes.forEach((box, at) => {
+			box.value = items[at] ?? '';
+			box.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+		await settled();
+		await retype(tab, 'uses', 'text');
+		expect(tab.control('field-uses').value).toBe(items.join('\n'));
+		await retype(tab, 'uses', 'list');
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ uses: saves });
+	});
+
+	it('is kept in the file where it is half a number and the field is yes or no now, as is said', async () => {
+		const { tab, saved } = await charm({ weight: 6 });
+		tab.type('field-weight', '6d');
+		await retype(tab, 'weight', 'toggle');
+		expect(tab.field('field-weight').textContent).toContain('Saving keeps it in the file.');
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ weight: '6d' });
+		expect(tab.page().textContent).toContain(`Saved in ${MINE}`);
+		expect(line(tab, 'field-weight', 'now')).toContain('The file holds "6d" here, which is not yes or no.');
+	});
+
+	it.each([
+		['text, now a number', 'hue', 'sixty', 'number', 'sixty'],
+		['text, now long text', 'hue', 'sixty', 'prose', 'sixty'],
+		['text, now a list', 'hue', 'sixty', 'list', 'sixty'],
+		['a list, now text', 'uses', 'one\ntwo', 'prose', 'one\ntwo'],
+		['half a number, now text', 'weight', '1.', 'text', '1.'],
+		['yes, now text', 'cursed', 'yes', 'text', 'yes'],
+	])('is in the box as %s, and the next key adds to it', async (_, id, typed, type, shown) => {
+		const { tab } = await charm({});
+		tab.type(`field-${id}`, typed);
+		await retype(tab, id, type);
+		expect(tab.control(`field-${id}`).value).toBe(shown);
+		tab.type(`field-${id}`, `${shown}6`);
+		expect(tab.plugin.compendiumDrafts.of('emberfall').map((one) => one.typed.fields?.[id])).toEqual([
+			{ type, value: type === 'list' ? [`${shown}6`] : `${shown}6` },
+		]);
+		await retype(tab, id, 'prose');
+		expect(tab.control(`field-${id}`).value).toBe(`${shown}6`);
+	});
+
+	it('waits where the field is yes or no now, and goes only when it is discarded', async () => {
+		const { tab, saved } = await charm({});
+		tab.type('field-hue', 'sixty');
+		await retype(tab, 'hue', 'toggle');
+		const menu = (): HTMLSelectElement => tab.control('field-hue') as HTMLSelectElement;
+		expect(menu().disabled).toBe(true);
+		expect(tab.field('field-hue').textContent).toContain('You typed this before it became yes or no. Saving keeps it in the file.');
+		expect(tab.field('field-hue').textContent).toContain('sixty');
+		await tab.press('Discard it, Hue');
+		expect([menu().disabled, tab.plugin.compendiumDrafts.of('emberfall')]).toEqual([false, []]);
+		await undo();
+		expect(menu().disabled).toBe(true);
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ hue: 'sixty' });
+	});
+});
+
+/** Whoever is sent a book alone needs what else declares its kinds (**Whose `system.json` it is**). */
+describe('a kind or a field another book declares', () => {
+	const VESSEL = { id: 'vessel', name: 'Vessel', fields: [{ id: 'crew', name: 'Crew', type: 'number' }] };
+	const MISHAP = { id: 'spell', fields: [{ id: 'mishap', name: 'Mishap', type: 'prose' }] };
+	const homebrew = { book: { id: 'homebrew', name: 'Homebrew' }, entries: [
+		{ id: 'gull', kind: 'vessel', name: 'Gull', fields: { crew: 3 } },
+		{ id: 'fog', kind: 'spell', name: 'Fog' },
+	] };
+	const files = { ...EMBERFALL_FILES, [MINE]: { ...MY_TABLE, kinds: [VESSEL, MISHAP] }, 'homebrew/homebrew.json': homebrew };
+	const needed = (what: string, book = 'My table'): string => `${what} is declared in ${book}. Anyone you send Homebrew to needs ${book} too.`;
+
+	it('is said once of the kind, and of a field once it is filled in', async () => {
+		const tab = await openEditorTab({ files, own: ['emberfall/my-table', 'emberfall/homebrew'] });
+		await tab.open({ entry: 'homebrew/gull' });
+		expect(tab.page().textContent).toContain(needed('Vessel'));
+		expect(tab.page().textContent).not.toContain('Crew is declared');
+		await tab.open({ entry: 'homebrew/fog' });
+		expect(tab.page().textContent).not.toContain('Anyone you send');
+		tab.type('field-mishap', 'It rains.');
+		expect(tab.page().textContent).toContain(needed('Mishap'));
+		await tab.open({ entry: STEP });
+		tab.type('field-mishap', 'It rains.');
+		expect(tab.page().textContent).not.toContain('Anyone you send');
+	});
+
+	it('has a sentence for each book, naming that one', async () => {
+		const other = { book: { id: 'other', name: 'Other' }, kinds: [{ id: 'spell', fields: [{ id: 'mood', name: 'Mood', type: 'text' }] }], entries: [] };
+		const tab = await openEditorTab({ files: { ...files, 'homebrew/other.json': other }, own: ['emberfall/homebrew'] });
+		await tab.open({ entry: 'homebrew/fog' });
+		tab.type('field-mishap', 'It rains.');
+		tab.type('field-mood', 'Grim');
+		expect(tab.page().textContent).toContain(needed('Mishap'));
+		expect(tab.page().textContent).toContain(needed('Mood', 'Other'));
+	});
+
+	it('is one sentence for several fields of one book, and names a new book that has no name yet', async () => {
+		const mood = { id: 'mood', name: 'Mood', type: 'text' };
+		const tab = await openEditorTab({
+			files: { ...files, [MINE]: { ...MY_TABLE, kinds: [{ ...MISHAP, fields: [...MISHAP.fields, mood] }] } },
+			own: ['emberfall/homebrew'],
+		});
+		await tab.open({ entry: 'homebrew/fog' });
+		tab.type('field-mishap', 'It rains.');
+		tab.type('field-mood', 'Grim');
+		expect(tab.page().textContent).toContain('Mishap and Mood are declared in My table. Anyone you send Homebrew to needs My table too.');
+		await tab.open({ write: { kind: 'spell', name: 'Fog walk' } });
+		tab.type('book', '');
+		await settled();
+		tab.type('book-name', ' ');
+		tab.type('field-mood', 'Grim');
+		expect(tab.page().textContent).toContain('Mood is declared in My table. Anyone you send this book to needs My table too.');
+	});
+});
+
 describe('what is wrong', () => {
 	it('is tied to its field, and Save goes to the first', async () => {
 		const { tab } = await charm({ weight: 2 });
@@ -157,6 +392,12 @@ describe('a saved entry\'s kind', () => {
 		await tab.press('Save');
 		expect(await tab.text(MINE)).toContain('"kind":"Charm"');
 	});
+});
+
+it('ties what a delete leaves behind to its button', async () => {
+	const { tab } = await charm({});
+	const [id] = (tab.button('Delete').getAttribute('aria-describedby') ?? '').split(' ');
+	expect(document.getElementById(id ?? '')?.textContent).toBe('Characters who picked it keep it.');
 });
 
 it('keeps the id of an entry whose name changes', async () => {
@@ -317,7 +558,7 @@ describe('the form around them', () => {
 	});
 
 	/** What the last notice with no action says. */
-	const told = (): string | undefined => Notice.messages.at(-1);
+	const told = (): string | undefined => Notice.messages.at(-1) || lastNotice()?.replace(/ Undo$/, '');
 
 	describe('whose Undo is pressed late', () => {
 		const elsewhere = async (tab: EditorTab): Promise<void> => {
@@ -401,6 +642,22 @@ describe('the form around them', () => {
 					expect(await tab.text(MINE)).toBe(before);
 				}
 			}
+		});
+
+		it('keeps what is typed while the file is read for it, and offers what was discarded again', async () => {
+			const { tab } = await charm({ hue: 'red' });
+			tab.type('field-hue', 'blue');
+			await tab.press('Discard');
+			const go = heldReads(tab);
+			await undo();
+			tab.type('field-hue', 'green');
+			await go();
+			expect(tab.control('field-hue').value).toBe('green');
+			expect(tab.plugin.compendiumDrafts.of('emberfall').map(({ typed }) => typed.fields?.hue?.value)).toEqual(['green']);
+			expect(lastNotice()).toContain('Not undone. You have typed in Bell since. Save or discard that first.');
+			await tab.press('Discard');
+			await undo(Notice.instances.at(-2));
+			expect(tab.control('field-hue').value).toBe('blue');
 		});
 
 		it('waits for a save on its way, and brings back what was typed over it', async () => {

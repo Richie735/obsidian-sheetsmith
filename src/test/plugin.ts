@@ -40,10 +40,10 @@ export function fakePlugin(app: App): SheetsmithPlugin {
 	const settings = { ...DEFAULT_SETTINGS, layoutFolder: LAYOUT_FOLDER };
 	const real = app as unknown as ObsidianApp;
 	const compendiums = new Compendiums(real, () => settings.compendiumFolder);
-	const ownBooks = new OwnBooks({
-		held: () => settings.ownBooks,
-		keep: async (books) => void (settings.ownBooks = books),
-	});
+	const ownBooks = new OwnBooks(
+		{ held: () => settings.ownBooks, keep: async (books) => void (settings.ownBooks = books) },
+		{ held: () => settings.ownGames, keep: async (games) => void (settings.ownGames = games) },
+	);
 	return {
 		app,
 		settings,

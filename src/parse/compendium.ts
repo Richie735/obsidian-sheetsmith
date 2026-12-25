@@ -25,6 +25,7 @@
  */
 
 import { lineAt, syntaxErrorOffset } from './json-position';
+import { spelledNumbers } from './json-spelling';
 import { holdsSeparator, parseModifierPart } from './modifier-cell';
 import { openFenceAtEnd } from './open-fence';
 import {
@@ -47,6 +48,8 @@ export interface SystemDeclaration {
 	kinds: readonly CompendiumKind[];
 	/** What each file says of a kind, in the order they are read. `kinds` is what they come to. */
 	declared: readonly KindPlace[];
+	/** The "system" of its file as parsed: its name as it is written, and what nothing here reads. */
+	raw: Readonly<Record<string, unknown>>;
 }
 
 /** One kind as one file declares it, which may be all of it or a part. */
@@ -104,6 +107,8 @@ export interface EntryPlace {
 	id: string;
 	/** The entry as parsed, with everything in it that no field shows. */
 	raw: Readonly<Record<string, unknown>>;
+	/** The same with each number as its file spells it (`json-spelling.ts`). Absent where that is how its value prints. */
+	spelled?: Readonly<Record<string, unknown>>;
 }
 
 /** One entry file that names a book. */
@@ -187,6 +192,16 @@ export function kindIn(system: Pick<CompendiumSystem, 'kinds'>, id: string): Com
 	return system.kinds.find((kind) => tieKey(kind.id) === tieKey(id)) ?? null;
 }
 
+/** What each file says of a kind, in the order they are read. */
+export function placesOf({ declared }: Pick<CompendiumSystem, 'declared'>, kind: string): readonly KindPlace[] {
+	return declared.filter(({ id }) => tieKey(id) === tieKey(kind));
+}
+
+/** Every file of a book, by path. */
+export function filesOf({ files }: Pick<CompendiumSystem, 'files'>, book: string): readonly EntryFile[] {
+	return files.filter((one) => tieKey(one.book) === tieKey(book));
+}
+
 /** A problem as one line: the file, the entry, then what is wrong and the fix. */
 export function problemText(problem: CompendiumProblem): string {
 	const where =
@@ -229,7 +244,7 @@ export function leftOutIn(
 	id: string,
 ): string | null {
 	if (places.has(tieKey(`${book}/${id}`))) return null;
-	const file = files.find((one) => tieKey(one.book) === tieKey(book) && one.ids.some((held) => tieKey(held) === tieKey(id)));
+	const file = filesOf({ files }, book).find(({ ids }) => ids.some((held) => tieKey(held) === tieKey(id)));
 	return file?.file ?? null;
 }
 
@@ -263,9 +278,11 @@ function fieldsOf(value: unknown): Fields | null {
 /** What some editors put in front of a file's text. The app hides it from a read, but not from one straight after a write. */
 export const BYTE_ORDER_MARK = '\ufeff';
 
+const withoutMark = (whole: string): string => (whole.startsWith(BYTE_ORDER_MARK) ? whole.slice(1) : whole);
+
 /** The text as a JSON object, or what stops it being one. */
 function readObject(whole: string): Fields | string {
-	const text = whole.startsWith(BYTE_ORDER_MARK) ? whole.slice(1) : whole;
+	const text = withoutMark(whole);
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
@@ -321,6 +338,7 @@ export function readSystem(text: string, file: string): SystemRead {
 			name: oneLine(named?.text('name') ?? '').name || id,
 			kinds: mergeKinds(declared),
 			declared,
+			raw: root.get('system') as Record<string, unknown>,
 		},
 		problems,
 	};
@@ -422,6 +440,8 @@ export type BookFile =
 			book: { id: string; name: string; updates: string };
 			/** The entries as parsed: which are usable depends on the system's kinds. */
 			entries: readonly unknown[];
+			/** The same with its numbers as they are spelled, where any is not as its value prints. */
+			spelled?: readonly unknown[];
 			/** The kinds it declares, which add to the system's. */
 			declared: readonly KindPlace[];
 			problems: readonly CompendiumProblem[];
@@ -457,11 +477,13 @@ export function readBook(text: string, file: string): BookFile {
 	if (kinds !== undefined && !Array.isArray(kinds)) {
 		problems.push({ file, said: 'Its "kinds" is not a list, so it adds none. Make it a list.' });
 	}
+	const spelled = fieldsOf(spelledNumbers(withoutMark(text)))?.get('entries');
 	return {
 		ok: true,
 		file,
 		book: { id, name: oneLine(book.text('name')).name, updates },
 		entries: Array.isArray(entries) ? (entries as unknown[]) : [],
+		...(Array.isArray(spelled) ? { spelled: spelled as unknown[] } : {}),
 		declared: Array.isArray(kinds)
 			? readKinds(kinds as unknown[], file, id, (said) => void problems.push({ file, said }))
 			: [],
@@ -684,7 +706,7 @@ export function assembleSystem(
 	const places = new Map<string, EntryPlace>();
 	/** Undeclared fields, once a file and kind rather than once an entry. */
 	const undeclared = new Set<string>();
-	for (const { file, book, entries } of good) {
+	for (const { file, book, entries, spelled } of good) {
 		const bookKey = tieKey(book.id);
 		entries.forEach((raw, at) => {
 			const fields = fieldsOf(raw);
@@ -773,7 +795,13 @@ export function assembleSystem(
 				);
 			}
 			byTie.set(tieKey(tie), made);
-			places.set(tieKey(tie), { file, book: book.id, id, raw: raw as Record<string, unknown> });
+			places.set(tieKey(tie), {
+				file,
+				book: book.id,
+				id,
+				raw: raw as Record<string, unknown>,
+				...(spelled === undefined ? {} : { spelled: spelled[at] as Record<string, unknown> }),
+			});
 			placed.push({
 				entry: made,
 				id: tieKey(id),

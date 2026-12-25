@@ -1,0 +1,87 @@
+/*
+ * What a request to write a compendium file comes to, and what deciding one is
+ * given to work with (`docs/features/compendium-entry-editor.md`, **Writing one thing**).
+ *
+ * Its own module because two decide: an entry's change is the writer's own
+ * (`compendium-writer.ts`), and a kind's or a game's is `compendium-kind-writer.ts`'s,
+ * which the writer hands its reads and writes to.
+ */
+
+import type { TFile } from 'obsidian';
+import { notMarkedSentence } from './compendium-own';
+import type { OpenSystem } from './compendiums';
+import { messageOf } from './error-message';
+import type { BookName, JsonObject, OpenedFile, Refusal } from './parse/compendium-edit';
+
+export type Refused = { state: 'refused'; said: string; why?: 'mark' };
+/** The write itself did not happen. Asking again may work. */
+export type Failed = { state: 'failed'; said: string };
+export type Changed = { state: 'changed'; file: string; now: JsonObject };
+export type Gone = { state: 'gone'; file: string };
+export type DeleteOutcome = { state: 'deleted'; file: string } | Changed | Gone | Refused | Failed;
+export type PutBackOutcome = { state: 'back'; file: string } | Refused | Failed;
+
+/** A change worked out and ready to be written, or an outcome that needs no write. */
+export type Decided<T> =
+	| { write: { file: TFile; from: string; to: string }; done: T }
+	| { create: NewFile; done: T }
+	| { outcome: T };
+
+/** A file to make. `marks` is a book, or a whole game, to mark as the user's with it. */
+export interface NewFile {
+	path: string;
+	text: string;
+	marks?: BookName | 'game';
+}
+
+/** A file as it is now: its exact text, and what that is opened as. */
+export interface ReadFile<O> {
+	file: TFile;
+	from: string;
+	open: O | Refusal;
+}
+
+/** Which file a change is for: a book's, or the game's own. */
+export interface Target {
+	system: string;
+	/** Null for the game's `system.json`. */
+	book: BookName | null;
+	/** The book does not exist yet. */
+	newBook?: boolean;
+}
+
+/** What deciding a change needs of the vault, and the one way to have it written. */
+export interface WriterHands {
+	/** Decide a change on the files as they are now, and write it, if what it goes into is the user's. */
+	inFile: <T extends { state: string }>(
+		target: Target,
+		decide: (opened: OpenSystem) => Promise<Decided<T>>,
+		current?: (opened: OpenSystem) => boolean,
+	) => Promise<T | Refused | Failed>;
+	/** A file's exact text and what `open` makes of it, or null where there is no such file. */
+	read: <O extends OpenedFile>(folder: string, inside: string, open: (whole: string, file: string) => O | Refusal) => Promise<ReadFile<O> | null>;
+	/** Make a file, and mark what it makes. */
+	create: (system: string, made: NewFile) => Promise<unknown>;
+	/** Where a book whose files are gone is made again. */
+	againAt: (folder: string, at: { file: string | null; book: BookName }) => { path: string; inside: string };
+	newBook: (opened: OpenSystem, name: string) => BookName;
+	newFile: (folder: string, book: BookName) => string;
+}
+
+/** Whether an error says that there is no such file. */
+export const isMissing = (error: unknown): boolean => messageOf(error).startsWith('ENOENT');
+
+/** Why a file could not be used, without the path on the disk that the app ends such a reason with. */
+export const reasonOf = (error: unknown): string => messageOf(error).replace(/,? \w+ '[^']*'$/, '');
+
+export const refused = (said: string): Refused => ({ state: 'refused', said });
+
+export const keepsChanging = (file: string): Failed => ({ state: 'failed', said: `${file} keeps changing. Try again in a moment.` });
+
+/** Why a save in what is not the user's goes nowhere. */
+export const notMarked = (name: string): Refused => ({ state: 'refused', said: notMarkedSentence(name), why: 'mark' });
+
+/** What went wrong with a write itself. */
+export function couldNotWrite(file: string, error: unknown): Failed {
+	return { state: 'failed', said: `${file} could not be written: ${reasonOf(error)}` };
+}

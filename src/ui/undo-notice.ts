@@ -9,9 +9,9 @@
  * keep, which offers **Copy layout** (`editor/layout-copy.ts`,
  * `docs/features/unsaveable-layout.md` §5); a snapshot just taken, which offers
  * **Open** (`snapshot-modal.ts`); and the compendium editor's form, which offers
- * **Undo** for text it replaced or dropped
- * (`editor/compendium-entry-undo.ts`) and for a delete
- * (`editor/compendium-entry-requests.ts`). Extracted on the second, on
+ * **Undo** for text it replaced (`editor/compendium-entry-undo.ts`) or dropped
+ * (`editor/compendium-form-undo.ts`) and for a delete
+ * (`editor/compendium-form-requests.ts`). Extracted on the second, on
  * `docs/PATTERNS.md` §1's one-step tier: what is shared is a timing and a
  * markup — how long an undo stays pressable, and that the action is a `button`
  * the notice's own stylesheet rule reads — and two copies of a timing could

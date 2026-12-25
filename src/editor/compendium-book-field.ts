@@ -9,18 +9,21 @@
  * **It can mark a book as the user's too** (**Q1**), one choice for each that
  * looks like theirs, since a device that does not have their marks would offer
  * only a new book. Such a choice asks, and is no choice until it is answered.
+ *
+ * An entry's **Book** and a kind's **Add to** are the same menu. What there is to
+ * choose, and what comes of it, is whoever draws it's to say (`BookMenu`).
  */
 
-import { likelyOwn } from '../compendium-own';
+import { HOMEBREW_BOOK, likelyOwn } from '../compendium-own';
+import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
 import { tieKey } from '../parse/compendium';
-import type { BookName } from '../parse/compendium-edit';
+import { BookName, bookName } from '../parse/compendium-edit';
 import { drawSelectFace } from '../ui/select-face';
-import type { EntrySession } from './compendium-entry-session';
-import { FormField } from './compendium-form-field';
+import { FormField, LineContent } from './compendium-form-field';
 import { drawMenu } from './compendium-modifier-form';
-import { askMine } from './compendium-page';
-import { drawTextBox, holdsBreak } from './compendium-text-field';
+import { drawNameBox } from './compendium-name-box';
+import { askMine, PageHost } from './compendium-page';
 
 export interface BookField {
 	/** Mark a new book's name that cannot be used, and answer its field. */
@@ -29,68 +32,112 @@ export interface BookField {
 	paint: () => void;
 }
 
-export function drawBookField(session: EntrySession, into: HTMLElement): BookField {
-	const { host, draft } = session;
-	const { system } = session.now.opened;
-	const mine = system.books.filter(({ id }) => host.own.has(system.id, id));
-	const menu = new FormField(into, 'Book', 'book');
-	const making = draft.newBook === true;
-	const known = making || mine.some(({ id }) => tieKey(id) === tieKey(draft.book.id)) ? mine : [...mine, draft.book];
-	const markable = likelyOwn(system, host.own).filter(({ id }) => !known.some((one) => tieKey(one.id) === tieKey(id)));
-	const named = nameApart([...known, ...markable]);
-	const shown = making ? '' : tieKey(draft.book.id);
+/** One place that is there to choose. */
+export interface BookPlace {
+	key: string;
+	/** Null for the game's own file. */
+	book: BookName | null;
+	/** Said instead of the book's name. */
+	text?: string;
+	/** Said after it, where one book has two places. */
+	file?: string;
+}
+
+export interface BookMenu {
+	host: Pick<PageHost, 'app' | 'own' | 'writer'>;
+	opened: OpenSystem;
+	label: string;
+	places: readonly BookPlace[];
+	/** Whether a book may be made for it. */
+	makes: boolean;
+	/** Which of the books that look like the user's are worth marking for it. */
+	marks: (book: BookName) => boolean;
+	/** The key of the place chosen, or the name of a new book. */
+	chosen: { key: string } | { making: string };
+	/** Why another cannot be chosen now, or null. */
+	fixed: () => string | null;
+	/** The file it will be saved in, and what else is said of it. */
+	said: () => LineContent;
+	/** One of `places` was chosen. */
+	choose: (key: string) => void;
+	/** A book is to be made, by `book`. `typed` where its name was typed, which draws nothing again. */
+	make: (book: BookName, typed: boolean) => void;
+	/** A book was marked as the user's, and it is to go into that one. Not run where the form closed meanwhile. */
+	marked: (book: BookName) => void;
+}
+
+/** The key of a book with one place. */
+export const bookKey = ({ id }: Pick<BookName, 'id'>): string => tieKey(id);
+
+export function drawBookField(menuOf: BookMenu, into: HTMLElement): BookField {
+	const { host, opened, places, chosen } = menuOf;
+	const { system } = opened;
+	const menu = new FormField(into, menuOf.label, 'book');
+	const known = places.flatMap(({ book }) => (book === null ? [] : [book]));
+	const markable = likelyOwn(system, host.own).filter((book) => menuOf.marks(book) && !known.some((one) => bookKey(one) === bookKey(book)));
+	const distinct = [...new Map([...known, ...markable].map((book) => [bookKey(book), book])).values()];
+	const named = nameApart(distinct);
+	const shown = 'key' in chosen ? chosen.key : '';
 	const options: [string, string][] = [
-		...known.map((book): [string, string] => [tieKey(book.id), named(book)]),
-		['', 'New book…'],
+		...places.map(({ key, book, text, file }): [string, string] => [
+			key,
+			`${text ?? (book === null ? '' : named(book))}${file === undefined ? '' : ` (${file})`}`,
+		]),
+		...(menuOf.makes ? [['', 'New book…'] as [string, string]] : []),
 		...markable.map((book): [string, string] => [MARK + tieKey(book.id), `${TEXT.thisBookIsMine}: ${named(book)}…`]),
 	];
-	const select = drawMenu(menu, options, shown, (chosen) => {
-		const asked = markable.find(({ id }) => MARK + tieKey(id) === chosen);
+	const select = drawMenu(menu, options, shown, (now) => {
+		const asked = markable.find(({ id }) => MARK + tieKey(id) === now);
 		if (asked !== undefined) {
 			// Nothing is chosen until the question is answered.
 			select.value = shown;
 			drawSelectFace(select);
 			askMine(
 				host,
-				session.now.opened,
+				opened,
 				asked,
 				() => into.querySelector<HTMLElement>('[data-field="book"] select')?.focus(),
-				() => {
-					if (session.closed) return;
-					const { id, name, updates } = asked;
-					session.goInto({ book: { id, name, ...(updates === undefined ? {} : { updates }) } });
-					session.settle(false);
-					session.view.draw();
-				},
+				() => menuOf.marked(bookName(asked)),
 			);
 			return;
 		}
-		const book = mine.find(({ id }) => tieKey(id) === chosen);
-		session.goInto(book === undefined ? { newBook: true, book: host.writer.newBook(session.now.opened, 'Homebrew') } : { book });
-		session.view.draw();
+		if (now === '') menuOf.make(host.writer.newBook(opened, HOMEBREW_BOOK), false);
+		else menuOf.choose(now);
 	});
-	if (!making) {
+	const paintMenu = (): void => {
+		const fixed = menuOf.fixed();
+		select.disabled = fixed !== null;
+		menu.say('break', fixed);
+	};
+	if ('key' in chosen) {
 		return {
 			check: () => null,
-			paint: () => menu.say('hint', `Will be saved in ${host.writer.fileFor(session.now.opened, session.draft.book, session.draft.kind)}`),
+			paint: () => {
+				paintMenu();
+				menu.say('hint', menuOf.said());
+			},
 		};
 	}
 
-	const naming = new FormField(into, 'Name of the new book', 'book-name');
-	const { el } = drawTextBox(naming.body, draft.book.name, (name) => {
-		naming.fail(null);
-		session.goInto({ newBook: true, book: host.writer.newBook(session.now.opened, name) });
-		session.view.paint();
-	});
-	naming.attach(el);
-	return {
-		check: () => {
-			const { name } = session.draft.book;
-			if (name.trim() === '') naming.fail('Give the book a name.');
-			else if (holdsBreak(name.trim())) naming.fail('Put the name on one line.');
-			return naming.failed ? naming : null;
+	let { making } = chosen;
+	const { field: naming, check } = drawNameBox(into, {
+		label: 'Name of the new book',
+		key: 'book-name',
+		name: () => making,
+		typed: () => true,
+		none: 'Give the book a name.',
+		onName: (name) => {
+			making = name;
+			menuOf.make(host.writer.newBook(opened, name), true);
 		},
-		paint: () => naming.say('hint', newBookSaid(session)),
+	});
+	return {
+		check,
+		paint: () => {
+			paintMenu();
+			const said = menuOf.said();
+			naming.say('hint', { ...said, text: `${takenSaid(menuOf, making)}${said.text}` });
+		},
 	};
 }
 
@@ -103,11 +150,11 @@ function nameApart(books: readonly BookName[]): (book: BookName) => string {
 	return (book) => (books.filter((one) => key(one) === key(book)).length > 1 ? `${book.name} (${book.id})` : book.name);
 }
 
-/** The file a new book will be, and why its id is not its name where that is taken. */
-function newBookSaid({ host, now: { opened }, draft }: EntrySession): string {
-	const { name } = draft.book;
-	const book = host.writer.newBook(opened, name);
-	const taken = opened.system.books.find((one) => one.name.toLowerCase() === name.trim().toLowerCase());
-	const file = host.writer.fileFor(opened, book, draft.kind);
-	return `${taken === undefined ? '' : `${opened.system.name} already has a book called ${taken.name}. This one is saved as ${book.id}. `}Will be saved in ${file}`;
+/** Why a new book's id is not its name, where that is taken. */
+function takenSaid({ host, opened }: BookMenu, name: string): string {
+	const { system } = opened;
+	const taken = system.books.find((one) => one.name.toLowerCase() === name.trim().toLowerCase());
+	return taken === undefined
+		? ''
+		: `${system.name} already has a book called ${taken.name}. This one is saved as ${host.writer.newBook(opened, name).id}. `;
 }

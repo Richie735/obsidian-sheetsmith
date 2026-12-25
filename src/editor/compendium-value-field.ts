@@ -11,6 +11,7 @@ import { drawInertProse } from '../compendium-prose';
 import { canWrite, emptyValue, typedFrom, TypedValue, valueOf } from '../parse/compendium-typed';
 import { KindField } from '../types';
 import type { EntrySession } from './compendium-entry-session';
+import { offerPart } from './compendium-entry-undo';
 import { FormField } from './compendium-form-field';
 import { BREAK_SAID, drawMenu } from './compendium-modifier-form';
 import { drawListBox, drawTextBox, holdsBreak } from './compendium-text-field';
@@ -32,7 +33,7 @@ export function drawValueField(session: EntrySession, into: HTMLElement, field: 
 		held !== undefined && held.type === field.type
 			? held
 			: read.value === undefined
-				? emptyValue(field.type)
+				? (session.convertedIn(field) ?? emptyValue(field.type))
 				: typedFrom(field.type, read.value);
 	const type = (next: TypedValue): void => {
 		made.fail(null);
@@ -44,7 +45,7 @@ export function drawValueField(session: EntrySession, into: HTMLElement, field: 
 		};
 		const { el } = drawTextBox(made.body, part.value, (now) => {
 			paint(now);
-			type({ ...part, value: now });
+			type({ type: part.type, value: now });
 		}, { lines });
 		made.attach(el);
 		paint(part.value);
@@ -77,6 +78,7 @@ export function drawValueField(session: EntrySession, into: HTMLElement, field: 
 				value.value === null ? '' : value.value ? 'yes' : 'no',
 				(chosen) => type({ type: 'toggle', value: chosen === '' ? null : chosen === 'yes' }),
 			);
+			if (held !== undefined && held.type !== 'toggle') waitFor(session, made, field, held);
 			return { field: made };
 		case 'list': {
 			const { el, boxed } = drawListBox(made.body, value.value, field.name, (items) => type({ type: 'list', value: items }));
@@ -86,6 +88,30 @@ export function drawValueField(session: EntrySession, into: HTMLElement, field: 
 			return { field: made };
 		}
 	}
+}
+
+/**
+ * Text typed while the field held text, which yes or no has no place for: the menu
+ * waits until it is let go of, or choosing would drop it without a word.
+ */
+function waitFor(session: EntrySession, made: FormField, field: KindField, held: TypedValue): void {
+	const { value } = held;
+	const menu = made.body.querySelector('select');
+	if (menu !== null) menu.disabled = true;
+	made.say('hint', {
+		text: 'You typed this before it became yes or no. Saving keeps it in the file.',
+		quoted: typeof value === 'object' && value !== null ? value.join('\n') : String(value),
+		button: {
+			text: 'Discard it',
+			name: `Discard it, ${field.name}`,
+			press: () => {
+				const before = session.draft;
+				session.untype(field.id);
+				session.view.draw();
+				offerPart(session, `Discarded what you typed in ${field.name}.`, field, `${field.name} was`, before);
+			},
+		},
+	});
 }
 
 /** Long text as a sheet draws it, under its box, following what is typed. Answers the way to let it go. */

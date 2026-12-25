@@ -7737,3 +7737,12 @@ describe('a compendium mark that has to be seen', () => {
 		).toMatch(/color: var\(--text-muted\)/);
 	});
 });
+
+describe('a menu of the compendium editor that is locked', () => {
+	it('keeps its value and loses its chevron, in forced colors too', () => {
+		const rule = /select:disabled \{([^}]*)\}/.exec(CSS.slice(CSS.indexOf('.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-page select:disabled')))?.[1] ?? '';
+		expect(rule).toContain('opacity: 1;');
+		expect(rule).toContain('background-image: none;');
+		expect(rule).not.toContain('color');
+	});
+});

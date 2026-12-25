@@ -904,7 +904,7 @@ const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
 	text: 'Text',
 	number: 'Number',
 	level: 'Level',
-	toggle: 'Yes or no',
+	toggle: TEXT.yesOrNo,
 	computed: 'Computed',
 	modifier: 'Modifier',
 };

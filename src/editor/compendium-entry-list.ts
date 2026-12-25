@@ -5,18 +5,20 @@
  *
  * It follows the picker, whose search and page size it shares
  * (`compendium-list.ts`), and never draws more than the pages asked for. **What
- * is not saved comes first**, a row for each, whatever the filters say: an entry
- * whose kind or book is gone has no other row, and no text may be out of reach.
+ * is not saved comes first**, a row for each, a kind and a game's name too,
+ * whatever the filters say: an entry whose kind or book is gone has no other row,
+ * and no text may be out of reach.
  */
 
-import type { EntryDraft } from '../compendium-drafts';
+import type { Draft } from '../compendium-drafts';
 import { answersSearch, folded, PAGE, problemsSummary, searchWords } from '../compendium-list';
 import type { OpenSystem } from '../compendiums';
-import { byNameThenBook, CompendiumEntry, isReplaced, kindIn, nameOnOneLine, problemText, tieKey } from '../parse/compendium';
+import { TEXT } from '../en';
+import { byNameThenBook, CompendiumEntry, isReplaced, kindIn, nameOnOneLine, problemText, SYSTEM_FILE, tieKey } from '../parse/compendium';
 import { drawEntryCheck } from '../ui/entry-check';
 import { countOf, nounInSentence, pluralInSentence } from '../ui/noun-in-sentence';
 import { drawSelectFace } from '../ui/select-face';
-import { drawButton, PageHost, Shown } from './compendium-page';
+import { drawButton, PageHost, Shown, shownOf } from './compendium-page';
 
 /** What the list is set to, kept while the tab is open. */
 export interface ListSettings {
@@ -28,10 +30,11 @@ export interface ListSettings {
 	pages: number;
 }
 
-export interface ListHost extends Pick<PageHost, 'drafts' | 'own'> {
+export interface ListHost extends Pick<PageHost, 'drafts' | 'own' | 'addKind'> {
 	open: (shown: Shown) => void;
 	/** A new entry of a kind, by the name searched for where nothing had it. */
 	write: (kind: string, name: string) => void;
+	newGame: () => void;
 	settings: ListSettings;
 	/** What is beside the list, which its row says. */
 	shown: () => Shown;
@@ -48,16 +51,33 @@ function keyOf(shown: Shown): string {
 			return `entry ${tieKey(shown.tie)}`;
 		case 'draft':
 			return `draft ${shown.tag}`;
+		case 'kind':
+			return `kind ${tieKey(shown.id)}`;
 		default:
 			return shown.page;
 	}
 }
 
-/** What an unsaved entry is called in the list. */
-export function draftName(draft: EntryDraft, noun: string): string {
+/** What something unsaved is called in the list. */
+export function draftName(draft: Draft, noun: string): string {
 	const name = draft.typed.name ?? draft.base.name;
 	const said = typeof name === 'string' ? nameOnOneLine(name) : '';
 	return said === '' ? `Unnamed ${nounInSentence(noun)}` : said;
+}
+
+/** What an unsaved thing is, and where: its noun, and the rest of its row. */
+function saidOf(draft: Draft, opened: OpenSystem | null): { name: string; detail: string } {
+	const fresh = draft.id === null;
+	if (draft.what === 'game') return { name: draftName(draft, 'Game'), detail: fresh ? 'New game' : 'Name of the game' };
+	const known = opened === null ? null : kindIn(opened.system, draft.what === 'kind' ? (draft.id ?? '') : draft.kind);
+	const into = draft.book?.name ?? SYSTEM_FILE;
+	if (draft.what === 'kind') {
+		// A book's part of a kind may give no name, which another file does.
+		const named = draft.typed.name === undefined && draft.base.name === undefined ? (known?.name ?? draft.id) : null;
+		return { name: named ?? draftName(draft, 'Kind'), detail: `${fresh ? 'New kind' : 'Kind'} in ${into}` };
+	}
+	const kind = known?.name ?? draft.kind;
+	return { name: draftName(draft, kind), detail: `${fresh ? `New ${nounInSentence(kind)}` : kind} in ${into}` };
 }
 
 export class EntryList {
@@ -89,9 +109,10 @@ export class EntryList {
 
 	/**
 	 * Draw all of it for a game, or, where there is none, why, what is wrong with
-	 * the files, and what is still not saved of it.
+	 * the files, and what is still not saved of it. `first` where there is no game
+	 * at all, so none can be chosen above and one is made here.
 	 */
-	draw(opened: OpenSystem | null, gone: string | null, wrong: readonly string[] = [], lost: readonly EntryDraft[] = []): void {
+	draw(opened: OpenSystem | null, gone: string | null, wrong: readonly string[] = [], lost: readonly Draft[] = [], first = false): void {
 		this.opened = opened;
 		const { into } = this;
 		const had = this.focusedKey();
@@ -102,6 +123,10 @@ export class EntryList {
 		if (wrong.length > 0) {
 			const list = into.createEl('ul', 'sheetsmith-compendium-editor-wrongs');
 			for (const text of wrong) list.createEl('li', { text });
+		}
+		if (first) {
+			const buttons = into.createDiv('sheetsmith-compendium-editor-buttons');
+			drawButton(buttons, TEXT.newGame, () => this.host.newGame(), 'mod-cta').dataset.key = 'new-game';
 		}
 		if (opened !== null) this.drawGame(opened);
 		this.unsaved = into.createDiv('sheetsmith-compendium-editor-unsaved');
@@ -129,12 +154,18 @@ export class EntryList {
 	}
 
 	private saying(): { unsaved: string; waiting: string } {
-		const drafts = this.opened === null ? [] : this.host.drafts.of(this.opened.system.id);
+		const drafts = this.opened === null ? [] : this.waiting(this.opened);
 		const shown = keyOf(this.host.shown());
 		return {
-			unsaved: JSON.stringify([shown, drafts.map((draft) => [draft.tag, draftName(draft, ''), draft.book.name])]),
+			unsaved: JSON.stringify([shown, drafts.map((draft) => [draft.tag, saidOf(draft, this.opened)])]),
 			waiting: JSON.stringify([shown, drafts.map(({ tag }) => tag)]),
 		};
+	}
+
+	/** All that is not saved of a game, and each new game, which is of none yet. */
+	private waiting({ system }: OpenSystem): readonly Draft[] {
+		const { drafts } = this.host;
+		return [...drafts.every(system.id), ...drafts.every('')];
 	}
 
 	/** Focus the row of what was open, or the search. */
@@ -170,16 +201,16 @@ export class EntryList {
 
 	private drawGame({ system }: OpenSystem): void {
 		const list = this.into.createEl('ul', 'sheetsmith-compendium-editor-rows');
-		this.drawRow(list, { page: 'game' }, `${system.name}: books and deleted entries`, []);
+		this.drawRow(list, { page: 'game' }, `${system.name}: kinds and books`, []);
 	}
 
 	private drawUnsaved(): void {
-		const { host, opened } = this;
+		const { opened } = this;
 		if (opened === null) return;
-		this.drawDrafts(host.drafts.of(opened.system.id));
+		this.drawDrafts(this.waiting(opened));
 	}
 
-	private drawDrafts(drafts: readonly EntryDraft[]): void {
+	private drawDrafts(drafts: readonly Draft[]): void {
 		const into = this.unsaved;
 		into.empty();
 		const { lost } = this.host.drafts;
@@ -190,11 +221,9 @@ export class EntryList {
 		}
 		const list = into.createEl('ul', { cls: 'sheetsmith-compendium-editor-rows', attr: { 'aria-labelledby': `${this.id}-unsaved` } });
 		for (const draft of drafts) {
-			const kind = (this.opened === null ? null : kindIn(this.opened.system, draft.kind))?.name ?? draft.kind;
-			const shown: Shown = draft.id === null ? { page: 'draft', tag: draft.tag } : { page: 'entry', tie: `${draft.book.id}/${draft.id}` };
-			const row = this.drawRow(list, shown, draftName(draft, kind), [
-				draft.id === null ? `New ${nounInSentence(kind)} in ${draft.book.name}` : `${kind} in ${draft.book.name}`,
-			]);
+			const shown = shownOf(draft);
+			const { name, detail } = saidOf(draft, this.opened);
+			const row = this.drawRow(list, shown, name, [detail]);
 			// Its entry has a row of its own further down.
 			row.dataset.key = `unsaved ${keyOf(shown)}`;
 		}
@@ -211,13 +240,13 @@ export class EntryList {
 
 	private drawFilters(opened: OpenSystem): void {
 		const { rows, host } = this;
-		const { system, folder } = opened;
+		const { system } = opened;
 		const { settings } = host;
 		const { kind } = this;
 		if (kind === null) {
-			rows.createEl('p', {
-				text: `${system.name} has no kinds yet. Add one to "kinds" in ${folder.slice(folder.lastIndexOf('/') + 1)}/system.json, such as a spell or an item.`,
-			});
+			rows.createEl('p', { text: `${system.name} has no kinds yet. Add one, such as a spell or an item, to write entries.` });
+			const buttons = rows.createDiv('sheetsmith-compendium-editor-buttons');
+			drawButton(buttons, TEXT.addKind, () => host.addKind(), 'mod-cta').dataset.key = 'add-kind';
 			this.drawProblems(rows, opened);
 			return;
 		}

@@ -384,8 +384,12 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	{ view: 'gone', desktop: '1200,1100', phone: '380,1300' },
 	{ view: 'refused', desktop: '1200,900', phone: '380,900' },
 	{ view: 'empty', desktop: '1200,600', phone: '380,600' },
-	{ view: 'game', desktop: '1200,700', phone: '380,800' },
+	{ view: 'game', desktop: '1200,1000', phone: '380,1200' },
 	{ view: 'new', desktop: '1200,1100', phone: '380,1200' },
+	{ view: 'kind', desktop: '1200,1500', phone: '380,1900' },
+	{ view: 'kind-add', desktop: '1200,1300', phone: '380,1700' },
+	{ view: 'kind-mine', desktop: '1200,1700', phone: '380,2700' },
+	{ view: 'new-game', desktop: '1200,600', phone: '380,700' },
 ].flatMap(({ view, desktop, phone }) =>
 	['light', 'dark'].flatMap((theme) => {
 		const query = `surface=compendium-editor&theme=${theme}&view=${view}&bar=off`;
@@ -404,10 +408,10 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	})),
 	// A phone set to text half as large again, where nothing may be cut or scroll
 	// sideways. `text=` would not do: this tab reads only the app's `--font-ui-*`.
-	['entry', 'list', 'modifiers', 'refused'].map((view) => ({
+	['entry', 'list', 'modifiers', 'refused', 'game', 'kind', 'kind-add', 'kind-mine'].map((view) => ({
 		name: `compendium-editor-${view}-phone-large`,
 		query: `surface=compendium-editor&theme=light&view=${view}&bar=off&scale=1.5`,
-		size: view === 'modifiers' ? '380,4600' : '380,2600',
+		size: view === 'kind-mine' ? '380,3900' : view === 'modifiers' ? '380,4600' : view === 'kind' || view === 'kind-add' ? '380,2800' : '380,2600',
 		platform: 'phone',
 	})),
 );

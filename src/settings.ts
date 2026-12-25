@@ -33,6 +33,8 @@ export interface SheetsmithSettings {
 	 * here.
 	 */
 	ownBooks: readonly string[];
+	/** The games they say are theirs, by id, whose `system.json` may then be changed. The same way. */
+	ownGames: readonly string[];
 	/** Open notes carrying the layout key in sheet view rather than markdown view. */
 	openInSheetView: boolean;
 }
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: SheetsmithSettings = {
 	characterFolder: '',
 	compendiumFolder: 'Sheetsmith compendiums',
 	ownBooks: [],
+	ownGames: [],
 	openInSheetView: true,
 };
 

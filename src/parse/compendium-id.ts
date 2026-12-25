@@ -8,7 +8,7 @@
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */
 
-import { CompendiumSystem, tieKey, UnreadFile } from './compendium';
+import { CompendiumSystem, filesOf, tieKey, UnreadFile } from './compendium';
 
 /** An id out of a name, or `otherwise` where the name holds no letter or digit. */
 export function idFromName(name: string, otherwise: string): string {
@@ -114,7 +114,7 @@ export function unreadInTheWay(
 	book: string,
 	id: string | null = null,
 ): readonly UnreadFile[] {
-	const alone = !files.some((one) => tieKey(one.book) === tieKey(book));
+	const alone = filesOf({ files }, book).length === 0;
 	return unread.filter((one) => {
 		const its = isFileOf(one, book);
 		if (its === false) return false;

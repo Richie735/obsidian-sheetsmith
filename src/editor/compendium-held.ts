@@ -22,7 +22,7 @@ export async function heldNow(host: Pick<PageHost, 'drafts' | 'compendiums'>, fr
 	await drafts.idle(from.tag);
 	const typed = drafts.get(from.tag);
 	if (typed !== null) return typed;
-	const last = drafts.becameOf(from.tag) ?? from;
+	const last: EntryDraft = drafts.becameOf(from.tag) ?? from;
 	// Nothing was typed in it, so there was nothing to drop either.
 	if (last.id === null) return isUntouched(from.typed) ? from : null;
 	const opened = await compendiums.openAt(last.system);
@@ -30,7 +30,7 @@ export async function heldNow(host: Pick<PageHost, 'drafts' | 'compendiums'>, fr
 	// Typed in or written while the file was read: from the start, on that.
 	if (drafts.isWriting(last.tag)) return heldNow(host, last);
 	return (
-		drafts.get(last.tag) ??
+		drafts.get<EntryDraft>(last.tag) ??
 		(place === undefined ? { ...last, typed: {} } : { ...last, file: place.file, base: place.raw, typed: {} })
 	);
 }

@@ -14,6 +14,7 @@ import { CompendiumFiles, CompendiumNow, CompendiumReading } from './compendium-
 const LIST: SystemList = {
 	systems: [{ folder: 'Compendiums/Emberfall', id: 'emberfall', name: 'Emberfall' }],
 	problems: [],
+	unread: [],
 };
 
 let asked: string[];

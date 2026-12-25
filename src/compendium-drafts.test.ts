@@ -19,7 +19,7 @@ import {
 	TOO_MANY,
 	versionTag,
 } from './compendium-drafts';
-import { EMBERFALL_FILES, systemOf } from './test/compendium-example';
+import { CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from './test/compendium-example';
 import { EditorTab, enter, openEditorTab, undo } from './test/compendium-editor-tab';
 import { settled } from './test/emberfall-vault';
 import { App, WorkspaceLeaf } from './test/obsidian-stub';
@@ -369,6 +369,20 @@ describe('an app that died', () => {
 		expect(isSaved({ ...made, pending: 'none' }, system)).toBe(false);
 		expect(isSaved({ ...made, id: 'long-tide-step' }, system)).toBe(true);
 	});
+
+	it('between a write and the drop, leaves a version whose save converted a value', () => {
+		const [step, ...rest] = CORE_RULES.entries;
+		const version = { name: step?.name, fields: { range: 3 }, replaces: `core-rules/${step?.id ?? ''}` };
+		const system = systemOf({
+			...EMBERFALL_FILES,
+			'core-rules.json': { ...CORE_RULES, entries: [{ ...step, fields: { range: 3 } }, ...rest] },
+			// The number as the text its field holds, which nobody typed.
+			'homebrew/my-table.json': { ...MY_TABLE, entries: [{ id: 'mine', kind: 'spell', ...version, name: 'Mine', fields: { range: '3' } }] },
+		});
+		const made = { ...draft('new', 'Mine', { base: version }), pending: 'mine' };
+		expect(isSaved(made, system)).toBe(true);
+		expect(isSaved({ ...made, base: { ...version, fields: { range: 4 } } }, system)).toBe(false);
+	});
 });
 
 describe('in the editor\'s tab', () => {
@@ -600,4 +614,75 @@ it('tells one entry from another as a tie does', () => {
 	expect(entryTag('Emberfall', 'my-table', 'Salt')).toBe(entryTag('emberfall', 'My-table', 'salt'));
 	expect(entryTag('emberfall', 'a', 'b')).not.toBe(versionTag('emberfall', 'a/b'));
 	expect(newTag()).not.toBe(newTag());
+});
+
+/** As landing 1 stored them, letter for letter, and not as anything here would write them now. */
+describe('what the version before kinds left on the device', () => {
+	beforeEach(() => void vi.useRealTimers());
+	afterEach(() => document.body.replaceChildren());
+
+	const MINE = 'homebrew/my-table.json';
+	const SALT = {
+		id: 'salt-oath',
+		kind: 'knack',
+		name: 'Salt oath',
+		fields: { rank: 2, text: 'You keep a promise made at sea, and it keeps you.' },
+		modifiers: [{ change: 'armor += floor(might / 2)', applies: 'always' }],
+	};
+	const book = { id: 'my-table', name: 'My table' };
+
+	async function left(stored: Readonly<Record<string, unknown>>, files: Readonly<Record<string, unknown>> = EMBERFALL_FILES): Promise<EditorTab> {
+		const app = new App();
+		for (const [key, value] of Object.entries(stored)) app.saveLocalStorage(key, value);
+		return openEditorTab({ app, files });
+	}
+	const rows = (tab: EditorTab): (string | null)[] =>
+		Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved button')).map((row) => row.textContent);
+
+	it('is listed, shown, and saved', async () => {
+		const tab = await left({
+			'sheetsmith-compendium-draft-0': {
+				tag: 'entry:emberfall/my-table/salt-oath', system: 'emberfall', kind: 'knack', book, file: MINE, id: 'salt-oath', base: SALT,
+				typed: { fields: { rank: { type: 'number', value: '3' } } },
+			},
+			'sheetsmith-compendium-draft-4': {
+				tag: 'new:mbx1-abc', system: 'emberfall', kind: 'spell', newBook: true, book: { id: 'homebrew', name: 'Homebrew' }, file: null, id: null, base: {},
+				typed: { name: 'Fog walk' },
+			},
+		});
+		expect(rows(tab)).toEqual(['Salt oathKnack in My table', 'Fog walkNew spell in Homebrew']);
+		await tab.open({ entry: 'my-table/salt-oath' });
+		expect(tab.control('field-rank').value).toBe('3');
+		await tab.press('Save');
+		expect(JSON.parse(await tab.text(MINE))).toMatchObject({ entries: [{}, { id: 'salt-oath', fields: { rank: 3 } }] });
+		await tab.press('Fog walkNew spell in Homebrew');
+		expect(tab.control('name').value).toBe('Fog walk');
+		await tab.press('Save');
+		expect(JSON.parse(await tab.text('homebrew/homebrew.json'))).toMatchObject({ entries: [{ id: 'fog-walk', kind: 'spell', name: 'Fog walk' }] });
+		expect(rows(tab)).toEqual([]);
+		expect(tab.app.loadLocalStorage('sheetsmith-compendium-draft-0')).toBeNull();
+	});
+
+	it('is put back, with the text that waited for it', async () => {
+		const before = JSON.stringify(EMBERFALL_FILES[MINE]);
+		const element = JSON.stringify(SALT);
+		const cut = { element, cut: `,${element}`, at: before.indexOf(`,${element}`), left: '', after: 'long-tide-step' };
+		const without = before.replace(cut.cut, '');
+		expect(without).not.toBe(before);
+		const gone = {
+			tag: 'new:mbx1-del', system: 'emberfall', kind: 'knack', book, file: MINE, id: 'salt-oath', name: 'Salt oath', cut,
+			draft: {
+				tag: 'entry:emberfall/my-table/salt-oath', system: 'emberfall', kind: 'knack', book, file: MINE, id: 'salt-oath', base: SALT,
+				typed: { fields: { rank: { type: 'number', value: '5' } } },
+			},
+		};
+		const tab = await left({ [DELETED_KEY]: [gone] }, { ...EMBERFALL_FILES, [MINE]: without });
+		await tab.press('Emberfall: kinds and books');
+		expect(tab.page().textContent).toContain('With text not saved');
+		await tab.press('Put back Salt oath');
+		expect(await tab.text(MINE)).toBe(before);
+		expect(rows(tab)).toEqual(['Salt oathKnack in My table']);
+		await tab.open({ entry: 'my-table/salt-oath' });
+		expect(tab.control('field-rank').value).toBe('5');
+	});
 });

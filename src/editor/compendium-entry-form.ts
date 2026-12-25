@@ -4,7 +4,7 @@
  *
  * It draws and it answers presses. What is held of the entry is
  * `compendium-entry-session.ts`'s, what a press asks of the file is
- * `compendium-entry-requests.ts`'s, and each way back is
+ * `compendium-form-requests.ts`'s, and the way back from a press is
  * `compendium-entry-undo.ts`'s.
  *
  * **What is said is repainted apart from the boxes** (`paint`, `draw`). The file
@@ -16,24 +16,25 @@
 
 import type { EntryDraft } from '../compendium-drafts';
 import { TEXT } from '../en';
-import { nameOnOneLine } from '../parse/compendium';
 import { gameNames } from '../parse/compendium-modifier';
 import { emptyValue, typedFrom, untouchedModifiers } from '../parse/compendium-typed';
 import { CompendiumKind } from '../types';
 import { nounInSentence } from '../ui/noun-in-sentence';
-import { BookField, drawBookField } from './compendium-book-field';
+import { BookField, bookKey, drawBookField } from './compendium-book-field';
 import { deletingSaid, NotePresses, paintAbout, paintLeftover, sayOfFields, sayOfModifiers, sayOfName } from './compendium-entry-notes';
-import { deleteEntry, discardOnto, discardTyped, saveEntry } from './compendium-entry-requests';
-import { EntrySession, EntryStanding, EntryView } from './compendium-entry-session';
+import { EntrySession, EntryStanding } from './compendium-entry-session';
 import { offerPart } from './compendium-entry-undo';
 import { FormField } from './compendium-form-field';
-import { FormFrame, FormMessage } from './compendium-form-frame';
+import { messagesOf, paintHead, pressSave } from './compendium-form-answers';
+import { FormFrame } from './compendium-form-frame';
+import { deleteDraft, discardTyped } from './compendium-form-requests';
+import type { FormView } from './compendium-form-session';
 import { ModifierForm } from './compendium-modifier-form';
-import { askMine, drawButton, Page, PageHost, Shown } from './compendium-page';
-import { drawTextBox, holdsBreak } from './compendium-text-field';
+import { drawNameBox } from './compendium-name-box';
+import { askMine, drawDelete, Page, PageHost, Shown } from './compendium-page';
 import { drawValueField, ValueField } from './compendium-value-field';
 
-export class EntryForm implements Page, EntryView {
+export class EntryForm implements Page, FormView {
 	private readonly session: EntrySession;
 	private readonly frame: FormFrame;
 	private name: FormField | null = null;
@@ -45,8 +46,6 @@ export class EntryForm implements Page, EntryView {
 	private modifiersField: FormField | null = null;
 	private modifierForm: ModifierForm | null = null;
 	private leftover!: HTMLElement;
-	/** Puts the name in its box on one line. */
-	private oneLine: () => void = () => undefined;
 	private deleteFoot: HTMLElement | null = null;
 	/** Every field's check, in the form's order. Each marks what is wrong and answers it. */
 	private checks: (() => FormField | null)[] = [];
@@ -90,28 +89,14 @@ export class EntryForm implements Page, EntryView {
 
 	/** Save, or say what stands in the way. `again` puts back an entry that is gone. */
 	async save(again = false): Promise<void> {
-		const { session } = this;
-		if (session.writing) return;
-		let wrong: FormField | null = null;
-		for (const check of this.checks) {
-			const found = check();
-			wrong ??= found;
-		}
-		if (wrong !== null) {
-			wrong.focus();
-			return;
-		}
-		if (session.untouched && session.draft.id !== null && session.standing === null) {
-			this.host.say('Nothing has changed, so there is nothing to save.');
-			return;
-		}
-		await saveEntry(session, again);
+		await pressSave(this.session, this.checks, again);
 	}
 
 	/* --- Drawing ---------------------------------------------------------- */
 
 	draw(): void {
 		this.closeValues();
+		this.session.follow();
 		this.frame.redraw(() => {
 			const { into, session } = this;
 			const { kind, draft } = session;
@@ -122,7 +107,7 @@ export class EntryForm implements Page, EntryView {
 
 			this.drawName(kind);
 			if (draft.id === null) {
-				this.book = drawBookField(session, into);
+				this.book = this.drawBook();
 				this.checks.push(this.book.check);
 			}
 			this.about = into.createDiv('sheetsmith-compendium-editor-about');
@@ -146,26 +131,58 @@ export class EntryForm implements Page, EntryView {
 
 	private drawName(kind: CompendiumKind | null): void {
 		const { session } = this;
-		const field = new FormField(this.into, 'Name', 'name');
+		const { field, check } = drawNameBox(this.into, {
+			name: () => session.nameHeld,
+			typed: () => session.draft.typed.name !== undefined,
+			needed: () => true,
+			none: `Give the ${kind === null ? 'entry' : nounInSentence(kind.name)} a name.`,
+			onName: (name) => session.type({ name }),
+		});
 		this.name = field;
-		const { el, set } = drawTextBox(field.body, session.nameHeld, (name) => {
-			field.fail(null);
-			session.type({ name });
-		});
-		field.attach(el);
-		this.checks.push(() => {
-			const name = session.nameHeld;
-			if (name.trim() === '') field.fail(`Give the ${kind === null ? 'entry' : nounInSentence(kind.name)} a name.`);
-			else if (session.draft.typed.name !== undefined && holdsBreak(name.trim())) field.fail('Put the name on one line.');
-			return field.failed ? field : null;
-		});
-		this.oneLine = () => {
-			const name = nameOnOneLine(el.value);
-			set(name);
-			field.fail(null);
-			session.type({ name });
-			field.focus();
-		};
+		this.checks.push(check);
+	}
+
+	private drawBook(): BookField {
+		const { session, into, host } = this;
+		const { draft, now: { opened } } = session;
+		const { system } = opened;
+		const mine = host.own.booksOf(system);
+		const making = draft.newBook === true;
+		const known = making || mine.some((one) => bookKey(one) === bookKey(draft.book)) ? mine : [...mine, draft.book];
+		return drawBookField(
+			{
+				host,
+				opened,
+				label: 'Book',
+				places: known.map((book) => ({ key: bookKey(book), book })),
+				makes: true,
+				marks: () => true,
+				chosen: making ? { making: draft.book.name } : { key: bookKey(draft.book) },
+				fixed: () => null,
+				said: () => {
+					const { book, kind, newBook } = session.draft;
+					const now = newBook === true ? host.writer.newBook(opened, book.name) : book;
+					return { text: `Will be saved in ${host.writer.fileFor(session.now.opened, now, kind)}` };
+				},
+				choose: (key) => {
+					const book = known.find((one) => bookKey(one) === key);
+					if (book !== undefined) session.goInto({ book });
+					this.draw();
+				},
+				make: (book, typed) => {
+					session.goInto({ newBook: true, book });
+					if (typed) this.paint();
+					else this.draw();
+				},
+				marked: (book) => {
+					if (session.closed) return;
+					session.goInto({ book });
+					session.settle(false);
+					this.draw();
+				},
+			},
+			into,
+		);
 	}
 
 	private drawModifiers(): void {
@@ -205,8 +222,7 @@ export class EntryForm implements Page, EntryView {
 	private drawDelete(): void {
 		const foot = this.into.createDiv('sheetsmith-compendium-editor-delete');
 		this.deleteFoot = foot;
-		drawButton(foot, 'Delete', () => void deleteEntry(this.session), 'mod-warning');
-		foot.createSpan();
+		drawDelete(foot, () => void deleteDraft(this.session));
 	}
 
 	/* --- What is said, repainted without touching a box -------------------- */
@@ -214,9 +230,15 @@ export class EntryForm implements Page, EntryView {
 	paint(): void {
 		const { session, presses } = this;
 		this.paintState();
-		this.frame.paintMessages(this.messages());
+		this.frame.paintMessages(
+			messagesOf(session, {
+				save: (again) => void this.save(again),
+				remove: () => void deleteDraft(session),
+				mark: [TEXT.thisBookIsMine, () => askMine(this.host, session.now.opened, session.draft.book)],
+			}),
+		);
 		this.paintDelete();
-		if (this.name !== null) sayOfName(session, this.name, presses);
+		if (this.name !== null) sayOfName(session, this.name);
 		this.book?.paint();
 		paintAbout(session, this.about, this.frame.title, presses);
 		sayOfFields(session, this.fields, presses);
@@ -225,21 +247,7 @@ export class EntryForm implements Page, EntryView {
 	}
 
 	paintState(): void {
-		const { session } = this;
-		const { draft, untouched, waits } = session;
-		const name = nameOnOneLine(session.nameHeld);
-		const fresh = draft.id === null;
-		this.frame.paintHead({
-			title: name === '' ? (fresh ? `New ${session.kindNoun}` : 'No name') : name,
-			state: waits ?? (!untouched
-				? 'Not saved, kept on this device'
-				: fresh
-					? 'Not saved yet'
-					: `Saved in ${draft.file ?? draft.book.name}`),
-			warns: waits !== null,
-			lost: this.host.drafts.problemOf(draft.tag),
-			discards: fresh || !untouched,
-		});
+		paintHead(this.session, this.frame);
 	}
 
 	answer(): void {
@@ -255,62 +263,9 @@ export class EntryForm implements Page, EntryView {
 		foot.querySelector('span')?.setText(deletingSaid(this.session));
 	}
 
-	/** What waits above the form: a question, and why nothing can be saved. */
-	private messages(): FormMessage[] {
-		const { session } = this;
-		const { question, standing } = session;
-		const messages: FormMessage[] = [];
-		if (question !== null) messages.push({ said: session.questionSaid(question), buttons: this.answersTo(question) });
-		const refusal =
-			session.refusal ??
-			(standing === null || (session.untouched && session.draft.id !== null) ? standing : { ...standing, said: `Not saved. ${standing.said}` });
-		if (refusal !== null) {
-			messages.push({
-				said: refusal.said,
-				buttons: [
-					...(refusal.then === 'mark' ? [[TEXT.thisBookIsMine, () => askMine(this.host, session.now.opened, session.draft.book)] as const] : []),
-					...(refusal.then === 'again' ? [['Try again', () => void this.save()] as const] : []),
-				],
-			});
-		}
-		return messages;
-	}
-
-	private answersTo(question: NonNullable<EntrySession['question']>): FormMessage['buttons'] {
-		const { session } = this;
-		switch (question.ask) {
-			case 'changed':
-				return [
-					['Save my changes', () => {
-						session.typedOver(question.now);
-						if (!session.untouched) void this.save();
-					}],
-					['Discard my changes', () => discardOnto(session, question.now)],
-				];
-			case 'delete':
-				return [
-					['Delete it anyway', () => {
-						session.draft = { ...session.draft, base: question.now };
-						void deleteEntry(session);
-					}],
-					['Keep it', () => {
-						session.question = null;
-						session.settle(false);
-						this.draw();
-					}],
-				];
-			case 'gone':
-				return [
-					['Save it again', () => void this.save(true)],
-					['Discard', () => discardTyped(session)],
-				];
-		}
-	}
-
 	/* --- What the buttons beside a line do ---------------------------------- */
 
 	private readonly presses: NotePresses = {
-		oneLine: () => this.oneLine(),
 		stopReplacing: (tie) => {
 			const { session } = this;
 			const before = session.draft;

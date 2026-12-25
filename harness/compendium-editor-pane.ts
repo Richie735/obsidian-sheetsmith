@@ -17,8 +17,12 @@ import { settled } from '../src/test/emberfall-vault';
  * same, in the folder for the user's own), `modifiers`, `breaks` (line breaks in a
  * name, a text and a list, and the way back to a sheet), `conflict` and `gone`
  * (the file changed under typed text), `refused` (a save that could not go in),
- * `empty` (no game), `focused` (Save, with the keyboard on it), `game`, and `new`
- * (an entry in a book not made yet).
+ * `empty` (no game), `focused` (Save, with the keyboard on it), `game` (the user's
+ * own, with its name and kinds), `new` (an entry in a book not made yet), `kind`
+ * (one of somebody else's game that the user's book adds to, with a field removed),
+ * `kind-add` (the same kind with a first field being added, which may still go into
+ * another book, or into the game once it is marked), `kind-mine` (one of the user's
+ * own game, with a type changed and a field added) and `new-game`.
  */
 export const COMPENDIUM_EDITOR_STATES = [
 	'entry',
@@ -34,6 +38,10 @@ export const COMPENDIUM_EDITOR_STATES = [
 	'focused',
 	'game',
 	'new',
+	'kind',
+	'kind-add',
+	'kind-mine',
+	'new-game',
 ] as const;
 export type CompendiumEditorState = (typeof COMPENDIUM_EDITOR_STATES)[number];
 
@@ -80,7 +88,21 @@ function filesOf(state: CompendiumEditorState): Readonly<Record<string, unknown>
 			}),
 		};
 	}
+	if (state === 'kind') {
+		const book = myTable('long-tide-step', { fields: { ...MY_TABLE.entries[0]?.fields, mishap: 'You come up somewhere else.' } });
+		const field = (id: string, name: string, type: string): Loose => ({ id, name, type });
+		return {
+			...EMBERFALL_FILES,
+			'homebrew/my-table.json': { ...book, kinds: [{ id: 'spell', fields: [field('mishap', 'Mishap', 'prose'), field('mood', 'Mood', 'text')] }] },
+		};
+	}
 	return EMBERFALL_FILES;
+}
+
+/** The last field of a kind's form, by its box's key less what the box is of. */
+function lastField(tab: EditorTab): string {
+	const boxes = tab.page().querySelectorAll<HTMLElement>('[data-field^="kind-"][data-field$="-name"]');
+	return (boxes[boxes.length - 1]?.dataset.field ?? '').replace(/-name$/, '');
 }
 
 async function change(tab: EditorTab, path: string, edit: (text: string) => string): Promise<void> {
@@ -93,6 +115,7 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 		into,
 		files: state === 'empty' ? null : filesOf(state),
 		own: state === 'read-homebrew' ? [] : ['emberfall/my-table'],
+		games: state === 'game' || state === 'kind-mine' ? ['emberfall'] : [],
 	});
 	const { app } = tab;
 	switch (state) {
@@ -155,12 +178,31 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 		case 'game':
 			await tab.open({ entry: 'my-table/salt-oath' });
 			await tab.press('Delete');
-			await tab.press(`${EMBERFALL_SYSTEM.system.name}: books and deleted entries`);
+			await tab.press(`${EMBERFALL_SYSTEM.system.name}: kinds and books`);
 			for (const notice of Array.from(document.querySelectorAll('.notice'))) notice.remove();
 			break;
 		case 'new':
 			tab.plugin.settings.ownBooks = [];
 			await tab.open({ write: { kind: 'spell', name: 'Moonrise' } });
+			break;
+		case 'kind':
+			await tab.open({ kind: 'spell' });
+			await tab.press('Remove Mishap');
+			break;
+		case 'kind-add':
+			await tab.open({ kind: 'spell' });
+			await tab.press('Add field');
+			tab.type(`${lastField(tab)}-name`, 'Mishap');
+			break;
+		case 'kind-mine':
+			await tab.open({ kind: 'spell' });
+			tab.type('kind-level-type', 'text');
+			await tab.press('Add field');
+			tab.type(`${lastField(tab)}-name`, 'Mishap');
+			break;
+		case 'new-game':
+			await tab.press('New game');
+			tab.type('name', 'Lantern court');
 	}
 	await settled();
 }

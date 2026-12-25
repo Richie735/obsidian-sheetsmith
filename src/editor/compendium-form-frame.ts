@@ -42,6 +42,7 @@ export class FormFrame {
 	private messages!: HTMLElement;
 	private discardButton!: HTMLButtonElement;
 	private saveButton!: HTMLButtonElement;
+	private actions!: HTMLElement;
 	/** Why the device does not have what is typed, as it was last said. */
 	private lost: string | null = null;
 
@@ -51,7 +52,10 @@ export class FormFrame {
 		private readonly press: { discard: () => void; save: () => void },
 	) {}
 
-	/** Draw all of it again, `body` filling it under the head, with whoever was typing still where they were. */
+	/**
+	 * Draw all of it again, `body` filling it under the head, with whoever was typing
+	 * still where they were. What is no field is found by its `data-key`.
+	 */
 	redraw(body: () => void): void {
 		const { into } = this;
 		const active = into.ownerDocument.activeElement as HTMLElement | null;
@@ -62,6 +66,7 @@ export class FormFrame {
 		const at = had === null || field === null ? 0 : Array.from(field.querySelectorAll(had.tagName)).indexOf(had);
 		const caret = had !== null && had.instanceOf(HTMLTextAreaElement) ? had.selectionStart : null;
 		const onSave = had !== null && had === this.saveButton;
+		const own = had?.dataset.key ?? null;
 
 		into.empty();
 		const head = into.createDiv('sheetsmith-compendium-editor-head');
@@ -70,6 +75,7 @@ export class FormFrame {
 		this.title = drawTitle(heading, '');
 		this.state = heading.createDiv('sheetsmith-compendium-editor-state');
 		const actions = head.createDiv('sheetsmith-compendium-editor-actions');
+		this.actions = actions;
 		this.discardButton = drawButton(actions, 'Discard', this.press.discard);
 		this.saveButton = drawButton(actions, 'Save', this.press.save, 'mod-cta');
 		this.messages = into.createDiv('sheetsmith-compendium-editor-messages');
@@ -78,6 +84,7 @@ export class FormFrame {
 
 		if (had === null) return;
 		if (onSave) this.saveButton.focus();
+		else if (own !== null) (into.querySelector<HTMLElement>(`[data-key="${CSS.escape(own)}"]`) ?? this.title).focus();
 		else {
 			const now = key === null ? null : into.querySelector<HTMLElement>(`[data-field="${CSS.escape(key)}"]`);
 			const again = now?.querySelectorAll<HTMLElement>(had.tagName)[at] ?? now?.querySelector<HTMLElement>('textarea, select');
@@ -94,6 +101,14 @@ export class FormFrame {
 		if (lost !== null && lost !== this.lost) this.host.say(lost);
 		this.lost = lost;
 		this.discardButton.hidden = !discards;
+	}
+
+	/** Whether there is anything here that can be saved. Without it the head is a title. */
+	showSaving(can: boolean): void {
+		const { head, actions, state } = this;
+		state.hidden = !can;
+		if (!can) actions.remove();
+		else if (!head.contains(actions)) head.append(actions);
 	}
 
 	paintMessages(said: readonly FormMessage[]): void {

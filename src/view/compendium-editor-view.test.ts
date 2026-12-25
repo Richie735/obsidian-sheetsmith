@@ -151,6 +151,25 @@ describe('opened from a picker', () => {
 });
 
 describe('opened by its command', () => {
+	it('starts from settings of a version that knew no games of one\'s own, and remembers a kind\'s page', async () => {
+		const app = new App();
+		await writeCompendium(app);
+		const plugin = await loadPlugin(app, { ownBooks: ['emberfall/my-table'] });
+		expect(plugin.settings).toMatchObject({ ownBooks: ['emberfall/my-table'], ownGames: [] });
+		expect((await loadPlugin(new App(), { ownGames: 'emberfall' })).settings.ownGames).toEqual([]);
+		app.workspace.swapsViews = true;
+		await openCompendiumEditor(plugin, { game: 'emberfall', kind: 'knack' });
+		await settled();
+		const [leaf] = app.workspace.getLeavesOfType(VIEW_TYPE_COMPENDIUM_EDITOR);
+		const view = leaf?.view as unknown as CompendiumEditorView;
+		const state = view.getState();
+		expect(state).toMatchObject({ game: 'emberfall', shown: { page: 'kind', id: 'knack' } });
+		await view.setState({ ...state, shown: { page: 'none' } }, { history: false });
+		await view.setState(state, { history: false });
+		await settled();
+		expect(view.contentEl.querySelector('.sheetsmith-compendium-editor-beside h3')?.textContent).toBe('Knack');
+	});
+
 	it('has no way back, and saves by a command only while a form is open', async () => {
 		const app = new App();
 		await writeCompendium(app);
@@ -164,7 +183,7 @@ describe('opened by its command', () => {
 		const [leaf] = app.workspace.getLeavesOfType(VIEW_TYPE_COMPENDIUM_EDITOR);
 		const view = leaf?.view as unknown as CompendiumEditorView;
 		expect(view.contentEl.querySelector<HTMLElement>('.sheetsmith-compendium-editor-back-to')?.hidden).toBe(true);
-		expect(view.contentEl.textContent).toContain('Emberfall: books and deleted entries');
+		expect(view.contentEl.textContent).toContain('Emberfall: kinds and books');
 		expect(pressCommand(plugin, 'save-in-compendium-editor', true)).toBe(false);
 		await view.show({ game: 'emberfall', entry: 'my-table/salt-oath' }, null);
 		await settled();

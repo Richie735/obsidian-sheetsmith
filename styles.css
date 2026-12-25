@@ -19490,6 +19490,32 @@ body {
 	padding-inline-start: calc(var(--size-4-2) - 3px);
 }
 
+/* On a page its words start where the page's own do, and only its ground reaches past them. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row {
+	width: calc(100% + 2 * var(--size-4-2));
+	margin-inline: calc(-1 * var(--size-4-2));
+}
+
+/* A row that opens a page says so without a hover, beside ones that open nothing. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row.sheetsmith-compendium-editor-opens {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-3);
+}
+
+.sheetsmith-compendium-editor-opens .sheetsmith-compendium-editor-row-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-1);
+}
+
+.sheetsmith-compendium-editor-opens > [aria-hidden] {
+	display: flex;
+	flex: 0 0 auto;
+	color: var(--text-muted);
+}
+
 .sheetsmith-compendium-editor-row-name {
 	font-size: var(--font-ui-medium);
 }
@@ -19789,8 +19815,13 @@ body {
 	color: var(--text-error);
 }
 
-.sheetsmith-compendium-editor-line.sheetsmith-compendium-editor-break {
+/* What a change costs is the one thing to read before Save, so not in the muted of what is only known. */
+.sheetsmith-compendium-editor-line:is(.sheetsmith-compendium-editor-break, .sheetsmith-compendium-editor-cost) {
 	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-editor-costs {
+	font-size: var(--font-ui-smaller);
 }
 
 .sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-wrong .sheetsmith-grow > textarea {
@@ -19822,9 +19853,10 @@ body {
 	margin-bottom: 0;
 }
 
-/* --- Modifiers ----------------------------------------------------------- */
+/* --- Modifiers, and a kind's fields -------------------------------------- */
 
-.sheetsmith-compendium-editor-modifier {
+.sheetsmith-compendium-editor-modifier,
+.sheetsmith-compendium-editor-kind-field {
 	margin-block: var(--size-4-3);
 	padding: var(--size-4-3);
 	border: 1px solid var(--background-modifier-border);
@@ -19862,15 +19894,58 @@ body {
 	font-size: var(--font-ui-smaller);
 }
 
-.sheetsmith-compendium-editor-modifier-foot .clickable-icon {
+.sheetsmith-compendium-editor-modifier-foot .clickable-icon,
+.sheetsmith-compendium-editor-modifier-foot .sheetsmith-compendium-editor-end {
 	flex: 0 0 auto;
 	margin-inline-start: auto;
+}
+
+.sheetsmith-compendium-editor-kind-field > .sheetsmith-compendium-editor-about,
+.sheetsmith-compendium-editor-kind-field > .sheetsmith-compendium-editor-buttons {
+	margin-bottom: 0;
+}
+
+/* **A menu that cannot be used now says where this goes at full contrast**, and the
+   line under it says why it stays there. Its chevron goes, in forced colors too, so
+   it does not look like one that ignores a tap (`docs/UI.md` §6). */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-page select:disabled {
+	opacity: 1;
+	background-image: none;
+	cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-page select:disabled {
+		color: CanvasText;
+	}
+}
+
+/* The id, close under the name it is made from. */
+.sheetsmith-compendium-editor-field > .sheetsmith-compendium-editor-about {
+	margin-block: 0;
+	font-size: var(--font-ui-smaller);
+}
+
+/* What another file has of a kind: there to read, so a line and not a box. */
+.sheetsmith-compendium-editor-fixed {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-1);
+	margin-block: var(--size-4-3);
+	font-size: var(--font-ui-medium);
+}
+
+.sheetsmith-compendium-editor-fixed-label,
+.sheetsmith-compendium-editor-fixed-from {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 .sheetsmith-compendium-editor-delete {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	/* On the first line of what it costs, which is many lines on a phone. */
+	align-items: baseline;
 	gap: var(--size-4-2) var(--size-4-3);
 	margin-top: var(--size-4-8);
 	padding-top: var(--size-4-3);

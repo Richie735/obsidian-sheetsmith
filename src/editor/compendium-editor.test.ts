@@ -253,7 +253,7 @@ describe('deleting', () => {
 		await tab.press('Delete');
 		expect((await bookIn(tab, MINE)).entries).toEqual([]);
 		expect(Notice.instances.at(-1)?.messageEl.textContent).toContain('Deleted Salt oath from homebrew/my-table.json.');
-		rows(tab, 'Emberfall: books and deleted entries')[0]?.click();
+		rows(tab, 'Emberfall: kinds and books')[0]?.click();
 		await settled();
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(MINE)).toBe(text);
@@ -299,7 +299,7 @@ describe('deleting', () => {
 				const before = await tab.text('homebrew/my-table.json');
 				if (by === 'Undo') await undo(deleted);
 				else {
-					rows(tab, 'Emberfall: books and deleted entries')[0]?.click();
+					rows(tab, 'Emberfall: kinds and books')[0]?.click();
 					await settled();
 					await tab.press('Put back Salt oath');
 				}
@@ -317,7 +317,7 @@ describe('deleting', () => {
 				await tab.press('Discard');
 				if (by === 'Undo') await undo(refused);
 				else {
-					rows(tab, 'Emberfall: books and deleted entries')[0]?.click();
+					rows(tab, 'Emberfall: kinds and books')[0]?.click();
 					await settled();
 					await tab.press('Put back Salt oath');
 					await tab.open({ entry: 'my-table/salt-oath' });
@@ -362,7 +362,7 @@ describe('deleting', () => {
 				await tab.open({ entry: 'my-table/salt-oath' });
 				const again = async (): Promise<void> => {
 					if (by === 'Undo') return undo(Notice.instances.at(-1));
-					rows(tab, 'Emberfall: books and deleted entries')[0]?.click();
+					rows(tab, 'Emberfall: kinds and books')[0]?.click();
 					await settled();
 					await tab.press('Put back Salt oath');
 					await tab.open({ entry: 'my-table/salt-oath' });
@@ -403,7 +403,7 @@ describe('deleting', () => {
 		await tab.press('Delete');
 		expect((await bookIn(tab, MINE)).entries).toHaveLength(1);
 
-		rows(tab, 'Emberfall: books and deleted entries')[0]?.click();
+		rows(tab, 'Emberfall: kinds and books')[0]?.click();
 		await settled();
 		const offered = Array.from(tab.page().querySelectorAll<HTMLButtonElement>('button')).filter(({ textContent }) => textContent === 'Put back');
 		expect(offered).toHaveLength(2);
@@ -436,7 +436,7 @@ describe('deleting', () => {
 		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
 		await tab.app.vault.modify(tab.file(MINE), '{ "book":');
 		await settled();
-		rows(tab, 'Emberfall: books and deleted entries')[0]?.click();
+		rows(tab, 'Emberfall: kinds and books')[0]?.click();
 		await settled();
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(MINE)).toBe('{ "book":');
@@ -450,10 +450,7 @@ describe('with nothing to list', () => {
 
 	it('says what a game is where there is none, and fills in when one arrives', async () => {
 		const tab = await openEditorTab({ files: null });
-		expect(said(tab)).toBe(
-			'No game is in "Sheetsmith compendiums" yet. A game is a folder there with a system.json file in it. The Sheetsmith guide has one to copy.',
-		);
-		expect(tab.has('New game')).toBe(false);
+		expect(said(tab)).toBe('No game is in "Sheetsmith compendiums" yet.New game');
 		await tab.app.vault.createFolder(COMPENDIUM_FOLDER);
 		await tab.app.vault.createFolder(EMBERFALL_PATH);
 		await tab.app.vault.create(`${EMBERFALL_PATH}/system.json`, JSON.stringify(EMBERFALL_SYSTEM));
@@ -470,9 +467,9 @@ describe('with nothing to list', () => {
 
 	it('says how a game gets kinds', async () => {
 		const tab = await openEditorTab({ files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [] } } });
-		expect(said(tab)).toContain(
-			'Emberfall has no kinds yet. Add one to "kinds" in Emberfall/system.json, such as a spell or an item.',
-		);
+		expect(said(tab)).toContain('Emberfall has no kinds yet. Add one, such as a spell or an item, to write entries.');
+		await tab.press('Add kind');
+		expect(tab.page().querySelector('h3')?.textContent).toBe('New kind');
 	});
 
 	it('offers a new entry where a kind has none and where nothing matches', async () => {
@@ -807,7 +804,7 @@ describe('by hand', () => {
 			const tab = await openEditorTab();
 			await tab.open({ entry: 'my-table/salt-oath' });
 			await tab.open({ entry: 'core-rules/tide-step' });
-			await tab.press('Emberfall: books and deleted entries');
+			await tab.press('Emberfall: kinds and books');
 		} finally {
 			proto.addEventListener = real;
 		}

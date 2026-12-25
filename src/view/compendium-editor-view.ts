@@ -31,9 +31,10 @@ export interface BackTo {
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 function shownFrom(value: unknown): Shown {
-	const { page, tie, tag } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+	const { page, tie, tag, id } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 	if (page === 'game') return { page };
 	if (page === 'entry' && typeof tie === 'string') return { page, tie };
+	if (page === 'kind' && typeof id === 'string') return { page, id };
 	return page === 'draft' && typeof tag === 'string' ? { page, tag } : { page: 'none' };
 }
 

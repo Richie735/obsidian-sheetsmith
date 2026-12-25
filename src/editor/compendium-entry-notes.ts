@@ -9,36 +9,31 @@
  */
 
 import type { OpenSystem } from '../compendiums';
-import { EntryPlace, entryTitle, nameOnOneLine, parseTie, tieKey } from '../parse/compendium';
+import { EntryPlace, entryTitle, KindPlace, nameOnOneLine, parseTie, placesOf, tieKey } from '../parse/compendium';
 import { ENTRY_KEYS, isJsonObject, JsonObject } from '../parse/compendium-edit';
 import { modifierJson, modifiersIn, rawField, sameModifiers, untouchedModifiers, valueOf } from '../parse/compendium-typed';
 import { sameJson } from '../parse/json-splice';
 import { series } from '../parse/spelled';
 import { EntryValue, KindField } from '../types';
 import { copyableName } from './copyable-name';
+import { typeOfValue } from '../parse/compendium-typed-kind';
+import { TYPE_SAID } from './compendium-kind-costs';
 import type { EntrySession } from './compendium-entry-session';
+import { unlessTyped } from './compendium-form-answers';
 import { FormField, LineContent } from './compendium-form-field';
 import { drawButton, heldName, saidModifiers, saidValue } from './compendium-page';
 import { holdsBreak } from './compendium-text-field';
 
 /** What the buttons beside these lines ask of the form. */
 export interface NotePresses {
-	/** Put the name on one line. */
-	oneLine: () => void;
 	stopReplacing: (tie: string) => void;
 	/** Take a field's value from the original, which holds nothing where it is undefined. */
 	useField: (field: KindField, value: EntryValue | undefined, book: string) => void;
 	useModifiers: (theirs: readonly unknown[], book: string) => void;
 }
 
-/** What each type is, in a sentence. */
-const TYPE_SAID: Readonly<Record<KindField['type'], string>> = {
-	text: 'text',
-	number: 'a number',
-	toggle: 'yes or no',
-	list: 'a list of texts',
-	prose: 'text',
-};
+/** What each type is, of a value that was one and is kept as another. */
+const SAID = { ...TYPE_SAID, list: 'a list' } as const;
 
 interface Original {
 	tie: string;
@@ -62,6 +57,37 @@ function otherVersions({ draft, now }: EntrySession, tie: string): readonly { ti
 	return (now.opened.system.replacedBy.get(tieKey(tie)) ?? []).filter((other) => tieKey(other.tie) !== self);
 }
 
+/**
+ * What whoever is sent this entry's book needs besides it: another book, where
+ * that alone declares its kind, or a field it fills in.
+ */
+function neededWith(session: EntrySession): readonly string[] {
+	const { draft, kind, system } = session;
+	if (kind === null) return [];
+	const places = placesOf(system, kind.id);
+	const own = tieKey(draft.book.id);
+	/** The books that declare it, where neither the game nor this entry's book does. */
+	const from = (declaring: readonly KindPlace[]): string | null => {
+		const [first] = declaring;
+		return first === undefined || declaring.some(({ book }) => book === null || (draft.newBook !== true && tieKey(book) === own)) ? null : first.book;
+	};
+	const by = new Map<string, string[]>();
+	const add = (book: string | null, name: string): void => {
+		if (book !== null) by.set(book, [...(by.get(book) ?? []), name]);
+	};
+	add(from(places), kind.name);
+	for (const field of kind.fields) {
+		const book = from(places.filter(({ fields }) => fields.some(({ id }) => id === field.id)));
+		// The kind's own book is named already.
+		if (session.current(field) !== undefined && (book === null || !by.has(book) || by.get(book)?.[0] !== kind.name)) add(book, field.name);
+	}
+	const sent = draft.book.name.trim() === '' ? 'this book' : draft.book.name;
+	return [...by].map(([book, names]) => {
+		const name = system.books.find(({ id }) => tieKey(id) === tieKey(book))?.name ?? book;
+		return `${series(names)} ${names.length === 1 ? 'is' : 'are'} declared in ${name}. Anyone you send ${sent} to needs ${name} too.`;
+	});
+}
+
 /** What a delete leaves behind. */
 export function deletingSaid(session: EntrySession): string {
 	const original = originalOf(session);
@@ -69,16 +95,9 @@ export function deletingSaid(session: EntrySession): string {
 	return `Characters who picked it keep it.${alone && original?.entry != null ? ` ${entryTitle(original.entry)} is offered again.` : ''}`;
 }
 
-export function sayOfName(session: EntrySession, field: FormField, { oneLine }: Pick<NotePresses, 'oneLine'>): void {
+export function sayOfName(session: EntrySession, field: FormField): void {
 	const { draft, question } = session;
-	const name = session.nameHeld;
-	const one = nameOnOneLine(name);
-	field.say(
-		'break',
-		holdsBreak(name.trim())
-			? { text: `A name is one line. It is read as "${one}".`, button: { text: 'Put it on one line', press: () => oneLine() } }
-			: null,
-	);
+	const one = nameOnOneLine(session.nameHeld);
 	const { system } = session.now.opened;
 	const self = draft.id === null ? null : tieKey(`${draft.book.id}/${draft.id}`);
 	const twin = system.entries.some(
@@ -89,7 +108,7 @@ export function sayOfName(session: EntrySession, field: FormField, { oneLine }: 
 			one !== '' &&
 			other.toLowerCase() === one.toLowerCase(),
 	);
-	field.say('hint', twin && draft.newBook !== true ? `${draft.book.name} already has a ${session.kindNoun} called ${one}.` : null);
+	field.say('hint', twin && draft.newBook !== true ? `${draft.book.name} already has a ${session.noun} called ${one}.` : null);
 	field.say(
 		'now',
 		question?.ask === 'changed' && question.differs.name
@@ -122,6 +141,7 @@ export function paintAbout(session: EntrySession, about: HTMLElement, title: HTM
 			drawButton(gone, 'Stop replacing it', () => stopReplacing(tie));
 		}
 	}
+	for (const said of neededWith(session)) line(said);
 	const { fields } = draft.base;
 	const known = new Set(kind?.fields.map(({ id }) => id));
 	const more = [
@@ -144,10 +164,13 @@ export function sayOfFields(session: EntrySession, fields: ReadonlyMap<string, F
 		if (made === undefined) continue;
 		made.say('original', original?.place == null ? null : originalSays(session, field, original.place.raw, original.entry?.book ?? '', presses));
 		const wrong = draft.typed.fields?.[field.id] === undefined && valueOf(draft.base, field).wrong === true;
+		const kept = session.convertedIn(field);
 		made.say(
 			'now',
 			file?.differs.fields.includes(field.id) === true
 				? unlessTyped(said('The file now says', field, file.now), draft.typed.fields?.[field.id])
+				: kept !== null
+					? `Was ${SAID[typeOfValue(rawField(draft.base, field.id))]}. Save to keep it as ${SAID[field.type]}.`
 				: wrong
 					? `The file holds ${JSON.stringify(rawField(draft.base, field.id))} here, which is not ${TYPE_SAID[field.type]}. It stays in the file until this is filled in.`
 					: null,
@@ -190,12 +213,12 @@ export function sayOfModifiers(session: EntrySession, field: FormField, { useMod
 	);
 }
 
-/** Text typed in a field the kind no longer has, or has as another type. */
+/** Text typed in a field the kind no longer has. One it has as another type says so itself (`compendium-value-field.ts`). */
 export function paintLeftover({ draft, kind, question }: EntrySession, leftover: HTMLElement): void {
 	leftover.empty();
 	const quote = (text: string): void => void leftover.createDiv({ cls: 'sheetsmith-compendium-editor-quoted', text });
 	for (const [id, typed] of Object.entries(draft.typed.fields ?? {})) {
-		if (kind?.fields.some((field) => field.id === id && field.type === typed.type) === true) continue;
+		if (kind?.fields.some((field) => field.id === id) === true) continue;
 		const { value } = typed;
 		const text = value === null ? 'nothing' : typeof value === 'object' ? value.join(', ') : typeof value === 'boolean' ? saidValue(value) : value;
 		leftover.createDiv({ text: `You typed this in "${id}", which has no field here now. Saving keeps it in the file.` });
@@ -215,17 +238,6 @@ function said(who: string, field: KindField, raw: JsonObject): LineContent {
 	if (value === undefined) return { text: who.endsWith('says') ? `${who} nothing` : who };
 	const text = saidValue(value);
 	return field.type === 'prose' || holdsBreak(text) ? { text: who, quoted: text } : { text: `${who} ${text}` };
-}
-
-/**
- * What the file now says of a part, and that a save keeps it where nothing was
- * typed there. Where something was, a save writes that instead.
- */
-function unlessTyped(line: LineContent, typed: unknown): LineContent {
-	if (typed !== undefined) return line;
-	const kept = 'Saving keeps that.';
-	if (line.quoted !== undefined) return { ...line, after: kept };
-	return { ...line, text: `${line.text}${/[.!?…]$/u.test(line.text) ? '' : '.'} ${kept}` };
 }
 
 /** What somebody else's modifiers are, one a line where there are several. */

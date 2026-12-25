@@ -63,6 +63,7 @@ describe('what is read, and when', () => {
 		expect(await compendiums.list()).toEqual({
 			systems: [{ folder: FOLDER, id: 'emberfall', name: 'Emberfall' }],
 			problems: [],
+			unread: [],
 		});
 		expect(reads).toEqual([`${FOLDER}/system.json`]);
 		await compendiums.list();

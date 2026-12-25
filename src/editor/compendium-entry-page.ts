@@ -11,7 +11,7 @@ import { looksOwn, notMarkedSentence } from '../compendium-own';
 import { drawInertProse } from '../compendium-prose';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
-import { CompendiumEntry, entryTitle, kindIn, nameOnOneLine, replacementsOf, tieKey } from '../parse/compendium';
+import { CompendiumEntry, entryTitle, filesOf, kindIn, nameOnOneLine, replacementsOf, tieKey } from '../parse/compendium';
 import { BookName, JsonObject } from '../parse/compendium-edit';
 import { modifiersIn, valueOf } from '../parse/compendium-typed';
 import { series } from '../parse/spelled';
@@ -63,7 +63,7 @@ export class EntryPage implements Page {
 					: drawButton(buttons, 'Open my version', () => host.show({ page: 'entry', tie: mine.tie }));
 			const mark = (): HTMLButtonElement =>
 				drawButton(buttons, TEXT.thisBookIsMine, () => askMine(host, opened, book));
-			const files = system.files.filter((one) => tieKey(one.book) === tieKey(book.id)).map(({ file }) => file);
+			const files = filesOf(system, book.id).map(({ file }) => file);
 			const [first] = looksOwn(files) ? [mark(), version()] : [version(), mark()];
 			first?.addClass('mod-cta');
 		}
