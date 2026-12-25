@@ -2475,7 +2475,7 @@ describe('styles.css is assembled, not authored', () => {
 	it('is assembled from every part, in the declared order', () => {
 		// A part dropped from PARTS would take its rules out of the stylesheet
 		// while leaving the file on disk, which reads as a deletion nobody made.
-		expect(PARTS).toEqual(['tokens', 'shared', 'sheet', 'editor']);
+		expect(PARTS).toEqual(['tokens', 'shared', 'sheet', 'editor', 'compendium-editor']);
 		for (const part of PARTS) {
 			const source = readFileSync(
 				new URL(`../src/styles/${part}.css`, import.meta.url),
@@ -4359,6 +4359,9 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-tree-name',
 		'sheetsmith-tree-disclosure',
 		'sheetsmith-canvas-overlay',
+		// The compendium editor's tab (`docs/features/compendium-entry-editor.md`).
+		'sheetsmith-compendium-editor-back',
+		'sheetsmith-compendium-editor-row',
 	];
 	/**
 	 * Classes on a pane `<button>` that set no padding of the plugin's own. Every
@@ -4404,7 +4407,7 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 
 	it('lists every class the source writes onto a pane button, or exempts it', () => {
 		const inSource = buttonClassesInSource(['editor']);
-		// The three, and the app-chrome classes beside them: a read that found
+		// Every one of them, and the app-chrome classes beside them: a read that found
 		// none of the pane's own would pass on an empty list. The editor's level
 		// sample wears `.sheetsmith-view` and the sheet's ring, so the sheet's list
 		// holds it.

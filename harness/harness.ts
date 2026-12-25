@@ -86,6 +86,7 @@ import {
 	sortedSamples,
 } from './samples';
 import { renderJsonPane } from './json-pane';
+import { COMPENDIUM_EDITOR_STATES, renderCompendiumEditorPane } from './compendium-editor-pane';
 import { COMPENDIUM_STATES, renderCompendiumPane } from './compendium-pane';
 import { renderSnapshotPane, SNAPSHOT_MODAL_STATES, SnapshotPaneView } from './snapshot-pane';
 import { renderSettings } from './settings-panel';
@@ -151,7 +152,7 @@ type StateName =
 	| 'sorted'
 	| `group-target-${GroupTargetVariant}`
 	| `pool-grant-${PoolGrantVariant}`;
-type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot' | 'compendium';
+type Surface = 'sheet' | 'editor' | 'settings' | 'both' | 'json' | 'snapshot' | 'compendium' | 'compendium-editor';
 
 /** The grant sheets (`poolGrantSamples`), one state per variant, from its one list. */
 const POOL_GRANT_STATES: readonly string[] = POOL_GRANT_VARIANTS.map((variant) => `pool-grant-${variant}`);
@@ -776,6 +777,8 @@ let jsonPane: HTMLElement | null = null;
 let snapshotPane: HTMLElement | null = null;
 /** The compendium's views (`harness/compendium-pane.ts`), on a vault of their own. */
 let compendiumPane: HTMLElement | null = null;
+/** The compendium editor's views (`harness/compendium-editor-pane.ts`), on a vault of their own. */
+let compendiumEditorPane: HTMLElement | null = null;
 
 async function ensureEditor(): Promise<HTMLElement> {
 	if (editorPane && editorState === state) return editorPane;
@@ -906,6 +909,18 @@ async function ensureCompendium(): Promise<HTMLElement> {
 	return pane;
 }
 
+/** `&view=` one of `COMPENDIUM_EDITOR_STATES`, placed before it is staged so a state may measure and focus. */
+async function ensureCompendiumEditor(): Promise<HTMLElement> {
+	if (compendiumEditorPane) return compendiumEditorPane;
+	const wanted = new URLSearchParams(window.location.search).get('view');
+	const state = COMPENDIUM_EDITOR_STATES.find((one) => one === wanted) ?? 'entry';
+	const pane = createDiv('harness-editor');
+	compendiumEditorPane = pane;
+	draw();
+	await renderCompendiumEditorPane(pane, state);
+	return pane;
+}
+
 /** Build whatever the chosen surface needs before anything is drawn. */
 async function ensureSurface(): Promise<void> {
 	if (surface === 'editor' || surface === 'both') await ensureEditor();
@@ -913,6 +928,7 @@ async function ensureSurface(): Promise<void> {
 	if (surface === 'json') await ensureJson();
 	if (surface === 'snapshot') await ensureSnapshot();
 	if (surface === 'compendium') await ensureCompendium();
+	if (surface === 'compendium-editor') await ensureCompendiumEditor();
 }
 
 /** One column per surface the choice asks for, in the order they are named. */
@@ -958,6 +974,9 @@ function draw(): void {
 	if (surface === 'compendium' && compendiumPane) {
 		column((into) => into.appendChild(compendiumPane as HTMLElement));
 	}
+	if (surface === 'compendium-editor' && compendiumEditorPane) {
+		column((into) => into.appendChild(compendiumEditorPane as HTMLElement));
+	}
 	if (posture !== null && sheetRoot !== null && sheetRoot !== before) {
 		restorePosture(sheetRoot, posture);
 	}
@@ -989,6 +1008,15 @@ function draw(): void {
  */
 function setText(size: string): void {
 	stage.style.fontSize = size === '0' ? '' : `${size}px`;
+}
+
+/**
+ * A phone's own text size, as the app reads it: every `--font-ui-*` there is a
+ * share of `--preferred-text-scale`, which follows the system setting. Nothing on
+ * a desktop reads it, so it is only worth asking for with `platform: 'phone'`.
+ */
+function setTextScale(scale: string | null): void {
+	if (scale !== null) document.body.style.setProperty('--preferred-text-scale', scale);
 }
 
 /**
@@ -1164,6 +1192,8 @@ function applyQuery(): void {
 	setText(text);
 	press('text', text);
 
+	setTextScale(params.get('scale'));
+
 	setCornerShape(params.get('corner'));
 
 	// Before the state loads, since the layout a state draws carries it.
@@ -1240,7 +1270,8 @@ function applyQuery(): void {
 		pane === 'both' ||
 		pane === 'json' ||
 		pane === 'snapshot' ||
-		pane === 'compendium'
+		pane === 'compendium' ||
+		pane === 'compendium-editor'
 			? pane
 			: 'sheet';
 	press('surface', surface);

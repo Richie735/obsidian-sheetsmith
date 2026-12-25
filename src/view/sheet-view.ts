@@ -69,9 +69,7 @@ import { sheetTrial } from './sheet-trial';
 import { FunctionLibrary } from '../formula/expression';
 import { SheetCompare } from './compare-session';
 import { compendiumContext, PickRefusal } from './compendium-context';
-
-
-export const VIEW_TYPE_SHEET = 'sheetsmith-sheet';
+import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 /**
  * What a leaf is asked for in order to show `path` as a sheet.

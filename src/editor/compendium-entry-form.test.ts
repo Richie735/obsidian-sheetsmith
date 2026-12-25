@@ -1,0 +1,936 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
+import { countWrites, EditorTab, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { settled } from '../test/emberfall-vault';
+import { lastNotice } from '../test/notice';
+import { Notice } from '../test/obsidian-stub';
+
+type Loose = Record<string, unknown>;
+
+const MINE = 'homebrew/my-table.json';
+const STEP = 'my-table/long-tide-step';
+
+/** A kind with a field of each type. */
+const CHARM = {
+	id: 'charm',
+	name: 'Charm',
+	fields: [
+		{ id: 'hue', name: 'Hue', type: 'text' },
+		{ id: 'weight', name: 'Weight', type: 'number' },
+		{ id: 'cursed', name: 'Cursed', type: 'toggle' },
+		{ id: 'uses', name: 'Uses', type: 'list' },
+		{ id: 'text', name: 'Text', type: 'prose' },
+	],
+};
+
+/** The user's book holding one charm. */
+async function charm(fields: Loose, more: Loose = {}): Promise<{ tab: EditorTab; saved: () => Promise<Loose> }> {
+	const tab = await openEditorTab({
+		files: {
+			...EMBERFALL_FILES,
+			'system.json': { ...EMBERFALL_SYSTEM, kinds: [...EMBERFALL_SYSTEM.kinds, CHARM] },
+			[MINE]: { ...MY_TABLE, entries: [{ id: 'bell', kind: 'charm', name: 'Bell', fields, ...more }] },
+		},
+	});
+	await tab.open({ entry: 'my-table/bell' });
+	return { tab, saved: async () => (JSON.parse(await tab.text(MINE)) as { entries: Loose[] }).entries[0] ?? {} };
+}
+
+/** A version of Tide step, whose original holds `original`'s keys too. */
+async function version(mine: Loose, original: Loose = {}): Promise<EditorTab> {
+	const change = (entries: readonly { id: string }[], id: string, more: Loose): unknown[] =>
+		entries.map((one) => (one.id === id ? { ...one, ...more } : one));
+	const tab = await openEditorTab({
+		files: {
+			...EMBERFALL_FILES,
+			'core-rules.json': { ...CORE_RULES, entries: change(CORE_RULES.entries, 'tide-step', original) },
+			[MINE]: { ...MY_TABLE, entries: change(MY_TABLE.entries, 'long-tide-step', mine) },
+		},
+	});
+	await tab.open({ entry: STEP });
+	return tab;
+}
+
+/** What one line under a field says, or null where it is not shown. */
+function line(tab: EditorTab, key: string, which: string): string | null {
+	const el = tab.field(key).querySelector<HTMLElement>(`.sheetsmith-compendium-editor-${which}`);
+	return el === null || el.hidden ? null : el.textContent;
+}
+
+beforeEach(() => {
+	Notice.messages = [];
+	Notice.instances = [];
+});
+afterEach(() => document.body.replaceChildren());
+
+describe('each type of field', () => {
+	const FULL = { hue: 'red', weight: 2, cursed: true, uses: ['one', 'two'], text: 'Rings.\n\nTwice.' };
+
+	it('is read', async () => {
+		const { tab } = await charm(FULL);
+		expect(CHARM.fields.map(({ id }) => tab.control(`field-${id}`).value)).toEqual(['red', '2', 'yes', 'one\ntwo', 'Rings.\n\nTwice.']);
+		// A number pad on a phone has no minus.
+		expect(tab.control('field-weight').getAttribute('inputmode')).toBe('text');
+	});
+
+	it('is changed', async () => {
+		const { tab, saved } = await charm(FULL);
+		tab.type('field-hue', 'blue');
+		tab.type('field-weight', '-1.5');
+		tab.type('field-cursed', 'no');
+		tab.type('field-uses', 'one\ntwo\nthree');
+		tab.type('field-text', 'Rings.');
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ hue: 'blue', weight: -1.5, cursed: false, uses: ['one', 'two', 'three'], text: 'Rings.' });
+	});
+
+	it('is emptied, which takes its key out', async () => {
+		const { tab, saved } = await charm(FULL);
+		for (const { id } of CHARM.fields) tab.type(`field-${id}`, '');
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({});
+	});
+
+	it('says a value of the wrong type stays until it is filled in', async () => {
+		const { tab, saved } = await charm({ weight: 'heavy' });
+		expect(line(tab, 'field-weight', 'now')).toBe('The file holds "heavy" here, which is not a number. It stays in the file until this is filled in.');
+		tab.type('field-hue', 'red');
+		await tab.press('Save');
+		expect((await saved()).fields).toEqual({ weight: 'heavy', hue: 'red' });
+	});
+
+	it('writes nothing of an untouched text that uses Windows line endings', async () => {
+		const { tab } = await charm({ hue: 'red', text: 'Rings.\r\nTwice.' });
+		const before = await tab.text(MINE);
+		tab.type('field-hue', 'blue');
+		await tab.press('Save');
+		expect(await tab.text(MINE)).toBe(before.replace('"red"', '"blue"'));
+	});
+
+	it('writes no key when a field is typed in and put back', async () => {
+		const { tab } = await charm({ hue: 'red' });
+		tab.type('field-hue', 'blue');
+		tab.type('field-hue', 'red');
+		expect(tab.page().textContent).toContain('Saved in homebrew/my-table.json');
+	});
+});
+
+describe('what is wrong', () => {
+	it('is tied to its field, and Save goes to the first', async () => {
+		const { tab } = await charm({ weight: 2 });
+		const writes = countWrites(tab.app);
+		tab.type('field-weight', 'two');
+		tab.type('name', ' ');
+		tab.control('field-hue').focus();
+		await tab.press('Save');
+		expect(document.activeElement).toBe(tab.control('name'));
+		for (const [key, said] of [
+			['name', 'Give the charm a name.'],
+			['field-weight', 'Weight is a number, such as 2 or 1.5. Correct it, or leave it empty.'],
+		] as const) {
+			const control = tab.control(key);
+			expect(control.getAttribute('aria-invalid')).toBe('true');
+			const described = (control.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+			expect(described).toContain(said);
+		}
+		expect(writes).toEqual([]);
+		tab.type('field-weight', '3');
+		expect(tab.control('field-weight').getAttribute('aria-invalid')).toBeNull();
+	});
+
+	it('is said of a number as it is left', async () => {
+		const { tab } = await charm({});
+		tab.type('field-weight', 'two');
+		expect(line(tab, 'field-weight', 'error')).toBeNull();
+		tab.control('field-weight').blur();
+		expect(line(tab, 'field-weight', 'error')).toContain('Weight is a number');
+	});
+});
+
+describe('a saved entry\'s kind', () => {
+	it('is text and not a control, and is never written', async () => {
+		const { tab } = await charm({ hue: 'red' }, { kind: 'Charm' });
+		expect(tab.page().querySelector('.sheetsmith-compendium-editor-about')?.textContent).toContain('Charm in My table, as ');
+		expect(Array.from(tab.page().querySelectorAll('label')).map((one) => one.textContent)).not.toContain('Kind');
+		tab.type('field-hue', 'blue');
+		await tab.press('Save');
+		expect(await tab.text(MINE)).toContain('"kind":"Charm"');
+	});
+});
+
+it('keeps the id of an entry whose name changes', async () => {
+	const { tab, saved } = await charm({ hue: 'red' });
+	tab.type('name', 'Fog walk');
+	await tab.press('Save');
+	expect(await saved()).toMatchObject({ id: 'bell', name: 'Fog walk' });
+});
+
+describe('what the original says', () => {
+	it('is under each field that differs, with Use this and its Undo', async () => {
+		const tab = await version({});
+		expect(line(tab, 'field-range', 'original')).toBe('Core rules says 10 pacesUse this');
+		expect(line(tab, 'field-level', 'original')).toBeNull();
+		const writes = countWrites(tab.app);
+		await tab.press('Use this Range of Core rules');
+		expect(tab.control('field-range').value).toBe('10 paces');
+		expect(line(tab, 'field-range', 'original')).toBeNull();
+		expect(writes).toEqual([]);
+		await undo();
+		expect(tab.control('field-range').value).toBe('40 paces');
+		expect(tab.page().textContent).toContain('Saved in homebrew/my-table.json');
+	});
+
+	it('is nothing where only the space around a list\'s items differs', async () => {
+		const kinds = EMBERFALL_SYSTEM.kinds.map((kind) => ({ ...kind, fields: [...kind.fields, { id: 'paths', name: 'Paths', type: 'list' }] }));
+		const tab = await version({ fields: { paths: ['Tide ', 'Ash'] } }, { fields: { paths: ['Tide ', ' Ash', ''] } });
+		await tab.app.vault.modify(tab.file('system.json'), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds }));
+		await settled();
+		expect(tab.control('field-paths').value).toBe('Tide\nAsh');
+		expect(line(tab, 'field-paths', 'original')).toBeNull();
+	});
+
+	it('is that it says nothing, where only the version does', async () => {
+		const tab = await version({ fields: { stronger: 'Further.' } });
+		expect(line(tab, 'field-stronger', 'original')).toBe('Core rules says nothingUse this');
+		await tab.press('Use this Stronger casts of Core rules');
+		expect(tab.control('field-stronger').value).toBe('');
+	});
+
+	it('names what it replaces, and who else does', async () => {
+		const tab = await version({});
+		const about = tab.page().querySelector('.sheetsmith-compendium-editor-about')?.textContent;
+		expect(about).toContain('Replaces Tide step (Core rules)');
+		expect(about).toContain('Tide step (Core rules, revised) also replaces Tide step (Core rules).');
+	});
+
+	it('is gone from its book, and Stop replacing it takes the key out', async () => {
+		const tab = await version({ replaces: 'core-rules/tide-walk' });
+		expect(tab.page().textContent).toContain('core-rules/tide-walk is not in Core rules any more.');
+		await tab.press('Stop replacing it');
+		expect(await tab.text(MINE)).toContain('core-rules/tide-walk');
+		await undo();
+		expect(tab.has('Stop replacing it')).toBe(true);
+		await tab.press('Stop replacing it');
+		await tab.press('Save');
+		expect(await tab.text(MINE)).not.toContain('replaces');
+	});
+
+	it('is nothing where the whole book is missing', async () => {
+		const tab = await version({ replaces: 'old-songs/bell' });
+		expect(tab.page().textContent).not.toContain('old-songs/bell is not');
+		expect(tab.has('Stop replacing it')).toBe(false);
+	});
+});
+
+describe('the original\'s modifiers', () => {
+	const ward = { change: 'armor += 2 as ward', applies: 'while on' };
+	const might = { change: 'armor += might', applies: 'always' };
+	const said = (tab: EditorTab): string | null => line(tab, 'modifiers', 'original');
+
+	it('are shown where they differ, and where only one side has any', async () => {
+		expect(said(await version({ modifiers: [might] }, { modifiers: [ward] }))).toBe('Core rules says armor += 2 as ward, while onUse these');
+		expect(said(await version({}, { modifiers: [ward] }))).toBe('Core rules says armor += 2 as ward, while onUse these');
+		expect(said(await version({ modifiers: [ward] }))).toBe('Core rules has no modifiersUse these');
+		expect(said(await version({}, { modifiers: [ward, might] }))).toContain('armor += 2 as ward, while on\narmor += might, always');
+	});
+
+	it('are shown as written where one cannot be read', async () => {
+		expect(said(await version({}, { modifiers: [{ change: 'armor plus two', applies: 'always' }] }))).toContain('armor plus two');
+	});
+
+	it('are the same whatever their order, spacing or unknown keys', async () => {
+		const mine = [{ ...might, note: 'mine' }, { change: 'armor  +=  2 as ward', applies: 'while on' }];
+		expect(said(await version({ modifiers: mine }, { modifiers: [ward, might] }))).toBeNull();
+		expect(said(await version({}))).toBeNull();
+	});
+
+	it('are the same where a formula is only spaced another way, and not where it says more', async () => {
+		const modifier = (change: string): Loose => ({ modifiers: [{ change, applies: 'always' }] });
+		expect(said(await version(modifier('armor += might+1 when might>3'), modifier('armor += might + 1 when might > 3')))).toBeNull();
+		expect(said(await version(modifier("armor += if(a = 'x y', 1, 2)"), modifier("armor += if(a = 'xy', 1, 2)")))).not.toBeNull();
+		expect(said(await version(modifier('armor += might +'), modifier('armor += might  +')))).not.toBeNull();
+	});
+
+	it('show a line break, in the only one too and between two parts', async () => {
+		const mine = { modifiers: [might] };
+		const quoted = (tab: EditorTab): string | null | undefined =>
+			tab.field('modifiers').querySelector('.sheetsmith-compendium-editor-original .sheetsmith-compendium-editor-quoted')?.textContent;
+		expect(quoted(await version(mine, { modifiers: [{ change: 'armor += 2 +\nmight', applies: 'always' }] }))).toBe('armor += 2 +\nmight, always');
+		expect(quoted(await version(mine, { modifiers: [{ change: 'armor +=\n2', applies: 'always' }] }))).toBe('armor +=\n2, always');
+	});
+
+	it('leave whoever pressed Use these on the first of them, or on Add modifier where there are none', async () => {
+		for (const [theirs, first] of [[[ward], 'modifier-0-target'], [[], null]] as const) {
+			const tab = await version({ modifiers: [might] }, { modifiers: theirs });
+			tab.button('Use these modifiers of Core rules').focus();
+			await tab.press('Use these modifiers of Core rules');
+			expect(document.activeElement).toBe(first === null ? tab.button('Add modifier') : tab.control(first));
+		}
+	});
+
+	it('leave whoever is on Use these in the modifiers where the file comes to say the same', async () => {
+		const tab = await version({ modifiers: [might] }, { modifiers: [ward] });
+		tab.type('field-range', '45 paces');
+		tab.button('Use these modifiers of Core rules').focus();
+		const core = JSON.parse(await tab.text('core-rules.json')) as { entries: Loose[] };
+		const entries = core.entries.map((one) => (one.id === 'tide-step' ? { ...one, modifiers: [might] } : one));
+		await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify({ ...core, entries }));
+		await settled();
+		expect(tab.has('Use these modifiers of Core rules')).toBe(false);
+		expect(document.activeElement).toBe(tab.control('modifier-0-target'));
+	});
+
+	it('are taken whole by Use these, and written only at Save', async () => {
+		const theirs = [{ ...ward, page: 12 }];
+		const tab = await version({ modifiers: [might] }, { modifiers: theirs });
+		const before = await tab.text(MINE);
+		await tab.press('Use these modifiers of Core rules');
+		expect(tab.control('modifier-0-amount').value).toBe('2');
+		expect(await tab.text(MINE)).toBe(before);
+		await undo();
+		expect(tab.control('modifier-0-amount').value).toBe('might');
+		await tab.press('Use these modifiers of Core rules');
+		await tab.press('Save');
+		const [entry] = (JSON.parse(await tab.text(MINE)) as { entries: Loose[] }).entries;
+		expect(entry?.modifiers).toEqual(theirs);
+	});
+});
+
+describe('the form around them', () => {
+	it('keeps what is typed when it is left, and asks nothing', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		await tab.open({ entry: 'core-rules/ember-lash' });
+		await tab.open({ entry: STEP });
+		expect(tab.control('field-range').value).toBe('45 paces');
+		expect(document.querySelector('.modal')).toBeNull();
+	});
+
+	it('discards with a way back', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		await tab.press('Discard');
+		expect(tab.control('field-range').value).toBe('40 paces');
+		await undo();
+		expect(tab.control('field-range').value).toBe('45 paces');
+	});
+
+	/** What the last notice with no action says. */
+	const told = (): string | undefined => Notice.messages.at(-1);
+
+	describe('whose Undo is pressed late', () => {
+		const elsewhere = async (tab: EditorTab): Promise<void> => {
+			await tab.open({ entry: 'core-rules/ember-lash' });
+			await tab.open({ entry: STEP });
+		};
+
+		it('keeps what was typed since, here and where the form was opened again', async () => {
+			for (const between of [async () => undefined, elsewhere]) {
+				const tab = await version({});
+				await tab.press('Use this Range of Core rules');
+				const old = Notice.instances.at(-1);
+				await between(tab);
+				tab.type('field-range', '77 paces');
+				await undo(old);
+				expect(tab.control('field-range').value).toBe('77 paces');
+				expect(told()).toBe('Not undone. Range was changed again since.');
+			}
+		});
+
+		it('keeps modifiers changed since', async () => {
+			const tab = await version({ modifiers: [{ change: 'armor += 1', applies: 'always' }] });
+			await tab.press('Remove modifier 1');
+			const old = Notice.instances.at(-1);
+			await elsewhere(tab);
+			await tab.press('Add modifier');
+			tab.type('modifier-0-target', 'speed');
+			await undo(old);
+			expect(tab.control('modifier-0-target').value).toBe('speed');
+			expect(told()).toBe('Not undone. The modifiers were changed again since.');
+		});
+
+		it('takes back one part and leaves the others as they are now', async () => {
+			const tab = await version({});
+			await tab.press('Use this Range of Core rules');
+			const old = Notice.instances.at(-1);
+			await elsewhere(tab);
+			tab.type('name', 'Tide walk');
+			await tab.open({ entry: 'core-rules/ember-lash' });
+			await undo(old);
+			await tab.open({ entry: STEP });
+			expect(tab.control('field-range').value).toBe('40 paces');
+			expect(tab.control('name').value).toBe('Tide walk');
+		});
+
+		it('keeps text typed after a Discard, and offers what was discarded again', async () => {
+			const tab = await version({});
+			tab.type('field-range', '45 paces');
+			await tab.press('Discard');
+			tab.type('field-range', '7');
+			await undo();
+			expect(tab.control('field-range').value).toBe('7');
+			const said = 'Not undone. You have typed in Tide step, the long way since. Save or discard that first.';
+			// A press closes its notice, so the way back has to be on this one.
+			expect(lastNotice()).toBe(`${said} Undo`);
+			const again = Notice.instances.at(-1);
+			await tab.press('Discard');
+			await undo(again);
+			expect(tab.control('field-range').value).toBe('45 paces');
+			expect(tab.plugin.compendiumDrafts.of('emberfall')).toHaveLength(1);
+		});
+
+		it('brings back what a save from the form opened again wrote over', async () => {
+			for (const [words, key, was] of [
+				['Use this Range of Core rules', 'field-range', '40 paces'],
+				['Use these modifiers of Core rules', 'modifier-0-amount', 'might'],
+			] as const) {
+				for (const leave of [false, true]) {
+					const tab = await version({ modifiers: [{ change: 'armor += might', applies: 'always' }] }, { modifiers: [{ change: 'armor += 2', applies: 'always' }] });
+					const before = await tab.text(MINE);
+					await tab.press(words);
+					const old = Notice.instances.at(-1);
+					await elsewhere(tab);
+					await tab.press('Save');
+					expect(await tab.text(MINE)).not.toBe(before);
+					if (leave) await tab.open({ entry: 'core-rules/ember-lash' });
+					await undo(old);
+					if (leave) await tab.open({ entry: STEP });
+					expect(tab.control(key).value).toBe(was);
+					await tab.press('Save');
+					expect(await tab.text(MINE)).toBe(before);
+				}
+			}
+		});
+
+		it('waits for a save on its way, and brings back what was typed over it', async () => {
+			// What was typed over the save, then what the file said before it, from the form opened again.
+			for (const [typed, back] of [['1 pace', '1 pace'], [null, '40 paces']] as const) {
+				const tab = await version({});
+				const real = tab.app.vault.process.bind(tab.app.vault);
+				let land = (): void => undefined;
+				const landed = new Promise<void>((resolve) => (land = resolve));
+				tab.app.vault.process = async (file, change) => {
+					await landed;
+					return real(file, change);
+				};
+				if (typed === null) await tab.press('Use this Range of Core rules');
+				else tab.type('field-range', '10 paces');
+				const first = Notice.instances.at(-1);
+				await tab.press('Save');
+				if (typed !== null) tab.type('field-range', typed);
+				await elsewhere(tab);
+				if (typed !== null) await tab.press('Use this Range of Core rules');
+				expect(tab.control('field-range').value).toBe('10 paces');
+				await undo(typed === null ? first : Notice.instances.at(-1));
+				land();
+				await settled();
+				expect(await tab.text(MINE)).toContain('10 paces');
+				expect(tab.control('field-range').value).toBe(back);
+				expect(tab.plugin.compendiumDrafts.of('emberfall')).toHaveLength(1);
+			}
+		});
+
+		it('leaves no draft of what a save wrote meanwhile', async () => {
+			const tab = await version({});
+			const real = tab.app.vault.process.bind(tab.app.vault);
+			let land = (): void => undefined;
+			const landed = new Promise<void>((resolve) => (land = resolve));
+			tab.app.vault.process = async (file, change) => {
+				await landed;
+				return real(file, change);
+			};
+			tab.type('field-range', '8 paces');
+			await tab.press('Save');
+			await tab.press('Use this Range of Core rules');
+			const part = Notice.instances.at(-1);
+			await tab.press('Discard');
+			await undo();
+			land();
+			await settled();
+			await undo(part);
+			expect(await tab.text(MINE)).toContain('8 paces');
+			expect(tab.control('field-range').value).toBe('8 paces');
+			expect(tab.plugin.compendiumDrafts.of('emberfall')).toEqual([]);
+		});
+
+		it('goes to the entry a new one became, and leaves no other', async () => {
+			for (const start of ['New spell', 'version'] as const) {
+				const tab = await openEditorTab();
+				if (start === 'version') {
+					await tab.open({ entry: 'core-rules/ember-lash' });
+					await tab.press('Make my version');
+				} else await tab.press(start);
+				tab.type('name', 'Moon');
+				await tab.press('Add modifier');
+				tab.type('modifier-0-target', 'speed');
+				await tab.press('Remove modifier 1');
+				const old = Notice.instances.at(-1);
+				await tab.open({ entry: STEP });
+				tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row')?.click();
+				await settled();
+				await tab.press('Save');
+				await undo(old);
+				const drafts = tab.plugin.compendiumDrafts.of('emberfall');
+				expect(drafts.map(({ id }) => id)).toEqual([start === 'version' ? 'ember-lash' : 'moon']);
+				expect(tab.control('modifier-0-target').value).toBe('speed');
+				tab.type('modifier-0-amount', '1');
+				await tab.press('Save');
+				const { entries } = JSON.parse(await tab.text(MINE)) as { entries: Loose[] };
+				expect(entries.filter(({ name }) => name === 'Moon')).toHaveLength(1);
+			}
+		});
+
+		it('brings no new entry back that was discarded since', async () => {
+			const tab = await openEditorTab();
+			await tab.press('New spell');
+			tab.type('name', 'Moon');
+			await tab.press('Add modifier');
+			await tab.press('Remove modifier 1');
+			const old = Notice.instances.at(-1);
+			await tab.press('Discard');
+			await undo(old);
+			expect(tab.plugin.compendiumDrafts.of('emberfall')).toEqual([]);
+			expect(told()).toBe('Not undone. The modifiers were changed again since.');
+		});
+	});
+
+	/** Hold the next write until it is told to land or to fail. */
+	const held = (tab: EditorTab): ((fails?: boolean) => Promise<void>) => {
+		const real = tab.app.vault.process.bind(tab.app.vault);
+		let land: (fails: boolean) => void = () => undefined;
+		const wait = new Promise<boolean>((resolve) => (land = resolve));
+		tab.app.vault.process = async (file, change) => {
+			tab.app.vault.process = real;
+			if (await wait) throw new Error('EACCES');
+			return real(file, change);
+		};
+		return async (fails = false) => {
+			land(fails);
+			await settled();
+		};
+	};
+	const drafted = (tab: EditorTab): unknown[] =>
+		tab.plugin.compendiumDrafts.of('emberfall').map(({ typed }) => typed.fields?.range?.value ?? typed.name);
+
+	describe('whose form was opened again while it was being written', () => {
+		it('keeps what was typed since, whatever became of the write', async () => {
+			for (const fails of [true, false]) {
+				for (const newer of ['77 paces', '40 paces']) {
+					const tab = await version({});
+					tab.type('field-range', '45 paces');
+					const land = held(tab);
+					await tab.press('Save');
+					await tab.open({ entry: 'core-rules/ember-lash' });
+					await tab.open({ entry: STEP });
+					tab.type('field-range', newer);
+					await land(fails);
+					expect(tab.control('field-range').value).toBe(newer);
+					expect(await tab.text(MINE)).toContain(fails ? '40 paces' : '45 paces');
+					expect(drafted(tab)).toEqual(fails && newer === '40 paces' ? [] : [newer]);
+					expect(tab.has('Save my changes')).toBe(false);
+				}
+			}
+		});
+
+		it('follows a new entry to the one it became', async () => {
+			const tab = await openEditorTab();
+			await tab.press('New spell');
+			tab.type('name', 'Moon');
+			const land = held(tab);
+			await tab.press('Save');
+			await tab.open({ entry: STEP });
+			tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row')?.click();
+			await settled();
+			tab.type('name', 'Moonrise');
+			await land();
+			expect(tab.control('name').value).toBe('Moonrise');
+			expect(drafted(tab)).toEqual(['Moonrise']);
+			await tab.press('Save');
+			const { entries } = JSON.parse(await tab.text(MINE)) as { entries: Loose[] };
+			expect(entries.slice(-1)).toEqual([{ id: 'moon', kind: 'spell', name: 'Moonrise' }]);
+			expect(drafted(tab)).toEqual([]);
+		});
+
+		it('keeps with a deleted entry what was typed while it went', async () => {
+			for (const leave of [false, true]) {
+				const tab = await version({});
+				tab.type('field-range', '45 paces');
+				const land = held(tab);
+				await tab.press('Delete');
+				if (leave) {
+					await tab.open({ entry: 'core-rules/ember-lash' });
+					await tab.open({ entry: STEP });
+				}
+				tab.type('field-range', '77 paces');
+				await land();
+				expect(drafted(tab)).toEqual([]);
+				await undo();
+				await tab.open({ entry: STEP });
+				expect(tab.control('field-range').value).toBe('77 paces');
+			}
+		});
+
+		it('keeps no draft that changes nothing where a delete failed', async () => {
+			for (const leave of [false, true]) {
+				const tab = await version({});
+				const land = held(tab);
+				await tab.press('Delete');
+				if (leave) {
+					await tab.open({ entry: 'core-rules/ember-lash' });
+					await tab.open({ entry: STEP });
+				}
+				tab.type('field-range', '45 paces');
+				tab.type('field-range', '40 paces');
+				await land(true);
+				expect(drafted(tab)).toEqual([]);
+				expect(await tab.text(MINE)).toContain('long-tide-step');
+			}
+		});
+	});
+
+	it('is one for every tab: a Discard in one empties the other, and its Undo fills both', async () => {
+		const tab = await version({});
+		const other = await openEditorTab({ app: tab.app, files: null, plugin: tab.plugin });
+		await other.open({ entry: STEP });
+		tab.type('field-range', '45 paces');
+		expect(other.control('field-range').value).toBe('45 paces');
+		await other.press('Discard');
+		const old = Notice.instances.at(-1);
+		expect(tab.control('field-range').value).toBe('40 paces');
+		tab.type('field-range', '46 paces');
+		await undo(old);
+		expect([tab, other].map((one) => one.control('field-range').value)).toEqual(['46 paces', '46 paces']);
+		await tab.press('Discard');
+		await undo();
+		expect([tab, other].map((one) => one.control('field-range').value)).toEqual(['46 paces', '46 paces']);
+	});
+
+	it('drops one new entry of two, whichever tab it is in', async () => {
+		const tab = await openEditorTab();
+		await tab.press('New spell');
+		tab.type('name', 'Moon');
+		const other = await openEditorTab({ app: tab.app, files: null, plugin: tab.plugin });
+		await other.press('New spell');
+		other.type('name', 'Star');
+		await tab.press('Discard');
+		expect(drafted(tab)).toEqual(['Star']);
+		expect(other.control('name').value).toBe('Star');
+		await undo();
+		expect(drafted(tab)).toEqual(['Star', 'Moon']);
+		expect([tab, other].map((one) => one.control('name').value)).toEqual(['Moon', 'Star']);
+	});
+
+	it('is let go of where the text typed is what the file came to say, and kept where it is the old text', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('40 paces', '60 paces'));
+		await settled();
+		// Not what the file says any more, so it is typed like anything else.
+		tab.type('field-range', '40 paces');
+		expect(drafted(tab)).toEqual(['40 paces']);
+		expect(tab.has('Save my changes')).toBe(true);
+		tab.type('field-range', '60 paces');
+		expect(drafted(tab)).toEqual([]);
+		expect(tab.has('Save my changes')).toBe(false);
+		expect(document.activeElement).toBe(tab.control('field-range'));
+	});
+
+	it('gives back after a Save what Use this and Use these replaced', async () => {
+		for (const leave of [false, true]) {
+			const tab = await version({ modifiers: [{ change: 'armor += might', applies: 'always', page: 3 }] }, { modifiers: [{ change: 'armor += 2', applies: 'always' }] });
+			const before = await tab.text(MINE);
+			await tab.press('Use this Range of Core rules');
+			const range = Notice.instances.at(-1);
+			await tab.press('Use these modifiers of Core rules');
+			const modifiers = Notice.instances.at(-1);
+			await tab.press('Save');
+			expect(await tab.text(MINE)).not.toBe(before);
+			if (leave) await tab.open({ entry: 'core-rules/ember-lash' });
+			await undo(range);
+			await undo(modifiers);
+			if (leave) await tab.open({ entry: STEP });
+			expect(tab.control('field-range').value).toBe('40 paces');
+			await tab.press('Save');
+			expect(await tab.text(MINE)).toBe(before);
+		}
+	});
+
+	it('says so where a save left nothing to go back to', async () => {
+		const tab = await version({ replaces: 'core-rules/tide-walk' });
+		await tab.press('Stop replacing it');
+		const old = Notice.instances.at(-1);
+		await tab.press('Save');
+		await undo(old);
+		expect(told()).toBe('Not undone. It is saved already, and what was there before is not something the form can set.');
+	});
+
+	it('keeps what is typed while a save is on its way, the old text included', async () => {
+		for (const fails of [false, true]) {
+			const tab = await version({});
+			tab.type('field-range', '45 paces');
+			const real = tab.app.vault.process.bind(tab.app.vault);
+			tab.app.vault.process = async (file, change) => {
+				tab.type('field-range', '40 paces');
+				if (fails) throw new Error('EACCES');
+				return real(file, change);
+			};
+			await tab.press('Save');
+			tab.app.vault.process = real;
+			expect(tab.control('field-range').value).toBe('40 paces');
+			const drafts = tab.plugin.compendiumDrafts.of('emberfall');
+			if (fails) expect(drafts).toEqual([]);
+			else {
+				expect(await tab.text(MINE)).toContain('45 paces');
+				expect(drafts).toHaveLength(1);
+				await tab.press('Save');
+				expect(await tab.text(MINE)).not.toContain('45 paces');
+			}
+		}
+	});
+
+	const live = async (tab: EditorTab): Promise<string> => {
+		await new Promise((resolve) => window.setTimeout(resolve, 60));
+		return tab.el.querySelector('[aria-live]')?.textContent ?? '';
+	};
+	const state = (tab: EditorTab): string | null | undefined => tab.page().querySelector('.sheetsmith-compendium-editor-state')?.textContent;
+	const seen: Element[] = [];
+	beforeEach(() => {
+		seen.length = 0;
+		vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+			seen.push(this);
+		});
+	});
+	afterEach(() => void vi.restoreAllMocks());
+
+	it('brings the answer to a press to whoever pressed, and the head says there is one', async () => {
+		const touch = (text: string): string => text.replace('40 paces', '60 paces');
+		const leave = (text: string): string => {
+			const book = JSON.parse(text) as { entries: Loose[] };
+			return JSON.stringify({ ...book, entries: book.entries.slice(1) });
+		};
+		for (const [edit, press, says, head] of [
+			[() => '{', 'Save', 'Not saved. homebrew/my-table.json is not valid JSON', 'Not saved, the reason is at the top of the form'],
+			[touch, 'Save', 'changed in homebrew/my-table.json', 'Not saved, a question needs your answer'],
+			[touch, 'Delete', 'changed in homebrew/my-table.json', 'Not deleted, a question needs your answer'],
+			[leave, 'Save', 'is no longer in homebrew/my-table.json', 'Not saved, a question needs your answer'],
+			[() => '{', 'Delete', 'Not deleted. homebrew/my-table.json is not valid JSON', 'Not deleted, the reason is at the top of the form'],
+		] as const) {
+			const tab = await version({});
+			tab.type('field-range', '45 paces');
+			// Changed with nobody told, so the press is what finds it.
+			const quiet = vi.spyOn(tab.app.vault, 'trigger').mockImplementation(() => undefined);
+			await tab.app.vault.modify(tab.file(MINE), edit(await tab.text(MINE)));
+			quiet.mockRestore();
+			await tab.press(press);
+			const message = document.activeElement;
+			expect(message?.classList.contains('sheetsmith-compendium-editor-message')).toBe(true);
+			expect(message?.textContent).toContain(says);
+			expect(seen).toContain(message);
+			expect(state(tab)).toBe(head);
+			// Focus on it reads it out, so it is named by its words, and the live region is left alone.
+			expect(message?.getAttribute('role')).toBe('group');
+			expect(document.getElementById(message?.getAttribute('aria-labelledby') ?? '')?.textContent).toContain(says);
+			expect(await live(tab)).toBe('');
+		}
+	});
+
+	it('takes the place of what the live region said before, or was about to', async () => {
+		for (const heard of [true, false]) {
+			const tab = await version({});
+			tab.type('field-range', '45 paces');
+			await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('40 paces', '60 paces'));
+			await settled();
+			if (heard) expect(await live(tab)).toContain('changed in homebrew/my-table.json');
+			await tab.press('Save');
+			expect(document.activeElement?.textContent).toContain('changed in homebrew/my-table.json');
+			expect(await live(tab)).toBe('');
+		}
+	});
+
+	it('is brought clear of the head as tall as it is by then', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+			if (!this.classList.contains('sheetsmith-compendium-editor-head')) return new DOMRect();
+			return new DOMRect(0, 0, 300, this.textContent?.includes('the reason is') === true ? 107 : 92);
+		});
+		const covered: string[] = [];
+		vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {
+			covered.push(tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-page')?.style.getPropertyValue('--sheetsmith-covered-top') ?? '');
+		});
+		tab.app.vault.process = () => Promise.reject(new Error('EACCES'));
+		await tab.press('Save');
+		expect(covered).toEqual(['107px']);
+	});
+
+	it('is one, where the file was deleted while it was being saved', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		const real = tab.app.vault.process.bind(tab.app.vault);
+		tab.app.vault.process = async (file, change) => {
+			await tab.app.vault.delete(file);
+			return real(file, change);
+		};
+		await tab.press('Save');
+		const messages = Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-message'), (el) => el.textContent);
+		expect(messages).toEqual(['Tide step, the long way is no longer in homebrew/my-table.json.Save it againDiscard']);
+		expect(tab.control('field-range').value).toBe('45 paces');
+	});
+
+	it('is that a delete did not happen, in the head too, with nothing typed', async () => {
+		const tab = await version({});
+		tab.app.vault.process = () => Promise.reject(new Error('EACCES'));
+		await tab.press('Delete');
+		expect(document.activeElement?.textContent).toContain('Not deleted. homebrew/my-table.json could not be written: EACCES');
+		expect(state(tab)).toBe('Not deleted, the reason is at the top of the form');
+		tab.type('field-range', '45 paces');
+		expect(state(tab)).toBe('Not saved, kept on this device');
+	});
+
+	it('takes what is typed against what the file says, whichever press found it changed', async () => {
+		for (const press of ['Save', 'Delete'] as const) {
+			const tab = await version({});
+			tab.type('field-range', '45 paces');
+			const quiet = vi.spyOn(tab.app.vault, 'trigger').mockImplementation(() => undefined);
+			await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('40 paces', '60 paces'));
+			quiet.mockRestore();
+			await tab.press(press);
+			// The old text is a change by now, and the new one is not.
+			tab.type('field-range', '40 paces');
+			expect(drafted(tab)).toEqual(['40 paces']);
+			tab.type('field-range', '60 paces');
+			expect(drafted(tab)).toEqual([]);
+			expect(tab.el.querySelector('.sheetsmith-compendium-editor-message')).toBeNull();
+		}
+	});
+
+	it('keeps the old text typed again where the entry left the file, since it is nowhere else', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		const book = JSON.parse(await tab.text(MINE)) as { entries: Loose[] };
+		await tab.app.vault.modify(tab.file(MINE), JSON.stringify({ ...book, entries: book.entries.slice(1) }));
+		await settled();
+		tab.type('field-range', '40 paces');
+		expect(drafted(tab)).toEqual(['40 paces']);
+	});
+
+	it('keeps the old text an Undo brings back while the file says another, and any typed in another field', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('40 paces', '60 paces').replace('any water', 'still water'));
+		await settled();
+		tab.type('field-range', '40 paces');
+		tab.type('field-text', 'You step into any water you can see and out of any other.');
+		await tab.press('Use this Range of Core rules');
+		await undo();
+		const typed = tab.plugin.compendiumDrafts.of('emberfall')[0]?.typed.fields;
+		expect(typed).toMatchObject({ range: { value: '40 paces' }, text: { value: 'You step into any water you can see and out of any other.' } });
+	});
+
+	it('keeps what an Undo brings back though nobody had typed it, where the file came to say another', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		await tab.press('Discard');
+		const discarded = Notice.instances.at(-1);
+		await tab.press('Use this Range of Core rules');
+		const used = Notice.instances.at(-1);
+		tab.type('field-range', '50 paces');
+		await tab.press('Save');
+		await undo(discarded);
+		tab.type('field-range', '10 paces');
+		await undo(used);
+		expect(tab.control('field-range').value).toBe('40 paces');
+		expect(drafted(tab)).toEqual(['40 paces']);
+	});
+
+	it('keeps the modifiers an Undo brings back, where the file came to say others', async () => {
+		const tab = await version(
+			{ modifiers: [{ change: 'armor += 1', applies: 'always' }] },
+			{ modifiers: [{ change: 'armor += 2', applies: 'always' }] },
+		);
+		tab.type('field-range', '45 paces');
+		await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('armor += 1', 'armor += 3'));
+		await settled();
+		await tab.press('Use these modifiers of Core rules');
+		await undo();
+		expect(tab.control('modifier-0-amount').value).toBe('1');
+		expect(tab.plugin.compendiumDrafts.of('emberfall')[0]?.typed.modifiers).toHaveLength(1);
+	});
+
+	it('is a notice where the form was closed before it came', async () => {
+		for (const [press, says] of [['Save', 'Not saved.'], ['Delete', 'Not deleted.']] as const) {
+			const tab = await version({});
+			tab.type('field-range', '45 paces');
+			const land = held(tab);
+			await tab.press(press);
+			await tab.open({ entry: 'core-rules/ember-lash' });
+			await land(true);
+			const said = `${says} homebrew/my-table.json could not be written: EACCES`;
+			expect(told()).toBe(said);
+			expect(await live(tab)).toBe(said);
+			expect(drafted(tab)).toEqual(['45 paces']);
+		}
+	});
+
+	it('takes no focus and scrolls nowhere for a change nobody pressed for', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		tab.control('field-range').focus();
+		await tab.app.vault.modify(tab.file(MINE), (await tab.text(MINE)).replace('40 paces', '60 paces'));
+		await settled();
+		expect(state(tab)).toBe('Not saved, a question needs your answer');
+		expect(document.activeElement).toBe(tab.control('field-range'));
+		expect(seen).toEqual([]);
+	});
+
+	it('says aloud what a Discard dropped, and once that the device keeps nothing', async () => {
+		const tab = await version({});
+		tab.type('field-range', '45 paces');
+		await tab.press('Discard');
+		expect(await live(tab)).toBe('Discarded what you typed in Tide step, the long way.');
+		tab.app.saveLocalStorage = () => {
+			throw new Error('QuotaExceededError');
+		};
+		tab.type('field-range', '46 paces');
+		tab.plugin.compendiumDrafts.flush();
+		expect(await live(tab)).toBe('Not saved, and lost if Obsidian closes: there is no room left on this device.');
+		tab.el.querySelector('[aria-live]')?.setText('');
+		tab.type('field-range', '47 paces');
+		tab.plugin.compendiumDrafts.flush();
+		expect(await live(tab)).toBe('');
+	});
+
+	it('previews long text, following it', async () => {
+		const tab = await version({});
+		await tab.press('Preview Text');
+		const shown = tab.field('field-text').querySelector<HTMLElement>('.sheetsmith-compendium-editor-preview');
+		expect(shown?.hidden).toBe(false);
+		expect(shown?.textContent).toContain('You step into any water you can see');
+	});
+
+	it('says aloud that it saved', async () => {
+		const tab = await version({});
+		const live = (): string => tab.el.querySelector('[aria-live]')?.textContent ?? '';
+		tab.type('field-range', '45 paces');
+		await tab.press('Save');
+		await new Promise((resolve) => window.setTimeout(resolve, 60));
+		expect(live()).toBe('Saved in homebrew/my-table.json');
+	});
+
+	it('keeps the caret where the form is drawn again', async () => {
+		const tab = await version({});
+		tab.type('field-text', 'You step in.');
+		const box = tab.control('field-text') as HTMLTextAreaElement;
+		box.setSelectionRange(4, 4);
+		await tab.app.vault.modify(
+			tab.file('system.json'),
+			JSON.stringify({ ...EMBERFALL_SYSTEM, kinds: EMBERFALL_SYSTEM.kinds.map((kind) => ({ ...kind, name: `${kind.name}!` })) }),
+		);
+		await settled();
+		const now = tab.control('field-text') as HTMLTextAreaElement;
+		expect(now).not.toBe(box);
+		expect(document.activeElement).toBe(now);
+		expect(now.selectionStart).toBe(4);
+	});
+});

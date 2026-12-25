@@ -114,6 +114,16 @@ export const TEXT = {
 	 */
 	discardNewRow: 'Discard new row',
 	/**
+	 * The compendium editor (`docs/features/compendium-entry-editor.md`): its two
+	 * commands, the picker's way into it, and what the page of an entry in a book
+	 * that is not the user's offers. The guide page names every one.
+	 */
+	openCompendiumEditor: 'Open compendium editor',
+	saveInCompendiumEditor: 'Save in compendium editor',
+	openInCompendiumEditor: 'Open in compendium editor',
+	makeMyVersion: 'Make my version',
+	thisBookIsMine: 'This book is mine',
+	/**
 	 * What a list of modifier groups is called where a change is aimed at one:
 	 * the **Value** select's optgroup and the chips under it, on the sheet's
 	 * modifier form and the layout editor's **Changes** alike

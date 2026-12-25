@@ -426,7 +426,7 @@ describe('taking back a reset that moved a promoted value', () => {
 	}
 
 	/** The undo link the trigger's own notice offers. */
-	const undoLink = (): HTMLAnchorElement => noticeLink();
+	const undoLink = (): HTMLButtonElement => noticeLink();
 
 	it('resets the pool and writes the promoted property with it', async () => {
 		const { view } = await sheetOn(POOL_NOTE, POOL_LAYOUT);

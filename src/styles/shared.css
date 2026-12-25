@@ -1434,7 +1434,8 @@
 	gap: var(--size-4-2);
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter {
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter,
+.sheetsmith-compendium-editor-filter {
 	display: flex;
 	flex: 1 1 110px;
 	flex-direction: column;
@@ -1473,7 +1474,9 @@
 	cursor: pointer;
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul {
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul,
+.sheetsmith-compendium-editor-problems ul,
+.sheetsmith-compendium-editor-wrongs {
 	margin-block: var(--size-2-2);
 	padding-inline-start: var(--size-4-4);
 	color: var(--text-muted);

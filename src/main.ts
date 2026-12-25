@@ -22,11 +22,13 @@ import {
 	VIEW_TYPE_LAYOUT_EDITOR,
 } from './view/layout-editor-view';
 import { UnsavedLayouts } from './editor/unsaved-layouts';
+import { CompendiumEditorView, VIEW_TYPE_COMPENDIUM_EDITOR } from './view/compendium-editor-view';
 import { LayoutJsonView } from './view/layout-json-view';
 import { VIEW_TYPE_LAYOUT_JSON } from './view/layout-view-types';
 import { registerLayoutExtension } from './view/layout-extension';
 import { registerLayoutFileEvents } from './view/layout-file-events';
-import { SheetView, VIEW_TYPE_SHEET } from './view/sheet-view';
+import { SheetView } from './view/sheet-view';
+import { VIEW_TYPE_SHEET } from './view/sheet-view-type';
 import { SnapshotView } from './view/snapshot-view';
 import { VIEW_TYPE_SNAPSHOT } from './view/snapshot-view-type';
 
@@ -87,6 +89,10 @@ export default class SheetsmithPlugin extends Plugin {
 		this.registerView(
 			VIEW_TYPE_LAYOUT_JSON,
 			(leaf) => new LayoutJsonView(leaf, this),
+		);
+		this.registerView(
+			VIEW_TYPE_COMPENDIUM_EDITOR,
+			(leaf) => new CompendiumEditorView(leaf, this),
 		);
 		// Registered after the view, so it runs before the view's own teardown
 		// (cleanups run last registered first) and before `onunload`: every
