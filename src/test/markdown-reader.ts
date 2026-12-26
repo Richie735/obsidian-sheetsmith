@@ -6,10 +6,12 @@
  * comes from `src/parse/`, so the rule cannot agree with itself about what is
  * dangerous. Obsidian's own spellings are added here: an embed, a comment taken
  * out before the rest is read, and math and Templater, which are plain text to a
- * markdown reader.
+ * markdown reader. Display math is read a second time as the block it is there, for
+ * whether one takes in what the note holds after it (`openMathIn`).
  */
 
 import MarkdownIt from 'markdown-it';
+import type { StateBlock } from 'markdown-it';
 import { DefaultTreeAdapterMap, parseFragment } from 'parse5';
 
 type Node = DefaultTreeAdapterMap['node'];
@@ -135,4 +137,103 @@ export function liveIn(source: string): string[] {
 		...loads.map((one) => `loads ${one}`),
 		...commands.map((one) => `command ${one}`),
 	];
+}
+
+type Reader = InstanceType<typeof MarkdownIt>;
+
+/** What nobody has measured of display math in Obsidian, each way. */
+interface MathReading {
+	/** Whether a backslash in front takes a `$` out of a mark. */
+	readonly escapes: boolean;
+	/** Whether a line of text that ends in three or more `$` closes. Three by themselves do. */
+	readonly longCloses: boolean;
+	/** Whether math within one line may hold a `$`, or nothing but blanks. */
+	readonly anyInLine: boolean;
+	/** Whether a tag that was not measured hides a mark under it. */
+	readonly tagsHide: boolean;
+}
+
+/** A record's heading, as the tests name each one of a note after its entry. */
+const RECORD = /(?:^|\n)### (?:Two|Mine|Other|Last)(?:\n|$)/;
+const TAG = /^<[!?/]?([a-z]*)/i;
+
+/**
+ * Display math as it was measured there (`display-math-forms.ts`). A line that
+ * starts with `$$` opens it, under a paragraph too, unless text and another `$$`
+ * follow on the line. A line closes it whose only `$` are the two it ends with, but
+ * for spaces. The quote or list it is in ends it. **Math at the margin with no blank
+ * line since a list item is in that item**, and a blank line ends it there. Under
+ * `<br>` and `<div>` a mark is none, up to a blank line, and under `<b>` it is one.
+ */
+function mathReader({ escapes, longCloses, anyInLine, tagsHide }: MathReading): Reader {
+	const reader = new MarkdownIt({ html: false });
+	const mark = (escapes ? String.raw`(?<=(?:^|[^\\])(?:\\\\)*)` : '') + String.raw`\$\$`;
+	const closesHere = new RegExp(anyInLine ? `^.+?${mark}` : `^(?=\\s*[^$\\s])[^$]+${mark}`);
+	const closes = new RegExp(longCloses ? `^[^$]*${mark}\\$* *$` : `^(?:[^$]*${mark}|\\$\\$\\$) *$`);
+	const lineAt = (state: StateBlock, at: number): string => state.src.slice((state.bMarks[at] ?? 0) + (state.tShift[at] ?? 0), state.eMarks[at]);
+	const add = (state: StateBlock, type: string, from: number, to: number, open = false): true => {
+		const token = state.push(type, '', 0);
+		token.content = state.src.slice(state.bMarks[from], state.eMarks[to - 1]);
+		token.meta = { open };
+		state.line = to;
+		return true;
+	};
+	const math = (state: StateBlock, from: number, to: number, silent: boolean): boolean => {
+		const first = lineAt(state, from);
+		if ((state.sCount[from] ?? 0) - state.blkIndent >= 4 || !first.startsWith('$$')) return false;
+		if (closesHere.test(first.slice(2))) return false;
+		if (silent) return true;
+		let run = from;
+		while (run > 0 && lineAt(state, run - 1) !== '') run--;
+		const inItem = state.blkIndent > 0 || (state.level === 0 && state.tokens.some(({ type, map }) => type === 'list_item_open' && (map?.[1] ?? 0) > run));
+		let at = from + 1;
+		let blank = false;
+		for (; at < to; at++) {
+			const line = lineAt(state, at);
+			if (blank && inItem && line !== '' && (state.blkIndent === 0 || (state.sCount[at] ?? 0) < state.blkIndent)) return add(state, 'display_math', from, at);
+			if (!first.startsWith('$$$') && closes.test(line)) return add(state, 'display_math', from, at + 1);
+			blank ||= line === '';
+		}
+		return add(state, 'display_math', from, at, state.level === 0 && !inItem);
+	};
+	const hidden = (state: StateBlock, from: number, to: number, silent: boolean): boolean => {
+		const [tag, name = ''] = TAG.exec(lineAt(state, from)) ?? [];
+		if (tag === undefined || (state.sCount[from] ?? 0) - state.blkIndent >= 4) return false;
+		if (!/^(?:br|div)$/i.test(name) && (!tagsHide || /^b$/i.test(name))) return false;
+		if (silent) return true;
+		const isPre = /^<pre/i.test(tag);
+		let at = from;
+		while (at < to && (isPre ? !/<\/pre>/i.test(lineAt(state, at)) : lineAt(state, at) !== '') && (lineAt(state, at) === '' || (state.sCount[at] ?? 0) >= state.blkIndent)) at++;
+		return add(state, 'hidden', from, Math.max(isPre ? Math.min(at + 1, to) : at, from + 1));
+	};
+	reader.block.ruler.before('fence', 'display_math', math, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+	reader.block.ruler.before('fence', 'hidden', hidden, { alt: ['paragraph', 'reference', 'blockquote'] });
+	return reader;
+}
+
+const EITHER = [true, false];
+const MATH_READERS = EITHER.flatMap((escapes) =>
+	EITHER.flatMap((longCloses) => EITHER.flatMap((anyInLine) => EITHER.map((tagsHide) => mathReader({ escapes, longCloses, anyInLine, tagsHide })))),
+);
+
+const readersOf = (source: string): ReturnType<Reader['parse']>[] =>
+	[...new Set([source, withoutComments(source)])].flatMap((text) => MATH_READERS.map((reader) => reader.parse(text, {})));
+
+/** Whether a code block takes in a record's heading, to any of the readers. */
+export function codeTakesRecord(source: string): boolean {
+	return /`{3}|~{3}/.test(source) && readersOf(source).some((blocks) => blocks.some(({ type, content }) => type === 'fence' && RECORD.test(content)));
+}
+
+/**
+ * The display math in a note that is open where the note ends, or that has taken
+ * in a record's heading, to any of the readers: whatever comes after it is lost.
+ * A reader to whom a code block took one in first says nothing, since it is code
+ * from there. `codeTakesRecord` says that.
+ */
+export function openMathIn(source: string): string[] {
+	if (!source.includes('$$')) return [];
+	const taken = readersOf(source)
+		.filter((blocks) => !blocks.some(({ type, content }) => type === 'fence' && RECORD.test(content)))
+		.flatMap((blocks) => blocks.filter(({ type, content, meta }) => type === 'display_math' && ((meta as { open: boolean }).open || RECORD.test(content))));
+	return [...new Set(taken.map(({ content }) => content))];
 }

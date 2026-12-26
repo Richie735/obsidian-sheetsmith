@@ -200,7 +200,7 @@ describe('a name', () => {
 	});
 
 	it('is the same where it is ordinary', () => {
-		for (const name of ['Ember lash', 'Tide step, the long way', '[[Rules]]', 'Wow!', '= 5', '$= 5', '# 3', 'Rock & roll', '```']) {
+		for (const name of ['Ember lash', 'Tide step, the long way', '[[Rules]]', 'Wow!', '= 5', '$= 5', '# 3', 'Rock & roll', '```', '$$ to spend']) {
 			expect(safeName(name)).toEqual({ text: name, changes: NO_CHANGES });
 		}
 	});
@@ -230,11 +230,11 @@ describe('a long text', () => {
 		expect(best(1)).toBeLessThan(Math.max(best(0) * TIMES * 3, 100));
 	};
 
-	it.each(['![', '<a ', '`', '>', '<code>', '[', '%%'])('takes as long as it is long, at 1 MB of %j', (opener) => {
+	it.each(['![', '<a ', '`', '>', '<code>', '[', '%%', '$$', '$$\n', '$$ a\n'])('takes as long as it is long, at 1 MB of %j', (opener) => {
 		holds(repeated(opener), 1_000_000);
 	}, 60_000);
 
-	it.each(['](', '<a b="', '<a\n>', '<a:', '<a/b=', '<a:b/c="', '</a b="', '![a](', '![a](b "', '- ', '`\n', '=\n', '<pre>', '&', '\\', '<!a', '\\<a ', `<a b=' c=" `])(
+	it.each(['](', '<a b="', '<a\n>', '<a:', '<a/b=', '<a:b/c="', '</a b="', '![a](', '![a](b "', '- ', '`\n', '=\n', '<pre>', '&', '\\', '<!a', '\\<a ', `<a b=' c=" `, '$$\n\n', '$$$\n', '$$\n\\$$\n', '<b>\n$$\n', '- <b>\na\n$$\n', '<pre>\n$$\n'])(
 		'takes as long as it is long, at less of %j',
 		(opener) => {
 			holds(repeated(opener), 200_000);
@@ -251,6 +251,12 @@ describe('a long text', () => {
 		['pictures in pictures', (length) => `${'!['.repeat(length / 30)}a${'](https://h.example/m.png)'.repeat(length / 30)}`],
 		['labels in labels', (length) => `${'!['.repeat(length / 3)}${']'.repeat(length / 3)}`],
 		['pictures by one long address', (length) => `${'![m]'.repeat(length / 8)}\n\n[m]: https://h.example/${'a'.repeat(length / 2)}`],
+		['math that ends, over and over', (length) => '- a\n\n$$\nx $y$\n$$\n\n'.repeat(length / 18)],
+		['math that ends after one long line with no mark in it', (length) => `$$\n${'a \\'.repeat(length / 3)}\n$$`],
+		['math that ends after one long line of single marks', (length) => `$$\n${'$ '.repeat(length / 2)}\n$$`],
+		['math that ends after one long line of marks', (length) => `$$\n${'$$ '.repeat(length / 3)}\n$$`],
+		['math that ends after many lines that do not end it', (length) => `$$\n${'$$x$$\n'.repeat(length / 6)}$$`],
+		['math left open before one long line of backslashes', (length) => `${'$$ a\n'.repeat(length / 10)}${'\\'.repeat(length / 2)}$$`],
 		['line separators', (length) => `${'\u2028'.repeat(length)}x`],
 		['paragraph separators', (length) => `![m]${'\u2029'.repeat(length)}x`],
 		['a style of one long word', (length) => `<b style="${'a'.repeat(length)}">`],

@@ -123,6 +123,10 @@ export const ENTRY_TEXT_FORMS: readonly EntryTextForm[] = [
 	same('Harmless HTML', 'H<sub>2</sub>O<br>'),
 	same('Harmless HTML', '<span style="color: red">Red</span>'),
 	row('Math that takes CSS', `$\\bbox[background: url(${web('b.png')})]{x}$`, `$\\ bbox[background: url(${web('b.png')})]{x}$`, { math: 1 }),
+	row('Math left open', '$$x+1\nmore', '\\$\\$x+1\nmore', {}, false),
+	row('Math left open after some that ends', '$$\na\n$$\n\n$$\nb', '\\$\\$\na\n\\$\\$\n\n\\$\\$\nb', {}, false),
+	same('Math that ends', '$$x+1$$'),
+	same('Math that ends', '$$\nx+1\n$$'),
 	row('Templater', '<% tp.x %>', '<\\% tp.x %>', { commands: 1 }),
 ];
 

@@ -65,6 +65,9 @@ interface Kept<T> {
 	read: T;
 }
 
+const UNREADABLE = 'It could not be read. Check that it opens.';
+const UNPARSED = 'It opens, but what it holds could not be understood, so it is left out. Undo its last change or use another copy, and it is read again.';
+
 /** How long a run of parsing may hold the screen before it lets a frame through. */
 const YIELD_AFTER = 16;
 
@@ -169,12 +172,15 @@ export class Compendiums {
 			.sort((left, right) => (left.path < right.path ? -1 : 1));
 	}
 
-	/** A file's parse, from `kept` where the file has not changed since. */
+	/**
+	 * A file's parse, from `kept` where the file has not changed since. `failed`
+	 * makes one of a file that gave none, from the reason and what text was read.
+	 */
 	private async parsed<T>(
 		file: TFile,
 		kept: Map<string, Kept<T>>,
 		parse: (text: string) => T,
-		unread: () => T,
+		failed: (said: string, text: string) => T,
 	): Promise<T> {
 		const { mtime, size } = file.stat;
 		const before = kept.get(file.path);
@@ -187,9 +193,15 @@ export class Compendiums {
 		} catch {
 			// Gone or unreadable since it was listed. Not kept, so the next use asks again.
 			kept.delete(file.path);
-			return unread();
+			return failed(UNREADABLE, '');
 		}
-		const read = parse(text);
+		let read: T;
+		try {
+			read = parse(text);
+		} catch {
+			// No text is known to do this. Kept as any other parse is, since the same text would throw again.
+			read = failed(UNPARSED, text);
+		}
 		kept.set(file.path, { mtime, size, read });
 		return read;
 	}
@@ -230,11 +242,7 @@ export class Compendiums {
 					const made = readSystem(text, shown);
 					return made.ok ? made : { ...made, text };
 				},
-				() => ({
-					ok: false,
-					text: '',
-					problem: { file: shown, said: 'It could not be read. Check that it opens.' },
-				}),
+				(said, text) => ({ ok: false, text, problem: { file: shown, said } }),
 			);
 			if (!read.ok) {
 				problems.push(read.problem);
@@ -281,12 +289,7 @@ export class Compendiums {
 					file,
 					this.books,
 					(text) => readBook(text, inside),
-					() => ({
-						ok: false,
-						file: inside,
-						text: '',
-						problems: [{ file: inside, said: 'It could not be read. Check that it opens.' }],
-					}),
+					(said, text) => ({ ok: false, file: inside, text, problems: [{ file: inside, said }] }),
 				),
 			);
 			if (Date.now() - since < YIELD_AFTER) continue;
