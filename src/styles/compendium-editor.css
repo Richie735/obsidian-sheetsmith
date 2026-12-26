@@ -573,13 +573,18 @@
 	background-color: var(--background-secondary);
 }
 
+.sheetsmith-compendium-editor-preview > .sheetsmith-compendium-said,
+.sheetsmith-compendium-editor-facts dd > .sheetsmith-compendium-said {
+	margin-block-end: var(--size-4-2);
+}
+
 .sheetsmith-compendium-editor-preview > div > :first-child,
-.sheetsmith-compendium-editor-facts dd > :first-child {
+.sheetsmith-compendium-editor-facts dd > div > :first-child {
 	margin-top: 0;
 }
 
 .sheetsmith-compendium-editor-preview > div > :last-child,
-.sheetsmith-compendium-editor-facts dd > :last-child {
+.sheetsmith-compendium-editor-facts dd > div > :last-child {
 	margin-bottom: 0;
 }
 

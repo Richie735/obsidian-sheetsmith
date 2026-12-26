@@ -230,7 +230,15 @@ Leave out any field an entry has nothing for. A book may be split over several f
 
 **A mistake costs only itself.** A file that cannot be read is left out, a wrong value is left blank, and the rest is offered as usual. The picker names each problem, with the file it is in. The layout editor names a folder it cannot use as a compendium, and why.
 
-**Use only files you trust.** An entry's text is drawn like any note, in the picker and on the sheet. Other plugins' code blocks in it can run, and remote pictures in it can load.
+**An entry's text is made safer before you see it.** Code blocks are shown as plain code and do not run. Pictures, videos and pages from the web become links, and load only if you open them. An embed that is neither from the web nor in your vault is shown as text. Pictures in your vault still show, apart from a few whose description holds a link to a note, or a mark such as a backtick or `<`, which become links. Templater commands do not run. In a formula, put a space after `<`, as in `$a < b$`, or the formula shows an error. The preview says what was changed, and a character gets exactly what the preview shows. The compendium's own file is never changed.
+
+**This is not full protection, so still prefer files from people you trust.** Some things are left as they are:
+
+- **Inline code**, unless it holds a web picture or something else named above, so a dice plugin can still use it. Only Dataview's inline queries and inline JavaScript, which start with `=` and `$=`, are stopped. If you changed either prefix in Dataview's settings, yours is not stopped.
+- **Links stay as written.** Pressing one can open a website or another app, or make another plugin act, so look at where a link goes before you press it.
+- **A picture you typed yourself by name**, such as `![map]`, with its address elsewhere in the note. A picked entry can give that name an address on the web, and the picture loads from there when you open the note as Markdown.
+- **Ordinary text and links that another plugin acts on by itself**, such as a plugin that fetches an icon for each link.
+- **What you type on a sheet yourself**, and anything picked before this version.
 
 ### Homebrew
 

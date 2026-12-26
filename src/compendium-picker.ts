@@ -25,7 +25,7 @@
 
 import { App, Component, Modal, setIcon } from 'obsidian';
 import { answersSearch, folded, PAGE, problemsSummary, searchWords } from './compendium-list';
-import { drawInertProse } from './compendium-prose';
+import { changeNotes, drawInertProse, drawSaid } from './compendium-prose';
 import { messageOf } from './error-message';
 import { translateChange } from './formula/translate-names';
 import {
@@ -44,6 +44,7 @@ import {
 	tieKey,
 } from './parse/compendium';
 import { valueText } from './parse/entry-template';
+import type { SafeText } from './parse/safe-text';
 import { series } from './parse/spelled';
 import { CompendiumKind, EntryValue, PickedEntry, PickedRecord, PickRequest, PickSource } from './types';
 import type { EditorTarget } from './editor/compendium-editor';
@@ -736,10 +737,7 @@ export class CompendiumPicker extends Modal {
 		this.preview = { key, el, owner };
 		row.button.setAttribute('aria-expanded', 'true');
 		el.hidden = false;
-		if (record.said.length > 0) {
-			const said = el.createEl('ul', 'sheetsmith-compendium-picker-said');
-			for (const sentence of record.said) said.createEl('li', { text: sentence });
-		}
+		drawSaid(el, [...record.said, ...changeNotes(record.changed)]);
 		if (record.shown.length > 0) {
 			const fields = el.createEl('dl', 'sheetsmith-compendium-picker-fields');
 			for (const { label, text } of record.shown) {
@@ -748,7 +746,7 @@ export class CompendiumPicker extends Modal {
 				field.createEl('dd', { text });
 			}
 		}
-		if (record.body !== '') this.drawProse(el, record.body, owner, pressed);
+		if (record.body !== '') this.drawProse(el, { text: record.body, changes: record.changed }, owner, pressed);
 		if (this.options.edit !== undefined) {
 			el.createEl('button', { cls: 'sheetsmith-compendium-picker-edit', text: TEXT.openInCompendiumEditor }).addEventListener(
 				'click',
@@ -759,7 +757,7 @@ export class CompendiumPicker extends Modal {
 	}
 
 	/** The record's text as the app draws markdown, or as written where it cannot. */
-	private drawProse(into: HTMLElement, body: string, owner: Component, pressed: boolean): void {
+	private drawProse(into: HTMLElement, body: SafeText, owner: Component, pressed: boolean): void {
 		const prose = into.createDiv('sheetsmith-compendium-picker-prose');
 		void drawInertProse(this.app, body, prose, owner).then(() => {
 			// Drawn after the press was answered, and usually most of its height.

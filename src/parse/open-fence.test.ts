@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openFenceAtEnd } from './open-fence';
+import { afterLine, endsInProse, openFenceAtEnd, opensBlock, OUTSIDE } from './open-fence';
 
 describe('a code block left open at the end', () => {
 	it.each<[string, string, string]>([
@@ -37,4 +37,43 @@ describe('a code block left open at the end', () => {
 	])('is not: %s', (_what, text) => {
 		expect(openFenceAtEnd(text)).toBeNull();
 	});
+});
+
+/** The state after every line of a text but the last, and the last. */
+function atLast(text: string): [ReturnType<typeof afterLine>, string] {
+	const lines = text.split('\n');
+	const last = lines.pop() ?? '';
+	return [lines.reduce(afterLine, OUTSIDE), last];
+}
+
+describe('whether a line opens a block', () => {
+	it.each([
+		['at the margin', '```js'],
+		['in a quote', '> a\n> ~~~js'],
+		['in a list', '- a\n  ```js'],
+		['in a list in a quote in a list', '1. - > ```js'],
+		['after one that was closed', '```\nx\n```\n```js'],
+		['in a list, after one in the item above', '- ```\n  x\n- ```js'],
+	])('it does: %s', (_, text) => {
+		expect(opensBlock(...atLast(text))).toBe(true);
+	});
+
+	it.each([
+		['inside another', '````\n```js'],
+		['inside another in a list', '- ````\n  ```js'],
+		['closing one', '```\nx\n```'],
+		['four columns in', 'a\n\n    ```js'],
+		['starting with inline code', '```a``` b'],
+	])('it does not: %s', (_, text) => {
+		expect(opensBlock(...atLast(text))).toBe(false);
+	});
+});
+
+it('tells a paragraph from code four columns in', () => {
+	expect(endsInProse(...atLast('- a\n\n    b'))).toBe(true);
+	expect(endsInProse(...atLast('a\n\n    b'))).toBe(false);
+});
+
+it('reads a line of a million quotes', () => {
+	expect(openFenceAtEnd(`${'>'.repeat(1_000_000)}\n\n\`\`\`\nx`)).toBe('```');
 });

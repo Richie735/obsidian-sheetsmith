@@ -7,8 +7,9 @@
  */
 
 import { Component, debounce } from 'obsidian';
-import { drawInertProse } from '../compendium-prose';
+import { changeNotes, drawInertProse, drawSaid } from '../compendium-prose';
 import { canWrite, emptyValue, typedFrom, TypedValue, valueOf } from '../parse/compendium-typed';
+import { safeText } from '../parse/safe-text';
 import { KindField } from '../types';
 import type { EntrySession } from './compendium-entry-session';
 import { offerPart } from './compendium-entry-undo';
@@ -124,7 +125,9 @@ function drawPreview(session: EntrySession, made: FormField, field: KindField): 
 		owner.load();
 		shown.empty();
 		const now = session.current(field);
-		void drawInertProse(session.host.app, typeof now === 'string' ? now : '', shown.createDiv(), owner);
+		const safe = safeText(typeof now === 'string' ? now : '');
+		drawSaid(shown, changeNotes(safe.changes));
+		void drawInertProse(session.host.app, safe, shown.createDiv(), owner);
 	};
 	const later = debounce(render, 300, true);
 	const button = made.beside('Preview', () => {

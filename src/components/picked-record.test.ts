@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { EMBERFALL_FILES, systemOf } from '../test/compendium-example';
+import { STRAY_TEXT, STRAY_TEXT_SAFE } from '../test/entry-text-forms';
+import { liveIn } from '../test/markdown-reader';
 import { character, emberfallLayout, entryOn, sheetOf } from '../test/compendium-sheet';
 import { applySectionWrites, parseCharacter } from '../parse/character';
 import { CompendiumSystem } from '../parse/compendium';
 import { parseModifierPart } from '../parse/modifier-cell';
 import { splitRecords } from '../parse/records';
+import { NO_CHANGES } from '../parse/safe-text-changes';
 import { Layout } from '../parse/layout';
 import { EntryModifier, EntryValue, PickedRecord } from '../types';
 import { HOLDER_MAX_SOURCE } from './column-types';
@@ -143,6 +146,13 @@ describe('a value in the field it lands in', () => {
 		});
 	});
 
+	it('refuses a Templater command, which would be read in the block too', () => {
+		expect(converted({ key: 'Range', type: 'text' }, 'near <% tp.x %>')).toEqual({
+			stored: undefined,
+			said: ['Range holds a Templater command, so Range is left blank.'],
+		});
+	});
+
 	it('fills no computed and no modifier field, whatever the layout says', () => {
 		expect(converted({ key: 'Sum', type: 'computed', formula: '1' }, 4)).toEqual({ stored: undefined, said: [] });
 		expect(converted({ key: 'Sum', type: 'modifier' }, 4)).toEqual({ stored: undefined, said: [] });
@@ -205,6 +215,24 @@ describe('the entry picked whole', () => {
 			'A pane of warm light hangs between you and harm.\n\n**Stronger casts.** The light also covers one ally beside you.\n\n*Ash, Tide*',
 		);
 		expect(record.said).toEqual([]);
+		expect(record.changed).toEqual(NO_CHANGES);
+	});
+
+	it('has a safe name, which the preview lists first where it is another', () => {
+		const layout = emberfallLayout();
+		const { readers, list } = sheetOf(layout, character());
+		const { entry, source } = entryOn(layout, SYSTEM, 'core-rules/lantern-ward');
+		const named = (name: string): PickedRecord => pickRecord({ ...entry, name }, source, list, readers);
+		const odd = named('![Ward](https://h.example/w.png) `$= x` `= 1` <% tp.x %>');
+		expect(odd.name).toBe('[Ward](https://h.example/w.png) `\\$= x` `\\= 1` <\\% tp.x %>');
+		expect(liveIn(`### ${odd.name}`)).toEqual([]);
+		expect(odd.shown[0]).toEqual({ label: 'Name', text: odd.name });
+		expect(odd.changed).toEqual({ ...NO_CHANGES, web: 1, scripts: 1, queries: 1, commands: 1 });
+		// Nothing is left out, so a row has nothing to warn of.
+		expect(odd).toMatchObject({ said: [], mark: null });
+		const plain = named('Lantern ward!');
+		expect(plain.name).toBe('Lantern ward!');
+		expect(plain.shown.map(({ label }) => label)).not.toContain('Name');
 	});
 });
 
@@ -272,6 +300,13 @@ describe('a modifier the list cannot take whole', () => {
 		expect(fields).toEqual({});
 		expect(said).toHaveLength(1);
 		expect(said[0]).toMatch(/^"armor_class \+= .+" cannot be worked out here: .+, so it was left out\.$/);
+	});
+
+	it('is left out where it holds a Templater command', () => {
+		const { effect } = change('armor_class += 1');
+		const { fields, said } = modified(emberfallLayout(), [change('armor_class += 2 as ward'), { effect: { ...effect, note: '<% x %>' }, applies: 'always' }]);
+		expect(said).toEqual(['A modifier holds a Templater command, so it was left out.']);
+		expect(fields.Modifiers).toBe('armor_class += 2 as ward');
 	});
 
 	it.each(['see [[Harbor]]', 'see ![[Harbor]]', 'near\u2028far', 'near\u2029far'])(
@@ -585,7 +620,8 @@ describe('a body that would break the note', () => {
 		['a section inside a code block', '```\n## Notes\n```', '```\n\\## Notes\n```'],
 		['a record inside a code block', '~~~\n### Another\n~~~', '~~~\n\\### Another\n~~~'],
 		['a sheet block', '```sheet\nLevel: 9\n```', '```\nLevel: 9\n```'],
-		['a code block of backticks left open', 'One.\n```js\nTwo.', 'One.\n```js\nTwo.\n```'],
+		['a code block of backticks left open', 'One.\n```\nTwo.', 'One.\n```\nTwo.\n```'],
+		['every form that would run or load', STRAY_TEXT, STRAY_TEXT_SAFE],
 		['a code block of tildes left open', 'One.\n~~~~\nTwo.', 'One.\n~~~~\nTwo.\n~~~~'],
 	])('writes one record where the text holds %s', (_what, text, written) => {
 		const { names, sections, body } = added(text);
@@ -595,7 +631,7 @@ describe('a body that would break the note', () => {
 	});
 
 	it('leaves closed prose as it is', () => {
-		const text = 'One.\n\n```js\nlet two;\n```\n\nThree.';
+		const text = 'One.\n\n```\nlet two;\n```\n\nThree.';
 		expect(added(text).note).toContain(`\n\n${text}\n## Notes`);
 	});
 });

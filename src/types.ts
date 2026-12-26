@@ -2885,6 +2885,26 @@ export interface PickSource {
 	names: ReadonlyMap<string, string>;
 }
 
+/** What making an entry's text safe changed, each counted (`parse/safe-text.ts`). */
+export interface TextChanges {
+	/** Code blocks that said a language or started with a query. */
+	readonly blocks: number;
+	/** Dataview's inline JavaScript, `$=`. */
+	readonly scripts: number;
+	/** Dataview's inline queries, `=`. */
+	readonly queries: number;
+	/** Addresses on the web that are links now. */
+	readonly web: number;
+	/** Pictures and embeds of another scheme, shown as text. */
+	readonly pictures: number;
+	/** HTML tags shown as text. */
+	readonly tags: number;
+	/** Math commands that take CSS or load an extension. */
+	readonly math: number;
+	/** Templater commands. */
+	readonly commands: number;
+}
+
 /** An entry turned into a record, with everything a reader is told about it. */
 export interface PickedRecord {
 	tie: string;
@@ -2896,6 +2916,8 @@ export interface PickedRecord {
 	shown: readonly { label: string; text: string }[];
 	/** A sentence for each thing left out, changed, or written to no effect. */
 	said: readonly string[];
+	/** What was made safe in the name and the body, which leaves nothing out. */
+	changed: TextChanges;
 	/** `said` in the few words a row has room for, or null where it is empty. */
 	mark: string | null;
 }

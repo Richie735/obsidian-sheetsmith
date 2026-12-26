@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompendiumPicker } from './compendium-picker';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM } from './test/compendium-example';
 import { character } from './test/compendium-sheet';
+import { STRAY_NOTES, STRAY_TEXT, STRAY_TEXT_SAFE } from './test/entry-text-forms';
 import { EMBERFALL_LAYOUT_PATH, EMBERFALL_PATH, openEmberfall, OpenedSheet, settled } from './test/emberfall-vault';
 import { modalButton, modalIsOpen, openModal, pressModalButton } from './test/modal';
 import { MarkdownRenderer, Notice, Scope, TextFileView } from './test/obsidian-stub';
+import * as safe from './parse/safe-text';
 import { PickRequest } from './types';
 import { CompendiumEditorView, VIEW_TYPE_COMPENDIUM_EDITOR } from './view/compendium-editor-view';
 
@@ -331,7 +333,7 @@ describe('what a row says', () => {
 		await openPicker(character(), { layout: listed('spells', { fields: [{ key: 'Range', type: 'number', from: 'range' }] }) });
 		expect(marks('Lantern ward')).toEqual(['Range left blank and 1 more']);
 		opener('Lantern ward').click();
-		expect(all('.sheetsmith-compendium-picker-said li')).toHaveLength(2);
+		expect(all('.sheetsmith-compendium-said li')).toHaveLength(2);
 	});
 });
 
@@ -359,7 +361,7 @@ describe('the preview', () => {
 	it('says every sentence for what would be left out, before anything is added', async () => {
 		await openPicker(character(), { layout: listed('spells', { fields: [{ key: 'Range', type: 'text', from: 'range' }] }) });
 		opener('Lantern ward').click();
-		expect(text('.sheetsmith-compendium-picker-said')).toBe(
+		expect(text('.sheetsmith-compendium-said')).toBe(
 			'Spells has no modifier field, so "armor_class += 3 as ward" was left out.',
 		);
 	});
@@ -381,6 +383,61 @@ describe('the preview', () => {
 		link.dispatchEvent(click);
 		expect(click.defaultPrevented).toBe(true);
 	});
+});
+
+/** The example with one entry whose text and name hold every form that would run or load. */
+const STRAYS = { ...EMBERFALL_FILES, 'strays.json': {
+	book: { id: 'strays', name: 'Strays' },
+	entries: [{ id: 'one', kind: 'spell', name: 'Stray `$= x`', fields: { level: 1, casting: '1 action', range: 'Near', paths: ['Ash'], text: STRAY_TEXT } }],
+} };
+
+describe('an entry that would run code or load from the web', () => {
+	const STRAY = 'Stray `$= x`';
+	const layout = listed('spells', { compendiumBody: '{text}' });
+
+	it('is drawn safe, says what changed, and is written as it was drawn', async () => {
+		const rendered = vi.spyOn(MarkdownRenderer, 'render');
+		const sheet = await openPicker(character(), { files: STRAYS, layout });
+		opener(STRAY).click();
+		await settled();
+		const drawn = rendered.mock.calls.map(([, markdown]) => markdown);
+		expect(drawn).toEqual([STRAY_TEXT_SAFE]);
+		expect(all('.sheetsmith-compendium-said li').map((one) => one.textContent)).toEqual(
+			// One of its own in the text, and one in the name.
+			STRAY_NOTES.map((note) => (note === '1 inline Dataview script will not run.' ? '2 inline Dataview scripts will not run.' : note)),
+		);
+		expect(all('.sheetsmith-compendium-picker-field').map((field) => field.textContent)[0]).toBe('NameStray `\\$= x`');
+		// Nothing is left out, so its row and the notice after it are any other's.
+		expect(marks(STRAY)).toEqual([]);
+		box(STRAY).click();
+		pressModalButton('Add 1 spell');
+		await settled();
+		expect(sheet.text()).toContain(`\n\n${STRAY_TEXT_SAFE}\n`);
+		expect(spells(sheet.text())).toEqual(['Stray `\\$= x`']);
+		expect(Notice.messages.join()).not.toMatch(/will not run|shown as|does not show/);
+		expect(await sheet.app.vault.read(sheet.app.vault.getFileByPath(`${EMBERFALL_PATH}/strays.json`)!)).toBe(JSON.stringify(STRAYS['strays.json']));
+	});
+
+	it('leaves what was typed by hand beside it as it is', async () => {
+		const typed = `\n### Mine\n\n${STRAY_TEXT}\n`;
+		const sheet = await openPicker(holding(typed), { files: STRAYS, layout });
+		box(STRAY).click();
+		pressModalButton('Add 1 spell');
+		await settled();
+		expect(spells(sheet.text())).toEqual(['Mine', 'Stray `\\$= x`']);
+		expect(sheet.text().startsWith(holding(typed))).toBe(true);
+	});
+});
+
+it('converts no more entries of a large compendium than it draws', async () => {
+	const entries = Array.from({ length: 1000 }, (_, at) => ({ id: `e${at}`, kind: 'spell', name: `Entry ${at}`, fields: { text: STRAY_TEXT } }));
+	const sheet = await openEmberfall(character(), { files: { ...EMBERFALL_FILES, 'many.json': { book: { id: 'many', name: 'Many' }, entries } } });
+	const made = vi.spyOn(safe, 'safeText');
+	press(sheet);
+	await settled();
+	expect(count()).toContain('of 1004');
+	expect(made.mock.calls.length).toBeGreaterThan(0);
+	expect(made.mock.calls.length).toBeLessThanOrEqual(all('.sheetsmith-compendium-picker-row').length);
 });
 
 describe('what a press or a search brings into view', () => {

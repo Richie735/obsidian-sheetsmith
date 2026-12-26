@@ -355,7 +355,7 @@ is kept.
 | Number | One line, checked when left. `inputMode` is `text`, since a value may be negative (`docs/UI.md` §7) |
 | Yes or no | A menu: **Not set**, **Yes**, **No**. A checkbox could not say "not set" |
 | List | One item a line, or one box an item where an item holds a line break (below) |
-| Long text | A text area that grows, with **Preview**, drawn as the picker draws prose, links inert |
+| Long text | A text area that grows, with **Preview**, drawn as the picker draws prose, made safe. Its links to notes in the vault do nothing there, and a link to the web opens when pressed |
 
 - **A line break is never flattened or split out of sight.** Run 1 allows one inside any text
   value or list item, and a browser's one-line field drops it without a word. So:

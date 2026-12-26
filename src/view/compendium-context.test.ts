@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseLayout, serialiseLayout } from '../parse/layout';
+import { NO_CHANGES } from '../parse/safe-text-changes';
 import { takeSnapshot } from '../snapshots';
 import { STARTERS } from '../starters';
 import { EMBERFALL_FILES, EMBERFALL_LAYOUT, systemOf } from '../test/compendium-example';
@@ -107,7 +108,7 @@ describe('a pick that cannot be written', () => {
 			noun: 'Spell',
 			ties: [],
 			names: [],
-			convert: ({ tie, name }) => ({ tie, name, fields: {}, body: '', shown: [], said: [], mark: null }),
+			convert: ({ tie, name }) => ({ tie, name, fields: {}, body: '', shown: [], said: [], changed: NO_CHANGES, mark: null }),
 			together: (picks) => picks.map(({ record }) => record),
 			word: () => null,
 			add: (records) => added.push(...records),

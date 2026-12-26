@@ -159,9 +159,6 @@ any is open, and this paragraph goes with the release:
       there. Then run `npm run vault:check` for `character-snapshots` and for `reset-triggers-command`.
 - [ ] **The owner's checks on a real phone and with a screen reader**
       (`docs/features/compendium-entry-editor.md`, **Checked by the owner**).
-- [ ] **The compendium entry editor, checked in the app again.** The number fix changed how every entry is
-      read and written, and has not run there. Run `npm run vault:check -- compendium-entry-editor`, in the
-      same session as the snapshot and reset trigger checks.
 
 ## Commits
 
