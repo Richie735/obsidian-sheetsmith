@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EntryValue } from '../types';
-import { entryBody, fillTemplate, safeBody, templateFields } from './entry-template';
+import { entryBody, fillTemplate, templateFields } from './entry-template';
+import { NO_CHANGES } from './safe-text-changes';
 
 const values = (held: Record<string, EntryValue>): Map<string, EntryValue> =>
 	new Map(Object.entries(held));
@@ -53,37 +54,18 @@ describe('fillTemplate', () => {
 describe('entryBody', () => {
 	it('is every prose field in order where there is no template', () => {
 		const held = values({ stronger: 'Two.', level: 1, text: 'One.' });
-		expect(entryBody('', KIND, held)).toBe('One.\n\nTwo.');
-		expect(entryBody('  ', KIND, values({ level: 1 }))).toBe('');
-	});
-});
-
-describe('safeBody', () => {
-	it('puts a backslash before a line that starts a section or a record', () => {
-		expect(safeBody('## One\n### Two\n#### Three\n##Four')).toBe(
-			'\\## One\n\\### Two\n#### Three\n##Four',
-		);
+		expect(entryBody('', KIND, held)).toEqual({ text: 'One.\n\nTwo.', changes: NO_CHANGES });
+		expect(entryBody('  ', KIND, values({ level: 1 })).text).toBe('');
 	});
 
-	it('does so inside a code block too', () => {
-		expect(safeBody('~~~\n## One\n~~~')).toBe('~~~\n\\## One\n~~~');
+	it('makes the layout\'s own template safe', () => {
+		const { text, changes } = entryBody('```js\nrun()\n```\n\n{text}', KIND, values({ text: 'One.' }));
+		expect(text).toBe('```\nrun()\n```\n\nOne.');
+		expect(changes).toEqual({ ...NO_CHANGES, blocks: 1 });
 	});
 
-	it('opens a sheet block as a plain one, and closes nothing by it', () => {
-		expect(safeBody('```sheet\na: 1\n```')).toBe('```\na: 1\n```');
-		expect(safeBody('```\n```sheet\n```')).toBe('```\n\\```sheet\n```');
-	});
-
-	it.each(['```', '~~~~', '```js'])('closes a block %s leaves open', (opening) => {
-		const run = opening.replace(/[a-z]/g, '');
-		expect(safeBody(`a\n${opening}\ncode`)).toBe(`a\n${opening}\ncode\n${run}`);
-		expect(safeBody(`a\n${opening}\ncode\n${run}\nb`)).toBe(`a\n${opening}\ncode\n${run}\nb`);
-	});
-
-	it('closes an indented one, and adds nothing to prose that closed its own', () => {
-		expect(safeBody('a\n\n  ```\ncode')).toBe('a\n\n  ```\ncode\n```');
-		for (const closed of ['```\ncode\n  ```\nb', '```code``` leads this line.', '- One\n\n  ```\n  code\n  ```']) {
-			expect(safeBody(closed)).toBe(closed);
-		}
+	it('makes safe what two values make only once they are joined', () => {
+		const code = values({ text: '`', stronger: '= x`' });
+		expect(entryBody('{text}{stronger}', KIND, code).text).toBe('`\\= x`');
 	});
 });

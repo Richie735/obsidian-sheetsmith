@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
 import { answer, countWrites, EditorTab, heldReads, openEditorTab, undo } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
+import { STRAY_NOTES, STRAY_TEXT, STRAY_TEXT_SAFE } from '../test/entry-text-forms';
 import { lastNotice } from '../test/notice';
-import { Notice } from '../test/obsidian-stub';
+import { MarkdownRenderer, Notice } from '../test/obsidian-stub';
 
 type Loose = Record<string, unknown>;
 
@@ -62,7 +63,10 @@ beforeEach(() => {
 	Notice.messages = [];
 	Notice.instances = [];
 });
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+	document.body.replaceChildren();
+	vi.restoreAllMocks();
+});
 
 describe('each type of field', () => {
 	const FULL = { hue: 'red', weight: 2, cursed: true, uses: ['one', 'two'], text: 'Rings.\n\nTwice.' };
@@ -958,7 +962,6 @@ describe('the form around them', () => {
 			seen.push(this);
 		});
 	});
-	afterEach(() => void vi.restoreAllMocks());
 
 	it('brings the answer to a press to whoever pressed, and the head says there is one', async () => {
 		const touch = (text: string): string => text.replace('40 paces', '60 paces');
@@ -1164,6 +1167,36 @@ describe('the form around them', () => {
 		const shown = tab.field('field-text').querySelector<HTMLElement>('.sheetsmith-compendium-editor-preview');
 		expect(shown?.hidden).toBe(false);
 		expect(shown?.textContent).toContain('You step into any water you can see');
+	});
+
+	it('previews it safe, says what changed, follows it, and saves what was typed', async () => {
+		const rendered = vi.spyOn(MarkdownRenderer, 'render');
+		const tab = await version({});
+		await tab.press('Preview Text');
+		const notes = (): (string | null)[] =>
+			Array.from(tab.field('field-text').querySelectorAll('.sheetsmith-compendium-said li')).map((one) => one.textContent);
+		expect(notes()).toEqual([]);
+		tab.type('field-text', STRAY_TEXT);
+		await new Promise((resolve) => window.setTimeout(resolve, 350));
+		await settled();
+		expect(rendered.mock.calls.at(-1)?.[1]).toBe(STRAY_TEXT_SAFE);
+		expect(notes()).toEqual(STRAY_NOTES);
+		await tab.press('Save');
+		const book = JSON.parse(await tab.text(MINE)) as { entries: { id: string; fields: Loose }[] };
+		expect(book.entries.find(({ id }) => id === 'long-tide-step')?.fields.text).toBe(STRAY_TEXT);
+	});
+
+	it('draws an entry to read safe, with what changed over it', async () => {
+		const rendered = vi.spyOn(MarkdownRenderer, 'render');
+		const core = { ...CORE_RULES, entries: CORE_RULES.entries.map((one) => (one.id === 'ember-lash' ? { ...one, fields: { ...one.fields, text: STRAY_TEXT } } : one)) };
+		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core } });
+		const before = await tab.text('core-rules.json');
+		await tab.open({ entry: 'core-rules/ember-lash' });
+		const drawn = rendered.mock.calls.map(([, markdown]) => markdown);
+		expect(drawn).toContain(STRAY_TEXT_SAFE);
+		expect(drawn).not.toContain(STRAY_TEXT);
+		expect(Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-said li')).map((one) => one.textContent)).toEqual(STRAY_NOTES);
+		expect(await tab.text('core-rules.json')).toBe(before);
 	});
 
 	it('says aloud that it saved', async () => {

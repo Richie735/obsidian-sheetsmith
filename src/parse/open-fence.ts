@@ -64,6 +64,12 @@ function lineFrom(raw: string, start = 0): Line {
 	return { indent: column - start, text: raw.slice(at).trimEnd(), column };
 }
 
+/**
+ * How many lists and quotes deep a line is read. A line may hold a million `>`,
+ * and what is past any depth a renderer draws is read as text.
+ */
+const DEEPEST = 100;
+
 /** Whether a line starts a block of its own, so it cannot carry a paragraph on. */
 function startsBlock({ indent, text }: Line): boolean {
 	return indent < 4 && (text.startsWith('>') || [OPENING, RULE, HEADING, MARKER].some((one) => one.test(text)));
@@ -74,7 +80,8 @@ function inProse({ prose, within }: FenceState): boolean {
 	return prose || (within !== null && inProse(within.state));
 }
 
-function after(state: FenceState, line: Line): FenceState {
+function after(state: FenceState, line: Line, depth = 0): FenceState {
+	if (depth > DEEPEST) return line.text === '' ? OUTSIDE : PROSE;
 	const { open, prose, within } = state;
 	const { indent, text, column } = line;
 	if (open !== null) {
@@ -84,7 +91,7 @@ function after(state: FenceState, line: Line): FenceState {
 	if (within !== null) {
 		const { from, brief } = within;
 		if (text === '' ? !brief : indent >= from) {
-			const held = after(within.state, { ...line, indent: Math.max(indent - from, 0) });
+			const held = after(within.state, { ...line, indent: Math.max(indent - from, 0) }, depth + 1);
 			return { ...OUTSIDE, within: { from, brief: false, state: held } };
 		}
 		// A paragraph runs on under its item or quote without being indented to it.
@@ -99,7 +106,7 @@ function after(state: FenceState, line: Line): FenceState {
 	if (text.startsWith('>')) {
 		const quoted = lineFrom(text.slice(1), column + 1);
 		const before = within?.from === Infinity ? within.state : OUTSIDE;
-		const held = after(before, { ...quoted, indent: Math.max(quoted.indent - 1, 0) });
+		const held = after(before, { ...quoted, indent: Math.max(quoted.indent - 1, 0) }, depth + 1);
 		return { ...OUTSIDE, within: { from: Infinity, brief: true, state: held } };
 	}
 	const marker = MARKER.exec(text)?.[0];
@@ -110,13 +117,30 @@ function after(state: FenceState, line: Line): FenceState {
 	if (prose && (empty || (/^\d/.test(marker) && Number.parseInt(marker, 10) !== 1))) return PROSE;
 	// Past four columns the rest is code inside the item, which starts one in.
 	const gap = empty || first.indent > 4 ? 1 : first.indent;
-	const held = after(OUTSIDE, { ...first, indent: empty ? 0 : first.indent - gap });
+	const held = after(OUTSIDE, { ...first, indent: empty ? 0 : first.indent - gap }, depth + 1);
 	return { ...OUTSIDE, within: { from: indent + marker.length + gap, brief: empty, state: held } };
 }
 
 /** The state after `line`, given the one before it. */
 export function afterLine(state: FenceState, line: string): FenceState {
 	return after(state, lineFrom(line));
+}
+
+/** The state of what is innermost here: the block, the quote or the item a line is in. */
+function innermost(state: FenceState): FenceState {
+	return state.within === null ? state : innermost(state.within.state);
+}
+
+/** Whether `line` opens a block, inside a list or a quote too, given the state before it. */
+export function opensBlock(state: FenceState, line: string): boolean {
+	const now = innermost(afterLine(state, line));
+	// A block that was open already is the very state it was.
+	return now.open !== null && now !== innermost(state);
+}
+
+/** Whether a line is in a paragraph once it is read, at any depth. */
+export function endsInProse(state: FenceState, line: string): boolean {
+	return inProse(afterLine(state, line));
 }
 
 /** The run that would close the block still open where `text` ends, or null. */

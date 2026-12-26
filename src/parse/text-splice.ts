@@ -2,9 +2,9 @@
  * Replacing spans of a text by offset, every other byte kept
  * (`docs/features/character-snapshots.md` § Link rewriting).
  *
- * Pure and knowing nothing of links: the caller, `snapshot-links.ts`, finds the
- * spans through Obsidian's index and hands them here. On its own because a
- * splice is not a snapshot's format, which `snapshot.ts` is.
+ * Pure and knowing nothing of what it replaces: `snapshot-links.ts` finds a
+ * note's links through Obsidian's index, and the rule for an entry's text
+ * (`safe-text.ts`) what is dangerous in it.
  */
 
 /** One replacement of `text.slice(start, end)`. */
@@ -15,15 +15,19 @@ export interface TextEdit {
 }
 
 /**
- * Apply edits to `text` from the last offset to the first, so an earlier
- * offset stays valid whatever a later replacement's length. With no edits the
- * input comes back byte for byte. Edits are not expected to overlap; the
- * caller's edits are the cache's link spans, which never do.
+ * Apply edits to `text`, whatever order they come in, with offsets into the text
+ * as it was. With no edits the input comes back byte for byte. The text is copied
+ * once however many edits there are. An edit that starts inside another is left
+ * out. The rule for an entry's text reads its result again, so that one gets its
+ * turn; `snapshot-links.ts` does not.
  */
 export function spliceText(text: string, edits: readonly TextEdit[]): string {
-	let out = text;
-	for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
-		out = out.slice(0, edit.start) + edit.replacement + out.slice(edit.end);
+	const out: string[] = [];
+	let kept = 0;
+	for (const { start, end, replacement } of [...edits].sort((a, b) => a.start - b.start || a.end - b.end)) {
+		if (start < kept) continue;
+		out.push(text.slice(kept, start), replacement);
+		kept = end;
 	}
-	return out;
+	return out.join('') + text.slice(kept);
 }

@@ -2,21 +2,16 @@
  * A compendium entry's values as the markdown a picked record holds under its
  * fields (`docs/features/compendium.md`, **The body template**).
  *
- * **Filled and then made safe, in that order.** An entry's prose is written by
- * somebody who is not the player, and it lands inside a note whose format has
- * three things to break: a second `sheet` block, a line that starts a section or
- * a record, and a code block left open over everything after it. Typed prose is
- * refused for the second and stored as typed for the third, since its author is
- * there to fix it; a player cannot fix a book, so here the line changes instead.
+ * **Filled and then made safe, in that order** (`safe-text.ts`). An entry's prose
+ * is written by somebody who is not the player, and it lands inside a note. Typed
+ * prose is stored as typed, since its author is there to fix it; a player cannot
+ * fix a book, so here the text changes instead.
  *
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */
 
-import { startsSection } from './character';
 import { isCompendiumId } from './compendium';
-import { opensSheetBlock } from './fenced';
-import { afterLine, openFenceAtEnd, OUTSIDE } from './open-fence';
-import { startsRecord } from './records';
+import { SafeText, safeText } from './safe-text';
 import { CompendiumKind, EntryValue } from '../types';
 
 /** Braces around anything that is not a legal field id are ordinary text. */
@@ -79,38 +74,16 @@ function everyProse(
 }
 
 /**
- * Text that breaks nothing around it once it is in a note.
- *
- * A `sheet` block opens as a plain code block, since a second one stops the
- * record being read. A line that would start a section or a record gets a
- * backslash, inside a code block too, because neither split tracks one. Last, a
- * code block still open is closed.
+ * What a picked record's body holds: the template filled, or every prose field,
+ * made safe as a whole. So the layout's own text goes through the rule too, and
+ * whatever two fields make only once they are joined.
  */
-export function safeBody(text: string): string {
-	let state = OUTSIDE;
-	const lines = text.replace(/\r\n/g, '\n').split('\n').map((line) => {
-		let safe = line;
-		if (opensSheetBlock(line) !== null) {
-			// Inside another block a bare run would close it, so it is escaped there.
-			safe = state.open === null ? '```' : `\\${line}`;
-		} else if (startsSection(line) !== null || startsRecord(line) !== null) {
-			safe = `\\${line}`;
-		}
-		state = afterLine(state, safe);
-		return safe;
-	});
-	const body = lines.join('\n').trim();
-	const left = openFenceAtEnd(body);
-	return left === null ? body : `${body}\n${left}`;
-}
-
-/** What a picked record's body holds: the template filled, or every prose field. */
 export function entryBody(
 	template: string,
 	kind: Pick<CompendiumKind, 'fields'>,
 	values: ReadonlyMap<string, EntryValue>,
-): string {
-	return safeBody(
+): SafeText {
+	return safeText(
 		template.trim() === '' ? everyProse(kind, values) : fillTemplate(template, values),
 	);
 }

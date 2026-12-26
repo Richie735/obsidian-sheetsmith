@@ -1983,10 +1983,18 @@ body {
 	background-color: var(--background-primary);
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-said {
+/* What a preview has to say, in the picker and in the compendium editor. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-said,
+.sheetsmith-compendium-editor-preview > .sheetsmith-compendium-said,
+.sheetsmith-compendium-editor-facts dd > .sheetsmith-compendium-said {
+	display: flex;
+	flex-direction: column;
+	/* A sentence may wrap, and more than one must not read as one. */
+	gap: var(--size-2-3);
 	margin: 0;
 	padding-inline-start: var(--size-4-3);
 	border-inline-start: 2px solid var(--text-warning);
+	font-size: var(--font-ui-small);
 	list-style: none;
 }
 
@@ -19849,13 +19857,18 @@ body {
 	background-color: var(--background-secondary);
 }
 
+.sheetsmith-compendium-editor-preview > .sheetsmith-compendium-said,
+.sheetsmith-compendium-editor-facts dd > .sheetsmith-compendium-said {
+	margin-block-end: var(--size-4-2);
+}
+
 .sheetsmith-compendium-editor-preview > div > :first-child,
-.sheetsmith-compendium-editor-facts dd > :first-child {
+.sheetsmith-compendium-editor-facts dd > div > :first-child {
 	margin-top: 0;
 }
 
 .sheetsmith-compendium-editor-preview > div > :last-child,
-.sheetsmith-compendium-editor-facts dd > :last-child {
+.sheetsmith-compendium-editor-facts dd > div > :last-child {
 	margin-bottom: 0;
 }
 

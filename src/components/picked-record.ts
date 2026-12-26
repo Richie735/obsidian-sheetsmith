@@ -9,7 +9,8 @@
  *
  * **Everything bound for the fence passes one gate** (`refusedText`): a wikilink
  * is lost inside a code block (Constraint 2), and a line break would end the
- * entry. A record's text is ordinary markdown and keeps its links.
+ * entry. A record's text is ordinary markdown and keeps its links, and it and the
+ * name are made safe (`parse/safe-text.ts`).
  *
  * **Shared by Record set and the layout editor**: the list writes what this
  * converts, and the editor reads the same rules for which field may be filled,
@@ -26,6 +27,8 @@ import {
 	spellParts,
 	spellTypedEffect,
 } from '../parse/modifier-cell';
+import { safeName } from '../parse/safe-text';
+import { changesTogether } from '../parse/safe-text-changes';
 import { joinBounded, withCeiling } from '../parse/bounded-entry';
 import { series } from '../parse/spelled';
 import { expressionProblem, isName } from '../formula/expression';
@@ -540,16 +543,23 @@ export function pickRecord(
 		found.set(holder.key, spellParts(modifiers.parts));
 	}
 	const written = list.fields.filter((field) => found.has(field.key));
+	const name = safeName(entry.name);
+	const body = entryBody(list.template, source.kind, entry.values);
 	return {
 		tie: entry.tie,
-		name: entry.name,
+		name: name.text,
 		fields: fieldsOf(written.map((field) => [field.key, found.get(field.key) ?? ''])),
-		body: entryBody(list.template, source.kind, entry.values),
-		shown: written.map((field) => ({
-			label: fieldLabel(field),
-			text: shownText(field, found.get(field.key) ?? ''),
-		})),
+		body: body.text,
+		shown: [
+			// The row above still shows the file's own spelling.
+			...(name.text === entry.name ? [] : [{ label: 'Name', text: name.text }]),
+			...written.map((field) => ({
+				label: fieldLabel(field),
+				text: shownText(field, found.get(field.key) ?? ''),
+			})),
+		],
 		said: said.map(({ text }) => text),
+		changed: changesTogether(name.changes, body.changes),
 		mark: markOf(said),
 	};
 }

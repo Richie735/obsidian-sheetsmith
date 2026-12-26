@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { EMBERFALL_FILES, systemOf } from '../test/compendium-example';
+import { STRAY_TEXT, STRAY_TEXT_SAFE } from '../test/entry-text-forms';
+import { liveIn } from '../test/markdown-reader';
 import { character, emberfallLayout, entryOn, sheetOf } from '../test/compendium-sheet';
 import { applySectionWrites, parseCharacter } from '../parse/character';
 import { CompendiumSystem } from '../parse/compendium';
 import { parseModifierPart } from '../parse/modifier-cell';
 import { splitRecords } from '../parse/records';
+import { NO_CHANGES } from '../parse/safe-text-changes';
 import { Layout } from '../parse/layout';
 import { EntryModifier, EntryValue, PickedRecord } from '../types';
 import { HOLDER_MAX_SOURCE } from './column-types';
@@ -205,6 +208,24 @@ describe('the entry picked whole', () => {
 			'A pane of warm light hangs between you and harm.\n\n**Stronger casts.** The light also covers one ally beside you.\n\n*Ash, Tide*',
 		);
 		expect(record.said).toEqual([]);
+		expect(record.changed).toEqual(NO_CHANGES);
+	});
+
+	it('has a safe name, which the preview lists first where it is another', () => {
+		const layout = emberfallLayout();
+		const { readers, list } = sheetOf(layout, character());
+		const { entry, source } = entryOn(layout, SYSTEM, 'core-rules/lantern-ward');
+		const named = (name: string): PickedRecord => pickRecord({ ...entry, name }, source, list, readers);
+		const odd = named('Ward `$= x` `= 1`');
+		expect(odd.name).toBe('Ward `\\$= x` `\\= 1`');
+		expect(liveIn(`### ${odd.name}`)).toEqual([]);
+		expect(odd.shown[0]).toEqual({ label: 'Name', text: odd.name });
+		expect(odd.changed).toEqual({ ...NO_CHANGES, scripts: 1, queries: 1 });
+		// Nothing is left out, so a row has nothing to warn of.
+		expect(odd).toMatchObject({ said: [], mark: null });
+		const plain = named('Lantern ward!');
+		expect(plain.name).toBe('Lantern ward!');
+		expect(plain.shown.map(({ label }) => label)).not.toContain('Name');
 	});
 });
 
@@ -585,7 +606,8 @@ describe('a body that would break the note', () => {
 		['a section inside a code block', '```\n## Notes\n```', '```\n\\## Notes\n```'],
 		['a record inside a code block', '~~~\n### Another\n~~~', '~~~\n\\### Another\n~~~'],
 		['a sheet block', '```sheet\nLevel: 9\n```', '```\nLevel: 9\n```'],
-		['a code block of backticks left open', 'One.\n```js\nTwo.', 'One.\n```js\nTwo.\n```'],
+		['a code block of backticks left open', 'One.\n```\nTwo.', 'One.\n```\nTwo.\n```'],
+		['every form that would run or load', STRAY_TEXT, STRAY_TEXT_SAFE],
 		['a code block of tildes left open', 'One.\n~~~~\nTwo.', 'One.\n~~~~\nTwo.\n~~~~'],
 	])('writes one record where the text holds %s', (_what, text, written) => {
 		const { names, sections, body } = added(text);
@@ -595,7 +617,7 @@ describe('a body that would break the note', () => {
 	});
 
 	it('leaves closed prose as it is', () => {
-		const text = 'One.\n\n```js\nlet two;\n```\n\nThree.';
+		const text = 'One.\n\n```\nlet two;\n```\n\nThree.';
 		expect(added(text).note).toContain(`\n\n${text}\n## Notes`);
 	});
 });

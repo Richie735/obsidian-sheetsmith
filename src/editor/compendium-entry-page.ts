@@ -8,13 +8,14 @@
  */
 
 import { looksOwn, notMarkedSentence } from '../compendium-own';
-import { drawInertProse } from '../compendium-prose';
+import { changeNotes, drawInertProse, drawSaid } from '../compendium-prose';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
 import { CompendiumEntry, entryTitle, filesOf, kindIn, nameOnOneLine, replacementsOf, tieKey } from '../parse/compendium';
 import { BookName, JsonObject } from '../parse/compendium-edit';
 import { modifiersIn, valueOf } from '../parse/compendium-typed';
 import type { Spelling } from '../parse/json-splice';
+import { safeText } from '../parse/safe-text';
 import { series } from '../parse/spelled';
 import { copyableName } from './copyable-name';
 import { askMine, drawButton, drawTitle, heldName, Page, PageHost, saidModifiers, saidValue, Shown } from './compendium-page';
@@ -86,7 +87,10 @@ export class EntryPage implements Page {
 			const { value } = valueOf(raw, field);
 			if (value === undefined) continue;
 			if (field.type === 'prose') {
-				void drawInertProse(host.app, String(value), fact(field.name), host.owner);
+				const safe = safeText(String(value));
+				const held = fact(field.name);
+				drawSaid(held, changeNotes(safe.changes));
+				void drawInertProse(host.app, safe, held.createDiv(), host.owner);
 				continue;
 			}
 			fact(field.name).setText(saidValue(value));
