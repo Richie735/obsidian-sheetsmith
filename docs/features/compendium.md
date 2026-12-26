@@ -557,8 +557,8 @@ field then takes its mapping with it, which is most of the answer to Q8.
 **The result is made safe before anything is written**, and the preview shows it. In
 this order:
 
-1. **A `sheet` block in the text opens as a plain code block instead** (`opensSheetBlock`).
-   A second `sheet` block would fail the record's read.
+1. **Everything that would run or load is made plain** (`docs/features/safe-entry-text.md`), a
+   `sheet` block included: a second one would fail the record's read.
 2. **A line that would start a section or a record gets a backslash in front**, `\## `
    (`startsSection`, `startsRecord`). It keeps its words and starts nothing. Lines inside
    a code block get one too, since neither split tracks code blocks.

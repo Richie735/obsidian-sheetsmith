@@ -242,7 +242,7 @@ The plugin may create a game's folder and `system.json`, a book's file, and the 
 
 An unreadable file, entry or value loses only itself and is named with its fix.
 
-An entry is identified by `book/entry`, both ids written by the author, and never by its name. A record picked from one holds that as a `Compendium entry` line in its `sheet` block (§4.2). Nothing else in a note refers to a compendium, so removing one loses no character data.
+An entry is identified by `book/entry`, both ids written by the author, and never by its name. A record picked from one holds that as a `Compendium entry` line in its `sheet` block (§4.2). Nothing else in a note refers to a compendium, so removing one loses no character data. An entry's text is made safe when it is shown or picked: it runs no code block and loads nothing from the web (§13).
 
 ## 4. Components
 
@@ -1705,5 +1705,9 @@ Resolved: **built as decided, (b) with persistence (3)** (`docs/features/sorted-
 - **Whether the plugin may write compendium files.** Run 1 only read them. **Against:** these files are often somebody else's work, an update to one replaces it whole, and a plugin that rewrites a file it half understands can lose what it did not show. **For:** without it, homebrew means writing JSON by hand, which most players will not do, and cannot easily do on a phone.
 
   Resolved: **yes, within limits** (`docs/features/compendium-entry-editor.md`, §3.4). Only on an explicit save or delete, or to undo a delete, only in books and games that are the user's own, one thing at a time with the rest of the file byte for byte, and never deleting a file. **Which books and games are the user's own is theirs to say**, and the mark lives in the plugin's settings: in the file, it would travel with shared homebrew and mark it as the receiver's. An entry's id is made once from its name and never changes with it, so a picked record keeps its tie.
+
+- **Whether a compendium entry's text is trusted as the user's own is.** Obsidian draws it, so a stranger's file could run another plugin's code block or load a picture that reveals the reader's address, on a preview alone. **For trusting it:** it is ordinary markdown, and a dice or Dataview block in it can be useful. **Against:** the reader did not write it and cannot see what it holds before it is drawn.
+
+  Resolved: **no, for any book, the user's own included** (`docs/features/safe-entry-text.md`). Code blocks are shown as plain code. Pictures and other content from the web become links, and any other address outside the vault is shown as text. Inline code stays, a dice roll included, except Dataview's inline queries, which start with `=` or `$=`, and code that holds one of the forms above. Templater commands are broken too, since taking a snapshot can run them. The text changes when it is shown and when it is picked, never in the compendium's file, and one function makes both, so a preview is what the character gets. **It is not full protection:** other plugins that act on inline code, on ordinary text or on a link still do.
 
 - **Whether the plugin may download a compendium when the user asks for one.** Open. **For:** content has to be easy to get, or few people will use the feature. **Against:** the README promises no network requests, and Obsidian's developer policies require network use to be disclosed. It is decided with the import and SRD work, not by `docs/features/compendium.md`, which makes no network request.

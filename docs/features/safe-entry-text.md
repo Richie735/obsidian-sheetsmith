@@ -1,6 +1,6 @@
 # Safe entry text
 
-Status: agreed (the full design, approved by the owner on 2026-12-25)
+Status: shipped (the full design, approved by the owner on 2026-12-25)
 Board card: the owner's brief: a compendium entry's text runs no code and loads nothing from
 the web. It lands before the JSON importer, which is when files from strangers start to arrive.
 
@@ -309,8 +309,8 @@ an `<iframe>`'s or `<video>`'s own words now show, and `<style>` shows its rules
 `$\bbox[background: url(https://…)]{x}$` may load a picture. `\mmlToken` sets attributes and
 `\require` loads extensions. Each of the four gets a space after its backslash, which leaves it
 unknown to MathJax. The pattern does not ask whether it is in math, so a path such as `C:\style` gets
-one too. Whether Obsidian's copy accepts them is unknown (P4). The rule is one
-pattern, and is kept whichever way that goes.
+one too. In the test vault neither `\style` nor `\bbox` loaded one (P4). The rule is one
+pattern, and is kept.
 
 **Templater.** `<%` becomes `<\%`, which reads as `<%`.
 
@@ -479,16 +479,16 @@ text. Nothing is evaluated (Constraint 1).
 
 **No answer changes the rule**, so nothing has to be asked of the app before it is written, and one
 session of the test vault is enough. The check prints what the app does with each **raw** form, from
-the records typed by hand in its fixture, for the owner to see at the land stop.
+the records typed by hand in its fixture. The answers are from the test vault, on 2026-12-26.
 
-| | Question | Why either answer is safe |
-| --- | --- | --- |
-| P1 | Does a code block handler run on HTML `<code class="language-x">`? | The class goes |
-| P2 | Does Obsidian open a block where our reader sees none (four spaces, `[^1]:`), or the reverse? | No fence line keeps a language |
-| P3 | Does a line such as ```` ```js a``` b ```` open a block? | No line starts with three backticks and a word |
-| P4 | Do `\style` and `\bbox` load a `url()`? | Both are broken |
-| P5 | Does a comment join the text on either side of it? | The text is read both ways |
-| P6 | Can the `<a href>` the rule writes be pressed? | If not, the address still loads nothing. The finding goes to the owner |
+| | Question | Why either answer is safe | What the app does |
+| --- | --- | --- | --- |
+| P1 | Does a code block handler run on HTML `<code class="language-x">`? | The class goes | Yes, it runs |
+| P2 | Does Obsidian open a block where our reader sees none (four spaces, `[^1]:`), or the reverse? | No fence line keeps a language | A block in a footnote opens. One indented four columns does not |
+| P3 | Does a line such as ```` ```js a``` b ```` open a block? | No line starts with three backticks and a word | No |
+| P4 | Do `\style` and `\bbox` load a `url()`? | Both are broken | Neither loads |
+| P5 | Does a comment join the text on either side of it? | The text is read both ways | No, it does not join |
+| P6 | Can the `<a href>` the rule writes be pressed? | If not, the address still loads nothing. The finding goes to the owner | Yes |
 
 ## Acceptance criteria
 
@@ -606,20 +606,26 @@ all 100 hold them it took 3.6 ms.
 
 ### Held by `npm run vault:check -- safe-entry-text`
 
-- [ ] 17. **Controls first.** The records typed by hand call the probe handler, reach the server and
+- [x] 17. **Controls first.** The records typed by hand call the probe handler, reach the server and
       are seen by the query probe, once for `=` and once for `$=`. If any does not, the check fails,
       since a later zero would mean nothing.
-- [ ] 18. Every entry is previewed in the picker, opened in the compendium editor to be read, and drawn
+- [x] 18. Every entry is previewed in the picker, opened in the compendium editor to be read, and drawn
       by the form's **Preview**. Then every entry is picked, each record is opened on the sheet, and the
       note is shown in Obsidian's reading view. No probe is called with an entry's text, and nothing
       from an entry reaches the server.
-- [ ] 19. In each place, no `img`, `iframe`, `video`, `audio`, `source`, `object`, `embed` or `link`
+- [x] 19. In each place, no `img`, `iframe`, `video`, `audio`, `source`, `object`, `embed` or `link`
       under the drawn text has an address outside the vault, `performance.getEntriesByType('resource')`
       names none from an entry, each web form left an `a[href]`, no other
       scheme did, and the vault picture is drawn.
-- [ ] 20. The note's new records hold exactly the safe text, and each reads on the sheet as its preview
+- [x] 20. The note's new records hold exactly the safe text, and each reads on the sheet as its preview
       did. The compendium files, and the records typed by hand, keep their bytes.
-- [ ] 21. Screenshots of the preview, the editor and a picked record in the four theme combinations.
+- [x] 21. Screenshots of the preview, the editor and a picked record in the four theme combinations.
+
+**Passed in the test vault on 2026-12-26**, all six steps, with no button pressed twice. The tag finished past
+a blank line made its request where it was typed by hand, and nothing from an entry did.
+
+**Once, Preview of Tags did not open**, in the first run, on 2026-12-25. The cause is unknown, and it was
+not seen in the later runs.
 
 **How it watches.**
 
@@ -666,7 +672,7 @@ and build them again.
 
 ### At the land stop
 
-- [ ] 22. The owner sees the text before and after for each form, the screenshots, the table of what
+- [x] 22. The owner sees the text before and after for each form, the screenshots, the table of what
       the app does with each raw form, the speed numbers, any row of **Before and after** the build
       changed, and every new sentence.
 

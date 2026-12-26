@@ -302,8 +302,9 @@ src/
                    the rule a search of entries follows, shared by the picker
                    and the compendium editor
   compendium-prose.ts
-                   an entry's text drawn by the app with its links inert,
-                   shared by the same two
+                   an entry's text drawn by the app, from text made safe and
+                   with its links inert, and what was changed in it said, shared
+                   by the same two
   compendium-picker.ts
                    the modal a player picks compendium entries from
   compendium-own.ts
@@ -382,7 +383,7 @@ src/
                    obsidian, and only the picker does
   test/            scaffolding only: the stub, the fixtures, the gestures a
                    test presses a control with, and the assertions two of them
-                   share. No test case *about another module* (one exception,
+                   share. No test case *about another module* (two exceptions,
                    below)
     fixtures/      fixture files, as files: a layout and a character
                    note a test reads off disk and a reader copies into a
@@ -579,13 +580,13 @@ and by the harness through one function rather than two; `spoken-order.ts` is
 one assertion Pool and Image both make, which went there on §1's one-step tier
 because it is a policy and two copies could only be tested for still agreeing.
 
-**One test file lives here, and it is the only one that may.**
+**Two test files live here, and they are the only ones that may.**
 `obsidian-stub.test.ts` drives the double option by option. The rule above is
 "never a test case", and what that rule protects is this folder not becoming a
 home for *other* modules' tests — shared infrastructure staying infrastructure.
 A test of the stub itself is the one thing that cannot pull another module's
 tests in here, and §10 wants a module's test beside it, so the two rules point
-the same way for this file and no other.
+the same way for this file.
 
 It earns the exception rather than merely fitting through it. A stub option that
 is declared and not honoured fails silently in the one direction that matters:
@@ -594,6 +595,11 @@ both go green on markup Obsidian would have built differently. That is §10's ow
 standard for when a guard earns its place, and there is nowhere else to put it —
 the module is here by §2, and a test for it anywhere else would be the mirror
 `tests/` tree this section rejects.
+
+`markdown-reader.test.ts` is the second, on the same reason.
+`markdown-reader.ts` is what says a stranger's text is safe, and a reader that
+stopped seeing a form would report nothing and every test that asks it would go
+green. So its own test gives it each unsafe form raw, and it has to report each.
 
 ## 3. Component file shape
 
@@ -1251,6 +1257,15 @@ decided.
 - **A test that could pass vacuously must assert it is testing something.**
   `styles.test.ts` checks it matched more than 8 rules before checking they are
   all scoped.
+- **A test of how long something takes compares two sizes, never a clock with a
+  number** [judgement], since the number is the machine's. Three things keep it
+  honest: the sizes are far enough apart that a square cost and a linear one
+  cannot be confused (eight times, so 64 against 8), the bound sits well between
+  the two (24), and the sizes are read in turn over a fixed number of rounds,
+  the best of each counting, with a floor under the bound. A busy machine then
+  slows both. Never retry until it passes: one slow reading of the short size
+  would let a square cost through. `safe-text.test.ts`, **a long text**, is the
+  model.
 - **A shared test helper is the only spelling of what it owns** [judgement],
   **and only `src/test/pointer.ts` has a scan behind it** [checked]. The other
   helpers in `src/test/`, `exec-command.ts` and `beforeinput.ts` among them, are
@@ -1314,7 +1329,9 @@ decided.
   somewhere, was false of it. `SPEC` §13 ruled that `aria-pressed` says an
   unnamed flag's state, and the member went with the ruling rather than gaining
   a test.
-  `src/en.ts` is the same case: it holds fixed text and nothing else, so a file of
+  `parse/text-marks.ts` is the same case, held by the tests of each part of the
+  rule for an entry's text.
+  `src/en.ts` is too: it holds fixed text and nothing else, so a file of
   its own could assert only that a key equals its string. What holds it is the
   consumer that draws each string, `view/open-as-sheet.test.ts`, which asserts
   every door and both commands read `TEXT`, and the lint, which holds its case
