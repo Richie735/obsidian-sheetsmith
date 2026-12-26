@@ -16,6 +16,7 @@ import {
 	EMBERFALL_SYSTEM,
 } from '../src/test/compendium-example';
 import { character } from '../src/test/compendium-sheet';
+import { STRAY_TEXT } from '../src/test/entry-text-forms';
 import { openEmberfall, settled, writeCompendium } from '../src/test/emberfall-vault';
 import { fakePlugin, LAYOUT_FOLDER } from '../src/test/plugin';
 import { openView, showFile } from '../src/test/workspace';
@@ -27,7 +28,8 @@ import { LayoutEditorView } from '../src/view/layout-editor-view';
  * The picker: `picker` (every mark, two chosen), `focused` (the same, with the
  * keyboard on the first row's ticked box), `preview` (Lantern ward open,
  * with its modifier and a value its field cannot hold), `several` (a row with more
- * than one thing wrong, and a level this list does not fill, so a bare number), `again`
+ * than one thing wrong, and a level this list does not fill, so a bare number), `safe`
+ * (an entry open whose name and text hold something for every note), `again`
  * (each way an entry can be on the sheet already, as it rests and once ticked), `empty` (a search nothing answers), `nothing`
  * (a kind no book holds), `problems` (a broken file, a good one beside it) and
  * `missing` (the system's folder gone).
@@ -45,6 +47,7 @@ export const COMPENDIUM_STATES = [
 	'focused',
 	'preview',
 	'several',
+	'safe',
 	'again',
 	'empty',
 	'nothing',
@@ -103,6 +106,18 @@ const NIGHT_BOOK = {
 		name,
 		fields: { level: 1, casting: '1 action', range: 'Near', paths: ['Ash'], text: 'A song for the dark.' },
 	})),
+};
+/** A stranger's book, with an entry that would run code and load from the web. */
+const STRAYS = {
+	book: { id: 'strays', name: 'Driftwood' },
+	entries: [
+		{
+			id: 'drift-lore',
+			kind: 'spell',
+			name: 'Drift lore <% x %>',
+			fields: { level: 1, casting: '1 action', range: 'Near', paths: ['Tide'], text: STRAY_TEXT },
+		},
+	],
 };
 const AGAIN = [
 	again('Ash door', 'night/ash-door'),
@@ -186,7 +201,9 @@ async function stagePicker(into: HTMLElement, state: CompendiumState): Promise<v
 						? { ...EMBERFALL_FILES, 'system.json': WITH_CHARMS }
 						: state === 'again'
 							? { ...EMBERFALL_FILES, 'night.json': NIGHT_BOOK }
-							: EMBERFALL_FILES,
+							: state === 'safe'
+								? { ...EMBERFALL_FILES, 'strays.json': STRAYS }
+								: EMBERFALL_FILES,
 	});
 	section('spells').querySelector<HTMLButtonElement>('.sheetsmith-record-pick')?.click();
 	await settled();
@@ -208,8 +225,8 @@ async function stagePicker(into: HTMLElement, state: CompendiumState): Promise<v
 		search?.focus({ preventScroll: true });
 		search?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 	}
-	if (state === 'preview') {
-		const ward = row('Lantern ward');
+	if (state === 'preview' || state === 'safe') {
+		const ward = row(state === 'safe' ? 'Drift lore <% x %>' : 'Lantern ward');
 		ward?.querySelector('button')?.click();
 		// By the list's own scroller: `scrollIntoView` would move the page as well.
 		const scroller = document.querySelector<HTMLElement>('.sheetsmith-compendium-picker-scroller');
@@ -290,7 +307,7 @@ async function stageEditor(into: HTMLElement, state: CompendiumState): Promise<v
 
 export async function renderCompendiumPane(container: HTMLElement, state: CompendiumState): Promise<void> {
 	if (state === 'sheet' || state === 'sheet-missing') await stageSheet(container, state);
-	else if (['picker', 'focused', 'preview', 'several', 'again', 'empty', 'nothing', 'problems', 'missing'].includes(state)) {
+	else if (['picker', 'focused', 'preview', 'several', 'safe', 'again', 'empty', 'nothing', 'problems', 'missing'].includes(state)) {
 		await stagePicker(container, state);
 	} else await stageEditor(container, state);
 }

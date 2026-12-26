@@ -10,11 +10,13 @@
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../src/test/compendium-example';
 import { EditorTab, openEditorTab } from '../src/test/compendium-editor-tab';
 import { settled } from '../src/test/emberfall-vault';
+import { STRAY_TEXT } from '../src/test/entry-text-forms';
 
 /**
  * `entry` (an entry of the user's book, with what the original says), `list` (the
  * list alone, on a narrow tab), `read` (somebody else's), `read-homebrew` (the
- * same, in the folder for the user's own), `modifiers`, `breaks` (line breaks in a
+ * same, in the folder for the user's own), `read-safe` and `entry-safe` (a text that
+ * would run code and load from the web, to read and under **Preview**), `modifiers`, `breaks` (line breaks in a
  * name, a text and a list, and the way back to a sheet), `conflict` and `gone`
  * (the file changed under typed text), `refused` (a save that could not go in),
  * `empty` (no game), `focused` (Save, with the keyboard on it), `game` (the user's
@@ -29,6 +31,8 @@ export const COMPENDIUM_EDITOR_STATES = [
 	'list',
 	'read',
 	'read-homebrew',
+	'read-safe',
+	'entry-safe',
 	'modifiers',
 	'breaks',
 	'conflict',
@@ -57,6 +61,13 @@ function myTable(id: string, change: Loose): Loose {
 const CORE = EMBERFALL_FILES['core-rules.json'] as { entries: Loose[] };
 
 function filesOf(state: CompendiumEditorState): Readonly<Record<string, unknown>> {
+	if (state === 'read-safe') {
+		const entries = CORE.entries.map((one) => (one.id === 'ember-lash' ? { ...one, fields: { ...(one.fields as Loose), text: STRAY_TEXT } } : one));
+		return { ...EMBERFALL_FILES, 'core-rules.json': { ...CORE, entries } };
+	}
+	if (state === 'entry-safe') {
+		return { ...EMBERFALL_FILES, 'homebrew/my-table.json': myTable('long-tide-step', { fields: { ...MY_TABLE.entries[0]?.fields, text: STRAY_TEXT } }) };
+	}
 	if (state === 'modifiers') {
 		return {
 			...EMBERFALL_FILES,
@@ -131,7 +142,12 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			break;
 		}
 		case 'read':
+		case 'read-safe':
 			await tab.open({ entry: 'core-rules/ember-lash' });
+			break;
+		case 'entry-safe':
+			await tab.open({ entry: LONG });
+			await tab.press('Preview Text');
 			break;
 		case 'read-homebrew':
 			await tab.open({ entry: LONG });

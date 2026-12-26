@@ -16,9 +16,25 @@
  * Every byte compared is read off the disk, never through the app.
  */
 
-import { existsSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
+import {
+	boxIn,
+	button,
+	choose,
+	EDITOR,
+	entryRow,
+	found,
+	marks,
+	menu,
+	openEntry,
+	openGame,
+	outside,
+	reloadPlugin,
+	staged,
+	titleIs,
+} from '../compendium-editor-drive.mjs';
 import { ADD, boxOf, component, onPhone, openPicker, PICKER, pickButton, recordAt, row, shut, tabUntil } from '../compendium-drive.mjs';
 import { BROKEN, CORE_RULES, fixtureFiles, LATIN, LAYOUT, MADE, MARKED, MORE, MY_TABLE, NO_LIST, NOTE, OWN, SYSTEM, SYSTEM_JSON } from '../compendium-editor-fixture.mjs';
 import {
@@ -26,7 +42,6 @@ import {
 	noteBytes,
 	OPEN_BOUND_MS,
 	press,
-	RELOAD_BOUND_MS,
 	ROOT,
 	selectAll,
 	settle,
@@ -53,94 +68,7 @@ export const fixtures = Object.keys(BUILT);
 /** What the check that makes a game makes, which it also takes away again. */
 export const created = [MADE.system, MADE.book];
 
-/* --- What is kept outside the vault --------------------------------------- */
-
-const PLUGIN = 'app.plugins.plugins.sheetsmith';
-/** Every key the editor may use on the device (`compendium-drafts.ts`). */
-const KEYS = ['sheetsmith-compendium-deleted', 'sheetsmith-compendium-last-book', ...Array.from({ length: 100 }, (_, at) => `sheetsmith-compendium-draft-${at}`)];
-const TAB = 'sheetsmith-compendium-editor';
-
-/** What the device holds for the editor, by key, only where it holds something. */
-const kept = (ctx) =>
-	ctx.evaluate(`Object.fromEntries(${JSON.stringify(KEYS)}.map((key) => [key, app.loadLocalStorage(key)]).filter(([, value]) => value != null))`);
-
-async function reloadPlugin(ctx) {
-	await ctx.command('plugin:reload', { id: 'sheetsmith' });
-	await until(() => ctx.evaluate(`${PLUGIN}?._loaded === true`), RELOAD_BOUND_MS, 'The plugin did not load again after a reload.');
-	await wait(1000);
-}
-
-/** Reload with these marks and these keys, and nothing of the editor open. */
-async function setKept(ctx, { own, games }, keys) {
-	await ctx.close();
-	await ctx.evaluate(`(async () => {
-		const plugin = ${PLUGIN};
-		plugin.settings.ownBooks = ${JSON.stringify(own)};
-		plugin.settings.ownGames = ${JSON.stringify(games)};
-		await plugin.saveData(plugin.settings);
-		// Before the keys: a tab stores what is typed in it as it closes.
-		app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).forEach((leaf) => leaf.detach());
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		const keys = ${JSON.stringify(keys)};
-		for (const key of ${JSON.stringify(KEYS)}) app.saveLocalStorage(key, keys[key] ?? null);
-		return true;
-	})()`);
-	await reloadPlugin(ctx);
-}
-
-/**
- * What the run found: read before the first check changes it and never again, so
- * a check that could not put it back is not what the next one puts back to.
- */
-let asFound = null;
-
-/** What is marked as the user's now, in both settings. */
-const marks = (ctx) => ctx.evaluate(`(({ ownBooks, ownGames }) => ({ own: [...(ownBooks ?? [])], games: [...(ownGames ?? [])] }))(${PLUGIN}.settings)`);
-
-/** Run `body` with these books marked and nothing kept, and put both back after it. */
-async function staged(ctx, books, body) {
-	const settings = join(ctx.vault, '.obsidian/plugins/sheetsmith/data.json');
-	asFound ??= {
-		bytes: existsSync(settings) ? readFileSync(settings) : null,
-		marked: await marks(ctx),
-		keys: await kept(ctx),
-	};
-	const { bytes, marked, keys } = asFound;
-	await setKept(ctx, { own: books.map((book) => `${SYSTEM}/${book}`), games: [] }, {});
-	let failure = null;
-	try {
-		await ctx.open();
-		await body();
-	} catch (thrown) {
-		failure = thrown;
-	}
-	try {
-		await setKept(ctx, marked, keys);
-		if (bytes !== null) writeFileSync(settings, bytes);
-		ctx.expect(await marks(ctx), marked, 'the marks are put back as the run found them');
-		ctx.expect(await kept(ctx), keys, 'the device keeps what it did before');
-	} catch (thrown) {
-		if (failure === null) throw thrown;
-		ctx.log(`and putting back the marks and the drafts failed too: ${thrown.message}`);
-	}
-	if (failure !== null) throw failure;
-}
-
 /* --- Files ----------------------------------------------------------------- */
-
-/** Write a file as something other than Obsidian does, and wait until the app has seen it. */
-async function outside(ctx, path, bytes) {
-	const at = join(ctx.vault, path);
-	writeFileSync(at, bytes);
-	const { mtimeMs, size } = statSync(at);
-	await until(
-		() =>
-			ctx.evaluate(`((file) => file !== null && file.stat.size === ${size} && Math.abs(file.stat.mtime - ${mtimeMs}) < 2)(app.vault.getFileByPath(${JSON.stringify(path)}))`),
-		OPEN_BOUND_MS,
-		`The app did not notice that ${path} changed.`,
-	);
-	await wait(300);
-}
 
 /** Every fixture file as built, whatever has been tried on the vault's copy since. */
 async function asBuilt(ctx) {
@@ -168,55 +96,14 @@ const bytesApart = (one, other) => (one.length !== other.length ? -1 : one.reduc
 
 /* --- The editor ------------------------------------------------------------- */
 
-const EDITOR = `app.workspace.getLeavesOfType(${JSON.stringify(TAB)})[0]?.view.containerEl`;
-const found = (selector) => `[...(${EDITOR}?.querySelectorAll(${JSON.stringify(selector)}) ?? [])]`;
-const button = (words) => `${found('button')}.find((el) => el.offsetParent !== null && el.textContent === ${JSON.stringify(words)})`;
-/** A box of the form, by its field's key: `name`, `book`, `field-range`. */
-const boxIn = (key, tag = 'textarea') => `${EDITOR}?.querySelector('[data-field=${JSON.stringify(key)}] ${tag}')`;
-/** A row of the list, by its entry's name and, where two share one, its book. */
-const entryRow = (name, book = '') =>
-	`${found('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row')}.find((el) =>
-		el.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent === ${JSON.stringify(name)} &&
-		(el.querySelector('.sheetsmith-compendium-editor-row-detail')?.textContent ?? '').startsWith(${JSON.stringify(book)}))`;
-const titleIs = (name) => `${EDITOR}?.querySelector('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-title')?.textContent === ${JSON.stringify(name)}`;
-
 const stateLine = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('.sheetsmith-compendium-editor-state')?.textContent ?? ''`);
 /** What stands over the form: a question, or why it was not saved. */
 const messages = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-messages .sheetsmith-compendium-editor-message')}.map((el) => el.textContent).join(' ')`);
 
 const says = (ctx, words) => until(async () => (await messages(ctx)).includes(words), OPEN_BOUND_MS, `The form did not say "${words}".`);
 
-/** Choose in one of the editor's menus, as the platform reports a choice: a native menu is not in the page to press. */
-async function choose(ctx, selectExpr, words) {
-	const done = await ctx.evaluate(`((select) => {
-		const option = [...(select?.options ?? [])].find((one) => one.textContent === ${JSON.stringify(words)});
-		if (option === undefined) return [...(select?.options ?? [])].map((one) => one.textContent);
-		if (select.value === option.value) return true;
-		select.value = option.value;
-		select.dispatchEvent(new Event('change', { bubbles: true }));
-		return true;
-	})(${selectExpr})`);
-	if (done !== true) throw new Error(`No "${words}" in that menu, which holds ${JSON.stringify(done)}.`);
-	await wait(300);
-}
-
-const menu = (label) => `${found('.sheetsmith-compendium-editor-filter')}.find((el) => el.querySelector('label')?.textContent === ${JSON.stringify(label)})?.querySelector('select')`;
-
 /** Run the command, and show the fixture's game. */
-async function openEditor(ctx) {
-	await ctx.command('command', { id: 'sheetsmith:open-compendium-editor' });
-	const game = `${EDITOR}?.querySelector('.sheetsmith-compendium-editor-game select')`;
-	await until(() => ctx.evaluate(`${game} != null`), OPEN_BOUND_MS, 'The compendium editor did not open.');
-	await choose(ctx, game, 'Emberfall workshop');
-	await until(() => ctx.evaluate(`${found('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row')}.length > 0`), OPEN_BOUND_MS, 'The editor listed no entries.');
-}
-
-/** Open an entry from the list. */
-async function openEntry(ctx, kind, name, { by = clickAt, book = '' } = {}) {
-	await choose(ctx, menu('Kind'), kind);
-	await by(ctx, entryRow(name, book), `the row of ${name}`);
-	await until(() => ctx.evaluate(titleIs(name)), OPEN_BOUND_MS, `The page of ${name} did not open.`);
-}
+const openEditor = (ctx) => openGame(ctx, 'Emberfall workshop');
 
 /** Type over what a box holds. */
 async function fill(ctx, key, text, by = clickAt) {
@@ -1044,7 +931,7 @@ const steps = [
 export const checks = steps.map(({ name, run, own = OWN }) => ({
 	name,
 	async run(ctx) {
-		await staged(ctx, own, async () => {
+		await staged(ctx, own.map((book) => `${SYSTEM}/${book}`), async () => {
 			await asBuilt(ctx);
 			const changed = (await run(ctx)) ?? {};
 			expectBytes(noteBytes(ctx, LAYOUT), BUILT[LAYOUT], 'the layout is byte-identical');
