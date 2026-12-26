@@ -123,6 +123,7 @@ export const ENTRY_TEXT_FORMS: readonly EntryTextForm[] = [
 	same('Harmless HTML', 'H<sub>2</sub>O<br>'),
 	same('Harmless HTML', '<span style="color: red">Red</span>'),
 	row('Math that takes CSS', `$\\bbox[background: url(${web('b.png')})]{x}$`, `$\\ bbox[background: url(${web('b.png')})]{x}$`, { math: 1 }),
+	row('Templater', '<% tp.x %>', '<\\% tp.x %>', { commands: 1 }),
 ];
 
 /** One text with something for every note a preview can hold, and ordinary text beside it. */
@@ -135,6 +136,7 @@ export const STRAY_TEXT = [
 	'![The cave](file:///cave.png)',
 	'<iframe src="javascript:run()"></iframe>',
 	'$\\style{color: red}{x}$',
+	'<% tp.date.now() %>',
 ].join('\n\n');
 
 export const STRAY_TEXT_SAFE = [
@@ -146,6 +148,7 @@ export const STRAY_TEXT_SAFE = [
 	'\\!\\[The cave\\](file\\:///cave.png)',
 	'&lt;iframe src="javascript&#58;run()"></iframe>',
 	'$\\ style{color: red}{x}$',
+	'<\\% tp.date.now() %>',
 ].join('\n\n');
 
 export const STRAY_NOTES = [
@@ -156,4 +159,5 @@ export const STRAY_NOTES = [
 	'1 picture or embed does not show.',
 	'1 HTML tag is shown as text.',
 	'1 math command is shown as text.',
+	'1 Templater command will not run.',
 ];

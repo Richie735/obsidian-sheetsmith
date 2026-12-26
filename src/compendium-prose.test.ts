@@ -43,6 +43,7 @@ it('says each change once for one and once for more, in one order', () => {
 		'2 pictures or embeds do not show.',
 		'2 HTML tags are shown as text.',
 		'2 math commands are shown as text.',
+		'2 Templater commands will not run.',
 	]);
 	expect(changeNotes(NO_CHANGES)).toEqual([]);
 });

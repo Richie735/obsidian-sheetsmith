@@ -172,6 +172,8 @@ export function switchOf(fields: readonly PickedField[]): PickedField | undefine
 function refusedText(text: string, what: string, then: string): string | null {
 	// Every break the note's reader ends a line at, the two Unicode ones included.
 	if (/[\r\n\u2028\u2029]/.test(text)) return `${what} holds one line, and this has more, so ${then}.`;
+	// Templater reads the note as it is written, the block included.
+	if (text.includes('<%')) return `${what} holds a Templater command, so ${then}.`;
 	return fencedLinkRefusal(text, {
 		subject: "A record's fields",
 		instead: `So ${then}.`,

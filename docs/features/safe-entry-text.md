@@ -403,6 +403,7 @@ Every scan is linear, with nothing searched again from each opener.
 | A `<` before a word | `HP <half` | `HP &lt;half`, which reads the same |
 | Harmless HTML | `H<sub>2</sub>O<br>`, `<span style="color: red">` | Same |
 | Math that takes CSS | `$\bbox[…]{x}$` | `$\ bbox[…]{x}$` |
+| Templater | `<% tp.x %>` | `<\% tp.x %>` |
 
 `····` stands for four spaces.
 

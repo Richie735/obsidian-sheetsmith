@@ -117,9 +117,11 @@ describe('what a text breaks around it in a note', () => {
 	});
 });
 
-describe('math and comments', () => {
+describe('math, Templater and comments', () => {
 	it.each([
 		['every math command that takes CSS', '$\\style{x}{y} \\mmlToken{mi}[a=b]{x} \\require{html}$', '$\\ style{x}{y} \\ mmlToken{mi}[a=b]{x} \\ require{html}$', { math: 3 }],
+		['each Templater command', '<%* a %> and <%b%>', '<\\%* a %> and <\\%b%>', { commands: 2 }],
+		['a comment that hides half of a command', '<%%x%%% y', '<\\%%x%%% y', { commands: 1 }],
 		['a comment with no end, which would hide what the note holds after it', 'All of it.%%', 'All of it.\\%\\%', {}],
 	])('%s', (_, before, after, counts) => {
 		expectSafe(before, after, counts);
@@ -191,9 +193,9 @@ describe('ordinary text', () => {
 
 describe('a name', () => {
 	it('is safe in the heading a note holds it in', () => {
-		const { text, changes } = safeName('![Map](https://h.example/m.png) `$= x` `= 1` <img src=https://h.example/n.png>');
-		expect(text).toBe('[Map](https://h.example/m.png) `\\$= x` `\\= 1` <a href="https://h.example/n.png">https://h.example/n.png</a>');
-		expect(changes).toEqual({ ...NO_CHANGES, web: 2, scripts: 1, queries: 1 });
+		const { text, changes } = safeName('![Map](https://h.example/m.png) `$= x` `= 1` <% tp.x %> <img src=https://h.example/n.png>');
+		expect(text).toBe('[Map](https://h.example/m.png) `\\$= x` `\\= 1` <\\% tp.x %> <a href="https://h.example/n.png">https://h.example/n.png</a>');
+		expect(changes).toEqual({ ...NO_CHANGES, web: 2, scripts: 1, queries: 1, commands: 1 });
 		expect(liveIn(`### ${text}`)).toEqual([]);
 	});
 

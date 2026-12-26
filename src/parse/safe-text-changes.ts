@@ -5,7 +5,7 @@
 
 import { TextChanges } from '../types';
 
-export const NO_CHANGES: TextChanges = { blocks: 0, scripts: 0, queries: 0, web: 0, pictures: 0, tags: 0, math: 0 };
+export const NO_CHANGES: TextChanges = { blocks: 0, scripts: 0, queries: 0, web: 0, pictures: 0, tags: 0, math: 0, commands: 0 };
 
 /** Told of each change as it is made. */
 export type Count = (what: keyof TextChanges, many?: number) => void;

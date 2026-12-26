@@ -146,6 +146,13 @@ describe('a value in the field it lands in', () => {
 		});
 	});
 
+	it('refuses a Templater command, which would be read in the block too', () => {
+		expect(converted({ key: 'Range', type: 'text' }, 'near <% tp.x %>')).toEqual({
+			stored: undefined,
+			said: ['Range holds a Templater command, so Range is left blank.'],
+		});
+	});
+
 	it('fills no computed and no modifier field, whatever the layout says', () => {
 		expect(converted({ key: 'Sum', type: 'computed', formula: '1' }, 4)).toEqual({ stored: undefined, said: [] });
 		expect(converted({ key: 'Sum', type: 'modifier' }, 4)).toEqual({ stored: undefined, said: [] });
@@ -216,11 +223,11 @@ describe('the entry picked whole', () => {
 		const { readers, list } = sheetOf(layout, character());
 		const { entry, source } = entryOn(layout, SYSTEM, 'core-rules/lantern-ward');
 		const named = (name: string): PickedRecord => pickRecord({ ...entry, name }, source, list, readers);
-		const odd = named('![Ward](https://h.example/w.png) `$= x` `= 1`');
-		expect(odd.name).toBe('[Ward](https://h.example/w.png) `\\$= x` `\\= 1`');
+		const odd = named('![Ward](https://h.example/w.png) `$= x` `= 1` <% tp.x %>');
+		expect(odd.name).toBe('[Ward](https://h.example/w.png) `\\$= x` `\\= 1` <\\% tp.x %>');
 		expect(liveIn(`### ${odd.name}`)).toEqual([]);
 		expect(odd.shown[0]).toEqual({ label: 'Name', text: odd.name });
-		expect(odd.changed).toEqual({ ...NO_CHANGES, web: 1, scripts: 1, queries: 1 });
+		expect(odd.changed).toEqual({ ...NO_CHANGES, web: 1, scripts: 1, queries: 1, commands: 1 });
 		// Nothing is left out, so a row has nothing to warn of.
 		expect(odd).toMatchObject({ said: [], mark: null });
 		const plain = named('Lantern ward!');
@@ -293,6 +300,13 @@ describe('a modifier the list cannot take whole', () => {
 		expect(fields).toEqual({});
 		expect(said).toHaveLength(1);
 		expect(said[0]).toMatch(/^"armor_class \+= .+" cannot be worked out here: .+, so it was left out\.$/);
+	});
+
+	it('is left out where it holds a Templater command', () => {
+		const { effect } = change('armor_class += 1');
+		const { fields, said } = modified(emberfallLayout(), [change('armor_class += 2 as ward'), { effect: { ...effect, note: '<% x %>' }, applies: 'always' }]);
+		expect(said).toEqual(['A modifier holds a Templater command, so it was left out.']);
+		expect(fields.Modifiers).toBe('armor_class += 2 as ward');
 	});
 
 	it.each(['see [[Harbor]]', 'see ![[Harbor]]', 'near\u2028far', 'near\u2029far'])(

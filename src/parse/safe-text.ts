@@ -100,6 +100,10 @@ function plainOnce(text: string, count: Count, lines: boolean): string {
 		count('math');
 		return '\\ ';
 	});
+	now = now.replace(/<%/g, () => {
+		count('commands');
+		return '<\\%';
+	});
 	return lines ? plainFences(now, count) : now;
 }
 

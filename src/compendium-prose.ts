@@ -42,6 +42,7 @@ const NOTES: readonly (readonly [keyof TextChanges, string, string])[] = [
 	['pictures', 'picture or embed does not show', 'pictures or embeds do not show'],
 	['tags', 'HTML tag is shown as text', 'HTML tags are shown as text'],
 	['math', 'math command is shown as text', 'math commands are shown as text'],
+	['commands', 'Templater command will not run', 'Templater commands will not run'],
 ];
 
 /** A sentence for each kind of change made to a text, and none where none was. */

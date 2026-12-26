@@ -2901,6 +2901,8 @@ export interface TextChanges {
 	readonly tags: number;
 	/** Math commands that take CSS or load an extension. */
 	readonly math: number;
+	/** Templater commands. */
+	readonly commands: number;
 }
 
 /** An entry turned into a record, with everything a reader is told about it. */
