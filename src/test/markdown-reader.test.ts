@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { HARMLESS_IN_DOUBT, HARMLESS_MATH, LEFT_OPEN } from './display-math-forms';
 import { ENTRY_TEXT_FORMS } from './entry-text-forms';
-import { liveIn, readMarkdown } from './markdown-reader';
+import { liveIn, openMathIn, readMarkdown } from './markdown-reader';
 
 /*
  * The reader says an output is safe, so what has to be proved of it is that it
@@ -40,5 +41,20 @@ describe('the independent reader is not blind', () => {
 			{ href: 'javascript:x', text: 'a' },
 			{ href: 'https://h', text: 'b' },
 		]);
+	});
+
+	const beforeMore = (text: string): string => `### One\n\n${text}\n\n### Two\n\nb\n`;
+
+	it.each(LEFT_OPEN.map((text) => [text]))('it sees math that takes in what follows: %j', (text) => {
+		expect(openMathIn(beforeMore(text))).not.toEqual([]);
+	});
+
+	it.each([...HARMLESS_MATH, ...HARMLESS_IN_DOUBT].map((text) => [text]))('and none in %j', (text) => {
+		expect(openMathIn(beforeMore(text))).toEqual([]);
+	});
+
+	it('reads a mark under a tag that was not measured both ways', () => {
+		expect(openMathIn(beforeMore('<p>\n$$\nx'))).not.toEqual([]);
+		expect(openMathIn(beforeMore('<p>\n$$\n</p>\n\n$$\nx\n$$'))).not.toEqual([]);
 	});
 });

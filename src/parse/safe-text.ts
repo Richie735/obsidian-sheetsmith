@@ -7,7 +7,7 @@
  * text on a preview alone, so another plugin's code block would run and a picture
  * would tell its server who is looking. In a note the same text has three things
  * to break as well: a second `sheet` block, a line that starts a section or a
- * record, and a code block left open over everything after it.
+ * record, and a code block or display math left open over everything after it.
  *
  * **What is dangerous is changed wherever it stands, inside code too.** Readers
  * differ on what is code, and Obsidian's rules are not written down, so skipping
@@ -23,6 +23,7 @@
 import { startsSection } from './character';
 import { afterLine, openFenceAtEnd, opensBlock, OUTSIDE } from './open-fence';
 import { startsRecord } from './records';
+import { plainMath } from './safe-math';
 import { plainPictures } from './safe-picture';
 import { plainQueries } from './safe-query';
 import { plainTags } from './safe-tag';
@@ -42,8 +43,8 @@ export interface SafeText {
 const FENCE = new RegExp(`^(${LINE_START})(\`{3,}|~{3,})([^\\n]*)$`);
 /** MathJax commands that take CSS, set attributes or load an extension. */
 const MATH = /\\(?=(?:style|bbox|mmlToken|require)(?![A-Za-z]))/g;
-/** Without one of these a text holds nothing that runs or loads. */
-const RISKY = new RegExp(`[!<\`\\\\]|~~~|%%|\\$=|(?:^|\\n)${LINE_START}=`);
+/** Without one of these a text holds nothing that runs or loads, or hides what comes after it. */
+const RISKY = new RegExp(`[!<\`\\\\]|~~~|%%|\\$[$=]|(?:^|\\n)${LINE_START}=`);
 const STARTS_WITH_QUERY = new RegExp(`^([\\s>]*)(?=${QUERY})`);
 
 /**
@@ -95,7 +96,9 @@ function plainFences(text: string, count: Count): string {
 
 /** Everything that would run or load, made plain, once over. */
 function plainOnce(text: string, count: Count, lines: boolean): string {
-	let now = plainQueries(plainPictures(plainTags(text, count), count), count, lines);
+	const inline = plainPictures(plainTags(text, count), count);
+	// Before what reads code blocks, since math left open would take one in.
+	let now = plainQueries(lines ? plainMath(inline) : inline, count, lines);
 	now = now.replace(MATH, () => {
 		count('math');
 		return '\\ ';

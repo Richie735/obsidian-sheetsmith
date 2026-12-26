@@ -29,6 +29,7 @@ import { spellingOf } from './json-spelling';
 import { Spelling, spellingAt } from './json-splice';
 import { holdsSeparator, parseModifierPart } from './modifier-cell';
 import { openFenceAtEnd } from './open-fence';
+import { plainMath } from './safe-math';
 import {
 	CompendiumKind,
 	EntryModifier,
@@ -777,7 +778,9 @@ export function assembleSystem(
 					continue;
 				}
 				if (value === null) continue;
-				if (field.type === 'prose' && openFenceAtEnd(String(value)) !== null) {
+				// As a pick reads it, with math left open made text, which would hide the block. But a pick
+				// rewrites tags first, so with one of those this may name a block wrongly, or miss one.
+				if (field.type === 'prose' && openFenceAtEnd(plainMath(String(value).replace(/\r\n?/g, '\n'))) !== null) {
 					report(
 						`${field.name} opens a code block and never closes it. A pick closes it. Close it here to choose where.`,
 					);

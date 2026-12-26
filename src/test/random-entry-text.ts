@@ -6,7 +6,7 @@
 
 import { safeText } from '../parse/safe-text';
 import { NO_CHANGES } from '../parse/safe-text-changes';
-import { liveIn, readMarkdown } from './markdown-reader';
+import { liveIn, openMathIn, readMarkdown } from './markdown-reader';
 
 /** In the address of whatever loads, and in no link an author wrote. */
 const MARK = 'loaded';
@@ -55,6 +55,13 @@ const OTHER = [
 	'<% tp.x %>', '<%', '%>', '%%', '%', '\n%%\n', '$\\bbox[background:url(@)]{x}$', '\\style', '\\require{x}', '$', '$$', '|', '\n| a | `= x` |\n| --- | --- |\n| `$= x` | b |\n',
 	'<!--', '-->', '<!-- x -->', '<div>\n<!--\n\n-->', '- <!--\n- -->', '<', '>', '"', "'", '\\', '&', '[', ']', '(', ')', '*', '_', '#', '\n## ', '\n### ', '\n---\n', '<https://ok.example>', '<br>', '<b>', '</b>', '<div>', '\n<div>\n', '</div>', '<sub>2</sub>',
 ];
+/** Display math, open and closed, where a tag, a comment, code, a list or a quote may hide its marks, and marks no two readers need agree on. */
+const MATH = [
+	'\n$$\n', '\n$$\n', '\n\n$$\n', '\n$$ ', ' $$\n', '$$', '\n$$x+1\n', '\n$$a$$ ', '\n   $$\n', '\n    $$\n', '\n$$$\n', '\n$$$$\n', ' $$$\n', '\\$$\n', '\\\\$$\n', '\n$$ $$\n', '\n$$a\\$$\n', '\n$$a$$$ b\n',
+	'\n$$\nx+1\n$$\n', '\n$$\n```\n$$\n', '\n```\n$$\n```\n', '\n> $$\n', '\n- $$\n', '\n<div>\n$$\n</div>\n\n', '\n<pre>\n\n$$\n</pre>\n\n', '\n<b>a</b>\n$$\n', '\n%%\n$$\n%%\n', '\n\n$$\n```js\n', '\t$$\n', '$', '\\$',
+	'\n<pre>\n<b>\n$$\n</pre>\n', '\n<b>x</b>\n$$\n```\n$$\n', '\n<div>\n```\n\n', '\n</div>\n```\nx\n```\n\n', '\n<!-- x -->\n- \n   $$\n', '\n\n<!-- x -->\n2. a\n   $$\n', '\n- <b>x</b>\nx\n  $$\n',
+	'\n$$x$$\n', '\n$$ $$\n', '\na $x$ b $$\n', '\na $$ b $$\n', '\na \\$5 $$\n', '\n$$\t\n', '\n$$\u00a0\n', '\n- a\n$$\n', '\n1. a\n$$\nx\n', '\n- $$\nx\n$$\n\n', '\n\n- a\n\n$$\n',
+];
 const BREAKS = ['\n', '\n', '\n\n', ' ', ' ', '\n> ', '\n- ', '\n  ', '\n    ', '\n1. ', '\n> - ', '\r', '\r\n', '\t', '', '', ''];
 const LINKS = ['[rules](https://ok.example/a)', '[[Rules]]', '[go](obsidian://open)', '[a](javascript:ok)', 'https://ok.example/b', '[note](note.md)'];
 
@@ -70,7 +77,7 @@ export function randomText(random: () => number): { text: string; words: string[
 		words.push(`word${words.length}x`);
 		return words.at(-1) ?? '';
 	};
-	const groups = [TAGS, UNFINISHED, FINISHES, DISGUISED, PICTURES, PICTURES, HALVES, DEFINITIONS, CODE, CODE, OTHER, LINKS];
+	const groups = [TAGS, UNFINISHED, FINISHES, DISGUISED, PICTURES, PICTURES, HALVES, DEFINITIONS, CODE, CODE, OTHER, LINKS, MATH, MATH];
 	const pieces = Array.from({ length: 2 + Math.floor(random() * 10) }, () => {
 		const group = of(groups);
 		const piece = random() < 0.3 ? word() : of(group);
@@ -99,6 +106,7 @@ export function pageProblems(one: string, other: string, random: () => number): 
 		const found = liveIn(note).map((what) => `live: ${what}`);
 		const shown = readMarkdown(note).text;
 		if (['Mine', 'Other', 'Last'].some((heading) => !shown.includes(heading)) || shown.split('mineword').length !== 3) found.push('hides what comes after it');
+		found.push(...openMathIn(note).map((what) => `math takes in: ${JSON.stringify(what)}`));
 		return found.map((what) => `${what} IN ${JSON.stringify(note)}`);
 	});
 }
@@ -112,6 +120,7 @@ export function problems(text: string, words: readonly string[]): string[] {
 	if (JSON.stringify(again.changes) !== JSON.stringify(NO_CHANGES)) found.push(`counts twice: ${JSON.stringify(again.changes)}`);
 	if (Object.values(changes).some((one) => one < 0)) found.push('counts below none');
 	if (out.length > 1000 + 12 * text.length) found.push(`grew: ${text.length} to ${out.length}`);
+	found.push(...openMathIn(`${out}\n\n### Other\n`).map((what) => `math takes in: ${JSON.stringify(what)}`));
 	if (!readMarkdown(`${out}\n\n### Other\n\nafterword\n`).text.includes('afterword')) found.push('hides what comes after it');
 	if (out.includes('\0')) found.push('holds a character some readers drop');
 	const fence = LOOSE_FENCE.exec(out)?.[0];

@@ -312,6 +312,36 @@ unknown to MathJax. The pattern does not ask whether it is in math, so a path su
 one too. In the test vault neither `\style` nor `\bbox` loaded one (P4). The rule is one
 pattern, and is kept.
 
+**Math left open.** In Obsidian a line that starts with `$$` opens display math, under a line of text too,
+unless some text and another `$$` follow on that line. A later line closes it only where **it has no `$` before
+its final `$$`, and nothing but plain spaces after**, or is `$$$`. So `$$x$$`, `a $x$ b $$`, `\$5 $$`, and `$$`
+with a tab or a no-break space after it, close nothing, and nor does a heading, a code block or a `$$` with text
+after it. One that is not closed takes in every record after it. A list, a quote or a table that holds the math
+ends it. In a list item, or straight under one with no blank line between, a blank line ends it too. All of this
+was measured there (`src/test/display-math-forms.ts` holds each text).
+
+- **All of a text's math stays, or none does.** Marks pair, so one that Obsidian reads otherwise changes what
+  every mark after it is, and escaping only the last could open one that was closed. Unless every block surely
+  ends, each `$$` that starts a line is shown as text, one in closed math or a code block included. Math in an
+  entry is rare (9 of 58,870 sections of real notes hold a `$$`), so the rule is kept short and not exact.
+- **Every `$` of a mark gets a backslash**, `\$\$`, and the text reads as it was typed. With one
+  backslash the second `$` could pair with a later one. No note says it, as for a `%%` left open.
+- **It is never closed for the author.** Where the guess is wrong, a `$$` added at the end would itself
+  open math over the rest of the note, and a backslash only shows a mark.
+- **In doubt**, beside math with no end: an opening mark of three or more `$`; another `$$` on the opening line, or
+  a `$` between two on one line; a line that ends in `$$$` or in a `$$` straight after a backslash, before the end.
+- **A tag or a list item, up to the next blank line.** Math under one has to end before that line. HTML hides a
+  `$$` in it, as measured for `<br>` and `<div>` and not for `<b>Note</b>`, and the rule has no list of which tags
+  do. A list, a quote or a code block that a tag stands above or starts, with no blank line between, puts all of
+  the text's math in doubt, and so does a `<pre>` anywhere.
+- **Math in a list item with a line under it that is not indented to the item**, since Obsidian reads that line
+  as more of the math. The text of that kind in criterion 6 was drawn there as the rule leaves it: the note after
+  it is safe, and the item draws odd math.
+- `open-fence.ts` knows display math, so a fence in it neither opens nor closes a block. It also takes a line of
+  nothing but a no-break space, or any other that is not a space or a tab, for a paragraph and no blank line, as
+  CommonMark does: whether `2.` under it starts a list turns on that.
+- A name is a heading, which ends its math, so `safeName` leaves it.
+
 **Templater.** `<%` becomes `<\%`, which reads as `<%`.
 
 - **Why.** Commands run when the user runs Templater or a folder trigger does, and in one more way.
@@ -329,13 +359,14 @@ pattern, and is kept.
 1. `\r\n` and a lone `\r` become `\n`. A lone one is a line end in CommonMark, and today's split
    misses it. A NUL, which some readers drop and others show, becomes the `\ufffd` those show, in a name too.
    From here a line ends at `\n` and nothing else.
-2. Tags, pictures, queries, math and Templater, over the whole text.
+2. Tags, pictures, math left open, queries, math commands and Templater, over the whole text. Math left
+   open comes before whatever reads code blocks, since it would take them in.
 3. Line by line: fence lines, then `## ` and `### ` as today.
 4. Outer blank space is trimmed, and an open block is closed, as today.
 5. Again from 2 until nothing changes. Then, where the text holds `%%`, the reading without comments,
    and once more from 2 if that escaped any.
 
-**Text with none of `!`, `<`, `` ` ``, `~~~`, `$=`, `=` at the start of a line's text, `\` or `%%` skips
+**Text with none of `!`, `<`, `` ` ``, `~~~`, `$=`, `=` at the start of a line's text, `\`, `$$` or `%%` skips
 step 2.**
 Every scan is linear, with nothing searched again from each opener.
 
@@ -403,6 +434,9 @@ Every scan is linear, with nothing searched again from each opener.
 | A `<` before a word | `HP <half` | `HP &lt;half`, which reads the same |
 | Harmless HTML | `H<sub>2</sub>O<br>`, `<span style="color: red">` | Same |
 | Math that takes CSS | `$\bbox[…]{x}$` | `$\ bbox[…]{x}$` |
+| Math left open | `$$x+1`, with no line after it that ends in `$$` | `\$\$x+1` |
+| Math left open after some that ends | `$$`, `a`, `$$`, a blank line, `$$`, `b` | The same with `\$\$` for each mark |
+| Math that ends | `$$x+1$$` | Same |
 | Templater | `<% tp.x %>` | `<\% tp.x %>` |
 
 `····` stands for four spaces.
@@ -430,7 +464,7 @@ becomes a link.
 A query that starts a block is counted as the block, once. HTML code in doubt is counted as a tag shown
 as text.
 Not noted: a backslash or a shorter run of backticks that changes nothing a reader sees, a comment
-shown by the rule above, since only text built to get past it reaches that, and the heading escape
+shown by the rule above, since only text built to get past it reaches that, math left open, which reads as it was typed, and the heading escape
 and the closing of a block, as today.
 
 - **They live in `src/compendium-prose.ts`**, as `changeNotes(changes): string[]` beside
@@ -462,6 +496,19 @@ written.
 - **Links.** They stay as written, whatever their scheme, and pressing one can open a website or another
   app, or make another plugin act.
 - What the user's own note holds when an entry embeds it.
+- **A code block under a tag, or in a list item that starts with one.** Where the tag starts HTML, that may hide
+  one end of the block and not the other, and the one left opens a block over what follows, a `$$` in it
+  included. `open-fence.ts` does not tell HTML apart. **Most of these were so before math was read, and some
+  were safe until then**: math that had taken in such a fence is in doubt, and as text it leaves the fence bare, as
+  in `<div>`, a fence, a blank line, `$$ b`, a fence and `a $$`. That one was measured in Obsidian, and the limit is
+  **accepted by the owner**: a text with both a tag and a code block may still leave the block open. But for the
+  next limit, none was found without both. `<br>`, `$$`, `- $$`, an indented fence, a blank line and `x` is not one
+  of them: drawn in Obsidian as the rule leaves it, it takes in nothing.
+- **Math in a list item together with a code block at the margin under it**: `- $$`, a fence, a blank line and `- x`.
+  Obsidian may read the fence as part of the math, which the blank line ends, so the closing fence that is added
+  opens a block over what follows. It was so before math was read. Found at random, and not measured in Obsidian.
+- **`$` between two `$$` on one line**, as in `$$\text{if $y$}$$`, was not measured. It is in doubt, so it shows as
+  text, which is safe either way.
 - Text typed on the sheet, and records picked before this version.
 
 ## Config fields
@@ -510,7 +557,7 @@ the records typed by hand in its fixture. The answers are from the test vault, o
 - [x] 4. **The reader is not blind:** given each raw form in the table, it reports it.
 - [x] 5. **At random**, from 300 fixed seeds through `src/test/chances.ts`, with more by an environment
       variable as `compendium-edit-random.test.ts` does. A text is joined from fragments of every
-      form, tags left unfinished before a blank line with what would finish them, tags that read as an address, quote and list markers, stray delimiters and plain words. For each: the reader finds
+      form, tags left unfinished before a blank line with what would finish them, tags that read as an address, quote and list markers, stray delimiters, display math open and closed, and plain words. For each: the reader finds
       nothing in the output; a second pass changes nothing and counts nothing; every plain word is
       still there; no line matches a loose pattern for a fence or an indented query that ignores where it
       is; an entry after it in the note still shows; it has not grown past twelve times its length. **No `a[href]` the rule
@@ -518,7 +565,15 @@ the records typed by hand in its fixture. The answers are from the test vault, o
       author's own links do not, and no link with another scheme holds it. The reader also finds nothing
       in the output with its comments removed, or in one note, in either order, that holds two outputs
       and what a player typed between and after them. There every heading and the player's words still show, and
-      the player's text would load something if an output changed where its quotes pair.
+      the player's text would load something if an output changed where its quotes pair. **No display math is open
+      at the end of an entry, or takes in the heading after it**, alone or in that note. `openMathIn` in the reader
+      says so, with the rules measured in Obsidian and none of the rule's own code, and reads what was not measured both ways. It says nothing
+      where a code block took the heading in first. That is counted by itself, where the text as written lost
+      nothing: each such text has to hold a fence, with a tag or with math in a list item, and no more than one in 50 may be so
+      (**What is still not covered**). An author is told of a code block left open exactly where a pick closes one,
+      **but for a text with a tag the rule rewrites**, such as a `<pre>` with no end, since the report reads the text
+      as it was written. There the report alone may be wrong, new with math: it may name a block that is not open,
+      or, more seldom, leave out one that a pick closes.
 - [x] 6. **Ordinary text is the same, byte for byte:** every prose value of the example compendium
       and the starters, and a page holding links of each kind, vault pictures, tables, callouts,
       footnotes, math, harmless HTML, `` `dice: 8d6` ``, `` `AC` = 15 `` twice on a line and after
@@ -531,8 +586,10 @@ the records typed by hand in its fixture. The answers are from the test vault, o
       `a<b`, or before a `/` and a letter, such as `</b` with its `>` on the next line, which reads the same in prose, but whose `&lt;` shows in inline code and in a code block, and
       in math, inline or in a `$$` block, draws an error ("Misplaced &") in place of the formula, as in `$a<b$`,
       while `$a < b$` is unchanged; a tag, an HTML comment or a `<code>` over several lines, however harmless, and a `<code>` whose
-      end may be hidden, which show as text; a vault picture in doubt, which shows as a link; an example of a form above inside code; a heading escaped, line ends and outer blank
-      space trimmed, all as today. **And five that are harmless and still change**, since telling them from
+      end may be hidden, which show as text; a vault picture in doubt, which shows as a link; an example of a form above inside code; a `$$` that starts a line, as in `$$ is the
+      price tier.` or a table's row with no `|` in front, which reads the same; closed math in doubt, in the second table below;
+      a heading escaped, line ends and outer blank
+      space trimmed, all as today. **And six that are harmless and still change**, since telling them from
       the harmful ones would take a rule of its own (**The rule is not to grow**):
 
       | Written | A reader sees |
@@ -542,6 +599,32 @@ the records typed by hand in its fixture. The answers are from the test vault, o
       | `` `if x<y && z="q"` `` | `if x&lt;y && z="q"` |
       | `<https://a.b/c![x]>` | the same address with `\` before the `!`, which leads elsewhere |
       | `<https://a.b/?q=it's>` | the same as text, with the note of an HTML tag |
+      | `$$` open between `<div>` lines | `\$\$`, since HTML shows a backslash |
+
+      **Math that ends, and shows as text**, each line starting where `/` stands. **Every `$$` that starts a line of
+      the text becomes `\$\$`**: math within one line too, as in `$$a$$ b`, other math that ends, and one in a code
+      block or after four spaces, where the backslashes show.
+
+      | Written | In doubt since |
+      | --- | --- |
+      | `$$ / a / $$ /  / $$ / b`, the first two marks | other math in the text is left open |
+      | `<b>Note</b> / $$ / x /  / y / $$` | a blank line in it may end the HTML it is in |
+      | `<br> / - a /  / $$ / x / $$`, and the same with `> a` or a code block for `- a` | what the tag stands above may be HTML |
+      | `- <b>Fire</b> deals: /  / $$ / x / $$`, the math in the item or after the list | the item starts with a tag |
+      | `- Fire / <b>Note</b> text /  / $$ / x / $$` | the list may end at the tag under it |
+      | `$$ / x / $$ /  / <pre>q</pre>` | a `<pre>` in the text |
+      | `- $$ / x / $$ /  / Then /  / $$ / y / $$` | math in a list item goes on in a line not indented to it |
+      | `$$$ / x`, `$$ / a / $$$`, `$$a$$$` | three signs |
+      | `$$ / a \$$ / $$` | a backslash in front of an end |
+      | `$$ $$`, `$$\text{if $y$}$$` | nothing between the two, or a `$` |
+
+      **Comments that show**, a note meant to be hidden included, since the text is not safe with them taken out:
+
+      | Written | A reader sees |
+      | --- | --- |
+      | `%%a%% $$ x` | `%%a%% $$ x`, since the mark would then start the line |
+      | `$$ / x %%b%% / $$ /  / %%c%%`, a comment in the math and one after it | both comments, and the math, with `\%\%b\%\%` in it |
+      | `<b>N</b> / $$ / x / %%c%% / $$` | the math, with `\%\%c\%\%` in it |
 - [x] 7. An entry whose name holds a web picture, `$=`, `=` in inline code and `<%` gets a safe
       heading, and the preview lists **Name**. An ordinary name is the same and lists none.
 - [x] 8. The picker, the read-only page and the form's **Preview** each hand the renderer the safe
@@ -552,11 +635,14 @@ the records typed by hand in its fixture. The answers are from the test vault, o
       note keeps its bytes when another is picked beside it.
 - [x] 12. Previewing, picking and saving leave the compendium file's text as it was, apart from what a
       save was asked to write.
-- [x] 13. Text of 1 MB made of one opener repeated (`![`, `<a `, `` ` ``, `>`, `<code>`, `[`, `%%`) takes
+- [x] 13. Text of 1 MB made of one opener repeated (`![`, `<a `, `` ` ``, `>`, `<code>`, `[`, `%%`, `$$`, and `$$` on every line, with text after it and without) takes
       at most 24 times what an eighth of it does, where a linear cost is 8 and a square one is 64. So
       does 200 KB of each other opener, of blank space before a query, line separators and a `style` of one
       word included, of tags that end together, of
-      nested pictures and labels, and of many pictures by one long address, and a name of line separators.
+      nested pictures and labels, of math that ends after a long line, and of many pictures by one long address, and a name of line separators.
+- [x] 24. **Display math:** each text measured in Obsidian is a case. Those that took in the rest of the note
+      have each `$$` that starts a line as text, and the harmless ones are unchanged but for those in criterion 6.
+      Each is the same a second time. A chain of a thousand open marks is still words, and not entities.
 - [x] 14. Opening the picker on 1,000 entries converts no more entries than it draws.
 
 **Why these two packages.** `node_modules` holds no markdown parser that can be imported. VitePress
@@ -716,6 +802,7 @@ pressed".
 - A `$$` left open in an entry garbles the rest of the note in Obsidian's own view, as an open code
   block did. No data is lost and the sheet is not affected. Waiting for: a report, or the importer.
   (`%%` and `<!--` were in this row until the build, which shows them as text when left open.)
+  **Fixed since**, and the row is gone (**Math left open**).
 
 **`docs/PATTERNS.md` §2**, the line for `compendium-prose.ts`: it draws text made safe, and says what
 was changed in it.

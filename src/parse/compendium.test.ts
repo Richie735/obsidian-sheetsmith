@@ -317,6 +317,16 @@ describe('what is reported and still read', () => {
 		expect(entryFor(system, 'a/x')?.values.get('text')).toBe('One\n~~~\ncode');
 		expect(said(system)).toEqual([expect.stringContaining('opens a code block')]);
 	});
+
+	it.each([
+		['under math left open, which a pick makes text', '$$\nx\n\n~~~\ncode', 1],
+		['under a tag, after math left open there', '<b>x</b>\n$$\n\n```\n$$', 1],
+		['and not one that math under a tag holds', '<b>x</b>\n$$\n```\n$$', 0],
+		['and not a fence in math that ends', '$$\n~~~\n$$', 0],
+		['and not one in math that ends, in a file with Windows line ends', '$$\r\n~~~\r\n$$\r\n', 0],
+	])('reports one %s', (_, text, times) => {
+		expect(said(only({ 'a.json': book('a', [{ id: 'x', fields: { text } }]) }))).toHaveLength(times);
+	});
 });
 
 describe('what replaces what', () => {

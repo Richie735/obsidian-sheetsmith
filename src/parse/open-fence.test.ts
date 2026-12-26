@@ -74,6 +74,36 @@ it('tells a paragraph from code four columns in', () => {
 	expect(endsInProse(...atLast('a\n\n    b'))).toBe(false);
 });
 
+it('takes a line of a space that is not blank for a paragraph', () => {
+	expect(openFenceAtEnd('\u00a0\n2. b\n   ```\nx')).toBe('```');
+	expect(openFenceAtEnd(' \n2. b\n   ```\n   x')).toBeNull();
+});
+
+describe('display math', () => {
+	it.each<[string, string, boolean]>([
+		['opens at the margin and under a paragraph', 'a\n$$', true],
+		['holds a fence, and is not ended by one', '$$\n```\nx', true],
+		['ends at a line that ends in its mark', '$$\na $$  ', false],
+		['goes on past a mark with text after it', '$$\na\n$$ b', true],
+		['goes on past a line with another mark in it', '$$\na $x$ b $$\n$$x$$', true],
+		['goes on past a mark with any other space after it', '$$\na\n$$\t\n$$\u00a0', true],
+		['may go on under one line with a third mark in it', '$$\\text{if $y$}$$', true],
+		['is no block where text and another mark follow', '$$a$$ b', false],
+		['does not end at a mark with a backslash of its own on its line', '$$a\\$$', true],
+		['is no block in code, or four columns in', '```\n$$\n```\n\n    $$', false],
+		['ends with the list it is in', '- $$\n  a\n\nb', false],
+		['ends the list it is no part of', '- a\n$$', true],
+	])('%s', (_, text, math) => {
+		expect(text.split('\n').reduce(afterLine, OUTSIDE).math).toBe(math);
+	});
+
+	it('hides a fence from what comes after it', () => {
+		expect(openFenceAtEnd('$$\n```\n$$')).toBeNull();
+		expect(openFenceAtEnd('$$\n```\n$$\n```')).toBe('```');
+		expect(openFenceAtEnd('- $$\n  ```\n\n~~~')).toBe('~~~');
+	});
+});
+
 it('reads a line of a million quotes', () => {
 	expect(openFenceAtEnd(`${'>'.repeat(1_000_000)}\n\n\`\`\`\nx`)).toBe('```');
 });
