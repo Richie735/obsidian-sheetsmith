@@ -38,6 +38,10 @@ const NOTES: readonly (readonly [keyof TextChanges, string, string])[] = [
 	['blocks', 'code block is shown as plain code', 'code blocks are shown as plain code'],
 	['scripts', 'inline Dataview script will not run', 'inline Dataview scripts will not run'],
 	['queries', 'inline Dataview query will not run', 'inline Dataview queries will not run'],
+	['web', 'web picture or embed is shown as a link', 'web pictures or embeds are shown as links'],
+	['pictures', 'picture or embed does not show', 'pictures or embeds do not show'],
+	['tags', 'HTML tag is shown as text', 'HTML tags are shown as text'],
+	['math', 'math command is shown as text', 'math commands are shown as text'],
 ];
 
 /** A sentence for each kind of change made to a text, and none where none was. */

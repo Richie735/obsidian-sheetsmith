@@ -2893,6 +2893,14 @@ export interface TextChanges {
 	readonly scripts: number;
 	/** Dataview's inline queries, `=`. */
 	readonly queries: number;
+	/** Addresses on the web that are links now. */
+	readonly web: number;
+	/** Pictures and embeds of another scheme, shown as text. */
+	readonly pictures: number;
+	/** HTML tags shown as text. */
+	readonly tags: number;
+	/** Math commands that take CSS or load an extension. */
+	readonly math: number;
 }
 
 /** An entry turned into a record, with everything a reader is told about it. */

@@ -5,8 +5,9 @@ import { ENTRY_TEXT_FORMS, WEB } from '../test/entry-text-forms';
 import { expectSafe } from '../test/made-safe';
 import { liveIn } from '../test/markdown-reader';
 import { STARTERS } from '../starters';
-import { safeName, safeText } from './safe-text';
+import { safeName, safeText, settled } from './safe-text';
 import { NO_CHANGES } from './safe-text-changes';
+import { withoutEntities } from './web-address';
 
 describe('each form of the table', () => {
 	/** The code in a cell, in the table's shorthand, as a pattern: `…/` is the web's address, any other `…` is anything. */
@@ -28,7 +29,7 @@ describe('each form of the table', () => {
 		.map((line) => line.slice(2, -2).split(/(?<!\\) \| /));
 
 	it('has the rows the spec has, and no other', () => {
-		expect(rows.length).toBeGreaterThan(10);
+		expect(rows.length).toBeGreaterThan(50);
 		expect([...new Set(ENTRY_TEXT_FORMS.map(({ form }) => form))]).toEqual(rows.map(([form]) => form));
 	});
 
@@ -81,6 +82,16 @@ describe('a character some readers drop', () => {
 	});
 });
 
+describe('a text that never settles', () => {
+	it('ends as its own words, safe and the same twice', () => {
+		for (const { before } of ENTRY_TEXT_FORMS) {
+			const words = settled(before, (now) => (now.startsWith(before) ? `${now}!` : now));
+			expect(withoutEntities(words)).toBe(before);
+			expectSafe(words, words);
+		}
+	});
+});
+
 describe('what a text breaks around it in a note', () => {
 	it('puts a backslash before a line that starts a section or a record', () => {
 		expect(safeText('## One\n### Two\n#### Three\n##Four').text).toBe('\\## One\n\\### Two\n#### Three\n##Four');
@@ -106,15 +117,16 @@ describe('what a text breaks around it in a note', () => {
 	});
 });
 
-describe('comments', () => {
+describe('math and comments', () => {
 	it.each([
+		['every math command that takes CSS', '$\\style{x}{y} \\mmlToken{mi}[a=b]{x} \\require{html}$', '$\\ style{x}{y} \\ mmlToken{mi}[a=b]{x} \\ require{html}$', { math: 3 }],
 		['a comment with no end, which would hide what the note holds after it', 'All of it.%%', 'All of it.\\%\\%', {}],
 	])('%s', (_, before, after, counts) => {
 		expectSafe(before, after, counts);
 	});
 
-	it('leaves one alone', () => {
-		for (const text of ['%%a note%% text', '%%\nlong\n\nnote\n%%\n\nText']) expectSafe(text, text);
+	it('leaves math of its own and a comment alone', () => {
+		for (const text of ['$\\frac{a}{b}$ and $\\styled$', '%%a note%% text', '%%\nlong\n\nnote\n%%\n\nText']) expectSafe(text, text);
 	});
 });
 
@@ -163,11 +175,14 @@ describe('ordinary text', () => {
 	});
 
 	it.each([
+		['a picture by reference', '![Map][m]\n\n[m]: map.png', '![Map](map.png)\n\n[m]: map.png'],
+		['a label no address is given for', 'Hurrah![sic]', 'Hurrah\\![sic]'],
 		['a line that starts with a price', 'a\n$= 5 gold', 'a\n\\$= 5 gold'],
 		['an equals sign four columns into a list', '- a\n\n    = 5 gold', '- a\n\n    \\= 5 gold'],
 		['one after a code block', '```\na\n```\n= 5', '```\na\n```\n\\= 5'],
 		['one after inline code in doubt', '`a` = `$b`', '`a` \\= `$b`'],
 		['inline code in three backticks at a line start', '```code``` leads.', '`code` leads.'],
+		['a `<` before a word', 'HP <half, and a<b.', 'HP &lt;half, and a&lt;b.'],
 		['blank space around it, and line ends', '\n a\r\nb \n', 'a\nb'],
 	])('changes, and reads the same, only here: %s', (_, before, after) => {
 		expectSafe(before, after);
@@ -176,9 +191,9 @@ describe('ordinary text', () => {
 
 describe('a name', () => {
 	it('is safe in the heading a note holds it in', () => {
-		const { text, changes } = safeName('Map `$= x` `= 1`');
-		expect(text).toBe('Map `\\$= x` `\\= 1`');
-		expect(changes).toEqual({ ...NO_CHANGES, scripts: 1, queries: 1 });
+		const { text, changes } = safeName('![Map](https://h.example/m.png) `$= x` `= 1` <img src=https://h.example/n.png>');
+		expect(text).toBe('[Map](https://h.example/m.png) `\\$= x` `\\= 1` <a href="https://h.example/n.png">https://h.example/n.png</a>');
+		expect(changes).toEqual({ ...NO_CHANGES, web: 2, scripts: 1, queries: 1 });
 		expect(liveIn(`### ${text}`)).toEqual([]);
 	});
 
@@ -213,11 +228,11 @@ describe('a long text', () => {
 		expect(best(1)).toBeLessThan(Math.max(best(0) * TIMES * 3, 100));
 	};
 
-	it.each(['`', '>', '[', '%%'])('takes as long as it is long, at 1 MB of %j', (opener) => {
+	it.each(['![', '<a ', '`', '>', '<code>', '[', '%%'])('takes as long as it is long, at 1 MB of %j', (opener) => {
 		holds(repeated(opener), 1_000_000);
 	}, 60_000);
 
-	it.each(['- ', '`\n', '=\n', '\\'])(
+	it.each(['](', '<a b="', '<a\n>', '<a:', '<a/b=', '<a:b/c="', '</a b="', '![a](', '![a](b "', '- ', '`\n', '=\n', '<pre>', '&', '\\', '<!a', '\\<a ', `<a b=' c=" `])(
 		'takes as long as it is long, at less of %j',
 		(opener) => {
 			holds(repeated(opener), 200_000);
@@ -229,7 +244,16 @@ describe('a long text', () => {
 		['a line of spaces before a query', (length) => `${' '.repeat(length)}> $= x`],
 		['a line of tabs before one', (length) => `${'\t'.repeat(length)}> $= x`],
 		['spaces and no query', (length) => `${' '.repeat(length)}x = y`],
+		['tags that end together', (length) => `${'<a '.repeat(length / 3)}>`],
+		['one tag of many attributes', (length) => `<a ${'b '.repeat(length / 2)}>`],
+		['pictures in pictures', (length) => `${'!['.repeat(length / 30)}a${'](https://h.example/m.png)'.repeat(length / 30)}`],
+		['labels in labels', (length) => `${'!['.repeat(length / 3)}${']'.repeat(length / 3)}`],
+		['pictures by one long address', (length) => `${'![m]'.repeat(length / 8)}\n\n[m]: https://h.example/${'a'.repeat(length / 2)}`],
 		['line separators', (length) => `${'\u2028'.repeat(length)}x`],
+		['paragraph separators', (length) => `![m]${'\u2029'.repeat(length)}x`],
+		['a style of one long word', (length) => `<b style="${'a'.repeat(length)}">`],
+		['a style of blanks', (length) => `<b style="${' '.repeat(length)}">`],
+		['a tag of many addresses and many words', (length) => `<img alt="${'a'.repeat(length / 2)}" srcset="${'//h.example/a, '.repeat(length / 30)}">`],
 	])('takes as long as it is long: %s', (_, textOf) => {
 		holds(textOf, 200_000);
 	}, 60_000);

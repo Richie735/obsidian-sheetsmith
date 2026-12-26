@@ -39,6 +39,10 @@ it('says each change once for one and once for more, in one order', () => {
 		'2 code blocks are shown as plain code.',
 		'2 inline Dataview scripts will not run.',
 		'2 inline Dataview queries will not run.',
+		'2 web pictures or embeds are shown as links.',
+		'2 pictures or embeds do not show.',
+		'2 HTML tags are shown as text.',
+		'2 math commands are shown as text.',
 	]);
 	expect(changeNotes(NO_CHANGES)).toEqual([]);
 });

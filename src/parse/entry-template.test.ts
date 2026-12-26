@@ -59,12 +59,14 @@ describe('entryBody', () => {
 	});
 
 	it('makes the layout\'s own template safe', () => {
-		const { text, changes } = entryBody('```js\nrun()\n```\n\n{text}', KIND, values({ text: 'One.' }));
-		expect(text).toBe('```\nrun()\n```\n\nOne.');
-		expect(changes).toEqual({ ...NO_CHANGES, blocks: 1 });
+		const { text, changes } = entryBody('```js\nrun()\n```\n\n![Map](https://h.example/m.png) {text}', KIND, values({ text: 'One.' }));
+		expect(text).toBe('```\nrun()\n```\n\n[Map](https://h.example/m.png) One.');
+		expect(changes).toEqual({ ...NO_CHANGES, blocks: 1, web: 1 });
 	});
 
 	it('makes safe what two values make only once they are joined', () => {
+		const held = values({ text: 'See ![Map]', stronger: '(https://h.example/m.png)' });
+		expect(entryBody('{text}{stronger}', KIND, held)).toEqual({ text: 'See [Map](https://h.example/m.png)', changes: { ...NO_CHANGES, web: 1 } });
 		const code = values({ text: '`', stronger: '= x`' });
 		expect(entryBody('{text}{stronger}', KIND, code).text).toBe('`\\= x`');
 	});

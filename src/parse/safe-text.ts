@@ -23,7 +23,9 @@
 import { startsSection } from './character';
 import { afterLine, openFenceAtEnd, opensBlock, OUTSIDE } from './open-fence';
 import { startsRecord } from './records';
+import { plainPictures } from './safe-picture';
 import { plainQueries } from './safe-query';
+import { plainTags } from './safe-tag';
 import { Count, NO_CHANGES } from './safe-text-changes';
 import { LINE_START, QUERY } from './text-marks';
 import { TextChanges } from '../types';
@@ -38,6 +40,8 @@ export interface SafeText {
 }
 
 const FENCE = new RegExp(`^(${LINE_START})(\`{3,}|~{3,})([^\\n]*)$`);
+/** MathJax commands that take CSS, set attributes or load an extension. */
+const MATH = /\\(?=(?:style|bbox|mmlToken|require)(?![A-Za-z]))/g;
 /** Without one of these a text holds nothing that runs or loads. */
 const RISKY = new RegExp(`[!<\`\\\\]|~~~|%%|\\$=|(?:^|\\n)${LINE_START}=`);
 const STARTS_WITH_QUERY = new RegExp(`^([\\s>]*)(?=${QUERY})`);
@@ -91,7 +95,11 @@ function plainFences(text: string, count: Count): string {
 
 /** Everything that would run or load, made plain, once over. */
 function plainOnce(text: string, count: Count, lines: boolean): string {
-	const now = plainQueries(text, count, lines);
+	let now = plainQueries(plainPictures(plainTags(text, count), count), count, lines);
+	now = now.replace(MATH, () => {
+		count('math');
+		return '\\ ';
+	});
 	return lines ? plainFences(now, count) : now;
 }
 

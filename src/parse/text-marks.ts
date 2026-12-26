@@ -25,3 +25,13 @@ export const LINE_START = String.raw`(?:[^\S\n]|>|[-+*](?=[ \t])|\d{1,9}[.)](?=[
  * see what markdown makes of what comes first.
  */
 export const QUERY = String.raw`\$?=`;
+
+/** Where a paragraph ends, for `ahead`. */
+export const PARAGRAPH_END = /\n[ \t]*\n/g;
+
+/** Whether the character at `at` has a backslash of its own in front. */
+export function isEscaped(text: string, at: number): boolean {
+	let from = at;
+	while (text[from - 1] === '\\') from--;
+	return (at - from) % 2 === 1;
+}

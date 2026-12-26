@@ -216,11 +216,11 @@ describe('the entry picked whole', () => {
 		const { readers, list } = sheetOf(layout, character());
 		const { entry, source } = entryOn(layout, SYSTEM, 'core-rules/lantern-ward');
 		const named = (name: string): PickedRecord => pickRecord({ ...entry, name }, source, list, readers);
-		const odd = named('Ward `$= x` `= 1`');
-		expect(odd.name).toBe('Ward `\\$= x` `\\= 1`');
+		const odd = named('![Ward](https://h.example/w.png) `$= x` `= 1`');
+		expect(odd.name).toBe('[Ward](https://h.example/w.png) `\\$= x` `\\= 1`');
 		expect(liveIn(`### ${odd.name}`)).toEqual([]);
 		expect(odd.shown[0]).toEqual({ label: 'Name', text: odd.name });
-		expect(odd.changed).toEqual({ ...NO_CHANGES, scripts: 1, queries: 1 });
+		expect(odd.changed).toEqual({ ...NO_CHANGES, web: 1, scripts: 1, queries: 1 });
 		// Nothing is left out, so a row has nothing to warn of.
 		expect(odd).toMatchObject({ said: [], mark: null });
 		const plain = named('Lantern ward!');

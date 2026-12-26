@@ -356,11 +356,55 @@ Every scan is linear, with nothing searched again from each opener.
 | `sheet` block | ```` ```sheet ```` | ```` ``` ```` |
 | Block with no language | ```` ``` ```` | Same |
 | Inline code in three backticks at a line start | ```` ```js a``` b ```` | `` `js a` b `` |
+| HTML code block | `<pre><code class="language-js">` | `<pre><code>` |
+| HTML code block that starts with a query | `<pre><code>= 1 + 1</code></pre>` | `<pre><code>&#92;= 1 + 1</code></pre>` |
 | Plain block that starts with a query | `$= dv.x` or `= 1 + 1` | `\$= dv.x` or `\= 1 + 1` |
 | Inline code | `` `dice: 8d6` `` | Same |
 | Inline code before an equals sign | `` `AC` = 15 `` | Same |
 | Inline query | `` `= 1 + 1` `` | `` `\= 1 + 1` `` |
 | Inline JavaScript | `` `$= dv.x` `` | `` `\$= dv.x` `` |
+| The same in HTML | `<code>&#36;= x</code>`, `<code>= 1 + 1</code>` | `<code>&#92;&#36;= x</code>`, `<code>&#92;= 1 + 1</code>` |
+| Web picture | `![Map](…/m.png)` | `[Map](…/m.png)` |
+| With a size | `![Map\|200](…/m.png)` | `[Map](…/m.png)` |
+| No text | `![](…/m.png)` | `[…/m.png](…/m.png)` |
+| Page or video | `![](https://www.youtube.com/watch?v=x)` | `[https://www.youtube.com/watch?v=x](https://www.youtube.com/watch?v=x)` |
+| Starts with `//` | `![Map](//h.example/m.png)` | `[Map](…/m.png)` |
+| Encoded | `![Map](https&#58;//h.example/m.png)` | `[Map](…/m.png)` |
+| `file:`, in any case | `![Map](FILE://h.example/m.png)` | `\!\[Map\](FILE\://h.example/m.png)` |
+| `javascript:` | `![x](javascript:run())` | `\!\[x\](javascript\:run())` |
+| `obsidian:` | `![x](obsidian://open?vault=v)` | `\!\[x\](obsidian\://open?vault=v)` |
+| Another scheme in an embed | `![[obsidian://open]]` | `\!\[\[obsidian\://open\]\]` |
+| Reference, web | `![Map][m]` with `[m]: …/m.png` | `[Map](…/m.png)`, definition the same |
+| Reference, another scheme | `![Map][m]` with `[m]: file:///m.png` | `\!\[Map\](file\:///m.png)`, definition the same |
+| Reference, vault | `![Map][m]` with `[m]: map.png` | `![Map](map.png)`, definition the same |
+| Reference, undefined | `Hurrah![sic]` | `Hurrah\![sic]`, which reads the same |
+| Picture inside a link | `[![Map](…/m.png)](…/page)` | `[Map](…/page) […/m.png](…/m.png)` |
+| Another scheme inside a link | `[![x](javascript:run())](…/page)` | `[\!\[x\](javascript\:run())](…/page)` |
+| Picture inside a picture | `![![a](…/1.png)](…/2.png)` | `\![[a](…/1.png)](…/2.png)` |
+| Web address in an embed | `![[…/m.png]]` | `[…/m.png](…/m.png)` |
+| Split by a comment | `!%%x%%[Map](…/m.png)` | `!\%\%x\%\%[Map](…/m.png)` |
+| `!` in front | `Look!![Map](…/m.png)` | `Look\![Map](…/m.png)` |
+| Vault pictures and embeds | `![[map.png\|200]]`, `![Map](art/map.png)` | Same |
+| `<img>` | `<img src="…/m.png" alt="Map">` | `<a href="…/m.png">Map</a>` |
+| `<img>` in the vault | `<img src="art/map.png">` | Same |
+| `srcset` | `<img srcset="…/1.png 1x, …/2.png 2x">` | `<a href="…/1.png">…/1.png</a> <a href="…/2.png">…/2.png</a>` |
+| `<iframe>`, `<embed>`, `<object>` | `<iframe src="…/p"></iframe>` | `<a href="…/p">…/p</a></iframe>` |
+| The same with another scheme | `<iframe src="javascript:run()"></iframe>` | `&lt;iframe src="javascript&#58;run()"></iframe>` |
+| `<video>`, `<audio>`, `<source>`, `<track>` | `<video poster="…/p.png" controls>` | `<a href="…/p.png">…/p.png</a>` |
+| `<input type="image">` | `<input type="image" src="…/b.png">` | `<a href="…/b.png">…/b.png</a>` |
+| `<link>` | `<link rel="stylesheet" href="…/s.css">` | `<a href="…/s.css">…/s.css</a>` |
+| `<style>` | `<style>@import url(…/s.css);` | `&lt;style>@import url(…/s.css);` |
+| `<svg>` | `<svg><image href="…/m.svg"/></svg>` | `&lt;svg><a href="…/m.svg">…/m.svg</a></svg>` |
+| `style` attribute | `<div style="background:url(…/b.png)">Hi</div>` | `<a href="…/b.png">…/b.png</a>Hi</div>` |
+| `background` | `<td background="…/b.png">` | `<a href="…/b.png">…/b.png</a>` |
+| Tag finished past a blank line | `<div`, a blank line, then `</div style="height:40px;background:url(…/b.png)">` | `&lt;div`, and the rest the same |
+| Tag that reads as an address | `<xx:y/a="b"onclick=run()>` | `&lt;xx&#58;y/a="b"onclick=run()>` |
+| Closing tag that never ends | `</div title="` | `&lt;/div title="` |
+| A `<` before a word | `HP <half` | `HP &lt;half`, which reads the same |
+| Harmless HTML | `H<sub>2</sub>O<br>`, `<span style="color: red">` | Same |
+| Math that takes CSS | `$\bbox[…]{x}$` | `$\ bbox[…]{x}$` |
+
+`····` stands for four spaces.
 
 ### The notes
 
