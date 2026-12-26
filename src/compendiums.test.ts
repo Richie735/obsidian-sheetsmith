@@ -2,9 +2,21 @@
 import type { App as ObsidianApp } from 'obsidian';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Compendiums } from './compendiums';
+import { readBook } from './parse/compendium';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM } from './test/compendium-example';
 import { App, TFile } from './test/obsidian-stub';
 import { loadPlugin } from './test/plugin-shell';
+
+/** In the text of a file whose parse is made to throw, since no text is known to do it. */
+const THROWS = '"a parse throws on this"';
+vi.mock('./parse/compendium', async (importOriginal) => {
+	const real = await importOriginal<typeof import('./parse/compendium')>();
+	const throwing = <T>(parse: (text: string, file: string) => T) => vi.fn((text: string, file: string): T => {
+		if (text.includes(THROWS)) throw new RangeError('Maximum call stack size exceeded');
+		return parse(text, file);
+	});
+	return { ...real, readBook: throwing(real.readBook), readSystem: throwing(real.readSystem) };
+});
 
 /*
  * When the compendium's files are read (`docs/features/compendium.md`, Q5). The
@@ -187,6 +199,46 @@ describe('a folder that is not a compendium', () => {
 		const system = await reader().open('emberfall');
 		expect(system?.entries).toHaveLength(5);
 		expect(system?.problems.map((one) => one.file)).toEqual(['core-rules.json']);
+	});
+});
+
+describe('a file whose parse throws', () => {
+	const said = expect.stringMatching(/^It opens, but .* Undo its last change/) as string;
+
+	it('is left out alone where it is a book, and named, with its text', async () => {
+		await app.vault.create(`${FOLDER}/bad.json`, THROWS);
+		const system = await reader().open('emberfall');
+		expect(system?.entries).toHaveLength(10);
+		expect(system?.problems).toEqual([{ file: 'bad.json', said }]);
+		expect(system?.unread).toEqual([expect.objectContaining({ file: 'bad.json', text: THROWS })]);
+	});
+
+	it('takes only its own game where it is a system.json', async () => {
+		await app.vault.create(`${ROOT}/Bad/system.json`, THROWS);
+		const compendiums = reader();
+		expect(await compendiums.list()).toEqual({
+			systems: [{ folder: FOLDER, id: 'emberfall', name: 'Emberfall' }],
+			problems: [{ file: 'Bad/system.json', said }],
+			unread: [{ file: 'Bad/system.json', text: THROWS }],
+		});
+		expect((await compendiums.open('emberfall'))?.entries).toHaveLength(10);
+	});
+
+	it('is not read again until it changes, and is whole once it is put right', async () => {
+		await app.vault.create(`${FOLDER}/bad.json`, THROWS);
+		const { compendiums } = await loadPlugin(app);
+		await compendiums.open('emberfall');
+		reads = [];
+		vi.mocked(readBook).mockClear();
+		await app.vault.modify(file('core-rules.json'), JSON.stringify(CORE_RULES));
+		expect((await compendiums.open('emberfall'))?.problems).toHaveLength(1);
+		expect(reads).toEqual([`${FOLDER}/core-rules.json`]);
+		expect(readBook).toHaveBeenCalledTimes(1);
+
+		await app.vault.modify(file('bad.json'), JSON.stringify({ book: { id: 'more', name: 'More' }, entries: [{ id: 'one', kind: 'knack', name: 'One' }] }));
+		const mended = await compendiums.open('emberfall');
+		expect(mended?.problems).toEqual([]);
+		expect(mended?.entries).toHaveLength(11);
 	});
 });
 

@@ -472,6 +472,7 @@ the fix:
 | Fault | What is lost |
 | --- | --- |
 | A file is not valid JSON, or names no book | That file |
+| A file is read, but reading what it holds fails | That file, or that system where it is `system.json`. No file is known to do this. It is named with a sentence of its own. What was found is kept as any file's is, so it is not tried again on each use, since the same text would fail the same way |
 | `system.json` is missing or invalid | That system, which is not listed |
 | An entry has no id, no name or one that is only spaces, or a kind that neither the system nor a book declares | That entry |
 | A name holds a line break | Nothing. It is read as one space, and reported |
