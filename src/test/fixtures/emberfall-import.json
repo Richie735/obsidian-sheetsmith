@@ -1,0 +1,935 @@
+{
+	"first": [
+		{
+			"index": "ember-lash",
+			"name": "Ember lash",
+			"level": 0,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"A whip of sparks strikes one foe you can see.",
+				"It lights what it touches."
+			],
+			"price": 0,
+			"ritual": false,
+			"url": "/api/spells/ember-lash"
+		},
+		{
+			"index": "lantern-ward",
+			"name": "Lantern ward",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"A pane of warm light hangs between you and harm."
+			],
+			"price": 2.5,
+			"ritual": false,
+			"url": "/api/spells/lantern-ward"
+		},
+		{
+			"index": "tide-step",
+			"name": "Tide step",
+			"level": 2,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"You step into water and out of other water nearby."
+			],
+			"price": 1.5,
+			"ritual": false,
+			"url": "/api/spells/tide-step"
+		},
+		{
+			"index": "chalk-circle",
+			"name": "Chalk circle",
+			"level": 1,
+			"casting_time": "10 minutes",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"text": [
+				"You draw a ring that small things will not cross.",
+				"It lasts until the chalk is wet."
+			],
+			"price": 1,
+			"ritual": true,
+			"url": "/api/spells/chalk-circle"
+		},
+		{
+			"index": "salt-voice",
+			"name": "Salt voice",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"Your words reach every ear on one ship."
+			],
+			"price": 3,
+			"ritual": "If you have salt",
+			"url": "/api/spells/salt-voice"
+		},
+		{
+			"index": "glass-hour",
+			"name": "Glass hour",
+			"level": 3,
+			"casting_time": "1 reaction",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"text": [
+				"One moment happens again, a little slower."
+			],
+			"price": 25,
+			"ritual": false,
+			"url": "/api/spells/glass-hour"
+		},
+		{
+			"index": "kindle",
+			"name": "Kindle",
+			"level": 0,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"One candle, lamp or pipe you can see is lit."
+			],
+			"price": 0.5,
+			"ritual": false,
+			"url": "/api/spells/kindle"
+		},
+		{
+			"index": "undertow",
+			"name": "Undertow",
+			"level": 3,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"The ground pulls like a wave.",
+				"Whoever stands on it slides toward you."
+			],
+			"price": 12,
+			"ritual": false,
+			"url": "/api/spells/undertow"
+		},
+		{
+			"index": "quiet-stone",
+			"name": "Quiet stone",
+			"level": 2,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"text": [
+				"A pebble drinks every sound near it."
+			],
+			"price": 4,
+			"ritual": true,
+			"url": "/api/spells/quiet-stone"
+		},
+		{
+			"index": "ash-cloak",
+			"name": "Ash cloak",
+			"level": 2,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"Grey flakes turn around you and hide your face."
+			],
+			"price": 6,
+			"ritual": false,
+			"url": "/api/spells/ash-cloak"
+		},
+		{
+			"index": "harbor-light",
+			"name": "Harbor light",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"A light only your friends can see marks one place."
+			],
+			"price": 2,
+			"ritual": true,
+			"url": "/api/spells/harbor-light"
+		},
+		{
+			"index": "deep-bell",
+			"name": "Deep bell",
+			"level": 4,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"A bell under the sea answers one question.",
+				"It never answers the same one twice."
+			],
+			"price": 40,
+			"ritual": true,
+			"url": "/api/spells/deep-bell"
+		}
+	],
+	"next": [
+		{
+			"index": "lamp-oil",
+			"name": "Lamp oil",
+			"level": 1,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"Water in one jar burns for an hour."
+			],
+			"price": 2,
+			"ritual": false,
+			"url": "/api/spells/lamp-oil"
+		},
+		{
+			"index": "ember-lash",
+			"name": "Ember whip",
+			"level": 0,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"A whip of sparks strikes one foe you can see.",
+				"It lights what it touches."
+			],
+			"price": 0,
+			"ritual": false,
+			"url": "/api/spells/ember-lash",
+			"mishap": "The sparks find your sleeve."
+		},
+		{
+			"index": "lantern-ward",
+			"name": "Lantern ward",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"A pane of warm light hangs between you and harm."
+			],
+			"price": 2.5,
+			"ritual": false,
+			"url": "/api/spells/lantern-ward"
+		},
+		{
+			"index": "tide-step",
+			"name": "Tide step",
+			"level": 3,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"You step into water and out of other water nearby."
+			],
+			"price": 1.5,
+			"ritual": false,
+			"url": "/api/spells/tide-step"
+		},
+		{
+			"index": "chalk-circle",
+			"name": "Chalk circle",
+			"level": 1,
+			"casting_time": "10 minutes",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"text": [
+				"You draw a ring that small things will not cross.",
+				"It lasts until the chalk is wet."
+			],
+			"price": 1,
+			"ritual": true,
+			"url": "/api/spells/chalk-circle",
+			"mishap": "Something small is inside the ring."
+		},
+		{
+			"index": "salt-voice",
+			"name": "Salt voice",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"Your words reach every ear on one ship."
+			],
+			"price": 3,
+			"ritual": "If you have salt",
+			"url": "/api/spells/salt-voice"
+		},
+		{
+			"index": "glass-hour",
+			"name": "Glass hour",
+			"level": 3,
+			"casting_time": "1 reaction",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"text": [
+				"One moment happens again, and you may change it."
+			],
+			"price": 25,
+			"ritual": false,
+			"url": "/api/spells/glass-hour",
+			"mishap": "The moment happens three times."
+		},
+		{
+			"index": "kindle",
+			"name": "Kindle",
+			"level": 0,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"One candle, lamp or pipe you can see is lit."
+			],
+			"price": 0.5,
+			"ritual": false,
+			"url": "/api/spells/kindle"
+		},
+		{
+			"index": "quiet-stone",
+			"name": "Quiet stone",
+			"level": 2,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"text": [
+				"A pebble drinks every sound near it."
+			],
+			"price": 4,
+			"ritual": true,
+			"url": "/api/spells/quiet-stone"
+		},
+		{
+			"index": "ash-cloak",
+			"name": "Ash cloak",
+			"level": 2,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"text": [
+				"Grey flakes turn around you and hide your face."
+			],
+			"price": 6,
+			"ritual": false,
+			"url": "/api/spells/ash-cloak"
+		},
+		{
+			"index": "harbor-light",
+			"name": "Harbor light",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"A light only your friends can see marks one place."
+			],
+			"price": 2,
+			"ritual": true,
+			"url": "/api/spells/harbor-light"
+		},
+		{
+			"index": "deep-bell",
+			"name": "Deep bell",
+			"level": 4,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"text": [
+				"A bell under the sea answers one question.",
+				"It never answers the same one twice."
+			],
+			"price": 40,
+			"ritual": true,
+			"url": "/api/spells/deep-bell"
+		}
+	],
+	"edition": [
+		{
+			"index": "ember-lash",
+			"name": "Ember lash",
+			"level": 0,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"description": "A whip of sparks strikes one foe you can see. It lights what it touches.",
+			"price": 0,
+			"ritual": false,
+			"url": "/api/spells/ember-lash"
+		},
+		{
+			"index": "lantern-ward",
+			"name": "Lantern ward",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"description": "Warm light flares as a blow lands.",
+			"price": 2.5,
+			"ritual": false,
+			"url": "/api/spells/lantern-ward"
+		},
+		{
+			"index": "tide-step",
+			"name": "Tide step",
+			"level": 2,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"description": "You step into water and out of other water nearby.",
+			"price": 1.5,
+			"ritual": false,
+			"url": "/api/spells/tide-step"
+		},
+		{
+			"index": "chalk-circle",
+			"name": "Chalk circle",
+			"level": 1,
+			"casting_time": "10 minutes",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"description": "You draw a ring that small things will not cross. It lasts until the chalk is wet.",
+			"price": 1,
+			"ritual": true,
+			"url": "/api/spells/chalk-circle"
+		},
+		{
+			"index": "salt-voice",
+			"name": "Salt voice",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"description": "Your words reach every ear on one ship.",
+			"price": 3,
+			"ritual": "If you have salt",
+			"url": "/api/spells/salt-voice"
+		},
+		{
+			"index": "glass-hour",
+			"name": "Glass hour",
+			"level": 3,
+			"casting_time": "1 reaction",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"description": "One moment happens again, a little slower.",
+			"price": 25,
+			"ritual": false,
+			"url": "/api/spells/glass-hour"
+		},
+		{
+			"index": "kindle",
+			"name": "Kindle",
+			"level": 0,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"description": "One candle, lamp or pipe you can see is lit.",
+			"price": 0.5,
+			"ritual": false,
+			"url": "/api/spells/kindle"
+		},
+		{
+			"index": "undertow",
+			"name": "Undertow",
+			"level": 3,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"description": "The ground pulls like a wave. Whoever stands on it slides toward you.",
+			"price": 12,
+			"ritual": false,
+			"url": "/api/spells/undertow"
+		},
+		{
+			"index": "quiet-stone",
+			"name": "Quiet stone",
+			"level": 2,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "stone",
+				"name": "Stone",
+				"url": "/api/schools/stone"
+			},
+			"description": "A pebble drinks every sound near it.",
+			"price": 4,
+			"ritual": true,
+			"url": "/api/spells/quiet-stone"
+		},
+		{
+			"index": "ash-cloak",
+			"name": "Ash cloak",
+			"level": 2,
+			"casting_time": "1 action",
+			"school": {
+				"index": "ash",
+				"name": "Ash",
+				"url": "/api/schools/ash"
+			},
+			"description": "Grey flakes turn around you and hide your face.",
+			"price": 6,
+			"ritual": false,
+			"url": "/api/spells/ash-cloak"
+		},
+		{
+			"index": "harbor-light",
+			"name": "Harbor light",
+			"level": 1,
+			"casting_time": "1 action",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"description": "A light only your friends can see marks one place.",
+			"price": 2,
+			"ritual": true,
+			"url": "/api/spells/harbor-light"
+		},
+		{
+			"index": "deep-bell",
+			"name": "Deep bell",
+			"level": 4,
+			"casting_time": "1 minute",
+			"school": {
+				"index": "tide",
+				"name": "Tide",
+				"url": "/api/schools/tide"
+			},
+			"description": "A bell under the sea answers one question. It never answers the same one twice.",
+			"price": 40,
+			"ritual": true,
+			"url": "/api/spells/deep-bell"
+		}
+	],
+	"all": {
+		"spells": [
+			{
+				"index": "ember-lash",
+				"name": "Ember lash",
+				"level": 0,
+				"casting_time": "1 action",
+				"school": {
+					"index": "ash",
+					"name": "Ash",
+					"url": "/api/schools/ash"
+				},
+				"text": [
+					"A whip of sparks strikes one foe you can see.",
+					"It lights what it touches."
+				],
+				"price": 0,
+				"ritual": false,
+				"url": "/api/spells/ember-lash"
+			},
+			{
+				"index": "lantern-ward",
+				"name": "Lantern ward",
+				"level": 1,
+				"casting_time": "1 action",
+				"school": {
+					"index": "ash",
+					"name": "Ash",
+					"url": "/api/schools/ash"
+				},
+				"text": [
+					"A pane of warm light hangs between you and harm."
+				],
+				"price": 2.5,
+				"ritual": false,
+				"url": "/api/spells/lantern-ward"
+			},
+			{
+				"index": "tide-step",
+				"name": "Tide step",
+				"level": 2,
+				"casting_time": "1 action",
+				"school": {
+					"index": "tide",
+					"name": "Tide",
+					"url": "/api/schools/tide"
+				},
+				"text": [
+					"You step into water and out of other water nearby."
+				],
+				"price": 1.5,
+				"ritual": false,
+				"url": "/api/spells/tide-step"
+			},
+			{
+				"index": "chalk-circle",
+				"name": "Chalk circle",
+				"level": 1,
+				"casting_time": "10 minutes",
+				"school": {
+					"index": "stone",
+					"name": "Stone",
+					"url": "/api/schools/stone"
+				},
+				"text": [
+					"You draw a ring that small things will not cross.",
+					"It lasts until the chalk is wet."
+				],
+				"price": 1,
+				"ritual": true,
+				"url": "/api/spells/chalk-circle"
+			}
+		],
+		"vessels": [
+			{
+				"name": "Grey heron",
+				"crew": 12,
+				"sails": "Two, patched"
+			},
+			{
+				"name": "Last lantern",
+				"crew": 4,
+				"sails": "One"
+			},
+			{
+				"name": "Salt widow",
+				"crew": 30,
+				"sails": "Three"
+			}
+		],
+		"creatures": [
+			{
+				"name": "Lamp moth",
+				"size": "Small",
+				"text": "It follows any flame until it is one."
+			},
+			{
+				"name": "Tide hound",
+				"size": "Large",
+				"text": "It hunts by the sound of oars."
+			}
+		]
+	},
+	"tree": {
+		"title": "Emberfall, as a tree",
+		"authors": [
+			{
+				"name": "Nobody in particular"
+			}
+		],
+		"moves": {
+			"fire": {
+				"ember-lash": {
+					"index": "ember-lash",
+					"name": "Ember lash",
+					"level": 0,
+					"casting_time": "1 action",
+					"school": {
+						"index": "ash",
+						"name": "Ash",
+						"url": "/api/schools/ash"
+					},
+					"text": [
+						"A whip of sparks strikes one foe you can see.",
+						"It lights what it touches."
+					],
+					"price": 0,
+					"ritual": false,
+					"url": "/api/spells/ember-lash"
+				},
+				"lantern-ward": {
+					"index": "lantern-ward",
+					"name": "Lantern ward",
+					"level": 1,
+					"casting_time": "1 action",
+					"school": {
+						"index": "ash",
+						"name": "Ash",
+						"url": "/api/schools/ash"
+					},
+					"text": [
+						"A pane of warm light hangs between you and harm."
+					],
+					"price": 2.5,
+					"ritual": false,
+					"url": "/api/spells/lantern-ward"
+				},
+				"tide-step": {
+					"index": "tide-step",
+					"name": "Tide step",
+					"level": 2,
+					"casting_time": "1 action",
+					"school": {
+						"index": "tide",
+						"name": "Tide",
+						"url": "/api/schools/tide"
+					},
+					"text": [
+						"You step into water and out of other water nearby."
+					],
+					"price": 1.5,
+					"ritual": false,
+					"url": "/api/spells/tide-step"
+				},
+				"chalk-circle": {
+					"index": "chalk-circle",
+					"name": "Chalk circle",
+					"level": 1,
+					"casting_time": "10 minutes",
+					"school": {
+						"index": "stone",
+						"name": "Stone",
+						"url": "/api/schools/stone"
+					},
+					"text": [
+						"You draw a ring that small things will not cross.",
+						"It lasts until the chalk is wet."
+					],
+					"price": 1,
+					"ritual": true,
+					"url": "/api/spells/chalk-circle"
+				},
+				"salt-voice": {
+					"index": "salt-voice",
+					"name": "Salt voice",
+					"level": 1,
+					"casting_time": "1 action",
+					"school": {
+						"index": "tide",
+						"name": "Tide",
+						"url": "/api/schools/tide"
+					},
+					"text": [
+						"Your words reach every ear on one ship."
+					],
+					"price": 3,
+					"ritual": "If you have salt",
+					"url": "/api/spells/salt-voice"
+				},
+				"glass-hour": {
+					"index": "glass-hour",
+					"name": "Glass hour",
+					"level": 3,
+					"casting_time": "1 reaction",
+					"school": {
+						"index": "stone",
+						"name": "Stone",
+						"url": "/api/schools/stone"
+					},
+					"text": [
+						"One moment happens again, a little slower."
+					],
+					"price": 25,
+					"ritual": false,
+					"url": "/api/spells/glass-hour"
+				}
+			},
+			"water": {
+				"deep": {
+					"cold": {
+						"kindle": {
+							"index": "kindle",
+							"name": "Kindle",
+							"level": 0,
+							"casting_time": "1 action",
+							"school": {
+								"index": "ash",
+								"name": "Ash",
+								"url": "/api/schools/ash"
+							},
+							"text": [
+								"One candle, lamp or pipe you can see is lit."
+							],
+							"price": 0.5,
+							"ritual": false,
+							"url": "/api/spells/kindle"
+						},
+						"undertow": {
+							"index": "undertow",
+							"name": "Undertow",
+							"level": 3,
+							"casting_time": "1 action",
+							"school": {
+								"index": "tide",
+								"name": "Tide",
+								"url": "/api/schools/tide"
+							},
+							"text": [
+								"The ground pulls like a wave.",
+								"Whoever stands on it slides toward you."
+							],
+							"price": 12,
+							"ritual": false,
+							"url": "/api/spells/undertow"
+						},
+						"quiet-stone": {
+							"index": "quiet-stone",
+							"name": "Quiet stone",
+							"level": 2,
+							"casting_time": "1 minute",
+							"school": {
+								"index": "stone",
+								"name": "Stone",
+								"url": "/api/schools/stone"
+							},
+							"text": [
+								"A pebble drinks every sound near it."
+							],
+							"price": 4,
+							"ritual": true,
+							"url": "/api/spells/quiet-stone"
+						},
+						"ash-cloak": {
+							"index": "ash-cloak",
+							"name": "Ash cloak",
+							"level": 2,
+							"casting_time": "1 action",
+							"school": {
+								"index": "ash",
+								"name": "Ash",
+								"url": "/api/schools/ash"
+							},
+							"text": [
+								"Grey flakes turn around you and hide your face."
+							],
+							"price": 6,
+							"ritual": false,
+							"url": "/api/spells/ash-cloak"
+						},
+						"harbor-light": {
+							"index": "harbor-light",
+							"name": "Harbor light",
+							"level": 1,
+							"casting_time": "1 action",
+							"school": {
+								"index": "tide",
+								"name": "Tide",
+								"url": "/api/schools/tide"
+							},
+							"text": [
+								"A light only your friends can see marks one place."
+							],
+							"price": 2,
+							"ritual": true,
+							"url": "/api/spells/harbor-light"
+						},
+						"deep-bell": {
+							"index": "deep-bell",
+							"name": "Deep bell",
+							"level": 4,
+							"casting_time": "1 minute",
+							"school": {
+								"index": "tide",
+								"name": "Tide",
+								"url": "/api/schools/tide"
+							},
+							"text": [
+								"A bell under the sea answers one question.",
+								"It never answers the same one twice."
+							],
+							"price": 40,
+							"ritual": true,
+							"url": "/api/spells/deep-bell"
+						}
+					}
+				}
+			}
+		}
+	}
+}

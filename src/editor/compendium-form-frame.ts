@@ -50,6 +50,7 @@ export class FormFrame {
 		private readonly host: Pick<PageHost, 'sticks' | 'say'>,
 		private readonly into: HTMLElement,
 		private readonly press: { discard: () => void; save: () => void },
+		private readonly words: { discard: string; save: string } = { discard: 'Discard', save: 'Save' },
 	) {}
 
 	/**
@@ -65,6 +66,7 @@ export class FormFrame {
 		// Which of its kind in the field, since a list may have a box for each item.
 		const at = had === null || field === null ? 0 : Array.from(field.querySelectorAll(had.tagName)).indexOf(had);
 		const caret = had !== null && had.instanceOf(HTMLTextAreaElement) ? had.selectionStart : null;
+		const onMessage = had !== null && had.classList.contains('sheetsmith-compendium-editor-message');
 		const onSave = had !== null && had === this.saveButton;
 		const own = had?.dataset.key ?? null;
 
@@ -76,14 +78,15 @@ export class FormFrame {
 		this.state = heading.createDiv('sheetsmith-compendium-editor-state');
 		const actions = head.createDiv('sheetsmith-compendium-editor-actions');
 		this.actions = actions;
-		this.discardButton = drawButton(actions, 'Discard', this.press.discard);
-		this.saveButton = drawButton(actions, 'Save', this.press.save, 'mod-cta');
+		this.discardButton = drawButton(actions, this.words.discard, this.press.discard);
+		this.saveButton = drawButton(actions, this.words.save, this.press.save, 'mod-cta');
 		this.messages = into.createDiv('sheetsmith-compendium-editor-messages');
 		body();
 		this.host.sticks(head);
 
 		if (had === null) return;
 		if (onSave) this.saveButton.focus();
+		else if (onMessage) (this.firstMessage ?? this.title).focus();
 		else if (own !== null) (into.querySelector<HTMLElement>(`[data-key="${CSS.escape(own)}"]`) ?? this.title).focus();
 		else {
 			const now = key === null ? null : into.querySelector<HTMLElement>(`[data-field="${CSS.escape(key)}"]`);
@@ -101,6 +104,15 @@ export class FormFrame {
 		if (lost !== null && lost !== this.lost) this.host.say(lost);
 		this.lost = lost;
 		this.discardButton.hidden = !discards;
+	}
+
+	/** What the main button says it does, or null where there is nothing for it to do. */
+	nameSave(words: string | null): void {
+		const { saveButton } = this;
+		const had = saveButton.ownerDocument.activeElement === saveButton;
+		saveButton.hidden = words === null;
+		if (words !== null) saveButton.setText(words);
+		else if (had) this.title.focus();
 	}
 
 	/** Whether there is anything here that can be saved. Without it the head is a title. */

@@ -16,7 +16,7 @@
  * stays a literal at that site, where the call-site rule reads it.
  */
 
-import type { ModifierOperator } from './types';
+import type { KindFieldType, ModifierOperator } from './types';
 
 export const TEXT = {
 	/**
@@ -129,6 +129,18 @@ export const TEXT = {
 	 */
 	thisGameIsMine: 'This game is mine',
 	newGame: 'New game',
+	/**
+	 * The ways into an import (`docs/features/compendium-import.md`): the button
+	 * beside **New game** and in the empty state, the command, and the one on each
+	 * book that an import made.
+	 */
+	importFile: 'Import',
+	importCompendium: 'Import compendium entries from a file',
+	updateFromFile: 'Update from a file',
+	/** Its menu for a book that updates another, and what the writer and the page say of it. */
+	newerVersionOf: 'Newer version of',
+	/** The switch of the picker and of the editor's list, which the import's page names. */
+	showReplacedEntries: 'Show replaced entries',
 	addKind: 'Add kind',
 	editCompendium: 'Edit compendium',
 	editThisKind: 'Edit this kind',
@@ -205,4 +217,13 @@ export const OPERATOR_LABELS: Readonly<Record<ModifierOperator, string>> = {
 	add: 'Adds to',
 	override: 'Sets',
 	upgrade: 'At least',
+};
+
+/** The five things a compendium's field may hold, as a kind's page and an import name them. */
+export const FIELD_TYPE_LABELS: Readonly<Record<KindFieldType, string>> = {
+	text: 'Text',
+	number: 'Number',
+	toggle: TEXT.yesOrNo,
+	list: 'List',
+	prose: 'Long text',
 };

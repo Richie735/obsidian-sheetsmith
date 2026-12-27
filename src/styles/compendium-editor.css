@@ -133,11 +133,21 @@
 
 /* --- The list ------------------------------------------------------------ */
 
-.sheetsmith-compendium-editor-game {
+.sheetsmith-compendium-editor-game,
+.sheetsmith-compendium-editor-game > div {
 	display: flex;
 	flex: 0 0 auto;
 	align-items: center;
 	gap: var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-game > div:first-child {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-editor-game {
+	flex-wrap: wrap;
 	padding: var(--size-4-3) var(--size-4-3) var(--size-2-2);
 }
 
@@ -375,7 +385,8 @@
 	-webkit-line-clamp: 2;
 }
 
-.sheetsmith-compendium-editor-beside > .sheetsmith-compendium-editor-title {
+.sheetsmith-compendium-editor-beside > .sheetsmith-compendium-editor-title,
+.sheetsmith-compendium-editor-beside > div > .sheetsmith-compendium-editor-title {
 	margin-block: var(--size-4-4) var(--size-4-3);
 }
 
@@ -738,6 +749,159 @@
 
 .sheetsmith-compendium-editor-books > li > :not(.sheetsmith-compendium-editor-row-text) {
 	flex: 0 0 auto;
+}
+
+.sheetsmith-compendium-editor-row-button {
+	margin-top: var(--size-2-2);
+}
+
+/* --- An import (`docs/features/compendium-import.md`, **The page**) -------- */
+
+.sheetsmith-compendium-import-file,
+.sheetsmith-compendium-import-example {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-3);
+}
+
+.sheetsmith-compendium-import-file > span,
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-import-text {
+	font-size: var(--font-ui-medium);
+}
+
+.sheetsmith-compendium-import-file > span {
+	flex: 1 1 160px;
+	min-width: 0;
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-compendium-import-example {
+	margin-top: var(--size-4-6);
+	padding-bottom: var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-import-example > h4 {
+	flex: 1 1 160px;
+	min-width: 0;
+	margin: 0;
+}
+
+/* What the rows are, as near to the example's name as to the rows. */
+.sheetsmith-compendium-import-example + .sheetsmith-compendium-editor-note {
+	margin-top: 0;
+}
+
+/* **Stacked is the base case**: the name, what is written of it, and where it goes. */
+.sheetsmith-compendium-import-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--size-2-2) var(--size-4-3);
+	align-items: start;
+	padding-block: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-import-label {
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-compendium-import-says {
+	min-width: 0;
+}
+
+/* Three lines are enough to see that it is the right text, and leave the rows in sight. */
+.sheetsmith-compendium-import-value {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	white-space: pre-line;
+}
+
+.sheetsmith-compendium-import-muted,
+.sheetsmith-compendium-import-note,
+.sheetsmith-compendium-import-gone {
+	color: var(--text-muted);
+}
+
+.sheetsmith-compendium-import-note {
+	margin-top: var(--size-2-1);
+	font-size: var(--font-ui-smaller);
+}
+
+/* What is lost by going on, so not in the muted of what is only known. */
+.sheetsmith-compendium-import-note.sheetsmith-compendium-import-warns {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-import-note.sheetsmith-compendium-import-wrong {
+	color: var(--text-error);
+}
+
+.sheetsmith-compendium-import-row .sheetsmith-select-stack,
+.sheetsmith-compendium-import-row select {
+	width: 100%;
+	min-width: 0;
+}
+
+/* Under its switch, and no control of its own but **Show all**. */
+.sheetsmith-compendium-import-gone {
+	margin-block: var(--size-2-2);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-import-gone button {
+	margin-inline-start: var(--size-4-2);
+}
+
+.sheetsmith-compendium-import-fresh {
+	margin-block: var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-import-out {
+	padding-block: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-import-out > summary {
+	cursor: pointer;
+}
+
+.sheetsmith-compendium-import-out > .sheetsmith-compendium-import-rows {
+	margin-top: var(--size-4-2);
+	color: var(--text-normal);
+}
+
+/* Beside **Undo**, and after every button of the row. */
+.sheetsmith-compendium-import-lasts {
+	align-self: center;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-import-next {
+	margin-top: var(--size-4-4);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+/* From where a name, a line of text and a menu each have room beside the others. */
+@container sheetsmith-compendium-editor (min-width: 560px) {
+	.sheetsmith-compendium-import-row {
+		grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(130px, 3fr);
+	}
+
+	/* On the line of the menu's own text, which is in the middle of its box. */
+	.sheetsmith-compendium-import-label,
+	.sheetsmith-compendium-import-says {
+		padding-top: calc((var(--input-height) - 1lh) / 2);
+	}
 }
 
 /* **An outline in the accent on every control**, the picker's mark and for its

@@ -390,7 +390,7 @@ export class CompendiumPicker extends Modal {
 		this.chosenBox = this.drawSwitch(switches, 'Chosen only', (on) => (this.chosenOnly = on));
 		this.chosenBox.box.addEventListener('blur', () => this.paintBar());
 		if (this.listed.some((one) => one.replaced)) {
-			this.drawSwitch(switches, 'Show replaced entries', (on) => (this.showReplaced = on));
+			this.drawSwitch(switches, TEXT.showReplacedEntries, (on) => (this.showReplaced = on));
 		}
 		this.drawProblems(scroller, system);
 

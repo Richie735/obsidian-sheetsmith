@@ -15,6 +15,7 @@ import { GameDraft, gameTag } from '../compendium-drafts';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
 import { filesOf, placesOf, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { bookName } from '../parse/compendium-edit';
 import { series } from '../parse/spelled';
 import { drawEntryCheck } from '../ui/entry-check';
 import { countOf } from '../ui/noun-in-sentence';
@@ -25,6 +26,7 @@ import { discardTyped } from './compendium-form-requests';
 import type { FormView } from './compendium-form-session';
 import { drawGameName } from './compendium-game-name';
 import { GameSession, GameStanding } from './compendium-game-session';
+import { importedOf } from './compendium-import-session';
 import { askGameMine, askMine, drawButton, Page, PageHost, Shown } from './compendium-page';
 
 /** What a game says of its name when nothing is typed. */
@@ -203,11 +205,19 @@ export class GamePage implements Page, FormView {
 		lists.createEl('h4', { text: 'Books' });
 		if (system.books.length === 0) lists.createEl('p', { text: 'No books yet. Saving an entry makes one.' });
 		const books = lists.createEl('ul', 'sheetsmith-compendium-editor-books');
+		const imported = importedOf(opened);
 		for (const book of system.books) {
 			const row = books.createEl('li');
 			const text = row.createDiv('sheetsmith-compendium-editor-row-text');
 			text.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: book.name });
 			for (const { file } of filesOf(system, book.id)) text.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: file });
+			const its = imported.find((one) => one.book === book);
+			if (its !== undefined) {
+				if (its.key.file !== '') text.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `From ${its.key.file}` });
+				const update = drawButton(text, TEXT.updateFromFile, () => host.startImport({ game: system.id, book: bookName(book) }), 'sheetsmith-compendium-editor-row-button');
+				update.setAttribute('aria-label', `${TEXT.updateFromFile}, ${book.name}`);
+				update.dataset.key = `update ${book.id}`;
+			}
 			this.switchMine(
 				row,
 				`mine ${book.id}`,

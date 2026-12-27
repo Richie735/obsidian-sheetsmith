@@ -123,6 +123,8 @@ export interface EntryFile {
 	ids: readonly string[];
 	/** The kind of each entry in it, as written. */
 	kinds: readonly string[];
+	/** What it holds under `import`, as parsed, which `import-key.ts` reads. Absent where it has none. */
+	imported?: unknown;
 }
 
 /** One system, read whole. */
@@ -449,6 +451,8 @@ export type BookFile =
 			spelled?: Spelling;
 			/** The kinds it declares, which add to the system's. */
 			declared: readonly KindPlace[];
+			/** What it holds under `import`, which nothing here reads. */
+			imported?: unknown;
 			problems: readonly CompendiumProblem[];
 	  }
 	| UnreadFile & { ok: false; problems: readonly CompendiumProblem[] };
@@ -493,6 +497,7 @@ export function readBook(text: string, file: string): BookFile {
 		declared: Array.isArray(kinds)
 			? readKinds(kinds as unknown[], spellingAt(spelled, 'kinds'), file, id, (said) => void problems.push({ file, said }))
 			: [],
+		...(root.get('import') === undefined ? {} : { imported: root.get('import') }),
 		problems,
 	};
 }
@@ -826,11 +831,12 @@ export function assembleSystem(
 		kinds: merged,
 		declared: everyKind,
 		books: [...books.values()],
-		files: good.map(({ file, book, entries }) => ({
+		files: good.map(({ file, book, entries, imported }) => ({
 			file,
 			book: book.id,
 			ids: entries.flatMap((raw) => fieldsOf(raw)?.text('id') || []),
 			kinds: entries.flatMap((raw) => fieldsOf(raw)?.text('kind') || []),
+			...(imported === undefined ? {} : { imported }),
 		})),
 		unread: files.flatMap((one) => (one.ok ? [] : [{ file: one.file, text: one.text }])),
 		places,

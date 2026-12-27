@@ -2,15 +2,17 @@
  * What a request to write a compendium file comes to, and what deciding one is
  * given to work with (`docs/features/compendium-entry-editor.md`, **Writing one thing**).
  *
- * Its own module because two decide: an entry's change is the writer's own
- * (`compendium-writer.ts`), and a kind's or a game's is `compendium-kind-writer.ts`'s,
- * which the writer hands its reads and writes to.
+ * Its own module because three decide: an entry's change is the writer's own
+ * (`compendium-writer.ts`), a kind's or a game's is `compendium-kind-writer.ts`'s
+ * and an import's `compendium-import-writer.ts`'s, which the writer hands its reads
+ * and writes to.
  */
 
 import type { TFile } from 'obsidian';
 import { notMarkedSentence } from './compendium-own';
 import type { OpenSystem } from './compendiums';
 import { messageOf } from './error-message';
+import type { CompendiumSystem } from './parse/compendium';
 import type { BookName, JsonObject, OpenedFile, Refusal } from './parse/compendium-edit';
 import type { Spelling } from './parse/json-splice';
 
@@ -34,6 +36,8 @@ export interface NewFile {
 	path: string;
 	text: string;
 	marks?: BookName | 'game';
+	/** A book whose old mark, of one that had its id, goes with it. */
+	unmarks?: BookName;
 }
 
 /** A file as it is now: its exact text, and what that is opened as. */
@@ -64,10 +68,15 @@ export interface WriterHands {
 	read: <O extends OpenedFile>(folder: string, inside: string, open: (whole: string, file: string) => O | Refusal) => Promise<ReadFile<O> | null>;
 	/** Make a file, and mark what it makes. */
 	create: (system: string, made: NewFile) => Promise<unknown>;
+	/** Write a file that still reads `from`, or answer that it moved on. Asks for no mark, so whoever calls it has its own permission. */
+	replace: (file: TFile, from: string, to: string) => Promise<'unmarked' | 'moved' | null>;
 	/** Where a book whose files are gone is made again. */
 	againAt: (folder: string, at: { file: string | null; book: BookName }) => { path: string; inside: string };
-	newBook: (opened: OpenSystem, name: string) => BookName;
-	newFile: (folder: string, book: BookName) => string;
+	newBook: (opened: Pick<OpenSystem, 'folder'> & { system: Pick<CompendiumSystem, 'books' | 'unread'> }, name: string, id?: string) => BookName;
+	/** The books of a folder no game is in yet, by its files. */
+	booksIn: (folder: string) => Promise<Pick<CompendiumSystem, 'books' | 'unread'>>;
+	/** `home` is the folder inside the game's, the homebrew one unless told. */
+	newFile: (folder: string, book: BookName, home?: string) => string;
 }
 
 /** Whether an error says that there is no such file. */

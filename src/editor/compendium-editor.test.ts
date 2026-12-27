@@ -450,7 +450,7 @@ describe('with nothing to list', () => {
 
 	it('says what a game is where there is none, and fills in when one arrives', async () => {
 		const tab = await openEditorTab({ files: null });
-		expect(said(tab)).toBe('No game is in "Sheetsmith compendiums" yet.New game');
+		expect(said(tab)).toBe('No game is in "Sheetsmith compendiums" yet.New gameImport');
 		await tab.app.vault.createFolder(COMPENDIUM_FOLDER);
 		await tab.app.vault.createFolder(EMBERFALL_PATH);
 		await tab.app.vault.create(`${EMBERFALL_PATH}/system.json`, JSON.stringify(EMBERFALL_SYSTEM));

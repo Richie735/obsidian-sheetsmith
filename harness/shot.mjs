@@ -29,6 +29,10 @@
  *   frame=<selector>                  # the PNG clipped to that element, plus 16px
  *   pad=<px>                          # what a frame adds round the element
  *
+ * A default view may also say `staged`, for a page that presses its way to a state:
+ * it is driven, shot once the page says it got there, and **fails where the page says
+ * it did not**. A budget cannot tell the two apart, and photographs whatever is there.
+ *
  * and `flag=<chrome flag>` passes a launch flag on either path, so a custom view
  * can ask for `--force-high-contrast` as a default view does. The values are
  * read here and never reach the page; everything else is the harness's query.
@@ -56,7 +60,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CHROME, checkPlatform, launch, stagePlatform, wait } from './cdp.mjs';
 import { TINT_COLOURS } from './tint-colours.mjs';
@@ -393,10 +397,25 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	{ view: 'kind-add', desktop: '1200,1300', phone: '380,1700' },
 	{ view: 'kind-mine', desktop: '1200,1700', phone: '380,2700' },
 	{ view: 'new-game', desktop: '1200,600', phone: '380,700' },
+	// An import (`docs/features/compendium-import.md`), named for itself.
+	{ view: 'import-start', desktop: '1200,600', phone: '380,600' },
+	{ view: 'import-new', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-lists', desktop: '1200,600', phone: '380,700' },
+	{ view: 'import-refused', desktop: '1200,600', phone: '380,700' },
+	{ view: 'import-update', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-name', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-differs', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-unfit', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-edition', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-new-fields', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-done', desktop: '1200,900', phone: '380,1100' },
+	{ view: 'import-ask', desktop: '1200,900', phone: '380,900' },
+	{ view: 'import-missing', desktop: '1200,1500', phone: '380,2100' },
+	{ view: 'import-updated', desktop: '1200,900', phone: '380,1100' },
 ].flatMap(({ view, desktop, phone }) =>
 	['light', 'dark'].flatMap((theme) => {
 		const query = `surface=compendium-editor&theme=${theme}&view=${view}&bar=off`;
-		const name = `compendium-editor-${view}`;
+		const name = view.startsWith('import-') ? `compendium-${view}` : `compendium-editor-${view}`;
 		return [
 			...(desktop === undefined ? [] : [{ name: `${name}-${theme}`, query, size: desktop }]),
 			{ name: `${name}-phone-${theme}`, query, size: phone, platform: 'phone' },
@@ -411,13 +430,13 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	})),
 	// A phone set to text half as large again, where nothing may be cut or scroll
 	// sideways. `text=` would not do: this tab reads only the app's `--font-ui-*`.
-	['entry', 'list', 'modifiers', 'refused', 'game', 'kind', 'kind-add', 'kind-mine'].map((view) => ({
-		name: `compendium-editor-${view}-phone-large`,
+	['entry', 'list', 'modifiers', 'refused', 'game', 'kind', 'kind-add', 'kind-mine', 'import-update', 'import-new', 'import-updated'].map((view) => ({
+		name: `compendium-${view.startsWith('import-') ? '' : 'editor-'}${view}-phone-large`,
 		query: `surface=compendium-editor&theme=light&view=${view}&bar=off&scale=1.5`,
 		size: view === 'kind-mine' ? '380,3900' : view === 'modifiers' ? '380,4600' : view === 'kind' || view === 'kind-add' ? '380,2800' : '380,2600',
 		platform: 'phone',
 	})),
-);
+).map((view) => ({ ...view, staged: true }));
 
 /**
  * The `pinned-add` state at a 520px container with its wide Table scrolled to one
@@ -5905,6 +5924,7 @@ function driven(view) {
 		view.hold !== undefined ||
 		view.platform !== undefined ||
 		view.frame !== undefined ||
+		view.staged === true ||
 		width < 500
 	);
 }
@@ -5939,6 +5959,31 @@ async function centreOf(browser, view, selector) {
 		throw new Error(`nothing matches "${selector}" in ${view.name}: the selector is stale.`);
 	}
 	return at;
+}
+
+/** How long a page may take to reach its state: long, since only a page that is stuck takes it. */
+const STAGE_LIMIT = 60_000;
+
+/**
+ * Wait until the page says that it is what the view is a picture of
+ * (`harness.ts`, `ensureCompendiumEditor`), and then for two frames of it. Throws
+ * where it says that it could not get there, or says nothing. The caret is taken out,
+ * since it blinks, and a picture would depend on when it was taken.
+ */
+async function untilStaged(browser, view) {
+	const said = await browser.evaluate(`new Promise((resolve) => {
+		const { dataset } = document.documentElement;
+		document.head.append(Object.assign(document.createElement('style'), { textContent: '* { caret-color: transparent !important; }' }));
+		const until = Date.now() + ${STAGE_LIMIT};
+		const look = () => {
+			if (dataset.unstaged !== undefined) resolve(dataset.unstaged);
+			else if (dataset.staged !== undefined) requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve(null), 200)));
+			else if (Date.now() > until) resolve('the page never said that it was ready');
+			else setTimeout(look, 50);
+		};
+		look();
+	})`);
+	if (said !== null) throw new Error(`${view.name} was not reached: ${said}`);
 }
 
 /**
@@ -5998,7 +6043,8 @@ async function shootDriven(view, out) {
 		const loaded = browser.next('Page.loadEventFired');
 		await browser.send('Page.navigate', { url: `${page}?${view.query}` });
 		await loaded;
-		await wait(DRAW_BUDGET);
+		if (view.staged === true) await untilStaged(browser, view);
+		else await wait(DRAW_BUDGET);
 		// Held rather than trusted: a staging that silently fails draws a
 		// plausible desktop sheet, which is the failure above.
 		if (platform !== undefined) await checkPlatform(browser.evaluate, platform);
@@ -6086,6 +6132,8 @@ async function shootDriven(view, out) {
 for (const view of MAIN ? views : []) {
 	const out = `${outDir}/${view.name}.png`;
 	if (driven(view)) {
+		// One that fails leaves no picture, not the last run's.
+		rmSync(out, { force: true });
 		await shootDriven(view, out);
 		console.log(`${view.name.padEnd(16)} ${out}`);
 		continue;

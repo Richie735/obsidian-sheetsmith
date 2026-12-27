@@ -387,9 +387,9 @@ export function newBookOfKind(book: BookName, kind: JsonObject, spelled?: Spelli
 	return newJson({ book: bookName(book), kinds: [kind], entries: [] }, { kinds: { 0: spelled } });
 }
 
-/** A new game's `system.json`, with no kinds yet. */
-export function newSystemText(system: { id: string; name: string }): string {
-	return newJson({ system: { id: system.id, name: system.name }, kinds: [] });
+/** A new game's `system.json`, with no kinds unless told. */
+export function newSystemText(system: { id: string; name: string }, kinds: readonly JsonObject[] = []): string {
+	return newJson({ system: { id: system.id, name: system.name }, kinds });
 }
 
 /**

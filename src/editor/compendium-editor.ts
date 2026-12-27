@@ -31,6 +31,8 @@ import { EntryPage, ReadEntry, versionOf } from './compendium-entry-page';
 import type { EntryStanding } from './compendium-entry-session';
 import { GamePage } from './compendium-game-form';
 import { KindForm } from './compendium-kind-form';
+import { ImportPage } from './compendium-import-page';
+import { ImportSession, ImportStart } from './compendium-import-session';
 import { fileOfKind, kindDraftOf, KindStanding } from './compendium-kind-session';
 import { NewGameForm } from './compendium-new-game-form';
 import { CoveredTop, createCoveredTop } from './covered-top';
@@ -53,6 +55,8 @@ export interface EditorTarget {
 	write?: { kind: string; name: string };
 	/** A kind, by its id. */
 	kind?: string;
+	/** The import of a file: what the tab has begun, or a new one. */
+	import?: true;
 }
 
 export interface EditorHost extends EditorServices {
@@ -99,6 +103,8 @@ export class CompendiumEditor implements PageHost {
 	private page: Page = { shown: NOTHING, focus: () => undefined, destroy: () => undefined };
 	/** Each new form nothing was typed in yet, which no store holds. */
 	private fresh: Draft | null = null;
+	/** The import being made, which stays while the tab is open: its file cannot be read again without being chosen. */
+	private importing: ImportSession | null = null;
 	/** Moves with every read, so one overtaken by the next draws nothing. */
 	private turn = 0;
 	private closed = false;
@@ -142,6 +148,7 @@ export class CompendiumEditor implements PageHost {
 				open: (shown) => this.show(shown),
 				write: (kind, name) => this.write(kind, name),
 				newGame: () => this.newGame(),
+				startImport: () => this.startImport(),
 				addKind: () => this.addKind(),
 				sticks: (scroller, row) => this.covered.watch(scroller, row),
 			},
@@ -177,12 +184,16 @@ export class CompendiumEditor implements PageHost {
 	/** Show what the tab showed when Obsidian last had it. */
 	async restore({ game, shown }: EditorState): Promise<void> {
 		this.game = game;
-		this.showing = shown;
+		this.showing = shown.page === 'import' && this.importing === null ? NOTHING : shown;
 		await this.refresh();
 	}
 
 	/** Show what was asked for from outside the tab. What was being typed is kept. */
-	async open({ game, entry, write, kind }: EditorTarget): Promise<void> {
+	async open({ game, entry, write, kind, import: importing }: EditorTarget): Promise<void> {
+		if (importing === true) {
+			this.startImport(game === null ? {} : { game });
+			return;
+		}
 		if (game === null) {
 			this.newGame();
 			return;
@@ -248,11 +259,29 @@ export class CompendiumEditor implements PageHost {
 		else this.page.focus();
 	}
 
+	startImport(start: ImportStart = {}): void {
+		if (this.importing?.startsFrom(start) !== true) this.importing = new ImportSession(this, start, this.opened?.system.id ?? null);
+		this.show({ page: 'import' });
+	}
+
+	dropImport(): void {
+		this.importing = null;
+		this.leave();
+	}
+
+	showEntries(game: string, kind: string, book: string): void {
+		this.switchTo(game);
+		Object.assign(this.settings, { search: '', kind, book: tieKey(book), pages: 1 });
+		this.showing = NOTHING;
+		this.host.changed();
+		void this.refresh().then(() => this.list.focusFirst());
+	}
+
 	putBack(gone: Deleted, undoing = false): void {
 		void this.bringBack(gone, undoing);
 	}
 
-	sticks(row: HTMLElement): void {
+	sticks(row: HTMLElement | null): void {
 		this.covered.watch(this.scroller, row);
 	}
 
@@ -293,7 +322,7 @@ export class CompendiumEditor implements PageHost {
 			void this.refresh();
 			return;
 		}
-		const fresh = this.newGameShown();
+		const fresh = this.newGameShown() ?? this.importShown();
 		const page = fresh ?? (opened === null ? null : await this.route(opened, this.showing, stale));
 		if (stale()) return;
 		page?.();
@@ -339,6 +368,13 @@ export class CompendiumEditor implements PageHost {
 		return () => (page instanceof NewGameForm && page.tag === draft.tag ? page.refresh() : this.mount(() => new NewGameForm(this, this.beside, draft)));
 	}
 
+	/** The page of an import, which needs no game to be there either. */
+	private importShown(): (() => void) | null {
+		const { importing, page } = this;
+		if (this.showing.page !== 'import' || importing === null) return null;
+		return () => (page instanceof ImportPage && page.session === importing ? page.refresh() : this.mount(() => new ImportPage(this, this.beside, importing)));
+	}
+
 	/** Something new by its draft's tag, whether or not anything is typed in it yet. */
 	private draftBy(tag: string): Draft | null {
 		return this.drafts.get<Draft>(tag) ?? (this.fresh?.tag === tag ? this.fresh : null);
@@ -360,7 +396,7 @@ export class CompendiumEditor implements PageHost {
 			if (draft?.what === 'kind') return this.kindForm(opened, draft);
 			return this.form(draft?.what === undefined ? draft : null, { opened, place: null, problem: null }, shown);
 		}
-		if (shown.page === 'none') return () => this.mount(() => new MessagePage(this.beside, shown, IDLE));
+		if (shown.page === 'none' || shown.page === 'import') return () => this.mount(() => new MessagePage(this.beside, shown, IDLE));
 
 		const { system } = opened;
 		const place = system.places.get(tieKey(shown.tie)) ?? null;
@@ -438,7 +474,10 @@ export class CompendiumEditor implements PageHost {
 	/** Put another page beside the list. Whoever was on the one before is on this one's title: answers whether they were. */
 	private mount(draw: () => Page): boolean {
 		const had = this.beside.contains(this.root.ownerDocument.activeElement);
-		this.page.destroy();
+		const { page } = this;
+		page.destroy();
+		// What it came to was read, and its Undo goes with it.
+		if (page instanceof ImportPage && page.session === this.importing && page.session.finished !== null) this.importing = null;
 		this.covered.watch(this.scroller, null);
 		this.page = draw();
 		const taken = had && this.page.shown.page !== 'none';
@@ -448,13 +487,15 @@ export class CompendiumEditor implements PageHost {
 
 	private drawGames(): void {
 		const { gameRow, games, game } = this;
-		const had = gameRow.contains(gameRow.ownerDocument.activeElement) ? (gameRow.ownerDocument.activeElement as HTMLElement).tagName : null;
+		const had = gameRow.contains(gameRow.ownerDocument.activeElement) ? Array.from(gameRow.querySelectorAll('select, button')).indexOf(gameRow.ownerDocument.activeElement as HTMLElement) : -1;
 		gameRow.empty();
 		// With no game there the list says so, over the same button.
 		if (games === null || games.systems.length === 0) return;
 		const id = this.menuId;
-		gameRow.createEl('label', { text: 'Game', attr: { for: id } });
-		const select = gameRow.createEl('select', { cls: 'dropdown', attr: { id } });
+		// Two halves, so a long name puts both buttons under it and is not cut by them.
+		const menu = gameRow.createDiv();
+		menu.createEl('label', { text: 'Game', attr: { for: id } });
+		const select = menu.createEl('select', { cls: 'dropdown', attr: { id } });
 		for (const one of games.systems) select.createEl('option', { value: one.id, text: one.name });
 		const known = games.systems.find((one) => game !== null && tieKey(one.id) === tieKey(game));
 		if (known === undefined && game !== null) select.createEl('option', { value: game, text: game });
@@ -465,8 +506,10 @@ export class CompendiumEditor implements PageHost {
 			this.host.changed();
 			void this.refresh();
 		});
-		drawButton(gameRow, TEXT.newGame, () => this.newGame());
-		if (had !== null) gameRow.querySelector<HTMLElement>(had)?.focus();
+		const buttons = gameRow.createDiv();
+		drawButton(buttons, TEXT.newGame, () => this.newGame());
+		drawButton(buttons, TEXT.importFile, () => this.startImport());
+		gameRow.querySelectorAll<HTMLElement>('select, button')[had]?.focus();
 	}
 
 	/** Go to a game, or stay where it is the one that is open or none is named. */

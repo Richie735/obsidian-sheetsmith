@@ -111,8 +111,10 @@ book, not about the book.
 
 The settings hold `ownBooks` (`emberfall/my-table`) and, from landing 2, `ownGames` (`emberfall`),
 compared as ids are today. **A lost mark costs a press and an answer, and never a wrong write.** For
-run 3: an
-importer that writes a book whose id is marked must ask first or clear the mark.
+run 3: an importer that writes a book whose id is marked must ask first or clear the mark. **It does
+one or the other:** it asks before it updates a marked book, and it clears an old mark when it makes a
+new book of that id. It never writes over a book that no import made
+(`docs/features/compendium-import.md`, **O2**, **O3**).
 
 **Rejected:** a `homebrew` folder *as the mark*. Run 1 lets files sit anywhere, so a hand-written
 `core-rules.json` would have to be moved to be edited, and a friend's book dropped into that folder

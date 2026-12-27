@@ -35,6 +35,7 @@ export interface ListHost extends Pick<PageHost, 'drafts' | 'own' | 'addKind'> {
 	/** A new entry of a kind, by the name searched for where nothing had it. */
 	write: (kind: string, name: string) => void;
 	newGame: () => void;
+	startImport: () => void;
 	settings: ListSettings;
 	/** What is beside the list, which its row says. */
 	shown: () => Shown;
@@ -127,6 +128,7 @@ export class EntryList {
 		if (first) {
 			const buttons = into.createDiv('sheetsmith-compendium-editor-buttons');
 			drawButton(buttons, TEXT.newGame, () => this.host.newGame(), 'mod-cta').dataset.key = 'new-game';
+			drawButton(buttons, TEXT.importFile, () => this.host.startImport()).dataset.key = 'import';
 		}
 		if (opened !== null) this.drawGame(opened);
 		this.unsaved = into.createDiv('sheetsmith-compendium-editor-unsaved');
@@ -172,6 +174,11 @@ export class EntryList {
 	focus(shown: Shown): void {
 		const key = keyOf(shown);
 		if (!this.find(key) && !this.find(`unsaved ${key}`)) (this.search ?? this.into.querySelector<HTMLElement>('button'))?.focus();
+	}
+
+	/** Focus the first entry the filters leave, or the search. */
+	focusFirst(): void {
+		(this.rows.querySelector<HTMLElement>('.sheetsmith-compendium-editor-row') ?? this.search)?.focus();
 	}
 
 	private focusedKey(): string | null {
@@ -294,7 +301,7 @@ export class EntryList {
 			const { el, box } = drawEntryCheck(filters, 'sheetsmith-compendium-editor-switch');
 			box.dataset.key = 'replaced';
 			box.checked = settings.replaced;
-			el.createSpan({ text: 'Show replaced entries' });
+			el.createSpan({ text: TEXT.showReplacedEntries });
 			box.addEventListener('change', () => {
 				settings.replaced = box.checked;
 				this.refilter();

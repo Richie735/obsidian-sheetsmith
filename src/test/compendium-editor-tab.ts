@@ -47,6 +47,21 @@ export function enter(control: HTMLTextAreaElement | HTMLSelectElement | HTMLInp
 	control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
 }
 
+/**
+ * Choose a file in an import, as the device's picker hands one over. **Its bytes are
+ * here already**: the browser reads a real one on a clock of its own, which a shot on
+ * virtual time does not wait for.
+ */
+export async function chooseFile({ el }: Pick<EditorTab, 'el'>, text: string, name: string): Promise<void> {
+	const input = el.querySelector<HTMLInputElement>('input[type="file"]');
+	if (input === null) throw new Error('no file input');
+	const bytes = new TextEncoder().encode(text);
+	const file = { name, size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.buffer) };
+	Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+	input.dispatchEvent(new Event('change'));
+	await settled();
+}
+
 /** Press a notice's action, the last one's unless told: **Undo**. */
 export async function undo(notice = Notice.instances.at(-1)): Promise<void> {
 	pressNoticeLink(notice);
