@@ -31,6 +31,51 @@ To come back to a game, select the row named for it above the search, such as **
 
 **Removing a field, or changing what it holds, never touches your entries.** Before you save, the page counts the ones it affects, such as `41 entries hold a Casting time. It stays in their files and is no longer shown.` Add the field again under the same name and the values are back. If its id was spelled differently, select it under **Use a field already in the entries**.
 
+## Import a file
+
+If somebody has already typed up the spells or monsters of your game as a JSON file, the editor can turn it into a book. Finding such a file, and whether you may use it, is up to you. Sheetsmith downloads nothing: it reads the file you choose, on your device, and sends it nowhere.
+
+**What kind of file works.** A `.json` file that is mostly one or more lists of entries, each entry with a name. A file for each entry, or a file that keeps its entries in some other way, is refused with the reason, and nothing is written.
+
+1. Select **Import**, beside **New game**, or run **Import compendium entries from a file** from the command palette. Select **Choose a file**.
+2. Where the file holds several lists, choose one under **List**. Each list becomes a book of its own.
+3. Check the names of the book, the game and the kind. For a new game, type its name.
+4. Look at the example. Each row shows one thing the file says and what will be written of it, and its menu says where that goes: one of the kind's fields, a new field, or **Leave out**. **Next** shows another entry.
+5. Select **Import**, which counts the entries, such as **Import 319 entries**.
+
+The page after it says what was left out and why. In a game of your own the new kind and its fields go into `system.json`. In any other they go into the imported book.
+
+### Change an imported entry
+
+An imported book is not marked as yours, since a newer copy of the file replaces what it holds. Open an entry and select **Make my version**, and your copy goes into a book of your own.
+
+### Update it later
+
+When a newer copy of the file comes out, select the row named for the game, and then **Update from a file** on the book. It uses the same match as last time, and says first how many entries are new, changed and not in the file.
+
+- **What you added to an entry stays**, such as its modifiers. Names, and the fields the import fills, are replaced.
+- **Entries the new file does not have are kept**, unless you turn on the switch above their names, such as **Remove the 2 entries that are not in this file**.
+- **If the book was changed since the last import**, or is marked as yours, it asks first.
+- **Undo**, on the page after it, puts the book back as it was. It lasts until you leave that page.
+- **A field the file has gained** is named and left out. Choose where it goes in its row.
+
+If the new file is laid out differently, the page says so and starts a new book instead. The button beside that, such as **Update Emberfall spells anyway**, updates the old one all the same.
+
+### Import a newer edition
+
+Two editions of the same rules are two books, and an entry in both would show twice. Import the older one first. When you import the newer one into the same kind, **Newer version of** offers the older book. Choose it, and the picker shows the newer of each entry and keeps the older one behind **Show replaced entries**.
+
+- **If the page opens on the older book**, with **Book** on an option such as **Update Emberfall spells**, choose **New book** under **Book** to keep both editions. A newer edition with the same ids and the same layout starts that way.
+- **If the two files give the same entry different ids**, such as `old_ember-lash` and `new_ember-lash`, **Newer version of** is not there, and every shared entry shows twice. Under **Recognized by**, choose the field that holds the name, usually **name**, in both imports. Do this from the first import, because it cannot be changed later.
+
+### Take an import back
+
+Sheetsmith never deletes a file, so the page after an import names what to delete: the book's file, such as `imported/emberfall-spells.json`, or the game's folder where the import made it. If only the match was wrong, delete nothing. Update the book from the same file and correct the rows.
+
+### Send it to a friend
+
+The book alone is enough where the game is not yours. In a game of your own, the kinds and fields are in `system.json`, so send that too, or the whole folder. Without it your friend sees no entries, or entries with fields missing.
+
 ## Write an entry
 
 1. In the compendium editor, choose the game under **Game**, and the kind under **Kind**, such as Spell.

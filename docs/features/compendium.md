@@ -462,6 +462,9 @@ The rules of the format:
 - **A name is trimmed and stays on one line**, because it becomes the record's heading. A
   line break would push the rest of the name into the text, and a blank `###` is no
   heading, so that record would vanish.
+- **A book an import made says so under `import`**, beside `book`: which file it came from and how its
+  fields matched. The reader ignores it. An import can also write `updates`, where the user says that
+  the new book is a newer edition of another (`docs/features/compendium-import.md`).
 - **Undeclared fields are kept and reported.** They stay in the file, which nothing
   in this run writes, and the preview does not show them. The editor for entries keeps
   them too (`docs/features/compendium-entry-editor.md`).

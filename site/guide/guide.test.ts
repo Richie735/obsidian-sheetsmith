@@ -58,6 +58,13 @@ describe("a guide page's steps", () => {
 		);
 	});
 
+	it('name the ways into an import in their own words', () => {
+		const compendium = page('compendium');
+		expect(compendium).toContain(`Select **${TEXT.importFile}**, beside **${TEXT.newGame}**, or run **${TEXT.importCompendium}** from the command palette.`);
+		expect(compendium).toContain(`then **${TEXT.updateFromFile}** on the book`);
+		expect(compendium).toContain(`Open an entry and select **${TEXT.makeMyVersion}**`);
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);

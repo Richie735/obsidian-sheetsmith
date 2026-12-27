@@ -313,13 +313,18 @@ src/
   compendium-kind-home.ts
                    which file a kind, or a field added to one, goes into
   compendium-writer.ts
-                   every write into the compendium folder. It reads the file
-                   it is about to change, by its bytes
+                   every write into the compendium folder: a save, a delete
+                   and an import. It reads the file it is about to change, by
+                   its bytes
   compendium-kind-writer.ts
                    what a change to a game or a kind comes to. It decides, and
                    the writer above reads and writes for it
   compendium-write-outcome.ts
-                   what a request to write comes to, shared by those two
+                   what a request to write comes to, shared by those two and
+                   the next
+  compendium-import-writer.ts
+                   what an import of a file comes to, and which book it may
+                   write over. It decides, as the kind writer does
   compendium-drafts.ts
                    compendium text not saved yet, of an entry, a kind or a
                    game's name, and what was deleted lately, kept on the
@@ -387,7 +392,9 @@ src/
                    below)
     fixtures/      fixture files, as files: a layout and a character
                    note a test reads off disk and a reader copies into a
-                   vault, under the filenames the vault needs
+                   vault, under the filenames the vault needs, and the
+                   invented lists an import is given, which the tests, the
+                   harness and the vault fixture all read
 ```
 
 A new module goes in the folder naming what it *does*, not what it is *for*. A
