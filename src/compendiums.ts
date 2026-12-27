@@ -14,8 +14,8 @@
  * the changed file.
  *
  * It never writes. `compendium-writer.ts` is the one module that does, only when
- * the user saves, deletes or puts back something in the compendium editor
- * (SPEC §3.4).
+ * the user saves, deletes or puts back something in the compendium editor, or
+ * imports a file there (SPEC §3.4).
  */
 
 import { App, normalizePath, TFile } from 'obsidian';

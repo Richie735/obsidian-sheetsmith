@@ -2,12 +2,14 @@
  * The one module that writes a compendium file
  * (`docs/features/compendium-entry-editor.md`, **Writing one thing**, SPEC §3.4).
  *
- * It writes only when asked to save, delete or put back one thing, and only in a
- * book marked as the user's own, or in the `system.json` of a game that is. It
- * creates a book's file, a game's, and the folders they sit in, and deletes,
- * renames and moves nothing. What an entry's change comes to is decided here, and
- * a kind's or a game's in `compendium-kind-writer.ts`, which asks this for every
- * read and write (`compendium-write-outcome.ts`).
+ * It writes when asked to save, delete or put back one thing, and only in a book
+ * marked as the user's own, or in the `system.json` of a game that is. And it
+ * writes an import (`docs/features/compendium-import.md`): a new book, or one whose
+ * file says an import made it, marked or not. It creates a book's file, a game's,
+ * and the folders they sit in, and deletes, renames and moves nothing. What an
+ * entry's change comes to is decided here, a kind's or a game's in
+ * `compendium-kind-writer.ts` and an import's in `compendium-import-writer.ts`,
+ * which ask this for every read and write (`compendium-write-outcome.ts`).
  *
  * **Every write is made on the file as it is now.** The bytes are read and
  * decoded first, since `vault.process` hands over text that has already lost what
@@ -23,6 +25,7 @@
 
 import { App, normalizePath, TFile, TFolder } from 'obsidian';
 import type { Compendiums, OpenSystem } from './compendiums';
+import { ImportWriter } from './compendium-import-writer';
 import { KindWriter } from './compendium-kind-writer';
 import { HOMEBREW_FOLDER, OwnBooks } from './compendium-own';
 import {
@@ -42,8 +45,9 @@ import {
 	Refused,
 	refused,
 	Target,
+	WriterHands,
 } from './compendium-write-outcome';
-import { CompendiumSystem, entryIndex, filesOf, kindGone, kindIn, leftOut, missingSystem, SYSTEM_FILE, tieKey } from './parse/compendium';
+import { CompendiumSystem, entryIndex, filesOf, kindGone, kindIn, leftOut, missingSystem, SYSTEM_FILE, tieKey, UnreadFile } from './parse/compendium';
 import {
 	addEntry,
 	BookName,
@@ -123,6 +127,8 @@ interface Found {
 export class CompendiumWriter {
 	/** The same for a kind and for a game. */
 	readonly kinds: KindWriter;
+	/** The same for a file somebody else made. */
+	readonly imports: ImportWriter;
 	/** The last file being made. The next waits for it, since both may be of one new book, which one of them marks. */
 	private making: Promise<unknown> = Promise.resolve();
 
@@ -131,14 +137,18 @@ export class CompendiumWriter {
 		private readonly compendiums: Compendiums,
 		private readonly own: OwnBooks,
 	) {
-		this.kinds = new KindWriter(app, compendiums, {
+		const hands: WriterHands = {
 			inFile: (target, decide, current) => this.inFile(target, decide, current),
 			read: (folder, inside, open) => this.read(folder, inside, open),
 			create: (system, made) => this.create(system, made),
+			replace: (file, from, to) => this.replace(file, from, to, () => null),
 			againAt: (folder, at) => this.againAt(folder, at),
-			newBook: (opened, name) => this.newBook(opened, name),
-			newFile: (folder, book) => this.newFile(folder, book),
-		});
+			newBook: (opened, name, id) => this.newBook(opened, name, id),
+			booksIn: (folder) => this.booksIn(folder),
+			newFile: (folder, book, home) => this.newFile(folder, book, home),
+		};
+		this.kinds = new KindWriter(app, compendiums, hands);
+		this.imports = new ImportWriter(compendiums, own, this.kinds, hands);
 	}
 
 	/** Why this file cannot be written, or null where it can or is not there. `of` is what the change is to. */
@@ -153,14 +163,27 @@ export class CompendiumWriter {
 	 * file of the game is named for, in any folder and any case. A file that cannot
 	 * be read holds a book too, and one the editor made is named for its id, or
 	 * its text says it. Fixed later, it would share the id, and the two would be one
-	 * book.
+	 * book. `id` is what it would have, unless that is what its name gives.
 	 */
-	newBook({ folder, system }: OpenSystem, name: string): BookName {
+	newBook({ folder, system }: Parameters<WriterHands['newBook']>[0], name: string, id = idFromName(name, 'book')): BookName {
 		const named = this.app.vault
 			.getFiles()
 			.filter(({ path }) => path.startsWith(`${folder}/`) && path.toLowerCase().endsWith('.json'))
 			.map(({ path }) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length));
-		return { id: freeId(idFromName(name, 'book'), [...system.books.map(({ id }) => id), ...named], system.unread), name };
+		return { id: freeId(id, [...system.books.map(({ id }) => id), ...named], system.unread), name };
+	}
+
+	private async booksIn(folder: string): Promise<Pick<CompendiumSystem, 'books' | 'unread'>> {
+		const books: BookName[] = [];
+		const unread: UnreadFile[] = [];
+		for (const { path } of this.app.vault.getFiles()) {
+			if (!path.startsWith(`${folder}/`) || !path.toLowerCase().endsWith('.json')) continue;
+			const file = path.slice(folder.length + 1);
+			const read = await this.read(folder, file, openBook);
+			if (read?.open.ok === true) books.push({ id: read.open.book, name: read.open.book });
+			else if (read !== null) unread.push({ file, text: read.from });
+		}
+		return { books, unread };
 	}
 
 	/**
@@ -315,12 +338,17 @@ export class CompendiumWriter {
 	 * is never one it will not write, and taken back where there is no file after all,
 	 * or one of that id received later would be written without a question. `may` is
 	 * asked again just before, and where it says no nothing is made and this is false.
+	 *
+	 * `unmarks` goes the other way round for the same reason: an import's book is not
+	 * the user's, whatever once had its id, and the mark is back where nothing is made.
 	 */
-	private create(system: string, { path, text, marks }: NewFile, may: () => boolean = () => true): Promise<boolean> {
+	private create(system: string, { path, text, marks, unmarks }: NewFile, may: () => boolean = () => true): Promise<boolean> {
 		const { own } = this;
 		const make = async (): Promise<boolean> => {
+			const stale = unmarks !== undefined && own.has(system, unmarks.id);
 			const known = marks === undefined || (marks === 'game' ? own.hasGame(system) : own.has(system, marks.id));
 			try {
+				if (stale) await own.takeBack(system, unmarks.id);
 				if (!known) await (marks === 'game' ? own.markGame(system) : own.mark(system, marks.id));
 				if (!may()) return false;
 				await this.makeFolder(path.slice(0, path.lastIndexOf('/')));
@@ -329,6 +357,7 @@ export class CompendiumWriter {
 				return true;
 			} catch (error) {
 				if (!known) await (marks === 'game' ? own.takeBackGame(system) : own.takeBack(system, marks.id));
+				if (stale) await own.mark(system, unmarks.id);
 				throw error;
 			}
 		};
@@ -472,13 +501,13 @@ export class CompendiumWriter {
 		return { path: `${folder}/${inside}`, inside };
 	}
 
-	/** A free path for a new book, in the game's homebrew folder whatever its case. */
-	private newFile(folder: string, { id }: BookName): string {
+	/** A free path for a new book, in the game's folder of that name whatever its case. */
+	private newFile(folder: string, { id }: BookName, homeName = HOMEBREW_FOLDER): string {
 		// By the folders and not by the files in them, since an empty one is there too.
 		const home = this.app.vault
 			.getFolderByPath(folder)
-			?.children.find((one) => one instanceof TFolder && one.name.toLowerCase() === HOMEBREW_FOLDER)?.name;
-		const at = (name: string): string => `${home ?? HOMEBREW_FOLDER}/${name}.json`;
+			?.children.find((one) => one instanceof TFolder && one.name.toLowerCase() === homeName)?.name;
+		const at = (name: string): string => `${home ?? homeName}/${name}.json`;
 		let name = id;
 		for (let n = 2; this.taken(`${folder}/${at(name)}`); n++) name = `${id}-${n}`;
 		return at(name);

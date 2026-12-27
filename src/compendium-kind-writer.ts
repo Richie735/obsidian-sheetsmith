@@ -243,8 +243,8 @@ export class KindWriter {
 		return { ok: true, name: own, path, there: there !== undefined };
 	}
 
-	/** Make a game: its folder and its `system.json`, marked as the user's. `reserve` hears its id first. */
-	async create(name: string, reserve: (id: string) => void): Promise<SavedGame | Refused | Failed> {
+	/** Make a game: its folder and its `system.json`, marked as the user's, with `kinds` in it. `reserve` hears its id first. */
+	async create(name: string, reserve: (id: string) => void, kinds: readonly JsonObject[] = []): Promise<SavedGame | Refused | Failed> {
 		const inside = (path: string): string => path.slice(this.compendiums.folder.length + 1);
 		let file = SYSTEM_FILE;
 		try {
@@ -255,7 +255,7 @@ export class KindWriter {
 			const path = `${at.path}/${SYSTEM_FILE}`;
 			file = inside(path);
 			reserve(id);
-			await this.hands.create(id, { path, text: newSystemText({ id, name }), marks: 'game' });
+			await this.hands.create(id, { path, text: newSystemText({ id, name }, kinds), marks: 'game' });
 			return { state: 'saved', id, file, entry: { id, name } };
 		} catch (error) {
 			return couldNotWrite(file, error);

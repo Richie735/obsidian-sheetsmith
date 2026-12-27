@@ -89,6 +89,9 @@ export function notMarkedSentence(name: string): string {
 /** The folder new homebrew goes into, and the name that says a book may be the user's. */
 export const HOMEBREW_FOLDER = 'homebrew';
 
+/** The folder an import's books go into. None of them looks like the user's own there, since a second import replaces what it holds. */
+export const IMPORTED_FOLDER = 'imported';
+
 /** What a new book is called until the user names it. Everything unsaved under one name goes into one book. */
 export const HOMEBREW_BOOK = 'Homebrew';
 

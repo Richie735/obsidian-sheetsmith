@@ -129,6 +129,10 @@ export const TEXT = {
 	 */
 	thisGameIsMine: 'This game is mine',
 	newGame: 'New game',
+	/** The import's main button (`docs/features/compendium-import.md`), which the writer names. */
+	importFile: 'Import',
+	/** Its menu for a book that updates another, and what the writer and the page say of it. */
+	newerVersionOf: 'Newer version of',
 	addKind: 'Add kind',
 	editCompendium: 'Edit compendium',
 	editThisKind: 'Edit this kind',
