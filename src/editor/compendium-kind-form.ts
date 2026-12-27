@@ -14,7 +14,7 @@
 import { KindDraft, newTag } from '../compendium-drafts';
 import { KindHome, sameHome } from '../compendium-kind-home';
 import { notMarkedSentence } from '../compendium-own';
-import { TEXT } from '../en';
+import { FIELD_TYPE_LABELS, TEXT } from '../en';
 import { KIND_FIELD_TYPES, nameOnOneLine, placesOf, SYSTEM_FILE, tieKey } from '../parse/compendium';
 import { AddedField, declares, FieldParts, heldFields, HeldField, undeclaredFields } from '../parse/compendium-typed-kind';
 import { KindField, KindFieldType } from '../types';
@@ -30,15 +30,6 @@ import { KindSession, KindStanding, KindView } from './compendium-kind-session';
 import { drawMenu } from './compendium-modifier-form';
 import { drawNameBox } from './compendium-name-box';
 import { askGameMine, askMine, drawButton, drawDelete, Page, PageHost, Shown } from './compendium-page';
-
-/** The five types, as a menu names them. */
-const TYPES: Readonly<Record<KindFieldType, string>> = {
-	text: 'Text',
-	number: 'Number',
-	toggle: TEXT.yesOrNo,
-	list: 'List',
-	prose: 'Long text',
-};
 
 /** One field as the form has it: held by the chosen file, being added, or another file's. */
 type Row =
@@ -304,7 +295,7 @@ export class KindForm implements Page, KindView {
 	private drawOther(field: KindField, from: string): void {
 		const row = this.fields.createDiv({ cls: 'sheetsmith-compendium-editor-kind-field', attr: { role: 'group', 'aria-label': field.name } });
 		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: field.name });
-		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `${TYPES[field.type]}${field.filter ? ' · Offered as a filter' : ''}` });
+		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `${FIELD_TYPE_LABELS[field.type]}${field.filter ? ' · Offered as a filter' : ''}` });
 		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: this.comesFrom(from) });
 	}
 
@@ -357,7 +348,7 @@ export class KindForm implements Page, KindView {
 		else if (row.field.id !== undefined) name.under('sheetsmith-compendium-editor-about').createDiv({ text: `Takes the values entries hold in ${row.field.id}.` });
 
 		const holds = new FormField(parts, 'Holds', `kind-${key}-type`);
-		drawMenu(holds, KIND_FIELD_TYPES.map((one) => [one, TYPES[one]] as const), now().type, (chosen) => type({ type: chosen as KindFieldType }));
+		drawMenu(holds, KIND_FIELD_TYPES.map((one) => [one, FIELD_TYPE_LABELS[one]] as const), now().type, (chosen) => type({ type: chosen as KindFieldType }));
 
 		const foot = el.createDiv('sheetsmith-compendium-editor-modifier-foot');
 		const { el: label, box: filter } = drawEntryCheck(foot, 'sheetsmith-compendium-editor-switch');
@@ -422,7 +413,7 @@ export class KindForm implements Page, KindView {
 			const row = list.createEl('li');
 			const text = row.createDiv('sheetsmith-compendium-editor-row-text');
 			text.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: id });
-			text.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `${TYPES[type]}, in ${count === 1 ? '1 entry' : `${count} entries`}` });
+			text.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `${FIELD_TYPE_LABELS[type]}, in ${count === 1 ? '1 entry' : `${count} entries`}` });
 			const words = id.replace(/[-_]+/g, ' ').trim();
 			const use = drawButton(row, 'Use it', () => this.add({ id, name: `${words.charAt(0).toUpperCase()}${words.slice(1)}`, type, filter: false }));
 			use.setAttribute('aria-label', `Use it, ${id}`);

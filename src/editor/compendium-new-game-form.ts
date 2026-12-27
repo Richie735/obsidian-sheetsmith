@@ -13,7 +13,7 @@ import { FormField } from './compendium-form-field';
 import { FormFrame } from './compendium-form-frame';
 import { discardTyped } from './compendium-form-requests';
 import type { FormView } from './compendium-form-session';
-import { drawGameName } from './compendium-game-name';
+import { drawGameName, folderIsThere } from './compendium-game-name';
 import { GameSession } from './compendium-game-session';
 import type { Page, PageHost, Shown } from './compendium-page';
 
@@ -91,7 +91,7 @@ export class NewGameForm implements Page, FormView {
 				: !folder.ok
 					? folder.said
 					: folder.there
-						? `The folder "${folder.name}" is already there. Its files become this game's.`
+						? folderIsThere(folder.name)
 						: `Will be saved in ${folder.name}/${SYSTEM_FILE}`,
 		);
 	}

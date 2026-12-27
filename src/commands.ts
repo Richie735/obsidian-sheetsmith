@@ -58,6 +58,12 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		callback: () => void openCompendiumEditor(plugin),
 	});
 
+	plugin.addCommand({
+		id: 'import-compendium-entries',
+		name: TEXT.importCompendium,
+		callback: () => void openCompendiumEditor(plugin, { game: null, import: true }),
+	});
+
 	// As well as the view's own Mod+S, so the chord can be rebound.
 	plugin.addCommand({
 		id: 'save-in-compendium-editor',

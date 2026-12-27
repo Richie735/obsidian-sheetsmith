@@ -11,6 +11,7 @@ import { EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../src/test/compend
 import { EditorTab, openEditorTab } from '../src/test/compendium-editor-tab';
 import { settled } from '../src/test/emberfall-vault';
 import { STRAY_TEXT } from '../src/test/entry-text-forms';
+import { COMPENDIUM_IMPORT_STATES, importSpells, isImportState, mustShow, showImport, withoutGame } from './compendium-import-states';
 
 /**
  * `entry` (an entry of the user's book, with what the original says), `list` (the
@@ -20,11 +21,12 @@ import { STRAY_TEXT } from '../src/test/entry-text-forms';
  * name, a text and a list, and the way back to a sheet), `conflict` and `gone`
  * (the file changed under typed text), `refused` (a save that could not go in),
  * `empty` (no game), `focused` (Save, with the keyboard on it), `game` (the user's
- * own, with its name and kinds), `new` (an entry in a book not made yet), `kind`
+ * own, with its name, its kinds and a book that was imported), `new` (an entry in a book not made yet), `kind`
  * (one of somebody else's game that the user's book adds to, with a field removed),
  * `kind-add` (the same kind with a first field being added, which may still go into
  * another book, or into the game once it is marked), `kind-mine` (one of the user's
- * own game, with a type changed and a field added) and `new-game`.
+ * own game, with a type changed and a field added), `new-game`, and those of an import
+ * (`compendium-import-states.ts`).
  */
 export const COMPENDIUM_EDITOR_STATES = [
 	'entry',
@@ -46,6 +48,7 @@ export const COMPENDIUM_EDITOR_STATES = [
 	'kind-add',
 	'kind-mine',
 	'new-game',
+	...COMPENDIUM_IMPORT_STATES,
 ] as const;
 export type CompendiumEditorState = (typeof COMPENDIUM_EDITOR_STATES)[number];
 
@@ -124,11 +127,15 @@ async function change(tab: EditorTab, path: string, edit: (text: string) => stri
 export async function renderCompendiumEditorPane(into: HTMLElement, state: CompendiumEditorState): Promise<void> {
 	const tab = await openEditorTab({
 		into,
-		files: state === 'empty' ? null : filesOf(state),
+		files: state === 'empty' || withoutGame(state) ? null : filesOf(state),
 		own: state === 'read-homebrew' ? [] : ['emberfall/my-table'],
 		games: state === 'game' || state === 'kind-mine' ? ['emberfall'] : [],
 	});
 	const { app } = tab;
+	if (isImportState(state)) {
+		await showImport(tab, state);
+		return;
+	}
 	switch (state) {
 		case 'entry':
 		case 'list': {
@@ -192,10 +199,12 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			tab.button('Save').focus();
 			break;
 		case 'game':
+			await importSpells(tab);
 			await tab.open({ entry: 'my-table/salt-oath' });
 			await tab.press('Delete');
 			await tab.press(`${EMBERFALL_SYSTEM.system.name}: kinds and books`);
 			for (const notice of Array.from(document.querySelectorAll('.notice'))) notice.remove();
+			mustShow('From emberfall-spells.json');
 			break;
 		case 'new':
 			tab.plugin.settings.ownBooks = [];

@@ -917,7 +917,15 @@ async function ensureCompendiumEditor(): Promise<HTMLElement> {
 	const pane = createDiv('harness-editor');
 	compendiumEditorPane = pane;
 	draw();
-	await renderCompendiumEditorPane(pane, state);
+	// What a shot waits for, and fails on (`shot.mjs`, `staged`).
+	const { dataset } = document.documentElement;
+	try {
+		await renderCompendiumEditorPane(pane, state);
+		dataset.staged = '';
+	} catch (error) {
+		dataset.unstaged = `${state}: ${error instanceof Error ? error.message : String(error)}`;
+		throw error;
+	}
 	return pane;
 }
 

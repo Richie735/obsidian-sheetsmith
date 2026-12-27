@@ -13,6 +13,7 @@ import type { JsonObject } from '../parse/compendium-edit';
 import { modifierSays } from '../parse/compendium-typed';
 import { EntryValue } from '../types';
 import { ConfirmModal } from '../ui/confirm-modal';
+import type { ImportStart } from './compendium-import-session';
 
 /** The parts of the plugin the editor works through. */
 export interface EditorServices {
@@ -31,6 +32,8 @@ export type Shown =
 	| { page: 'game' }
 	| { page: 'entry'; tie: string }
 	| { page: 'kind'; id: string }
+	/** A file being imported, which the tab holds while it is open. */
+	| { page: 'import' }
 	/** Something with no place in a file yet, by its draft's tag. */
 	| { page: 'draft'; tag: string };
 
@@ -59,8 +62,14 @@ export interface PageHost extends EditorServices {
 	 * notice's Undo, which has to be offered again if it is refused.
 	 */
 	putBack: (gone: Deleted, undoing?: boolean) => void;
-	/** What stays at the top of the page while it scrolls, just drawn. */
-	sticks: (row: HTMLElement) => void;
+	/** Import a file: what was begun already, or something else from its start. */
+	startImport: (start?: ImportStart) => void;
+	/** Give up what is being imported. */
+	dropImport: () => void;
+	/** Show the list, on the entries of one kind in one book of a game. */
+	showEntries: (game: string, kind: string, book: string) => void;
+	/** What stays at the top of the page while it scrolls, just drawn, or nothing. */
+	sticks: (row: HTMLElement | null) => void;
 	/** Say something once to a screen reader. */
 	say: (sentence: string) => void;
 }
