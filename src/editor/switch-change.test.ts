@@ -34,20 +34,21 @@ function changed(edit: (fields: Field[], active: Field) => void): Layout {
 	});
 }
 
-/** Armor class with the switch on, off and never set: a number, or why it is an error. */
-function armor(layout: Layout, when: string): unknown[] {
-	return (['yes', 'no', null] as const).map((active) => {
-		const sheet = sheetOf(layout, picked(active, when));
-		return sheet.why('armor_class') ?? sheet.value('armor_class');
-	});
+/** Armor class with the switch on, off and never set, and whether each is marked. */
+function armor(layout: Layout, when: string): { shown: unknown[]; marked: boolean[] } {
+	const sheets = (['yes', 'no', null] as const).map((active) => sheetOf(layout, picked(active, when)));
+	return {
+		shown: sheets.map((sheet) => sheet.why('armor_class') ?? sheet.value('armor_class')),
+		marked: sheets.map(
+			(sheet) => (sheet.context.modifiers.breakdown('armor_class').stopped ?? []).length > 0,
+		),
+	};
 }
 
-const UNKNOWN = 'Row "Lantern ward": unknown name "Active".';
-
 describe('what each change does to a record already picked', () => {
-	it.each<[string, (fields: Field[], active: Field) => void, unknown[]]>([
-		['none', () => undefined, [12, 10, 10]],
-		['unticking', (_fields, active) => delete active.whileOn, [12, 10, 10]],
+	const CHANGES: [string, (fields: Field[], active: Field) => void, unknown[], boolean][] = [
+		['none', () => undefined, [12, 10, 10], false],
+		['unticking', (_fields, active) => delete active.whileOn, [12, 10, 10], false],
 		[
 			'ticking another field',
 			(fields, active) => {
@@ -55,35 +56,32 @@ describe('what each change does to a record already picked', () => {
 				fields.push({ key: 'Raised', type: 'toggle', whileOn: true });
 			},
 			[12, 10, 10],
+			false,
 		],
-		['renaming it', (_fields, active) => (active.key = 'Raised'), [UNKNOWN, UNKNOWN, UNKNOWN]],
-		[
-			'removing it',
-			(fields, active) => fields.splice(fields.indexOf(active), 1),
-			[UNKNOWN, UNKNOWN, UNKNOWN],
-		],
-		['making it text', (_fields, active) => delete active.type, [UNKNOWN, UNKNOWN, UNKNOWN]],
-		[
-			'making it computed, with no formula yet',
-			(_fields, active) => (active.type = 'computed'),
-			[UNKNOWN, UNKNOWN, UNKNOWN],
-		],
+		['a rename that leaves the condition behind', (_fields, active) => (active.key = 'Raised'), [10, 10, 10], true],
+		['removing it', (fields, active) => fields.splice(fields.indexOf(active), 1), [10, 10, 10], true],
+		['making it text', (_fields, active) => delete active.type, [10, 10, 10], true],
+		['making it computed, with no formula yet', (_fields, active) => (active.type = 'computed'), [10, 10, 10], true],
 		[
 			'making it computed, with a formula that is true',
 			(_fields, active) => Object.assign(active, { type: 'computed', formula: '1 == 1' }),
 			[12, 12, 12],
+			false,
 		],
 		[
 			'making it computed, with a formula that is false',
 			(_fields, active) => Object.assign(active, { type: 'computed', formula: '1 == 2' }),
 			[10, 10, 10],
+			false,
 		],
-		['making it a number', (_fields, active) => (active.type = 'number'), [12, 10, 10]],
-		['making it a modifier', (_fields, active) => (active.type = 'modifier'), [12, 10, 10]],
-		['making it a level', (_fields, active) => (active.type = 'level'), [10, 10, 10]],
-	])('%s', (_name, edit, expected) => {
+		['making it a number', (_fields, active) => (active.type = 'number'), [12, 10, 10], false],
+		['making it a modifier', (_fields, active) => (active.type = 'modifier'), [12, 10, 10], false],
+		['making it a level', (_fields, active) => (active.type = 'level'), [10, 10, 10], false],
+	];
+
+	it.each(CHANGES)('%s', (_name, edit, shown, marked) => {
 		for (const when of ['Active', 'Active && (Level > 0)']) {
-			expect(armor(changed(edit), when), when).toEqual(expected);
+			expect(armor(changed(edit), when), when).toEqual({ shown, marked: [marked, marked, marked] });
 		}
 	});
 });

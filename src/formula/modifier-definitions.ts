@@ -196,7 +196,7 @@ export type Enrolment =
 	 */
 	| ({ kind: 'unfinished'; fields: PartFields } & PartSource)
 	/**
-	 * The condition, or the amount of an active row, would not resolve. The
+	 * The condition, or the amount of an active row, waits on something. The
 	 * reason is a sentence, already lowercased for `inRowMessage` to prefix.
 	 *
 	 * `condition` says which: true where the condition is what failed, which is
@@ -223,6 +223,18 @@ export type Enrolment =
 	 * slot, because a note moves no number (`docs/features/modifier-notes.md` E).
 	 */
 	| ({ kind: 'noted'; fields: PartFields; conditional: boolean } & PartSource)
+	/**
+	 * The condition is at fault, so it changes nothing and **refuses nothing**
+	 * (`docs/features/field-change-conditions.md`): the value is worked out as if
+	 * it were not there, and lists it with this reason.
+	 */
+	| ({
+			kind: 'stopped';
+			fields: PartFields;
+			reason: string;
+			/** What it would come to, where that resolves. For its line only. */
+			amount: number | boolean | null;
+	  } & PartSource)
 	/** The condition is false on this row, so it changes nothing. */
 	| ({
 			kind: 'inactive';
@@ -357,7 +369,7 @@ export function resolveEnrolments(
 			settle(
 				{ definition: null, change: null, typed: parsed.effect },
 				fields,
-				verdictOf(fields.when, scope, calls),
+				verdictOf(fields.when, row, scope, calls),
 				scope,
 				calls,
 			),
@@ -377,7 +389,7 @@ export function resolveEnrolments(
 	 * identical verdicts.
 	 */
 	const when = (definition.when ?? '').trim();
-	const verdict = verdictOf(when === '' ? null : when, scope, calls);
+	const verdict = verdictOf(when === '' ? null : when, row, scope, calls);
 	/*
 	 * **Never zero, whatever the layout says.** `parseModifierDefinitions`
 	 * normalises an empty `changes` list to one blank change precisely so this
@@ -420,6 +432,32 @@ export function typedNoteTarget(part: string): string | null {
 	if ((parsed.effect.note ?? '').trim() === '') return null;
 	const target = parsed.effect.target.trim();
 	return target === '' ? null : target;
+}
+
+/**
+ * A part's condition and the targets it governs, read from the text alone, or no
+ * condition where it carries none or names nothing the layout declares.
+ *
+ * Here for `typedNoteTarget`'s reason: the sheet's walk bound asks which values a
+ * modifier stopped by its condition could be listed at.
+ */
+export function partCondition(
+	definitions: DefinitionTable,
+	part: string,
+): { when: string | null; targets: readonly string[] } {
+	const parsed = parseModifierPart(part);
+	const [when, targets] =
+		parsed.kind === 'named'
+			? [
+					definitions.get(parsed.name)?.when,
+					(definitions.get(parsed.name)?.changes ?? []).map((change) => change.target),
+				]
+			: [parsed.effect.when, [parsed.effect.target]];
+	const asked = (when ?? '').trim();
+	return {
+		when: asked === '' ? null : asked,
+		targets: targets.map((target) => target.trim()).filter((target) => target !== ''),
+	};
 }
 
 /**
@@ -474,10 +512,11 @@ type Verdict = { kind: 'always' } | ConditionReading;
  */
 function verdictOf(
 	when: string | null,
+	row: RowValues,
 	scope: Scope,
 	calls: FunctionEnv,
 ): Verdict {
-	return when === null ? { kind: 'always' } : readCondition(when, scope, calls);
+	return when === null ? { kind: 'always' } : readCondition(when, row, scope, calls);
 }
 
 /** One change, against a condition somebody else has already read. */
@@ -497,18 +536,25 @@ function settle(
 			condition: true,
 		};
 	}
-	if (verdict.kind === 'off') {
-		// Read tolerantly: an inactive row contributes nothing, so an amount it
-		// cannot resolve must not be able to refuse its target's slot.
-		const amount = read(fields.amount, scope, calls);
+	if (verdict.kind === 'off' || verdict.kind === 'fault') {
+		// Read tolerantly: neither contributes, so an amount that cannot be
+		// resolved must not be able to refuse its target's slot.
+		const worked = fields.option === null ? read(fields.amount, scope, calls) : null;
+		const amount = worked !== null && 'value' in worked ? worked.value : null;
+		if (verdict.kind === 'fault') {
+			return {
+				kind: 'stopped',
+				...source,
+				fields,
+				reason: verdict.reason,
+				amount: typeof amount === 'string' ? null : amount,
+			};
+		}
 		return {
 			kind: 'inactive',
 			...source,
 			fields,
-			amount:
-				'value' in amount && typeof amount.value === 'number'
-					? amount.value
-					: null,
+			amount: typeof amount === 'number' ? amount : null,
 		};
 	}
 

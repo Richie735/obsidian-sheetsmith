@@ -355,8 +355,9 @@ function nowhereToLand(
 /**
  * Why a change cannot be worked out on this record, or null where it can.
  *
- * **A change that will not evaluate turns its target into an error**, so it is
- * the one kind left out rather than written (**Q7**). The condition and the
+ * **A change that will not evaluate turns its target into an error, or could
+ * never apply because its condition is at fault**, so it is the one kind left out
+ * rather than written (**Q7**). The condition and the
  * amount are each tried on their own, on a record whose switch is on: a
  * condition joined to one that is off is never read past it. `sheet` holds the
  * record without the change, whose amount may count the list it joins.

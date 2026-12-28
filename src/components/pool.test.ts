@@ -2663,6 +2663,13 @@ describe('the door onto a ceiling a modifier moved', () => {
 		expect(doorOf(el)).toHaveLength(1);
 	});
 
+	it('leaves a ceiling unmarked where its one modifier was already met, and lists it', () => {
+		const { el } = sheetOf(derived, 'hp.max >= 3');
+		expect(parts(el).max?.textContent).toBe('10');
+		expect(el.querySelector('.sheetsmith-pool-max-modified')).toBeNull();
+		expect(doorOf(el)).toHaveLength(1);
+	});
+
 	it('draws one info door named for the pool, described by a twin holding the breakdown', () => {
 		const { el, modifiers } = sheetOf(derived);
 		const doors = doorOf(el);

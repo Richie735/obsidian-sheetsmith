@@ -11,7 +11,8 @@
  */
 
 import { RowValues } from '../types';
-import { NO_ROWS, RowLookup } from './rows';
+import type { Declarations } from './declared';
+import { NO_ROWS, RowLookup, RowSetResult } from './rows';
 
 export type Value = number | boolean | string;
 
@@ -228,6 +229,17 @@ export interface FunctionEnv {
 	 */
 	selfGuard?: Set<string>;
 	/**
+	 * True where this expression is a modifier's own condition, so an error says
+	 * what in its text it stopped at (`Stop`). Only `condition.ts` sets it.
+	 */
+	condition?: true;
+	/**
+	 * What the sheet and its layout declare, for `condition.ts` to tell a name
+	 * nothing has from one the character has not filled in (`declared.ts`).
+	 * Absent where there is no sheet, and then nothing is known to be missing.
+	 */
+	declares?: Declarations;
+	/**
 	 * Never set, and here only so the compiler refuses a `FormulaEnv` passed
 	 * where this is wanted.
 	 *
@@ -251,12 +263,36 @@ interface Runtime {
 	active: Set<string>;
 	self?: { id: string; build: () => readonly RowValues[] };
 	selfGuard: Set<string>;
+	/** Whether the text being evaluated is a condition's own (`Stop`). */
+	own: boolean;
 }
 
+/**
+ * What an expression stopped at, where that is written in a condition's own
+ * text (`docs/features/field-change-conditions.md`, 2).
+ *
+ * The message cannot say it: a value nobody filled in and a misspelled name both
+ * read "Unknown name". **Absent for a failure inside a function's body or inside
+ * another value**, because the condition is right there and something it reads is
+ * not. Whether what it names is at fault is `condition.ts`'s to judge.
+ */
+export type Stop =
+	/** The text does not parse. */
+	| { kind: 'text' }
+	/** A name with no value, and the rows of each aggregate around it, nearest first. */
+	| { kind: 'name'; name: string; around: readonly (readonly RowValues[])[] }
+	/** A call that cannot run: a function nothing defines, or the wrong arguments. */
+	| { kind: 'call'; name: string; known: boolean }
+	/** An aggregate over something with no rows, or over nothing at all. */
+	| { kind: 'rows'; id: string; why: 'missing' | 'none' };
+
 export class FormulaError extends Error {
-	constructor(message: string) {
+	readonly stop: Stop | undefined;
+
+	constructor(message: string, stop?: Stop) {
 		super(message);
 		this.name = 'FormulaError';
+		this.stop = stop;
 	}
 }
 
@@ -582,8 +618,13 @@ export function ownResultProblem(name: string): string {
 	return `Function "${name}" is defined in terms of itself.`;
 }
 
-function refuse(problem: string | null): void {
-	if (problem !== null) throw new FormulaError(problem);
+/** Refuse a call for what `callProblem` says, naming the call where the text is a condition's. */
+function refuseCall(name: string, args: readonly Node[], rt: Runtime): void {
+	const problem = callProblem(name, args, rt.library);
+	if (problem === null) return;
+	const known =
+		name === 'if' || AGGREGATES.has(name) || BUILTINS.has(name) || rt.library.has(name);
+	throw new FormulaError(problem, rt.own ? { kind: 'call', name, known } : undefined);
 }
 
 function callBuiltin(name: string, args: Value[]): Value {
@@ -619,7 +660,8 @@ function callDefined(
 
 	rt.active.add(name);
 	try {
-		return evalNode(definition.body, scope, rt);
+		// The body is not the condition's text, so nothing in it is its fault.
+		return evalNode(definition.body, scope, rt.own ? { ...rt, own: false } : rt);
 	} finally {
 		rt.active.delete(name);
 	}
@@ -637,9 +679,14 @@ function callDefined(
  * sentence: `Row "Dagger": Unknown name "Wieght".` reads as two sentences run
  * into one.
  */
-function inRow(label: string, error: unknown): FormulaError {
+function inRow(label: string, error: unknown, rows: readonly RowValues[]): FormulaError {
 	const said = error instanceof FormulaError ? error.message : String(error);
-	return new FormulaError(inRowMessage(label, said));
+	const stop = error instanceof FormulaError ? error.stop : undefined;
+	return new FormulaError(
+		inRowMessage(label, said),
+		// A name read here may be one that only another row holds.
+		stop?.kind === 'name' ? { ...stop, around: [...stop.around, rows] } : stop,
+	);
 }
 
 /**
@@ -689,9 +736,9 @@ export const SELF_KEYWORD = 'self';
 function readSelf(
 	rt: Runtime,
 	caller: string,
-): { rows: readonly RowValues[] } | { error: string } {
+): RowSetResult {
 	if (rt.self === undefined) {
-		return { error: noSelfProblem(caller) };
+		return { error: noSelfProblem(caller), why: 'missing' };
 	}
 	const { id, build } = rt.self;
 	if (rt.selfGuard.has(id)) {
@@ -737,11 +784,18 @@ function evalAggregate(
 	scope: Scope,
 	rt: Runtime,
 ): Value {
-	refuse(callProblem(name, args, rt.library));
+	refuseCall(name, args, rt);
 	const table = args[0] as Extract<Node, { kind: 'name' }>;
 	const found =
 		table.name === SELF_KEYWORD ? readSelf(rt, name) : rt.rows(table.name, name);
-	if ('error' in found) throw new FormulaError(found.error);
+	if ('error' in found) {
+		throw new FormulaError(
+			found.error,
+			rt.own && found.why !== undefined
+				? { kind: 'rows', id: table.name, why: found.why }
+				: undefined,
+		);
+	}
 
 	// count() has no expression to add up: each row it keeps is worth one.
 	const each = name === 'sum' ? (args[1] as Node) : null;
@@ -785,7 +839,7 @@ function evalAggregate(
 			}
 			total += asNumber(value, `${name}()`);
 		} catch (error) {
-			throw inRow(row.label, error);
+			throw inRow(row.label, error, found.rows);
 		}
 	}
 	// An empty row set is 0, not a failure: an empty inventory weighs nothing,
@@ -808,14 +862,20 @@ function evalNode(node: Node, scope: Scope, rt: Runtime): Value {
 			// A function taking no arguments is a named value, and reads as
 			// one: `prof`, not `prof()`. It answers last, so a component whose
 			// id collides with a function name keeps its own meaning.
-			refuse(valueProblem(node.name, rt.library));
+			const problem = valueProblem(node.name, rt.library);
+			if (problem !== null) {
+				throw new FormulaError(
+					problem,
+					rt.own ? { kind: 'name', name: node.name, around: [] } : undefined,
+				);
+			}
 			return callDefined(rt.library.get(node.name) as FunctionDefinition, [], rt);
 		}
 		case 'call': {
 			// if() is lazy: only the taken branch is evaluated, so a guard
 			// like if(prof > 0, 10 / prof, 0) never divides by zero.
 			if (node.name === 'if') {
-				refuse(callProblem('if', node.args, rt.library));
+				refuseCall('if', node.args, rt);
 				const condition = asBoolean(
 					evalNode(node.args[0] as Node, scope, rt),
 					'if() condition',
@@ -831,7 +891,7 @@ function evalNode(node: Node, scope: Scope, rt: Runtime): Value {
 			const args = node.args.map((arg) => evalNode(arg, scope, rt));
 			// The count before coercion, so calling floor() with nothing says so
 			// rather than complaining about a missing argument's type.
-			refuse(callProblem(node.name, node.args, rt.library));
+			refuseCall(node.name, node.args, rt);
 			// The layout's own functions cannot be named after a builtin, so
 			// which is consulted first decides nothing but the error message.
 			const definition = rt.library.get(node.name);
@@ -1039,6 +1099,7 @@ export function evaluateExpression(
 		// nothing, which is the truth for every expression that never reads
 		// `self` at all.
 		selfGuard: env?.selfGuard ?? new Set(),
+		own: env?.condition === true,
 	});
 	// Nothing downstream may ever render "NaN" or "Infinity" on a card.
 	if (typeof result === 'number' && !Number.isFinite(result)) {

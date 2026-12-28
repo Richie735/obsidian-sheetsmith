@@ -42,12 +42,14 @@ import { formatDerived } from './card-face';
 import { stampFrame } from './compare-part';
 import { wholeMark } from './compare-whole';
 import {
-	ACCOUNT_GLYPH,
+	accountGlyph,
+	stoppedIn,
 	bufferAccountText,
 	bufferOwnDescription,
 	bufferOwnNowSentence,
 	modifierBreakdown,
 	modifiersOnName,
+	movesNumber,
 } from './modifier-breakdown';
 import { samplePart, sampleNumber, sampleSeed } from './sample-values';
 import {
@@ -979,13 +981,11 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		 * moved because of it.
 		 */
 		const maxName = publishedFieldNames(pool, config).get('max');
+		const maxBreakdown = maxName === undefined ? undefined : context.modifiers?.breakdown(maxName);
 		const ceilingPushed =
 			maxName === undefined
 				? null
-				: modifierBreakdown(
-						context.modifiers?.breakdown(maxName),
-						typeof resolvedMax === 'number' ? resolvedMax : null,
-					);
+				: modifierBreakdown(maxBreakdown, typeof resolvedMax === 'number' ? resolvedMax : null);
 		/**
 		 * The sentence a `?` carries in its `title`, where the ceiling did not
 		 * resolve. One spelling for the glyph and the door, so the two cannot
@@ -1040,6 +1040,8 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				? `Max\n${ceilingText}\n\nTemporary\n${bufferText}`
 				: (ceilingText ?? bufferText);
 
+		/** What the door lists as stopped, over both of its parts. */
+		const stopped = stoppedIn(maxBreakdown) + stoppedIn(bufferAccount);
 		/** The door's `.sheetsmith-sr-only` twin, appended with the card's other spoken children. */
 		let doorTwin: HTMLElement | null = null;
 		if (doorText !== null) {
@@ -1062,8 +1064,8 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			card.classList.add('sheetsmith-pool-has-door');
 			const door = card.createEl('button', { cls: 'sheetsmith-pool-modifier-button' });
 			door.type = 'button';
-			setIcon(door, ACCOUNT_GLYPH);
-			door.setAttribute('aria-label', modifiersOnName(config.label));
+			setIcon(door, accountGlyph(stopped));
+			door.setAttribute('aria-label', modifiersOnName(config.label, stopped));
 			/*
 			 * **The twin is the note mark's spelling**: the ceiling span is not
 			 * focusable, so the door is the one control that can carry the account
@@ -1690,7 +1692,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				if (resolvedMax === null) {
 					max.classList.add('sheetsmith-pool-max-unresolved');
 					max.setAttribute('title', unresolvedMax);
-				} else if (ceilingPushed !== null) {
+				} else if (movesNumber(maxBreakdown)) {
 					/*
 					 * **The mark is Pool's own and not `.sheetsmith-modified`.** That
 					 * class carries `cursor: help`, promising a press on the number,
@@ -1826,11 +1828,11 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			tempInput.setAttribute('aria-label', `${config.label} temporary`);
 			if (granted) {
 				/*
-				 * **The ceiling's own mark, the dotted rule, and not the underline**
+				 * **The ceiling's dotted rule, and not the underline**
 				 * (`docs/features/pool-ceiling-modifier-door.md`): the pill's press
 				 * edits, so the underline's `cursor: help` would promise a press it
-				 * does not have. Drawn wherever a grant is listed, beaten or not, as
-				 * a number's mark follows what was pushed rather than how far it moved.
+				 * does not have. Drawn wherever a grant is listed, beaten or not,
+				 * where the ceiling's own needs its number to have moved.
 				 */
 				tempInput.classList.add('sheetsmith-pool-temp-granted');
 			}

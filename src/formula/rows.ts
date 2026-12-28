@@ -44,7 +44,17 @@
 import { RowValues } from '../types';
 
 /** One component's rows, or why there are none to walk. */
-export type RowSetResult = { rows: readonly RowValues[] } | { error: string };
+export type RowSetResult =
+	| { rows: readonly RowValues[] }
+	| {
+			error: string;
+			/**
+			 * Nothing by that name, or something that holds no rows. Absent for a
+			 * walk already in flight, which says nothing about the name
+			 * (`docs/features/field-change-conditions.md`, 2).
+			 */
+			why?: 'missing' | 'none';
+	  };
 
 /**
  * Ask what rows a component holds.
@@ -122,6 +132,7 @@ export function buildRowTable(
 			// the diagnosis.
 			return {
 				error: `There is no table called "${id}" on this sheet. An aggregate names a component by its layout id, which is not the heading shown on its card.`,
+				why: 'missing',
 			};
 		}
 		const build = sources.get(id);
@@ -141,6 +152,7 @@ export function buildRowTable(
 			// so a fifth growing rows meets this sentence there.
 			return {
 				error: `"${id}" holds no rows for ${caller}() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.`,
+				why: 'none',
 			};
 		}
 		if (active.has(id)) {

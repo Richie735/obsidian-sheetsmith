@@ -38,7 +38,7 @@ import {
 	SELF_KEYWORD,
 	valueProblem,
 } from './expression';
-import { MODIFIER_NAMESPACE } from './modifiers';
+import { slottedName } from './modifiers';
 import { RowLookup } from './rows';
 import { TypedEffect } from '../types';
 
@@ -85,7 +85,7 @@ export function faultInAnyBranch(
 		if (walked.some((list) => list.some((row) => Object.hasOwn(row.values, name)))) return null;
 		if (near.has(name)) return null;
 		// Its own total is part of the value too.
-		const value = name.startsWith(`${MODIFIER_NAMESPACE}.`) ? name.slice(MODIFIER_NAMESPACE.length + 1) : name;
+		const value = slottedName(name);
 		if (targets.has(value) && walked.every((list) => list.length > 0)) {
 			return `it reads "${name}", the value it changes`;
 		}

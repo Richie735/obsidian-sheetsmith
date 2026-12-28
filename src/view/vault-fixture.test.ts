@@ -1474,11 +1474,12 @@ describe('the notes the fixture recipe names (docs/features/modifier-notes.md)',
 		expect(card.querySelector('.sheetsmith-modified')).toBeNull();
 	});
 
-	it('lists a note whose condition will not resolve as not applied, and refuses nothing', () => {
+	it('lists a note whose condition is at fault as stopped, and refuses nothing', () => {
 		expect(built.sheet('checks.con_save')).toBe(4);
-		const [note] = noteTexts(built, 'checks.con_save');
-		expect(note?.[2]).toBe('Reroll a failed save');
-		expect(note?.[3]).toEqual(expect.stringContaining('Lucky'));
+		expect(noteTexts(built, 'checks.con_save')).toEqual([]);
+		const [stopped] = built.modifiers.breakdown('checks.con_save').stopped ?? [];
+		expect(stopped).toMatchObject({ note: 'Reroll a failed save', noteOnly: true });
+		expect(stopped?.reason).toContain('Lucky');
 	});
 
 	it('says at the row that a card set cannot show a note yet, and draws nothing there', () => {

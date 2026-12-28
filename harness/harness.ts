@@ -85,6 +85,7 @@ import {
 	SORTED_KEYS,
 	sortedSamples,
 } from './samples';
+import { STOPPED_DEFINITIONS, stoppedSamples } from '../src/test/stopped-samples';
 import { renderJsonPane } from './json-pane';
 import { COMPENDIUM_EDITOR_STATES, renderCompendiumEditorPane } from './compendium-editor-pane';
 import { COMPENDIUM_STATES, renderCompendiumPane } from './compendium-pane';
@@ -104,6 +105,7 @@ type StateName =
 	| 'text-groups'
 	| 'text-fields'
 	| 'notes'
+	| 'stopped'
 	| 'three-parts'
 	| 'long-values'
 	| 'forms'
@@ -192,6 +194,7 @@ function samplesFor(name: StateName): Sample[] {
 	if (name === 'text-groups') return textGroupSamples();
 	if (name === 'text-fields') return textFieldSamples();
 	if (name === 'notes') return notesSamples();
+	if (name === 'stopped') return stoppedSamples();
 	if (name === 'three-parts') return threePartSamples();
 	if (name === 'long-values') return longValueSamples();
 	if (name === 'forms') return formsSamples('active');
@@ -310,6 +313,9 @@ function layoutFor(name: StateName): Layout {
 		const rows = ROSTER_CARD_FORM_ROWS[name as keyof typeof ROSTER_CARD_FORM_ROWS];
 		return enrol(rosterCardDefinitions(rows));
 	}
+	// Every modifier on the stopped sheet reads a field the layout removed, one
+	// of them in a definition's own condition.
+	if (name === 'stopped') return enrol(STOPPED_DEFINITIONS);
 	if (name !== 'notes') return built;
 	return enrol(NOTE_DEFINITIONS);
 }
@@ -1217,6 +1223,7 @@ function applyQuery(): void {
 			wanted === 'text-groups' ||
 			wanted === 'text-fields' ||
 			wanted === 'notes' ||
+			wanted === 'stopped' ||
 			wanted === 'three-parts' ||
 			wanted === 'long-values' ||
 			wanted === 'forms' ||

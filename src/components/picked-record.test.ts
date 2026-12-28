@@ -319,12 +319,14 @@ describe('a modifier the list cannot take whole', () => {
 		},
 	);
 
-	it('leaves out one while on whose condition names nothing, where the switch would break the number', () => {
+	it('leaves out one while on whose condition is at fault, saying which name', () => {
 		const text = 'armor_class += 2 when nowhere >= 3';
-		const { fields, said } = modified(emberfallLayout(), [change(text, 'while on')]);
-		expect(fields).toEqual({});
-		expect(said).toHaveLength(1);
-		expect(said[0]).toContain(`"${text}" cannot be worked out here: `);
+		expect(modified(emberfallLayout(), [change(text, 'while on')])).toMatchObject({
+			fields: {},
+			said: [
+				`"${text}" cannot be worked out here: its condition reads "nowhere", and nothing on this sheet is called that, so it was left out.`,
+			],
+		});
 	});
 
 	it('writes one while on whose condition is a number, which the switch reads as on', () => {

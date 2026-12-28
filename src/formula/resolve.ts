@@ -51,6 +51,7 @@ import {
 	SELF_SLOT,
 } from './modifiers';
 import { NO_ROWS, RowLookup } from './rows';
+import type { Declarations } from './declared';
 import { READ_AS_STORED, StateLookup, stateReaderOf } from './modifier-states';
 
 /**
@@ -72,6 +73,8 @@ export interface FormulaEnv {
 	 * environment with no sheet around it.
 	 */
 	has?: (name: string) => boolean;
+	/** What the sheet and its layout declare, for a modifier's condition (`declared.ts`). */
+	declares?: Declarations;
 	/** The layout's own arithmetic. */
 	library: FunctionLibrary;
 	/** The rows an aggregate may walk, by component id. */
@@ -162,6 +165,7 @@ export function callsFrom(env: FormulaEnv): FunctionEnv {
 		base: env.sheet,
 		rows: env.rows,
 		selfGuard: env.selfGuard,
+		...(env.declares === undefined ? {} : { declares: env.declares }),
 	};
 }
 

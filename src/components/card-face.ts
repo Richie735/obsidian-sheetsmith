@@ -72,6 +72,11 @@ export interface CardFaceDerived {
 export interface CardFaceChoice {
 	/** The option the menu draws at rest: the chosen one, or the stored one where refused. */
 	drawn: (stored: string) => string;
+	/**
+	 * Whether the menu wears the dotted rule: a Sets line is listed, applied or
+	 * refused. Not for a stopped one alone, which chose nothing.
+	 */
+	marked: boolean;
 	/** `Set by a modifier; your own: Medium`, or null where the two agree. */
 	own: (stored: string) => string | null;
 	/** What the live region says after a choice the face does not plainly show, or null. */
@@ -86,6 +91,8 @@ export interface CardFaceChoice {
 export interface CardFaceDoor {
 	/** What a listener hears on the glyph: `Modifiers on Size`. */
 	name: string;
+	/** How many modifiers the account lists as stopped, which picks the glyph. */
+	stopped: number;
 	/** The account the door opens, against what the note now stores. */
 	text: (stored: string) => string;
 	/** The door's description against what the note now stores, or null. */
@@ -358,7 +365,7 @@ function renderDropdown(
 	/** Redraws the select's face; set once the face exists, at the end. */
 	let refreshFace = (): void => {};
 	if (choice !== undefined) {
-		select.classList.add('sheetsmith-card-select-chosen');
+		if (choice.marked) select.classList.add('sheetsmith-card-select-chosen');
 		/*
 		 * **The swap, the pill's rule and not the ring's** (D9). A closed
 		 * `<select>` takes arrow keys in some browsers and changes value without
@@ -907,6 +914,7 @@ export function renderCardFace(
 		door = renderAccountDoor(container, {
 			cls: STATE_DOOR_CLASS,
 			name: cardDoor.name,
+			stopped: cardDoor.stopped,
 			text: () => cardDoor.text(held),
 			description: () => cardDoor.description(held),
 		}).refresh;

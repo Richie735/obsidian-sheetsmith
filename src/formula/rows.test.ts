@@ -28,10 +28,12 @@ describe('buildRowTable', () => {
 		]);
 		expect(table('inventroy', 'sum')).toEqual({
 			error: 'There is no table called "inventroy" on this sheet. An aggregate names a component by its layout id, which is not the heading shown on its card.',
+			why: 'missing',
 		});
 		expect(table('armour_class', 'sum')).toEqual({
 			error:
 				'"armour_class" holds no rows for sum() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
+			why: 'none',
 		});
 	});
 
@@ -40,6 +42,7 @@ describe('buildRowTable', () => {
 		expect(table('armour_class', 'count')).toEqual({
 			error:
 				'"armour_class" holds no rows for count() to read. Only a Table, Record set, Roster or Stat block does, and one showing an error of its own holds none until that is fixed.',
+			why: 'none',
 		});
 	});
 
@@ -274,6 +277,7 @@ describe('buildRowTable', () => {
 	it('finds nothing at all where there is no sheet', () => {
 		expect(NO_ROWS('inventory', 'sum')).toEqual({
 			error: 'There is no table called "inventory" on this sheet. An aggregate names a component by its layout id, which is not the heading shown on its card.',
+			why: 'missing',
 		});
 	});
 });

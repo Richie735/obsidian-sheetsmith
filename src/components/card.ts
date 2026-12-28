@@ -38,6 +38,7 @@ import {
 	choiceOwnNowLine,
 	modifierAccount,
 	modifiersOnName,
+	stoppedIn,
 } from './modifier-breakdown';
 import { DoorPart, doorText } from './state-ring';
 import { sampleNumber, sampleSeed, sampleText } from './sample-values';
@@ -679,11 +680,12 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 			chosen === null
 				? undefined
 				: {
-						name: modifiersOnName(config.label),
+						name: modifiersOnName(config.label, stoppedIn(chosen) + account.stopped),
+						stopped: stoppedIn(chosen) + account.stopped,
 						text: (raw: string) => {
 							const pushed = context.modifiers?.breakdown(config.id);
 							// The arithmetic alone: the notes follow every part, once.
-							const arithmetic = account.arithmetic
+							const arithmetic = account.arithmetic || account.stopped > 0
 								? modifierAccount(pushed === undefined ? undefined : { ...pushed, notes: [] }, stored.value).text
 								: null;
 							const parts: DoorPart[] = [
@@ -721,6 +723,7 @@ export const card: ComponentDefinition<CardConfig, CardData> = {
 								? undefined
 								: {
 										drawn: (raw) => refoldChoice(chosen, raw).drawn,
+										marked: chosen.lines.length > 0 || chosen.error !== null,
 										own: (raw) => choiceOwnDescription(refoldChoice(chosen, raw)),
 										unshown: (raw) => {
 											const now = refoldChoice(chosen, raw);

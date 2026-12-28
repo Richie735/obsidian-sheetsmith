@@ -73,6 +73,7 @@ import {
 	ChoiceShape,
 	GroupReach,
 	ModifierGroup,
+	StoppedModifier,
 } from '../types';
 import { isNoteOnly } from '../parse/modifier-cell';
 import { series } from '../parse/spelled';
@@ -227,13 +228,31 @@ export function stampChoiceHost(host: HTMLElement, name: string, box?: HTMLEleme
 export const ACCOUNT_GLYPH = 'info';
 
 /**
+ * The same door while its account lists a modifier its own condition stopped: a
+ * shape and not a color, because the number beside it is right. **A triangle and
+ * not a second circle**, which differs from `info` only in which way up its stroke
+ * is, and the one the compendium picker already warns with.
+ */
+export const STOPPED_GLYPH = 'alert-triangle';
+
+/** Which of the two a door draws. */
+export function accountGlyph(stopped: number): string {
+	return stopped === 0 ? ACCOUNT_GLYPH : STOPPED_GLYPH;
+}
+
+/**
  * The accessible name of a door onto what modifies a component's number. A glyph
  * button has no words of its own, so this is the whole of what a listener hears
  * on it (`docs/UI.md` §6); one spelling for the Track and Pool doors, so a sheet
  * holding both names them alike.
  */
-export function modifiersOnName(label: string): string {
-	return `Modifiers on ${label}`;
+export function modifiersOnName(label: string, stopped = 0): string {
+	return withCannotApply(`Modifiers on ${label}`, stopped);
+}
+
+/** A door's name with how many modifiers its account lists as stopped, where there are any. */
+export function withCannotApply(name: string, stopped: number): string {
+	return stopped === 0 ? name : `${name}, ${stopped} cannot apply`;
 }
 
 /**
@@ -333,7 +352,8 @@ export function modifierBreakdown(
 	 */
 	effect?: MeasuredEffect | null,
 ): string | null {
-	if (breakdown === undefined || breakdown.lines.length === 0) return null;
+	const stopped = breakdown?.stopped ?? [];
+	if (breakdown === undefined || (breakdown.lines.length === 0 && stopped.length === 0)) return null;
 	/*
 	 * **The component's label appears only where the breakdown draws on more than
 	 * one component, and then on every line of it.**
@@ -358,8 +378,8 @@ export function modifierBreakdown(
 	 * row from a second table goes, every line loses its prefix because they
 	 * genuinely all come from one place now.
 	 */
-	const qualify = qualified(breakdown.lines, inRows);
-	return arithmeticLines(breakdown, shown, qualify, effect).join('\n');
+	const qualify = qualified([...breakdown.lines, ...stopped], inRows);
+	return [...arithmeticLines(breakdown, shown, qualify, effect), ...fixLines(stopped)].join('\n');
 }
 
 /**
@@ -461,6 +481,9 @@ function arithmeticLines(
 		const why = line.suppressed === null ? '' : ` (not applied: ${line.suppressed})`;
 		return `${identity(line, qualify)} — ${change(line)}${why}`;
 	});
+	said.push(...stoppedLines(breakdown.stopped, qualify, numberWords));
+	// Nothing listed could move the number, so there is no sum to state.
+	if (breakdown.lines.length === 0) return said;
 	/*
 	 * **The total line changes shape only when an override applies, and only when
 	 * the caller can say what the value is.** With nothing overriding it is
@@ -555,6 +578,85 @@ export interface ModifierAccount {
 	arithmetic: boolean;
 	/** How many notes are listed, for the note mark's accessible name. */
 	notes: number;
+	/**
+	 * How many modifiers their own condition stopped, for the same mark: its
+	 * glyph and its name change where there are any
+	 * (`docs/features/field-change-conditions.md`, 3).
+	 */
+	stopped: number;
+}
+
+/*
+ * **A modifier its own condition stopped**
+ * (`docs/features/field-change-conditions.md`, 3): one line each, in the words a
+ * line of its account already uses, with the reason where a suppressed line has
+ * one, and then how to put it right. Every account builder here adds these the
+ * same way, so a ring and a number say one fact alike.
+ */
+
+/** What a change whose amount nobody could work out would do. */
+function unknownWords(operator: ModifierOperator, type: string | null): string {
+	if (operator === 'override') return 'sets a value';
+	if (operator === 'upgrade') return 'sets a floor';
+	return `${type === null ? '' : `${type} `}bonus`;
+}
+
+function grantWords(amount: number | null): string {
+	return amount === null ? 'grants temporary points' : `grants ${amount}`;
+}
+
+function numberWords({ operator, type, applies, amount }: StoppedModifier): string {
+	const named = contestsByValue(operator) ? null : type;
+	return amount === null
+		? unknownWords(operator, named)
+		: change({ operator, type: named, applies, amount });
+}
+
+function stoppedLines(
+	stopped: readonly StoppedModifier[] | undefined,
+	qualify: boolean,
+	/** What one would do to this value, its words aside. */
+	does: (one: StoppedModifier) => string,
+): string[] {
+	return (stopped ?? []).map((one) => {
+		const words = one.note === undefined ? [] : [quoted(one.note)];
+		const said = [...(one.noteOnly === true ? [] : [does(one)]), ...words].join(' and ');
+		return `${identity(one, qualify)} — ${said} (not applied: ${one.reason})`;
+	});
+}
+
+/** Where to put them right, under a blank line, or nothing where none is stopped. */
+function fixLines(stopped: readonly StoppedModifier[] | undefined): string[] {
+	const [first, ...more] = stopped ?? [];
+	if (first === undefined) return [];
+	if (more.length > 0) return ['', 'To fix them, correct each condition where it is written.'];
+	return [
+		'',
+		first.definition === undefined
+			? `To fix it, correct the condition in ${first.label}'s modifiers.`
+			: `To fix it, correct the condition of "${first.definition}" in the layout.`,
+	];
+}
+
+/**
+ * How many stopped modifiers an account lists, for the glyph and the name of the
+ * door onto it. None under a refusal, whose account is the refusal's alone.
+ */
+export function stoppedIn(
+	account:
+		| { stopped?: readonly StoppedModifier[]; error?: string | null }
+		| null
+		| undefined,
+): number {
+	return (account?.error ?? null) === null ? (account?.stopped ?? []).length : 0;
+}
+
+/** The accessible name of a mark: `1 modifier cannot apply, 2 notes`. */
+export function markName({ notes, stopped }: Pick<ModifierAccount, 'notes' | 'stopped'>): string {
+	return [
+		...(stopped === 0 ? [] : [`${stopped} ${stopped === 1 ? 'modifier' : 'modifiers'} cannot apply`]),
+		...(notes === 0 ? [] : [notes === 1 ? '1 note' : `${notes} notes`]),
+	].join(', ');
 }
 
 /**
@@ -580,13 +682,16 @@ export function modifierAccount(
 ): ModifierAccount {
 	const lines = breakdown?.lines ?? [];
 	const notes = breakdown?.notes ?? [];
-	const listed = lines.length > 0;
+	const stopped = breakdown?.stopped ?? [];
+	const listed = lines.length > 0 || stopped.length > 0;
 	if (breakdown === undefined || (!listed && notes.length === 0)) {
-		return { text: null, arithmetic: false, notes: 0 };
+		return { text: null, arithmetic: false, notes: 0, stopped: 0 };
 	}
-	const qualify = qualified([...lines, ...notes], inRows);
+	const qualify = qualified([...lines, ...stopped, ...notes], inRows);
 	const noted = notes.map((note) => noteLine(note, qualify));
-	const said = listed ? arithmeticLines(breakdown, shown, qualify) : [];
+	const said = listed
+		? [...arithmeticLines(breakdown, shown, qualify), ...fixLines(stopped)]
+		: [];
 	const text =
 		noted.length === 0
 			? said
@@ -595,7 +700,7 @@ export function modifierAccount(
 				: noted;
 	// The underline says the number moved, so it follows an applied line and not
 	// a listed one: an at least the number was already past lists, and moves nothing.
-	return { text: text.join('\n'), arithmetic: movesNumber(breakdown), notes: notes.length };
+	return { text: text.join('\n'), arithmetic: movesNumber(breakdown), notes: notes.length, stopped: stopped.length };
 }
 
 /**
@@ -676,12 +781,19 @@ export function stateAccountText(account: StateAccount, inRows?: boolean): strin
 		account.drawn === account.stored
 			? []
 			: [`Your own: ${positionWord(account.shape, account.stored)}`, ''];
-	const qualify = qualified(account.lines, inRows);
+	const qualify = qualified([...account.lines, ...(account.stopped ?? [])], inRows);
 	const said = account.lines.map((line) => {
 		const why = line.suppressed === null ? '' : ` (not applied: ${line.suppressed})`;
 		return `${identity(line, qualify)} — ${stateChange(line, account.shape)}${why}`;
 	});
-	return [...own, ...said, '', now].join('\n');
+	said.push(
+		...stoppedLines(account.stopped, qualify, ({ operator, amount }) =>
+			amount === null
+				? unknownWords(operator, null)
+				: stateChange({ operator, amount }, account.shape),
+		),
+	);
+	return [...own, ...said, '', now, ...fixLines(account.stopped)].join('\n');
 }
 
 /** What a dropdown's value is called in its account: its label, or `nothing chosen`. */
@@ -716,7 +828,12 @@ export function choiceAccountText(account: ChoiceAccount): string {
 		const why = line.suppressed === null ? '' : ` (not applied: ${line.suppressed})`;
 		return `${identity(line, true)} — sets to ${optionWord(account.shape, line.option)}${why}`;
 	});
-	return [...own, ...said, '', now].join('\n');
+	said.push(
+		...stoppedLines(account.stopped, true, ({ option }) =>
+			`sets to ${optionWord(account.shape, option ?? '')}`,
+		),
+	);
+	return [...own, ...said, '', now, ...fixLines(account.stopped)].join('\n');
 }
 
 /**
@@ -779,6 +896,7 @@ export function bufferAccountText(account: BufferAccount): string {
 		const why = line.suppressed === null ? '' : ` (not applied: ${line.suppressed})`;
 		return `${named} — grants ${line.amount}, ${line.left} left${why}${recordMark(line.recordRefused)}`;
 	});
+	said.push(...stoppedLines(account.stopped, true, ({ amount }) => grantWords(amount)));
 	const leftovers = account.leftovers.map(
 		(record) =>
 			`Not granting now: ${record.key}, ${record.spent} spent${recordMark(record.recordRefused)}`,
@@ -790,6 +908,7 @@ export function bufferAccountText(account: BufferAccount): string {
 		...leftovers,
 		'',
 		now,
+		...fixLines(account.stopped),
 	].join('\n');
 }
 
@@ -894,17 +1013,11 @@ export function outcomeWords(outcome: ModifierOutcome): string {
 		outcome.choice !== undefined
 			? `sets to ${optionWord(outcome.choice.shape, outcome.choice.option)}`
 			: outcome.grant === true
-			? outcome.amount === null
-				? 'grants temporary points'
-				: `grants ${outcome.amount}`
+			? grantWords(outcome.amount)
 			: outcome.amount !== null && outcome.state !== undefined
 			? stateChange({ operator, amount: outcome.amount }, outcome.state)
 			: outcome.amount === null
-			? operator === 'override'
-				? 'sets a value'
-				: operator === 'upgrade'
-					? 'sets a floor'
-				: `${bonusType === undefined ? '' : `${bonusType} `}bonus`
+			? unknownWords(operator, bonusType ?? null)
 			: change({
 					operator,
 					type: contestsByValue(operator) ? null : (bonusType ?? null),
