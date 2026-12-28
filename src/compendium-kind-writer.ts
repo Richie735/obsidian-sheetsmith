@@ -7,7 +7,7 @@
  * module that touches a file.
  *
  * **A kind may be declared in parts, by several files, and a change is to one
- * file's part.** `system.json` holds it where the game is the user's, and one of
+ * file's part.** The game's own file holds it where the game is the user's, and one of
  * their books where it is not. So a request names the file it began from, and what
  * that file said, which is nothing where its book is only now to declare the kind.
  */
@@ -28,7 +28,7 @@ import {
 	Target,
 	WriterHands,
 } from './compendium-write-outcome';
-import { CompendiumSystem, filesOf, kindGone, kindIn, KindPlace, placesOf, SYSTEM_FILE, tieKey } from './parse/compendium';
+import { CompendiumSystem, fileNow, filesOf, kindGone, kindIn, KindPlace, placesOf, tieKey } from './parse/compendium';
 import {
 	addKind,
 	BookName,
@@ -48,6 +48,7 @@ import {
 	renameGame,
 	spellingIn,
 } from './parse/compendium-edit';
+import { sameName, SYSTEM_FILE } from './parse/compendium-file';
 import { freeId, idFromName, unreadInTheWay } from './parse/compendium-id';
 import {
 	declaredFieldIds,
@@ -139,10 +140,10 @@ export class KindWriter {
 
 	/**
 	 * The file a kind of a book's goes into: the one that declares it already, or
-	 * else any kind, or else the first by path (**Whose `system.json` it is**).
+	 * else any kind, or else the first (**Whose `system.json` it is**).
 	 */
 	fileFor({ folder, system }: OpenSystem, book: BookName | null, id: string | null): string {
-		if (book === null) return SYSTEM_FILE;
+		if (book === null) return system.file;
 		const its = system.declared.filter(isBooks(book));
 		const [declaring] = its.filter((one) => id !== null && tieKey(one.id) === tieKey(id));
 		const [first] = filesOf(system, book.id);
@@ -186,14 +187,14 @@ export class KindWriter {
 				if (!open.ok) return { outcome: refused(open.said) };
 				if (!isOf(open, request)) continue;
 				if (kindIndex(open, id) !== -1 && !isAsLeft(open, cut)) {
-					return { outcome: refused(`${name} has a kind with the id "${id}" already. Delete that one, or give it another id in a text editor, then try again.`) };
+					return { outcome: refused(`${open.file} has a kind with the id "${id}" already. Delete that one, or give it another id in a text editor, then try again.`) };
 				}
 				const back = putKindBack(open, cut);
 				return back.ok
 					? { write: { file, from, to: back.text }, done: { state: 'back', file: open.file } }
 					: { outcome: refused(back.said) };
 			}
-			if (book === null) return { outcome: keepsChanging(SYSTEM_FILE) };
+			if (book === null) return { outcome: keepsChanging(system.file) };
 			if (filesOf(system, book.id).length > 0) return { outcome: keepsChanging(book.name) };
 			const { path, inside } = this.hands.againAt(folder, { file: was, book });
 			return {
@@ -205,16 +206,16 @@ export class KindWriter {
 
 	/** Give a game another name. `was` is what its file said when the form was drawn from it. */
 	rename(system: string, was: unknown, name: string): Promise<SaveGameOutcome> {
-		return this.inKinds<SaveGameOutcome>({ system, book: null }, async ({ folder, system: { id } }) => {
-			const read = await this.hands.read(folder, SYSTEM_FILE, openSystem);
-			if (read === null) return { outcome: keepsChanging(SYSTEM_FILE) };
+		return this.inKinds<SaveGameOutcome>({ system, book: null }, async ({ folder, system: { id, file: own } }) => {
+			const read = await this.hands.read(folder, own, openSystem);
+			if (read === null) return { outcome: keepsChanging(own) };
 			const { open, from, file } = read;
 			if (!open.ok) return { outcome: refused(open.said) };
-			if (!isOf(open, { system, book: null })) return { outcome: keepsChanging(SYSTEM_FILE) };
+			if (!isOf(open, { system, book: null })) return { outcome: keepsChanging(own) };
 			const now = open.system;
-			const done: SavedGame = { state: 'saved', id, file: SYSTEM_FILE, entry: { ...now, name } };
+			const done: SavedGame = { state: 'saved', id, file: open.file, entry: { ...now, name } };
 			if (now.name === name) return { outcome: done };
-			if (!sameJson(now.name ?? null, was ?? null)) return { outcome: { state: 'changed', file: SYSTEM_FILE, now, spelled: undefined } };
+			if (!sameJson(now.name ?? null, was ?? null)) return { outcome: { state: 'changed', file: open.file, now, spelled: undefined } };
 			const renamed = renameGame(open, name);
 			return renamed.ok ? { write: { file, from, to: renamed.text }, done } : { outcome: refused(renamed.said) };
 		});
@@ -236,14 +237,11 @@ export class KindWriter {
 		if (there !== undefined && vault.getFolderByPath(there) === null) {
 			return { ok: false, said: `"${own}" is a file in "${folder}" already. Give the game another name.` };
 		}
-		const system = `${path}/${SYSTEM_FILE}`.toLowerCase();
-		if (vault.getFiles().some((file) => file.path.toLowerCase() === system)) {
-			return { ok: false, said: `The folder "${own}" has a game already. Give this one another name.` };
-		}
+		if (this.compendiums.filesNamed(`${path}/${SYSTEM_FILE}`).length > 0) return { ok: false, said: hasGame(own) };
 		return { ok: true, name: own, path, there: there !== undefined };
 	}
 
-	/** Make a game: its folder and its `system.json`, marked as the user's, with `kinds` in it. `reserve` hears its id first. */
+	/** Make a game: its folder and its own file, marked as the user's, with `kinds` in it. `reserve` hears its id first. */
 	async create(name: string, reserve: (id: string) => void, kinds: readonly JsonObject[] = []): Promise<SavedGame | Refused | Failed> {
 		const inside = (path: string): string => path.slice(this.compendiums.folder.length + 1);
 		let file = SYSTEM_FILE;
@@ -255,7 +253,8 @@ export class KindWriter {
 			const path = `${at.path}/${SYSTEM_FILE}`;
 			file = inside(path);
 			reserve(id);
-			await this.hands.create(id, { path, text: newSystemText({ id, name }, kinds), marks: 'game' });
+			const made = await this.hands.create(id, { path, text: newSystemText({ id, name }, kinds), marks: 'game' });
+			if (!made) return refused(hasGame(at.name));
 			return { state: 'saved', id, file, entry: { id, name } };
 		} catch (error) {
 			return couldNotWrite(file, error);
@@ -330,7 +329,7 @@ export class KindWriter {
 		const inside = newBook === true && book !== null ? this.hands.newFile(folder, book) : this.fileAgain(opened, book, was, id);
 		const read = newBook === true ? null : await this.hands.read(folder, inside, openAs(book));
 		if (read === null) {
-			if (book === null) return { outcome: keepsChanging(SYSTEM_FILE) };
+			if (book === null) return { outcome: keepsChanging(system.file) };
 			if (newBook !== true && system.files.some((one) => one.file === inside)) return { outcome: keepsChanging(inside) };
 			const { path, inside: made } = newBook === true ? { path: `${folder}/${inside}`, inside } : this.hands.againAt(folder, { file: was, book });
 			const text = newBookOfKind(book, entry, spelled);
@@ -349,8 +348,8 @@ export class KindWriter {
 
 	/** The file a part goes into: the one it was in, where that is its book's still. */
 	private fileAgain(opened: OpenSystem, book: BookName | null, was: string | null, id: string): string {
-		const still = book !== null && filesOf(opened.system, book.id).some(({ file }) => file === was);
-		return still && was !== null ? was : this.fileFor(opened, book, id);
+		const still = book === null ? undefined : filesOf(opened.system, book.id).find(({ file }) => sameName(file, was));
+		return still?.file ?? this.fileFor(opened, book, id);
 	}
 
 	/**
@@ -362,7 +361,7 @@ export class KindWriter {
 		const { folder, system } = opened;
 		const { book, file: was } = address;
 		const others = book === null ? [] : placesOf(system, id).filter(isBooks(book)).map(({ file }) => file);
-		const names = book === null ? [SYSTEM_FILE] : [...(was === null ? [] : [was]), ...others];
+		const names = book === null ? [system.file] : [...(was === null ? [] : [was]), ...others];
 		for (const name of new Set(names)) {
 			const read = await this.hands.read(folder, name, openAs(book));
 			if (read === null) continue;
@@ -371,16 +370,19 @@ export class KindWriter {
 			if (!isOf(open, address)) continue;
 			const at = kindIndex(open, id);
 			const raw = open.kinds[at] as JsonObject | undefined;
-			if (raw === undefined || (name !== was && declares(base) && !sameJson(raw, base))) continue;
+			if (raw === undefined || (!sameName(name, was) && declares(base) && !sameJson(raw, base))) continue;
 			return { open, from, file, at, raw };
 		}
 		return null;
 	}
 
 	private goneFrom({ system }: OpenSystem, { book, file }: KindAddress): Gone {
-		return { state: 'gone', file: file ?? (book === null ? SYSTEM_FILE : (filesOf(system, book.id)[0]?.file ?? book.name)) };
+		return { state: 'gone', file: book === null ? system.file : file === null ? (filesOf(system, book.id)[0]?.file ?? book.name) : (fileNow(system, file) ?? file) };
 	}
 }
+
+/** Why a new game cannot have a folder. */
+const hasGame = (folder: string): string => `The folder "${folder}" has a game already. Give this one another name.`;
 
 /** Whether an open file is the book's, or the game's own: another game's may have taken its place. */
 function isOf(open: OpenedKinds, { system, book }: Pick<Target, 'system' | 'book'>): boolean {

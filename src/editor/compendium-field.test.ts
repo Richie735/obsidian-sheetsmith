@@ -94,7 +94,22 @@ describe('the layout section', () => {
 	it('names a folder that is not a compendium', async () => {
 		const { 'system.json': _, ...books } = EMBERFALL_FILES;
 		await opened(fixture(), books);
-		expect(text()).toContain('Emberfall: It has no system.json, so it is not a compendium.');
+		expect(text()).toContain('Emberfall: It has no system.sheetbook or system.json, so it is not a compendium.');
+	});
+
+	it('says nothing of a copy of a game, and still says what else is wrong', async () => {
+		harness = await open(fixture(), async (app) => {
+			await writeCompendium(app, EMBERFALL_FILES);
+			for (const [name, value] of [['Emberfall 1', EMBERFALL_SYSTEM], ['Emberfall at sea', EMBERFALL_SYSTEM], ['Bad', '{']] as const) {
+				await app.vault.createFolder(`${COMPENDIUM_FOLDER}/${name}`);
+				await app.vault.create(`${COMPENDIUM_FOLDER}/${name}/system.sheetbook`, JSON.stringify(value));
+			}
+		});
+		await settled();
+		expect(options('compendium-system')).toEqual(['None', 'Emberfall']);
+		expect(text()).not.toContain('Emberfall 1');
+		expect(text()).toContain('so the folder Emberfall at sea is left out');
+		expect(text()).toContain('Bad/system.sheetbook: ');
 	});
 
 	it('keeps a system that is not there, marked, and says how to put it back', async () => {

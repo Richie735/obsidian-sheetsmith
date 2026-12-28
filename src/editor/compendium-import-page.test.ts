@@ -7,7 +7,7 @@ import { SEVERAL, SPELLS, SPELLS_EDITION, SPELLS_NEXT, textOf, TREE } from '../t
 import { importKeyOf } from '../parse/import-key';
 import type { JsonObject } from '../parse/compendium-edit';
 
-const BOOK = 'imported/emberfall-spells.json';
+const BOOK = 'imported/emberfall-spells.sheetbook';
 
 const choose = (tab: EditorTab, value: unknown, name = 'emberfall-spells.json'): Promise<void> => chooseFile(tab, typeof value === 'string' ? value : textOf(value), name);
 
@@ -116,13 +116,13 @@ describe('the first import', () => {
 		expect(writes).toEqual([]);
 
 		await set(tab, 'gameName', 'Lantern court');
-		expect(said(tab)).toMatch(/Will be saved in imported\/emberfall-spells\.json\. Spell and its \d fields go into system\.json\./);
+		expect(said(tab)).toMatch(/Will be saved in imported\/emberfall-spells\.sheetbook\. Spell and its \d fields go into system\.sheetbook\./);
 		await tab.press('Import 12 entries');
 		expect(document.activeElement?.textContent).toBe('Imported 12 entries');
 		expect(tab.plugin.settings.ownGames).toEqual(['lantern-court']);
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		expect(said(tab)).toContain(`To take this back, delete the folder Lantern court in ${COMPENDIUM_FOLDER}. That deletes everything in it, so check it first if you have added anything.`);
-		expect(said(tab)).toContain('Emberfall spells uses kinds and fields kept in system.json. Anyone you send it to needs that file too.');
+		expect(said(tab)).toContain('Emberfall spells uses kinds and fields kept in system.sheetbook. Anyone you send it to needs that file too.');
 		expect(said(tab)).toContain('Url is left out: only web addresses or paths.');
 		expect(tab.has('Undo')).toBe(false);
 
@@ -139,7 +139,7 @@ describe('the first import', () => {
 		await set(tab, 'gameName', 'Lantern court');
 		expect(tab.field('gameName').textContent).toContain('The folder "Lantern court" is already there. Its files become this game\'s.');
 		await tab.press('Import 12 entries');
-		expect(said(tab)).toContain('To take this back, delete system.json and imported/emberfall-spells.json in the folder Lantern court. The folder was there before.');
+		expect(said(tab)).toContain('To take this back, delete system.sheetbook and imported/emberfall-spells.sheetbook in the folder Lantern court. The folder was there before.');
 	});
 
 	it('takes no id that a file of that folder has, so that the book is one it can update', async () => {
@@ -195,7 +195,7 @@ describe('the first import', () => {
 		expect([tab.control('game').value, tab.control('kind').value]).toEqual(['emberfall', 'spell']);
 		expect(Array.from(tab.page().querySelectorAll('select')).filter(({ value }) => value.startsWith('new '))).toEqual([]);
 		await tab.press('Import 12 entries');
-		expect(said(tab)).toContain('To take this back, delete imported/emberfall-spells.json in the folder Emberfall.');
+		expect(said(tab)).toContain('To take this back, delete imported/emberfall-spells.sheetbook in the folder Emberfall.');
 		expect(said(tab)).not.toContain('uses kinds and fields kept');
 	});
 
@@ -438,11 +438,11 @@ describe('a menu with one option', () => {
 	async function game(tab: EditorTab, folder: string, kinds: readonly unknown[]): Promise<void> {
 		const path = `${COMPENDIUM_FOLDER}/${folder}`;
 		const text = JSON.stringify({ system: { id: folder.toLowerCase(), name: folder }, kinds });
-		const file = tab.app.vault.getFileByPath(`${path}/system.json`);
+		const file = tab.app.vault.getFileByPath(`${path}/system.sheetbook`);
 		if (file !== null) await tab.app.vault.modify(file, text);
 		else {
 			for (const one of [COMPENDIUM_FOLDER, path]) if (tab.app.vault.getFolderByPath(one) === null) await tab.app.vault.createFolder(one);
-			await tab.app.vault.create(`${path}/system.json`, text);
+			await tab.app.vault.create(`${path}/system.sheetbook`, text);
 		}
 		await settled();
 	}
@@ -643,7 +643,7 @@ describe('a later import', () => {
 		await settled();
 		await tab.press('Undo');
 		expect(title(tab)).toBe('Emberfall spells was not put back');
-		expect(said(tab)).toContain('Emberfall spells was changed or moved after the update, so it was left as it is.');
+		expect(said(tab)).toContain('Emberfall spells was changed, moved or replaced after the update, so it was left as it is.');
 	});
 
 	it('names five entries the file lacks, and all of them when asked', async () => {
@@ -875,7 +875,7 @@ describe('a later import', () => {
 		tab.type('bookName', 'Ashes');
 		tab.button('Import 12 entries').click();
 		await settled();
-		expect((await read(tab, 'imported/ashes.json')).book).toEqual({ id: 'ashes', name: 'Ashes' });
+		expect((await read(tab, 'imported/ashes.sheetbook')).book).toEqual({ id: 'ashes', name: 'Ashes' });
 	});
 
 	it('updates the book of the game it was started from, where another has one of that id', async () => {
@@ -1026,7 +1026,7 @@ describe('an import that stops halfway', () => {
 		vault.create = (path, text) => (path.includes('imported') ? Promise.reject(new Error('ENOSPC: no space left on device')) : create(path, text));
 		const filled = Array.from(tab.page().querySelectorAll('select')).filter(({ value }) => value.startsWith('new ')).length;
 		await tab.press('Import 12 entries');
-		expect(document.activeElement?.textContent).toContain('Not finished. imported/emberfall-spells.json could not be written');
+		expect(document.activeElement?.textContent).toContain('Not finished. imported/emberfall-spells.sheetbook could not be written');
 		expect(tab.control('game').value).toBe('lantern-court');
 		expect(Array.from(tab.page().querySelectorAll('select')).filter(({ value }) => value.startsWith('field '))).toHaveLength(filled);
 		vault.create = create;
@@ -1048,7 +1048,7 @@ describe('an import that stops halfway', () => {
 		vault.create = create;
 		await set(tab, 'game', 'emberfall');
 		await tab.press('Import 12 entries');
-		expect(said(tab)).toContain('To take this back, delete imported/emberfall-spells.json in the folder Emberfall.');
+		expect(said(tab)).toContain('To take this back, delete imported/emberfall-spells.sheetbook in the folder Emberfall.');
 		expect(said(tab)).not.toContain('Lantern court');
 	});
 });
@@ -1099,7 +1099,7 @@ describe('a newer edition', () => {
 			expect(kindOf(tab)).toBe('spell');
 			expect(row(tab, 'Power').querySelector('select')?.value).toBe('field level');
 			await tab.press('Import 12 entries');
-			const entries = await entriesOf(tab, 'imported/second-edition.json');
+			const entries = await entriesOf(tab, 'imported/second-edition.sheetbook');
 			expect(entries.map(({ fields }) => (fields as JsonObject).level)).toEqual(entries.map((_one, at) => at));
 		});
 
@@ -1146,7 +1146,7 @@ describe('a newer edition', () => {
 		await set(tab, 'updates', 'emberfall-spells');
 		await tab.press('Import 12 entries');
 		expect(said(tab)).toContain('It is a newer version of Emberfall spells.');
-		expect((await read(tab, 'imported/second-edition.json')).book).toMatchObject({ updates: 'emberfall-spells' });
+		expect((await read(tab, 'imported/second-edition.sheetbook')).book).toMatchObject({ updates: 'emberfall-spells' });
 	});
 
 	it('is offered of two files whose ids are not the same, once both are recognized by name', async () => {
@@ -1196,7 +1196,7 @@ describe('a newer edition', () => {
 		expect(state(tab)).toBe('0 new, 1 changed, 0 not in this file.');
 		expect(tab.el.querySelector('[data-field="updates"]')).toBeNull();
 		await tab.press('Update');
-		expect((await read(tab, 'imported/second-edition.json')).book).toMatchObject({ updates: 'emberfall-spells' });
+		expect((await read(tab, 'imported/second-edition.sheetbook')).book).toMatchObject({ updates: 'emberfall-spells' });
 	});
 
 	it('writes nothing where the chosen book is gone at the press, and says so', async () => {
@@ -1229,3 +1229,32 @@ describe('the ways in', () => {
 	});
 });
 
+describe('a compendium file with its own ending', () => {
+	it('is refused before it is read, with where to put it', async () => {
+		const tab = await openEditorTab();
+		await tab.press('Import');
+		for (const text of [textOf(SPELLS), '{']) {
+			await choose(tab, text, 'Core-rules.SheetBook');
+			expect(said(tab)).toContain(`Core-rules.SheetBook is already a Sheetsmith file. Put it in its game's folder in "${COMPENDIUM_FOLDER}", and it is read as it is.`);
+			expect(tab.button('Import', tab.page()).hidden).toBe(true);
+		}
+		await choose(tab, SPELLS);
+		expect(said(tab)).not.toContain('already a Sheetsmith file');
+	});
+
+	it('takes the update that is being filled in, once it has the name of the book\'s file', async () => {
+		const tab = await imported();
+		const old = BOOK.replace('sheetbook', 'json');
+		await tab.app.vault.rename(tab.file(BOOK), tab.file(BOOK).path.replace('sheetbook', 'json'));
+		await settled();
+		await update(tab, SPELLS_NEXT);
+		expect(said(tab)).toContain(old);
+		const before = await tab.text(old);
+		await tab.app.vault.create(tab.file(old).path.replace(/json$/, 'sheetbook'), before);
+		await settled();
+		expect(said(tab)).toContain(BOOK);
+		await tab.press(tab.page().querySelector<HTMLButtonElement>('button.mod-cta')?.textContent ?? '', tab.page());
+		expect(await tab.text(old)).toBe(before);
+		expect(await tab.text(BOOK)).not.toBe(before);
+	});
+});

@@ -14,7 +14,8 @@ import type { Draft } from '../compendium-drafts';
 import { answersSearch, folded, PAGE, problemsSummary, searchWords } from '../compendium-list';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
-import { byNameThenBook, CompendiumEntry, isReplaced, kindIn, nameOnOneLine, problemText, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { byNameThenBook, CompendiumEntry, isReplaced, kindIn, nameOnOneLine, problemText, tieKey } from '../parse/compendium';
+import { SYSTEM_FILE } from '../parse/compendium-file';
 import { drawEntryCheck } from '../ui/entry-check';
 import { countOf, nounInSentence, pluralInSentence } from '../ui/noun-in-sentence';
 import { drawSelectFace } from '../ui/select-face';
@@ -71,7 +72,7 @@ function saidOf(draft: Draft, opened: OpenSystem | null): { name: string; detail
 	const fresh = draft.id === null;
 	if (draft.what === 'game') return { name: draftName(draft, 'Game'), detail: fresh ? 'New game' : 'Name of the game' };
 	const known = opened === null ? null : kindIn(opened.system, draft.what === 'kind' ? (draft.id ?? '') : draft.kind);
-	const into = draft.book?.name ?? SYSTEM_FILE;
+	const into = draft.book?.name ?? opened?.system.file ?? draft.file ?? SYSTEM_FILE;
 	if (draft.what === 'kind') {
 		// A book's part of a kind may give no name, which another file does.
 		const named = draft.typed.name === undefined && draft.base.name === undefined ? (known?.name ?? draft.id) : null;
@@ -88,6 +89,8 @@ export class EntryList {
 	private unsaved: HTMLElement;
 	private search: HTMLInputElement | null = null;
 	private problemsOpen = false;
+	/** What is wrong with another folder that this game's problems have to name. */
+	private beside: readonly string[] = [];
 	/** Where the list stood when a search began, for when it is cleared. */
 	private restAt: number | null = null;
 	/** What the two parts a draft changes were last drawn from, so typing draws nothing again that it did not change. */
@@ -110,7 +113,8 @@ export class EntryList {
 
 	/**
 	 * Draw all of it for a game, or, where there is none, why, what is wrong with
-	 * the files, and what is still not saved of it. `first` where there is no game
+	 * the files, and what is still not saved of it. With a game, `wrong` is what is
+	 * wrong beside its folder, and goes on from its own problems. `first` where there is no game
 	 * at all, so none can be chosen above and one is made here.
 	 */
 	draw(opened: OpenSystem | null, gone: string | null, wrong: readonly string[] = [], lost: readonly Draft[] = [], first = false): void {
@@ -121,7 +125,8 @@ export class EntryList {
 		into.empty();
 		this.search = null;
 		if (gone !== null) into.createEl('p', { text: gone });
-		if (wrong.length > 0) {
+		this.beside = wrong;
+		if (opened === null && wrong.length > 0) {
 			const list = into.createEl('ul', 'sheetsmith-compendium-editor-wrongs');
 			for (const text of wrong) list.createEl('li', { text });
 		}
@@ -312,14 +317,15 @@ export class EntryList {
 		this.drawRows(opened);
 	}
 
-	private drawProblems(into: HTMLElement, { system: { problems } }: OpenSystem): void {
+	private drawProblems(into: HTMLElement, { system }: OpenSystem): void {
+		const problems = [...system.problems.map(problemText), ...this.beside];
 		if (problems.length === 0) return;
 		const details = into.createEl('details', 'sheetsmith-compendium-editor-problems');
 		details.open = this.problemsOpen;
 		details.addEventListener('toggle', () => (this.problemsOpen = details.open));
 		details.createEl('summary', { text: problemsSummary(problems.length), attr: { 'data-key': 'problems' } });
 		const list = details.createEl('ul');
-		for (const problem of problems) list.createEl('li', { text: problemText(problem) });
+		for (const text of problems) list.createEl('li', { text });
 	}
 
 	private refilter(): void {

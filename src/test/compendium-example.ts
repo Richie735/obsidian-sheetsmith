@@ -11,8 +11,8 @@ import {
 	CompendiumSystem,
 	readBook,
 	readSystem,
-	SYSTEM_FILE,
 } from '../parse/compendium';
+import { isSystemFile } from '../parse/compendium-file';
 
 /** The `system.json`. */
 export const EMBERFALL_SYSTEM = {
@@ -231,27 +231,43 @@ export const EMBERFALL_LAYOUT = {
 	]
 };
 
-/** The four files, by their path inside the system's folder. */
+/** The game's own file, as the example has it. */
+export const GAME_FILE = 'system.json';
+
+/**
+ * The four files, by their path inside the system's folder. **In the older ending**,
+ * which is still read and saved in place, so everything on this game proves that.
+ * `BOTH_ENDINGS` is the same with the new one beside it.
+ */
 export const EMBERFALL_FILES: Readonly<Record<string, unknown>> = {
-	'system.json': EMBERFALL_SYSTEM,
+	[GAME_FILE]: EMBERFALL_SYSTEM,
 	'core-rules.json': CORE_RULES,
 	'core-revised.json': CORE_REVISED,
 	'homebrew/my-table.json': MY_TABLE,
 };
 
+/** The same game with a file of each ending in it, as one that was begun by hand and went on in the editor. */
+export const BOTH_ENDINGS: Readonly<Record<string, unknown>> = {
+	'system.sheetbook': EMBERFALL_SYSTEM,
+	'core-rules.json': CORE_RULES,
+	'core-revised.json': CORE_REVISED,
+	'homebrew/my-table.sheetbook': MY_TABLE,
+};
+
 /**
- * A system read from files given by path, `system.json` among them. A string is
+ * A system read from files given by path, its own file among them. A string is
  * the file's text as it stands, so a test can hand over one that is broken.
  */
 export function systemOf(files: Readonly<Record<string, unknown>>): CompendiumSystem {
 	const text = (value: unknown): string =>
 		typeof value === 'string' ? value : JSON.stringify(value);
-	const read = readSystem(text(files[SYSTEM_FILE]), SYSTEM_FILE);
+	const own = Object.keys(files).find(isSystemFile) ?? '';
+	const read = readSystem(text(files[own]), own);
 	if (!read.ok) throw new Error(read.problem.said);
 	return assembleSystem(
 		read.system,
 		Object.entries(files)
-			.filter(([path]) => path !== SYSTEM_FILE)
+			.filter(([path]) => path !== own)
 			.map(([path, value]) => readBook(text(value), path)),
 		read.problems,
 	);

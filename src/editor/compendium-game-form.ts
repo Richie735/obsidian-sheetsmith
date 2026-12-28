@@ -14,7 +14,7 @@ import { setIcon } from 'obsidian';
 import { GameDraft, gameTag } from '../compendium-drafts';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
-import { filesOf, placesOf, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { fileNow, filesOf, placesOf, tieKey } from '../parse/compendium';
 import { bookName } from '../parse/compendium-edit';
 import { series } from '../parse/spelled';
 import { drawEntryCheck } from '../ui/entry-check';
@@ -31,7 +31,7 @@ import { askGameMine, askMine, drawButton, Page, PageHost, Shown } from './compe
 
 /** What a game says of its name when nothing is typed. */
 function draftOfGame({ system }: OpenSystem): GameDraft {
-	return { what: 'game', tag: gameTag(system.id), system: system.id, book: null, file: SYSTEM_FILE, id: system.id, base: system.raw, typed: {} };
+	return { what: 'game', tag: gameTag(system.id), system: system.id, book: null, file: system.file, id: system.id, base: system.raw, typed: {} };
 }
 
 export class GamePage implements Page, FormView {
@@ -167,8 +167,8 @@ export class GamePage implements Page, FormView {
 		text.createDiv({
 			cls: 'sheetsmith-compendium-editor-row-detail',
 			text: mine
-				? `Its name, kinds and fields are saved in ${SYSTEM_FILE}.`
-				: `Not marked as yours, so its ${SYSTEM_FILE} is not changed. A kind or a field you add goes into a book of yours.`,
+				? `Its name, kinds and fields are saved in ${system.file}.`
+				: `Not marked as yours, so its ${system.file} is not changed. A kind or a field you add goes into a book of yours.`,
 		});
 		this.switchMine(row, 'mine', system.name, mine, (onClosed) => askGameMine(host, opened, onClosed), () => void host.own.takeBackGame(system.id));
 	}
@@ -242,7 +242,7 @@ export class GamePage implements Page, FormView {
 			const row = list.createEl('li');
 			const text = row.createDiv('sheetsmith-compendium-editor-row-text');
 			text.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: gone.name });
-			const from = [...(gone.what === 'kind' ? ['Kind'] : []), ...(gone.book === null ? [] : [gone.book.name]), gone.file];
+			const from = [...(gone.what === 'kind' ? ['Kind'] : []), ...(gone.book === null ? [] : [gone.book.name]), fileNow(system, gone.file) ?? []].flat();
 			text.createDiv({
 				cls: 'sheetsmith-compendium-editor-row-detail',
 				text: `${from.join(', ')}${gone.draft === undefined ? '' : ' · With text not saved'}`,

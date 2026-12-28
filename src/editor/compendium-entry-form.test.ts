@@ -1252,15 +1252,15 @@ describe('the Book menu, on a device without the marks', () => {
 		const tab = await start([]);
 		expect(choices(tab)).toEqual([
 			'New book…',
-			'This book is mine: homebrew (homebrew-2)…',
 			'This book is mine: Homebrew (homebrew)…',
 			'This book is mine: My table…',
+			'This book is mine: homebrew (homebrew-2)…',
 		]);
 	});
 
 	it('says the id beside a book of that name that is marked too, and offers none where every one is', async () => {
 		const some = await start(['emberfall/homebrew']);
-		expect(choices(some)).toEqual(['Homebrew (homebrew)', 'New book…', 'This book is mine: homebrew (homebrew-2)…', 'This book is mine: My table…']);
+		expect(choices(some)).toEqual(['Homebrew (homebrew)', 'New book…', 'This book is mine: My table…', 'This book is mine: homebrew (homebrew-2)…']);
 		const all = await start(['emberfall/my-table'], EMBERFALL_FILES);
 		expect(choices(all)).toEqual(['My table', 'New book…']);
 	});

@@ -2,18 +2,19 @@
  * Which file a kind, or a field added to one, goes into
  * (`docs/features/compendium-entry-editor.md`, **Whose `system.json` it is**).
  *
- * In the user's own game that is `system.json`, unless a book of theirs declares
+ * In the user's own game that is the game's own file, unless a book of theirs declares
  * part of the kind already. In any other game it is always a book of theirs, or a
  * new one, since the next copy of the game would erase what was added to it.
  */
 
 import type { OwnBooks } from './compendium-own';
 import { BookName, bookName } from './parse/compendium-edit';
-import { CompendiumSystem, KindPlace, placesOf, SYSTEM_FILE, tieKey } from './parse/compendium';
+import { CompendiumSystem, KindPlace, placesOf, tieKey } from './parse/compendium';
+import { sameName } from './parse/compendium-file';
 
 /** One place a kind can go. */
 export interface KindHome {
-	/** Null for the game's `system.json`. */
+	/** Null for the game's own file. */
 	book: BookName | null;
 	/** The file there that declares some of the kind already, or null. */
 	file: string | null;
@@ -32,7 +33,7 @@ export function homesOf(system: CompendiumSystem, own: Own, id: string | null): 
 	const mine = own.booksOf(system);
 	const declaring = mine.flatMap((book) => inBook(book).map(({ file }): KindHome => ({ book: bookName(book), file })));
 	if (own.hasGame(system.id)) {
-		const game: KindHome = { book: null, file: SYSTEM_FILE };
+		const game: KindHome = { book: null, file: system.file };
 		if (declaring.length === 0) return [game];
 		return places.some(({ book }) => book === null) ? [game, ...declaring] : declaring;
 	}
@@ -54,5 +55,5 @@ export function startOf(homes: readonly KindHome[], last: string | null): KindHo
 /** Whether two are one place. */
 export function sameHome(left: KindHome, right: KindHome): boolean {
 	const key = ({ book }: KindHome): string | null => (book === null ? null : tieKey(book.id));
-	return key(left) === key(right) && (left.book === null || left.file === right.file);
+	return key(left) === key(right) && (left.book === null || sameName(left.file, right.file));
 }

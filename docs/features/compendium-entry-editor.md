@@ -483,11 +483,14 @@ back, restores both.
 
 ### Q5. Which file a new entry goes into
 
+A file made here ends in `.sheetbook` since `docs/features/compendium-file-type.md`, whose **Q7** also says what
+"by path" means and why the first file is the one.
+
 | The user's own books in this game | Where it goes |
 | --- | --- |
 | One or more | **Book** is a menu of them, set to the one saved to last |
 | None, or **New book…** is chosen | A name for the book, filled in as **Homebrew**. The file is `homebrew/<book id>.json` in the game's folder |
-| The book spans several files | The file holding its last entry of the same kind, by path. If there is none, its first file by path |
+| The book spans several files | The first of them that has an entry of the same kind. If there is none, the first. The file named for the book's id comes before the others, which are by path, and one with a space and a number after that id comes last |
 
 - **The form names the file before Save**: `Will be saved in homebrew/my-table.json`, for every new entry
   until its first save, in a book that is already there too.
@@ -1198,8 +1201,8 @@ width (380, `platform: 'phone'`):
       **Open editor** with nothing added to the note.
 - [x] **[2]** Create a game, a kind and an entry, and pick it on a sheet.
 - [x] **[2]** Add a field to Spell, in **My table**. The form says which file first, and offers **This
-      game is mine**. It lands in `my-table-more.json`, that book's first file by path, whose line endings
-      all stay Windows ones, and `system.json` and `my-table.json` are byte-identical.
+      game is mine**. It lands in `my-table.json`, that book's first file by path, and `system.json` and
+      `my-table-more.json` are byte-identical.
 - [x] Screenshots of an entry's page and the list in the four theme combinations.
 
 ### Checked by the owner

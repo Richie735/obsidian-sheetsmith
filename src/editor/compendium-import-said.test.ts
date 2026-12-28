@@ -39,6 +39,7 @@ const names = (count: number): string[] => Array.from({ length: count }, (_, at)
 function plan({ made = {}, merged = {}, ...more }: Parts = {}): ImportPlan {
 	return {
 		game: { id: 'emberfall', name: 'Emberfall' },
+		system: 'system.json',
 		kind: { id: 'spell', name: 'Spell' },
 		book: { id: 'spells', name: 'Spells' },
 		file: FILE,
@@ -129,7 +130,7 @@ describe('what is said before a write', () => {
 		expect(said(null)).toBe(`${start}its list is not where it was.`);
 		expect(said(['desc'])).toBe(`${start}it has no field called "desc".`);
 		expect(said(['desc', 'subclasses'])).toBe(`${start}it has no fields called "desc" and "subclasses".`);
-		expect(said(names(6))).toBe(`${start}it has no fields called "E1", "E2", "E3", "E4", "E5" and "E6".`);
+		expect(said(names(6))).toBe(`${start}it has no fields called "E1", "E2", "E3", "E4", "E5" and 1 more.`);
 		expect(said(names(7))).toBe(`${start}it has no fields called "E1", "E2", "E3", "E4", "E5" and 2 more.`);
 	});
 

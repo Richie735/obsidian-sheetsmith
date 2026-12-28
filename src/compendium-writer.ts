@@ -3,7 +3,7 @@
  * (`docs/features/compendium-entry-editor.md`, **Writing one thing**, SPEC §3.4).
  *
  * It writes when asked to save, delete or put back one thing, and only in a book
- * marked as the user's own, or in the `system.json` of a game that is. And it
+ * marked as the user's own, or in the own file of a game that is. And it
  * writes an import (`docs/features/compendium-import.md`): a new book, or one whose
  * file says an import made it, marked or not. It creates a book's file, a game's,
  * and the folders they sit in, and deletes, renames and moves nothing. What an
@@ -18,6 +18,11 @@
  * that changed in between is read and decided again. So a callback run twice
  * writes one change, and an app that altered the text on the way would be refused
  * rather than believed.
+ *
+ * **Which file a path means is asked of `Compendiums`**, at each read and once more
+ * as it is written: another file may have the name, or be the one that this is a
+ * copy of (`docs/features/compendium-file-type.md`, **Q1**, **Q7**). A file is saved
+ * under the ending it has, and one that is made has the new one.
  *
  * Every outcome is a value (`docs/PATTERNS.md` §4). A refusal carries its reason
  * and not what was being done, which whoever shows it says first.
@@ -34,6 +39,7 @@ import {
 	Decided,
 	DeleteOutcome,
 	Failed,
+	GameAddress,
 	Gone,
 	isMissing,
 	keepsChanging,
@@ -47,7 +53,7 @@ import {
 	Target,
 	WriterHands,
 } from './compendium-write-outcome';
-import { CompendiumSystem, entryIndex, filesOf, kindGone, kindIn, leftOut, missingSystem, SYSTEM_FILE, tieKey, UnreadFile } from './parse/compendium';
+import { CompendiumSystem, entryIndex, fileNow, filesOf, kindGone, kindIn, leftOut, missingSystem, tieKey, UnreadFile } from './parse/compendium';
 import {
 	addEntry,
 	BookName,
@@ -71,6 +77,7 @@ import {
 	removeEntry,
 	spellingIn,
 } from './parse/compendium-edit';
+import { asSheetbook, COMPENDIUM_EXTENSION, isSystemFile, sameName, SYSTEM_FILE, withoutEnding } from './parse/compendium-file';
 import { freeId, idFromName, takenIds, unreadInTheWay } from './parse/compendium-id';
 import { comparedFields, differenceOf, spellingTyped, TypedEntry, unfitFor, withTyped } from './parse/compendium-typed';
 import { spellingOf } from './parse/json-spelling';
@@ -140,8 +147,8 @@ export class CompendiumWriter {
 		const hands: WriterHands = {
 			inFile: (target, decide, current) => this.inFile(target, decide, current),
 			read: (folder, inside, open) => this.read(folder, inside, open),
-			create: (system, made) => this.create(system, made),
-			replace: (file, from, to) => this.replace(file, from, to, () => null),
+			create: async (system, made) => (await this.create(system, made)) === null,
+			replace: (game, file, from, to) => this.replaceAgain(game, file, from, to),
 			againAt: (folder, at) => this.againAt(folder, at),
 			newBook: (opened, name, id) => this.newBook(opened, name, id),
 			booksIn: (folder) => this.booksIn(folder),
@@ -153,7 +160,7 @@ export class CompendiumWriter {
 
 	/** Why this file cannot be written, or null where it can or is not there. `of` is what the change is to. */
 	async problemIn({ folder }: OpenSystem, file: string, of: 'entries' | 'kinds' = 'entries'): Promise<string | null> {
-		const open = file === SYSTEM_FILE ? openSystem : of === 'kinds' ? openBookKinds : openBook;
+		const open = isSystemFile(file) ? openSystem : of === 'kinds' ? openBookKinds : openBook;
 		const read = await this.read<OpenedFile>(folder, file, open);
 		return read === null || read.open.ok ? null : read.open.said;
 	}
@@ -166,18 +173,14 @@ export class CompendiumWriter {
 	 * book. `id` is what it would have, unless that is what its name gives.
 	 */
 	newBook({ folder, system }: Parameters<WriterHands['newBook']>[0], name: string, id = idFromName(name, 'book')): BookName {
-		const named = this.app.vault
-			.getFiles()
-			.filter(({ path }) => path.startsWith(`${folder}/`) && path.toLowerCase().endsWith('.json'))
-			.map(({ path }) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length));
+		const named = this.compendiums.filesIn(folder).map(({ path }) => withoutEnding(path.slice(path.lastIndexOf('/') + 1)));
 		return { id: freeId(id, [...system.books.map(({ id }) => id), ...named], system.unread), name };
 	}
 
 	private async booksIn(folder: string): Promise<Pick<CompendiumSystem, 'books' | 'unread'>> {
 		const books: BookName[] = [];
 		const unread: UnreadFile[] = [];
-		for (const { path } of this.app.vault.getFiles()) {
-			if (!path.startsWith(`${folder}/`) || !path.toLowerCase().endsWith('.json')) continue;
+		for (const { path } of this.compendiums.filesIn(folder)) {
 			const file = path.slice(folder.length + 1);
 			const read = await this.read(folder, file, openBook);
 			if (read?.open.ok === true) books.push({ id: read.open.book, name: read.open.book });
@@ -187,7 +190,8 @@ export class CompendiumWriter {
 	}
 
 	/**
-	 * The file a new entry goes into, by its path inside the game's folder. A book
+	 * The file a new entry goes into, by its path inside the game's folder: the first
+	 * that has one of its kind, since a copy of it comes after it. A book
 	 * none of whose files can be read has one all the same, which is the one to fix:
 	 * a second one made beside it would leave out what the two share.
 	 */
@@ -196,7 +200,7 @@ export class CompendiumWriter {
 		const [first] = files;
 		if (first === undefined) return unreadInTheWay(system, book.id)[0]?.file ?? this.newFile(folder, book);
 		const withKind = files.filter(({ kinds }) => kinds.some((one) => tieKey(one) === tieKey(kind)));
-		return (withKind.at(-1) ?? first).file;
+		return (withKind[0] ?? first).file;
 	}
 
 	/** Write what was typed in one entry, and nothing else in its file. */
@@ -238,8 +242,8 @@ export class CompendiumWriter {
 				`${request.book.name} already has an entry with the id "${id}". Give that one another id in a text editor, then try again.`,
 			);
 			// Its own file is read below, and what another held when it went was no reason then.
-			const known = new Set([request.file, ...(cut.beside ?? [])]);
-			if (filesWith(system, request.book.id, id).some((file) => !known.has(file))) return { outcome: inUse };
+			const known = [request.file, ...(cut.beside ?? [])];
+			if (filesWith(system, request.book.id, id).some((file) => !known.some((one) => sameName(one, file)))) return { outcome: inUse };
 			// Those that cannot be read first, since one that may hold it has to be fixed before.
 			const names = [...unreadInTheWay(system, request.book.id, id), ...(request.file === null ? [] : [{ file: request.file }]), ...files].map(({ file }) => file);
 			for (const name of new Set(names)) {
@@ -288,17 +292,20 @@ export class CompendiumWriter {
 				const opened = await this.compendiums.openAt(id);
 				if (opened === null) return refused(missingSystem(id, this.compendiums.folder));
 				const name = book?.name ?? opened.system.name;
+				last = book?.name ?? opened.system.file;
 				if (newBook !== true && !may()) return notMarked(name);
 				const decided = await decide(opened);
 				if ('outcome' in decided) return decided.outcome;
 				if ('create' in decided) {
-					const made = await this.create(id, decided.create, () => newBook === true || may());
-					return made ? decided.done : notMarked(name);
+					last = decided.create.path.slice(opened.folder.length + 1);
+					const stopped = await this.create(id, decided.create, () => newBook === true || may());
+					if (stopped === 'unmarked') return notMarked(name);
+					return stopped === null ? decided.done : { state: 'failed', said: `${last} could not be written: a file of that name was made just now.` };
 				}
 				const { file, from, to } = decided.write;
 				last = file.path.slice(opened.folder.length + 1);
 				const written = await this.replace(file, from, to, () =>
-					!may() ? 'unmarked' : current(opened) ? null : 'moved',
+					!may() ? 'unmarked' : current(opened) && this.compendiums.mayWrite(file, opened.folder, opened) ? null : 'moved',
 				);
 				if (written === 'unmarked') return notMarked(name);
 				if (written === null) return decided.done;
@@ -307,6 +314,12 @@ export class CompendiumWriter {
 			return couldNotWrite(last, error);
 		}
 		return keepsChanging(last);
+	}
+
+	/** The same outside `inFile`, for a file that is held from before: on the game as it is now, or by its name in the folder it had where that cannot be read. */
+	private async replaceAgain({ system, folder }: GameAddress, file: TFile, from: string, to: string): Promise<'unmarked' | 'moved' | null> {
+		const opened = await this.compendiums.openAt(system);
+		return this.replace(file, from, to, () => (this.compendiums.mayWrite(file, opened?.folder ?? folder, opened) ? null : 'moved'));
 	}
 
 	/** Write `to` where the file still reads `from`, or say why it was left alone. */
@@ -337,31 +350,45 @@ export class CompendiumWriter {
 	 * Make a file, and mark a book or a game it makes: first, so one the editor made
 	 * is never one it will not write, and taken back where there is no file after all,
 	 * or one of that id received later would be written without a question. `may` is
-	 * asked again just before, and where it says no nothing is made and this is false.
+	 * asked again just before, and so is whether a file has come to have the name,
+	 * under either ending. Where either says no nothing is made, and this says which.
 	 *
 	 * `unmarks` goes the other way round for the same reason: an import's book is not
 	 * the user's, whatever once had its id, and the mark is back where nothing is made.
 	 */
-	private create(system: string, { path, text, marks, unmarks }: NewFile, may: () => boolean = () => true): Promise<boolean> {
+	private create(system: string, { path, text, marks, unmarks }: NewFile, may: () => boolean = () => true): Promise<'unmarked' | 'moved' | null> {
 		const { own } = this;
-		const make = async (): Promise<boolean> => {
+		const make = async (): Promise<'unmarked' | 'moved' | null> => {
+			if (this.taken(path)) return 'moved';
 			const stale = unmarks !== undefined && own.has(system, unmarks.id);
 			const known = marks === undefined || (marks === 'game' ? own.hasGame(system) : own.has(system, marks.id));
+			const takeBack = async (): Promise<void> => {
+				if (!known) await (marks === 'game' ? own.takeBackGame(system) : own.takeBack(system, marks.id));
+				if (stale) await own.mark(system, unmarks.id);
+			};
 			try {
 				if (stale) await own.takeBack(system, unmarks.id);
 				if (!known) await (marks === 'game' ? own.markGame(system) : own.mark(system, marks.id));
-				if (!may()) return false;
+				if (!may()) return 'unmarked';
 				await this.makeFolder(path.slice(0, path.lastIndexOf('/')));
-				if (!may()) return false;
+				if (!may()) return 'unmarked';
+				if (this.taken(path)) {
+					await takeBack();
+					return 'moved';
+				}
 				await this.app.vault.create(path, text);
-				return true;
+				return null;
 			} catch (error) {
-				if (!known) await (marks === 'game' ? own.takeBackGame(system) : own.takeBack(system, marks.id));
-				if (stale) await own.mark(system, unmarks.id);
+				await takeBack();
 				throw error;
 			}
 		};
-		const made = this.making.then(make);
+		return this.inMaking(make);
+	}
+
+	/** Run something that gives a file a name once every file being made has its own. */
+	inMaking<T>(work: () => Promise<T>): Promise<T> {
+		const made = this.making.then(work);
 		this.making = made.catch(() => undefined);
 		return made;
 	}
@@ -421,14 +448,15 @@ export class CompendiumWriter {
 	 * last read of the game, and answers null where there is none to give.
 	 */
 	private async decideAdded(
-		{ folder, system }: OpenSystem,
+		opened: OpenSystem,
 		request: SaveRequest,
 		held: JsonObject,
 		idFor: (held: readonly string[]) => string | null,
 	): Promise<Decided<SaveOutcome>> {
+		const { folder } = opened;
 		const { book, kind, newBook } = request;
 		const spelled = spellingTyped(request.spelled, request.typed);
-		const inside = this.fileFor({ folder, system }, book, kind);
+		const inside = this.fileFor(opened, book, kind);
 		const read = newBook === true ? null : await this.read(folder, inside, openBook);
 		const open = read?.open;
 		if (open?.ok === false) return { outcome: refused(open.said) };
@@ -449,16 +477,20 @@ export class CompendiumWriter {
 			: { outcome: refused(added.said) };
 	}
 
-	/** The entry by its id: in the file it was read from, and then in its book's others. */
+	/**
+	 * The entry by its id: in the file the game reads it from, so that what is shown
+	 * is what is saved, then in the one it was read from, and then in its book's others.
+	 */
 	private async find(
 		{ folder, system }: OpenSystem,
 		{ book, file: own }: EntryAddress,
 		id: string,
 	): Promise<Found | Gone | Refused> {
+		const reads = system.places.get(tieKey(`${book.id}/${id}`))?.file;
 		const others = filesOf(system, book.id).map(({ file }) => file);
 		// Those that cannot be read come last: what is not found before may be there, and is not gone.
 		others.push(...unreadInTheWay(system, book.id, id).map(({ file }) => file));
-		for (const name of new Set(own === null ? others : [own, ...others])) {
+		for (const name of new Set([...(reads === undefined ? [] : [reads]), ...(own === null ? [] : [own]), ...others])) {
 			const read = await this.read(folder, name, openBook);
 			if (read === null) continue;
 			const { open, from, file } = read;
@@ -468,19 +500,24 @@ export class CompendiumWriter {
 			const raw = open.entries[at];
 			if (isJsonObject(raw)) return { open, from, file, at, raw };
 			// There, and not gone: to say otherwise is to have it written a second time.
-			if (holdsId(open, id)) return refused(leftOut(name, id));
+			if (holdsId(open, id)) return refused(leftOut(open.file, id));
 		}
-		return { state: 'gone', file: own ?? others[0] ?? book.name };
+		return { state: 'gone', file: own === null ? (others[0] ?? book.name) : (fileNow(system, own) ?? own) };
 	}
 
-	/** A file's exact text and what `open` makes of it, or null where there is no such file. */
+	/**
+	 * A file's exact text and what `open` makes of it, or null where there is no such
+	 * file: where nothing has the name, or a copy has. `open` is told the path the
+	 * file has, which may end otherwise than the one asked for.
+	 */
 	private async read<O extends OpenedFile>(
 		folder: string,
-		inside: string,
+		asked: string,
 		open: (whole: string, file: string) => O | Refusal,
 	): Promise<ReadFile<O> | null> {
-		const file = this.app.vault.getFileByPath(`${folder}/${inside}`);
+		const file = this.compendiums.fileAt(folder, asked);
 		if (file === null) return null;
+		const inside = file.path.slice(folder.length + 1);
 		let bytes: ArrayBuffer;
 		try {
 			bytes = await this.app.vault.readBinary(file);
@@ -495,9 +532,9 @@ export class CompendiumWriter {
 			: { file, from: '', open: { ok: false, said: notUtf8(inside, decoded.line) } };
 	}
 
-	/** Where a book whose files are gone is made again: at its old path, where that is free. */
-	private againAt(folder: string, { file, book }: Pick<EntryAddress, 'file' | 'book'>): { path: string; inside: string } {
-		const inside = file !== null && !this.taken(`${folder}/${file}`) ? file : this.newFile(folder, book);
+	/** Where a book whose files are gone is made again: under its old name, where that is free, with the new ending. */
+	againAt(folder: string, { file, book }: Pick<EntryAddress, 'file' | 'book'>): { path: string; inside: string } {
+		const inside = file !== null && !this.taken(`${folder}/${file}`) ? asSheetbook(file) : this.newFile(folder, book);
 		return { path: `${folder}/${inside}`, inside };
 	}
 
@@ -507,20 +544,16 @@ export class CompendiumWriter {
 		const home = this.app.vault
 			.getFolderByPath(folder)
 			?.children.find((one) => one instanceof TFolder && one.name.toLowerCase() === homeName)?.name;
-		const at = (name: string): string => `${home ?? homeName}/${name}.json`;
+		const at = (name: string): string => `${home ?? homeName}/${name}.${COMPENDIUM_EXTENSION}`;
 		let name = id;
 		for (let n = 2; this.taken(`${folder}/${at(name)}`); n++) name = `${id}-${n}`;
 		return at(name);
 	}
 
-	/** Whether anything sits at a path, whatever its case, since some disks fold it. */
+	/** Whether a compendium file has the name of a path, under either ending and whatever its case, since some disks fold it, or anything else sits there. */
 	private taken(path: string): boolean {
-		const { vault } = this.app;
-		const wanted = normalizePath(path).toLowerCase();
-		return (
-			vault.getAbstractFileByPath(normalizePath(path)) !== null ||
-			vault.getFiles().some((file) => file.path.toLowerCase() === wanted)
-		);
+		const at = normalizePath(path);
+		return this.app.vault.getAbstractFileByPath(at) !== null || this.compendiums.filesNamed(at).length > 0;
 	}
 }
 

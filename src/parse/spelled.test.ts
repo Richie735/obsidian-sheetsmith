@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { namedOrCounted, series, spelled, tooManyToName } from './spelled';
+import { firstFew, namedOrCounted, series, spelled, tooManyToName } from './spelled';
+
+describe('firstFew', () => {
+	it('names five, and counts what is past them', () => {
+		const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+		expect([1, 2, 5, 6, 8].map((count) => firstFew(names.slice(0, count)))).toEqual([
+			'a',
+			'a and b',
+			'a, b, c, d and e',
+			'a, b, c, d, e and 1 more',
+			'a, b, c, d, e and 3 more',
+		]);
+	});
+});
 
 describe('tooManyToName', () => {
 	it('names five and counts six', () => {

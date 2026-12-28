@@ -297,12 +297,14 @@ export const CLICK_BOUND_MS = 10000;
  * backdrop closes that modal, which reads afterwards as a door that never
  * opened. Two reads 50ms apart must agree, and the point must hit the
  * element or something inside it; what covers it otherwise is the diagnosis.
+ * `mod` holds the app's Mod down with it, and `button` is `right` for a menu.
  */
-export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS, button = 'left', mod = false } = {}) {
 	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+	const held = mod ? { modifiers: MOD } : {};
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, ...held });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 1, ...held });
+	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: 1, ...held });
 }
 
 /**
@@ -903,38 +905,57 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 export const RELOAD_BOUND_MS = 45000;
 
 /**
- * Switch the app's mobile emulation and wait until it answers again. Shared by
- * the compare check's phone step and the snapshot view's 380 shot, which an
- * owner ruling holds to the app's own emulation (2026-12-10).
+ * Run an expression that loads the app afresh, and wait until it answers again:
+ * `{ took }` in ms, or `{ last }`, what it last said, where it did not in time.
  *
- * **`app.emulateMobile` reloads the app**, and while it does the CLI's
- * `dev:cdp` is not registered, so every call fails with *Command "dev:cdp" not
- * found*. A marker on `window` tells the reload from the moment before it: the
- * wait ends once `dev:cdp` answers, the marker is gone, the workspace's layout
- * is ready and Sheetsmith is loaded. Should the app ever switch without
- * reloading, the wait still ends at the bound if the app is already in the
- * wanted mode, and says so; otherwise it fails with what it last saw.
+ * While it loads, the CLI's `dev:cdp` is not registered, so every call fails with
+ * *Command "dev:cdp" not found*. A marker on `window` tells the reload from the
+ * moment before it: the wait ends once `dev:cdp` answers, the marker is gone, the
+ * workspace's layout is ready and Sheetsmith is loaded.
  */
-export async function setMobileEmulation(ctx, on) {
-	await ctx.evaluate(`(() => { window.__sheetsmithBeforeEmulation = true; app.emulateMobile(${on}); return true; })()`);
+async function loadedAgain(ctx, ask) {
+	await ctx.evaluate(`(() => { window.__sheetsmithBeforeReload = true; ${ask}; return true; })()`);
 	const started = Date.now();
 	let last = 'no answer yet';
 	while (Date.now() - started < RELOAD_BOUND_MS) {
 		await wait(500);
 		try {
 			const state = await ctx.evaluate(`({
-				reloaded: window.__sheetsmithBeforeEmulation === undefined,
+				reloaded: window.__sheetsmithBeforeReload === undefined,
 				ready: app.workspace?.layoutReady === true && app.plugins?.plugins?.sheetsmith !== undefined,
 				mobile: app.isMobile === true,
 			})`);
 			last = JSON.stringify(state);
-			if (state.reloaded && state.ready) {
-				ctx.log(`mobile emulation ${on ? 'on' : 'off'}: the app answered again after ${Date.now() - started}ms`);
-				return;
-			}
+			if (state.reloaded && state.ready) return { took: Date.now() - started };
 		} catch (thrown) {
 			last = thrown.message;
 		}
+	}
+	return { last };
+}
+
+/** Restart the app by its own command, once it has had time to save which tabs are open. */
+export async function restartApp(ctx) {
+	await wait(3000);
+	const { took, last } = await loadedAgain(ctx, "app.commands.executeCommandById('app:reload')");
+	if (took === undefined) throw new Error(`The app did not answer again within ${RELOAD_BOUND_MS / 1000}s of a restart (last: ${last}).`);
+	ctx.log(`restarted: the app answered again after ${took}ms`);
+}
+
+/**
+ * Switch the app's mobile emulation and wait until it answers again. Shared by
+ * the compare check's phone step and the snapshot view's 380 shot, which an
+ * owner ruling holds to the app's own emulation (2026-12-10).
+ *
+ * **`app.emulateMobile` reloads the app.** Should it ever switch without
+ * reloading, the wait still ends at the bound if the app is already in the
+ * wanted mode, and says so; otherwise it fails with what it last saw.
+ */
+export async function setMobileEmulation(ctx, on) {
+	const { took, last } = await loadedAgain(ctx, `app.emulateMobile(${on})`);
+	if (took !== undefined) {
+		ctx.log(`mobile emulation ${on ? 'on' : 'off'}: the app answered again after ${took}ms`);
+		return;
 	}
 	const settled = await ctx
 		.evaluate(`app.workspace?.layoutReady === true && app.plugins?.plugins?.sheetsmith !== undefined && app.isMobile === ${on}`)

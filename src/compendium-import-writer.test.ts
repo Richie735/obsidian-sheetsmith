@@ -11,11 +11,11 @@ import { idPlace } from './parse/import-ids';
 import { filledFields, matchKind, matchNew } from './parse/import-match';
 import { rowsOf } from './parse/import-rows';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM } from './test/compendium-example';
-import { bench, Bench } from './test/compendium-writer-bench';
+import { arrivesMidWrite, bench, Bench, midWrite } from './test/compendium-writer-bench';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH } from './test/emberfall-vault';
 import { chosen, listOf, SPELLS, SPELLS_EDITION, SPELLS_NEXT } from './test/import-example';
 
-const BOOK = 'imported/emberfall-spells.json';
+const BOOK = 'imported/emberfall-spells.sheetbook';
 const RITE = { name: 'Rite' };
 
 /** What the page would ask for a file as it starts out. */
@@ -118,7 +118,7 @@ describe('a first import', () => {
 	it('uses the folder there is whatever its case, and a free path and id', async () => {
 		const at = await bench({ ...EMBERFALL_FILES, 'Imported/EMBERFALL-spells.json': 'not a book' });
 		const { plan: made } = await done(at, asked(SPELLS));
-		expect([made.file, made.book.id]).toEqual(['Imported/emberfall-spells-2.json', 'emberfall-spells-2']);
+		expect([made.file, made.book.id]).toEqual(['Imported/emberfall-spells-2.sheetbook', 'emberfall-spells-2']);
 	});
 
 	it('refuses a new kind called like one that is there', async () => {
@@ -130,8 +130,8 @@ describe('a first import', () => {
 		const at = await bench();
 		const hostile = JSON.stringify(SPELLS.map((one, nth) => (nth > 2 ? one : { ...one, index: ['__proto__', 'constructor', '../../x/con'][nth], constructor: 'x' })));
 		await done(at, asked(hostile.replaceAll('"constructor":"x"', '"__proto__":{"a":1},"constructor":"x"'), { book: { name: '../../x/con' } }));
-		expect(entries(at, 'imported/x-con.json').slice(0, 3).map(({ id }) => id)).toEqual(['proto', 'constructor', 'x-con']);
-		expect((entries(at, 'imported/x-con.json')[0]?.fields as JsonObject).constructor).toBe('x');
+		expect(entries(at, 'imported/x-con.sheetbook').slice(0, 3).map(({ id }) => id)).toEqual(['proto', 'constructor', 'x-con']);
+		expect((entries(at, 'imported/x-con.sheetbook')[0]?.fields as JsonObject).constructor).toBe('x');
 		expect(Object.prototype).not.toHaveProperty('a');
 	});
 });
@@ -236,7 +236,7 @@ describe('an update', () => {
 		const { undo } = await done(at, again(SPELLS_NEXT));
 		await at.outside(BOOK, `${at.text(BOOK)} `);
 		const was = at.text(BOOK);
-		expect(undo === null ? null : await at.writer.imports.undo(undo)).toBe('Emberfall spells was changed or moved after the update, so it was left as it is.');
+		expect(undo === null ? null : await at.writer.imports.undo(undo)).toBe('Emberfall spells was changed, moved or replaced after the update, so it was left as it is.');
 		expect(at.text(BOOK)).toBe(was);
 	});
 
@@ -328,7 +328,7 @@ describe('a newer edition', () => {
 		expect((await plan(at, second())).editions.map(({ book, shared }) => [book.id, shared])).toEqual([['emberfall-spells', 12]]);
 		expect((await plan(at, second({ kind: RITE }))).editions).toEqual([]);
 		await done(at, second());
-		expect(root(at, 'imported/second-edition.json').book).toEqual({ id: 'second-edition', name: 'Second edition' });
+		expect(root(at, 'imported/second-edition.sheetbook').book).toEqual({ id: 'second-edition', name: 'Second edition' });
 	});
 
 	it('writes what it updates, and the reader shows the newer of each', async () => {
@@ -338,7 +338,7 @@ describe('a newer edition', () => {
 		if (system === null) throw new Error('no game');
 		expect(isReplaced(system, 'emberfall-spells/kindle')).toBe(true);
 		expect(isReplaced(system, 'second-edition/kindle')).toBe(false);
-		expect(wasChanged(root(at, 'imported/second-edition.json'))).toBe(false);
+		expect(wasChanged(root(at, 'imported/second-edition.sheetbook'))).toBe(false);
 	});
 
 	it('writes nothing where the chosen book is gone at the press', async () => {
@@ -364,5 +364,199 @@ describe('the modules of an import', () => {
 
 	it('read a chosen file as the tests give it', () => {
 		expect(chosen(SPELLS).name).toBe('emberfall-spells.json');
+	});
+});
+
+describe('an imported book whose file was given another name, or has a copy', () => {
+	const REFUSED = 'Emberfall spells was changed, moved or replaced after the update, so it was left as it is.';
+	/** The book under a name, in a game where it is the user's or not. */
+	async function under(path: string): Promise<Bench> {
+		const at = await bench();
+		await done(at, asked(SPELLS));
+		if (path !== BOOK) await at.app.vault.rename(at.file(BOOK), `${EMBERFALL_PATH}/${path}`);
+		at.writes.length = 0;
+		return at;
+	}
+	/** An update, and the way back from it. */
+	async function updated(at: Bench): Promise<NonNullable<(ImportOutcome & { state: 'done' })['undo']>> {
+		const { undo } = await done(at, again(SPELLS_NEXT));
+		if (undo === null) throw new Error('no way back');
+		return undo;
+	}
+
+	it.each([
+		['renamed', 'imported/spells-of-mine.sheetbook'],
+		['moved within the game', 'emberfall-spells.sheetbook'],
+		['converted', BOOK],
+	])('is put back by Undo where it was %s since', async (_, to) => {
+		const from = to === BOOK ? 'imported/emberfall-spells.json' : BOOK;
+		const at = await under(from);
+		const before = at.text(from);
+		const undo = await updated(at);
+		expect(at.text(from)).not.toBe(before);
+		await at.app.vault.rename(at.file(from), `${EMBERFALL_PATH}/${to}`);
+		expect(await at.writer.imports.undo(undo)).toBeNull();
+		expect(at.text(to)).toBe(before);
+	});
+
+	/** The book's file, in the folder of a second game. */
+	async function toAnother({ app, file }: Bench): Promise<void> {
+		await app.vault.createFolder(`${COMPENDIUM_FOLDER}/Saltmarsh`);
+		await app.vault.create(`${COMPENDIUM_FOLDER}/Saltmarsh/system.json`, JSON.stringify({ system: { id: 'saltmarsh', name: 'Saltmarsh' }, kinds: [] }));
+		await app.vault.rename(file(BOOK), `${COMPENDIUM_FOLDER}/Saltmarsh/emberfall-spells.sheetbook`);
+	}
+
+	it.each<[string, (at: Bench) => Promise<unknown>]>([
+		['deleted', (at) => at.app.vault.delete(at.file(BOOK))],
+		['moved out of the compendium folder', (at) => at.app.vault.rename(at.file(BOOK), 'emberfall-spells.sheetbook')],
+		['moved out of the game\'s folder', (at) => at.app.vault.rename(at.file(BOOK), `${COMPENDIUM_FOLDER}/emberfall-spells.sheetbook`)],
+		['moved into another game', (at) => toAnother(at)],
+		['moved into another game, and its own cannot be read', async (at) => {
+			await toAnother(at);
+			await at.outside('system.json', '{');
+		}],
+	])('is left alone by Undo where it was %s', async (_, change) => {
+		const at = await under(BOOK);
+		const undo = await updated(at);
+		await change(at);
+		const now = at.app.vault.getFiles().map(({ path }) => [path, at.app.vault.rawContent(path)]);
+		expect(await at.writer.imports.undo(undo)).toBe(REFUSED);
+		expect(at.app.vault.getFiles().map(({ path }) => [path, at.app.vault.rawContent(path)])).toEqual(now);
+	});
+
+	it.each([
+		['one of its name in the new ending', 'imported/emberfall-spells.json', BOOK],
+		['the original of what is a copy now', 'imported/emberfall-spells 1.sheetbook', BOOK],
+	])('is left alone by Undo where %s came', async (_, from, arrives) => {
+		const at = await under(from);
+		const undo = await updated(at);
+		const after = at.text(from);
+		await at.app.vault.create(`${EMBERFALL_PATH}/${arrives}`, after);
+		expect(await at.writer.imports.undo(undo)).toBe(REFUSED);
+		expect([at.text(from), at.text(arrives)]).toEqual([after, after]);
+	});
+
+	it.each([
+		[BOOK, 'imported/emberfall-spells 1.sheetbook'],
+		['imported/emberfall-spells.json', 'imported/emberfall-spells 1.json'],
+		['imported/emberfall-spells.json', 'imported/emberfall-spells 1.sheetbook'],
+		[BOOK, 'imported/emberfall-spells 1.json'],
+		[BOOK, 'imported/emberfall-spells.json'],
+		['imported/spells-of-mine.sheetbook', 'imported/emberfall-spells 1.sheetbook'],
+	])('is updated in %s, and put back there, beside %s, which stays as it was', async (used, other) => {
+		const at = await under(used);
+		const before = at.text(used);
+		await at.app.vault.create(`${EMBERFALL_PATH}/${other}`, before);
+		at.writes.length = 0;
+		const undo = await updated(at);
+		expect(at.writes).toEqual([`process ${used}`]);
+		expect([at.text(used) === before, at.text(other)]).toEqual([false, before]);
+		expect(await at.writer.imports.undo(undo)).toBeNull();
+		expect([at.text(used), at.text(other)]).toEqual([before, before]);
+	});
+
+	it('has a copy that stays one when an update replaces nearly all of it', async () => {
+		const other = 'imported/emberfall-spells 1.sheetbook';
+		const at = await under(BOOK);
+		const before = at.text(BOOK);
+		await at.app.vault.create(`${EMBERFALL_PATH}/${other}`, before);
+		// One entry it has, and the rest are new.
+		const [first] = SPELLS;
+		const next = [first, ...SPELLS.slice(1).map((one, index) => ({ ...one, index: `new-${index}`, name: `New ${index}` }))];
+		const { undo } = await done(at, again(next, { remove: true }));
+		const system = await at.compendiums.open('emberfall');
+		const its = system?.entries.filter(({ tie }) => tie.startsWith('emberfall-spells/')).map(({ tie }) => tie);
+		expect([system?.copies, its?.length, its?.filter((tie) => tie.includes('/new-')).length]).toEqual([[other], 12, 11]);
+		expect(at.text(other)).toBe(before);
+		if (undo === null) throw new Error('no way back');
+		expect(await at.writer.imports.undo(undo)).toBeNull();
+		expect([at.text(BOOK), at.text(other)]).toEqual([before, before]);
+	});
+
+	it('is not written where the other ending arrives in the middle of an update', async () => {
+		const from = 'imported/emberfall-spells.json';
+		const at = await under(from);
+		const before = at.text(from);
+		const request = again(SPELLS_NEXT);
+		const made = await plan(at, request);
+		arrivesMidWrite(at, BOOK, before);
+		const outcome = await at.writer.imports.write(request, made);
+		expect(at.text(from)).toBe(before);
+		expect(outcome).toMatchObject({ state: 'failed', said: 'imported/emberfall-spells.json changed just now. No entries were written. Try again.' });
+		expect(at.text(BOOK)).toBe(before);
+		// Pressed again, it is the one that is used now.
+		await done(at, request);
+		expect([at.text(from), at.text(BOOK) === before]).toEqual([before, false]);
+	});
+
+	it('is updated and put back in a copy that is the book now where another book changed before, and stops once where it changes in the middle', async () => {
+		const from = 'imported/emberfall-spells 1.sheetbook';
+		const at = await under(from);
+		const before = at.text(from);
+		const request = again(SPELLS_NEXT);
+		const made = await plan(at, request);
+		const change = (): Promise<void> => at.outside('core-rules.json', `${at.text('core-rules.json')}\n`);
+		midWrite(at, change);
+		expect(await at.writer.imports.write(request, made)).toMatchObject({ state: 'failed', said: expect.stringContaining(`${from} changed just now.`) as string });
+		expect(at.text(from)).toBe(before);
+		await change();
+		const outcome = await at.writer.imports.write(request, made);
+		if (outcome.state !== 'done' || outcome.undo === null) throw new Error('no way back');
+		const after = at.text(from);
+		midWrite(at, change);
+		expect(await at.writer.imports.undo(outcome.undo)).toBe(REFUSED);
+		expect(at.text(from)).toBe(after);
+		await change();
+		expect(await at.writer.imports.undo(outcome.undo)).toBeNull();
+		expect(at.text(from)).toBe(before);
+	});
+
+	it('is not updated where a part of it arrives under its own name in the middle, which the update was not made for', async () => {
+		const from = 'imported/embers.sheetbook';
+		const at = await under(from);
+		const before = at.text(from);
+		const whole = JSON.parse(before) as { entries: unknown[] };
+		const part = JSON.stringify({ ...whole, entries: whole.entries.slice(0, 2) });
+		const request = again(SPELLS_NEXT);
+		const made = await plan(at, request);
+		arrivesMidWrite(at, BOOK, part);
+		expect(await at.writer.imports.write(request, made)).toMatchObject({ state: 'failed', said: expect.stringContaining(`${from} changed just now.`) as string });
+		expect([at.text(from), at.text(BOOK)]).toEqual([before, part]);
+	});
+
+	it('is not written in a copy where its original arrives in the middle and the game cannot be read by then', async () => {
+		const from = 'imported/emberfall-spells 1.sheetbook';
+		const at = await under(from);
+		const before = at.text(from);
+		const undo = await updated(at);
+		const after = at.text(from);
+		await at.outside('system.json', '{');
+		arrivesMidWrite(at, BOOK, before);
+		expect(await at.writer.imports.undo(undo)).toBe(REFUSED);
+		expect([at.text(from), at.text(BOOK)]).toEqual([after, before]);
+	});
+
+	it('is not updated in a copy where both happen once the update is decided', async () => {
+		const from = 'imported/emberfall-spells 1.sheetbook';
+		const at = await under(from);
+		const before = at.text(from);
+		const request = again(SPELLS_NEXT);
+		const made = await plan(at, request);
+		const openAt = at.compendiums.openAt.bind(at.compendiums);
+		let asked = 0;
+		at.compendiums.openAt = async (id) => {
+			if (++asked === 2) {
+				await at.app.vault.create(`${EMBERFALL_PATH}/${BOOK}`, before);
+				await at.outside('system.json', '{');
+			}
+			return openAt(id);
+		};
+		expect(await at.writer.imports.write(request, made)).toMatchObject({ state: 'failed', said: expect.stringContaining(`${from} changed just now.`) as string });
+		expect([at.text(from), at.text(BOOK)]).toEqual([before, before]);
+	});
+
+	it('is made under a name that neither ending has', async () => {
+		const at = await bench({ ...EMBERFALL_FILES, 'imported/emberfall-spells.json': { book: { id: 'friend', name: 'Friend' }, entries: [] } });
+		expect((await plan(at, asked(SPELLS))).file).toBe('imported/emberfall-spells-2.sheetbook');
 	});
 });

@@ -50,6 +50,15 @@ export function namedOrCounted(counted: string, names: readonly string[]): strin
 		: `${counted}: ${names.join(', ')}`;
 }
 
+/**
+ * The names as a series, or past the bound the first few and how many more there
+ * are: `a, b, c, d, e and 3 more`. For a list whose names the reader needs, where
+ * a count alone would not do.
+ */
+export function firstFew(names: readonly string[]): string {
+	return tooManyToName(names) ? `${names.slice(0, NAMED_AT_MOST).join(', ')} and ${names.length - NAMED_AT_MOST} more` : series(names);
+}
+
 /** Quote a list as an English series: `"a"`, `"a" and "b"`, `"a", "b" and "c"`; `''` for none. */
 export function spelled(names: readonly string[]): string {
 	return series(names.map((name) => `"${name}"`));

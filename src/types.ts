@@ -2838,7 +2838,7 @@ export interface LinkContext {
 	preview(target: string, anchor: HTMLElement, event: MouseEvent): void;
 }
 
-/** What a compendium's `system.json` may say a field holds. */
+/** What a game's own file may say a field holds. */
 export type KindFieldType = 'text' | 'number' | 'toggle' | 'list' | 'prose';
 
 /** One field a kind of compendium entry holds. */

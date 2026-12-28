@@ -33,7 +33,7 @@ export interface SheetsmithSettings {
 	 * here.
 	 */
 	ownBooks: readonly string[];
-	/** The games they say are theirs, by id, whose `system.json` may then be changed. The same way. */
+	/** The games they say are theirs, by id, whose own file may then be changed. The same way. */
 	ownGames: readonly string[];
 	/** Open notes carrying the layout key in sheet view rather than markdown view. */
 	openInSheetView: boolean;

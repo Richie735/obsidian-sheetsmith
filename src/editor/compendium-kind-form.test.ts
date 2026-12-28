@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SYSTEM_FILE } from '../parse/compendium';
 import { answer, countWrites, EditorTab, heldReads, openEditorTab, undo } from '../test/compendium-editor-tab';
-import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { settled } from '../test/emberfall-vault';
+import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM, GAME_FILE, MY_TABLE } from '../test/compendium-example';
+import { COPIED, twice } from '../test/compendium-writer-bench';
+import { EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { lastNotice } from '../test/notice';
 import { Notice } from '../test/obsidian-stub';
 
@@ -108,15 +108,15 @@ describe('what a change costs', () => {
 
 	it('is nothing for another name, of the kind or of a field', async () => {
 		const { tab, writes, untouched } = await open('spell', mine);
-		const before = await tab.text(SYSTEM_FILE);
+		const before = await tab.text(GAME_FILE);
 		tab.type('name', 'Charm');
 		tab.type('kind-range-name', 'Reach');
 		// The id is under the name it is of.
 		expect(tab.field('kind-range-name').textContent).toContain('In files and layouts, range');
 		expect(tab.field('name').nextElementSibling?.textContent).toBe('Kind in Emberfall, as spell');
 		await tab.press('Save');
-		expect(await tab.text(SYSTEM_FILE)).toBe(before.replace('"Spell"', '"Charm"').replace('"Range"', '"Reach"'));
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`]);
+		expect(await tab.text(GAME_FILE)).toBe(before.replace('"Spell"', '"Charm"').replace('"Range"', '"Reach"'));
+		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 		expect(await problems(tab)).toEqual([]);
 		untouched();
 	});
@@ -126,8 +126,8 @@ describe('what a change costs', () => {
 		tab.type('name', 'Vessel');
 		await add(tab, 'Crew', 'number');
 		await tab.press('Save');
-		expect(await kinds(SYSTEM_FILE)).toEqual([SPELL, KNACK, { id: 'vessel', name: 'Vessel', fields: [{ id: 'crew', name: 'Crew', type: 'number' }] }]);
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`]);
+		expect(await kinds(GAME_FILE)).toEqual([SPELL, KNACK, { id: 'vessel', name: 'Vessel', fields: [{ id: 'crew', name: 'Crew', type: 'number' }] }]);
+		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 		expect(await problems(tab)).toEqual([]);
 		untouched();
 	});
@@ -136,9 +136,9 @@ describe('what a change costs', () => {
 		const { tab, kinds, untouched, writes } = await open('knack', mine);
 		await add(tab, 'Cost', 'number');
 		await tab.press('Save');
-		expect(await kinds(SYSTEM_FILE)).toEqual([SPELL, { ...KNACK, fields: [...(KNACK.fields as unknown[]), { id: 'cost', name: 'Cost', type: 'number' }] }]);
+		expect(await kinds(GAME_FILE)).toEqual([SPELL, { ...KNACK, fields: [...(KNACK.fields as unknown[]), { id: 'cost', name: 'Cost', type: 'number' }] }]);
 		expect(text(tab)).toContain('Saved in system.json');
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`]);
+		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 		expect(await problems(tab)).toEqual([]);
 		untouched();
 	});
@@ -150,8 +150,8 @@ describe('what a change costs', () => {
 			'7 entries hold a Casting time. It stays in their files and is no longer shown. A layout that fills a field from it leaves that field blank.',
 		);
 		await tab.press('Save');
-		expect(((await kinds(SYSTEM_FILE)) as [{ fields: { id: string }[] }])[0].fields.map(({ id }) => id)).not.toContain('casting');
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`]);
+		expect(((await kinds(GAME_FILE)) as [{ fields: { id: string }[] }])[0].fields.map(({ id }) => id)).not.toContain('casting');
+		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 		expect(await tab.text('core-rules.json')).toBe(JSON.stringify(CORE_RULES));
 		expect(new Set((await problems(tab)).map(([, said]) => said))).toEqual(new Set([
 			'Spell has no field called "casting", so it is not shown. Use a field it has, or add the file that declares this one.',
@@ -166,7 +166,7 @@ describe('what a change costs', () => {
 		tab.type('kind-text-type', 'text');
 		expect(text(tab)).not.toContain('hold a Text');
 		await tab.press('Save');
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`]);
+		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 		expect(new Set((await problems(tab)).map(([, said]) => said))).toEqual(new Set(['Level is not text in quotation marks, so it is left out. Correct it.']));
 		untouched();
 		// The repair is one press, on the entry.
@@ -176,7 +176,7 @@ describe('what a change costs', () => {
 
 	it('is said of a kind that is deleted, whose entries stay', async () => {
 		const { tab, kinds, untouched, writes } = await open('knack', mine);
-		const before = await tab.text(SYSTEM_FILE);
+		const before = await tab.text(GAME_FILE);
 		expect(text(tab)).toContain('3 entries are of this kind. They stay in their files and are no longer listed. Characters who picked one keep it.');
 		expect(describedBy(tab.button('Delete'))).toBe('3 entries are of this kind. They stay in their files and are no longer listed. Characters who picked one keep it.');
 		const listed = async (): Promise<string[]> => {
@@ -188,12 +188,12 @@ describe('what a change costs', () => {
 		expect(await listed()).toEqual([]);
 		const gone = 'Emberfall has no kind called "knack", so it is left out. Use a kind it has, or add the file that declares this one.';
 		expect(await problems(tab)).toEqual([['core-rules.json', gone], ['core-rules.json', gone], [MINE, gone]]);
-		expect(await kinds(SYSTEM_FILE)).toEqual([SPELL]);
+		expect(await kinds(GAME_FILE)).toEqual([SPELL]);
 		expect(await tab.text('core-rules.json')).toBe(JSON.stringify(CORE_RULES));
 		expect(lastNotice()).toContain('Deleted Knack from system.json.');
 		await undo();
-		expect(await tab.text(SYSTEM_FILE)).toBe(before);
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`, `process ${SYSTEM_FILE}`]);
+		expect(await tab.text(GAME_FILE)).toBe(before);
+		expect(writes()).toEqual([`process ${GAME_FILE}`, `process ${GAME_FILE}`]);
 		untouched();
 	});
 
@@ -209,7 +209,7 @@ describe('what a change costs', () => {
 		await tab.press('Use it, casting');
 		expect(text(tab)).toContain('Takes the values entries hold in casting.');
 		await tab.press('Save');
-		expect(((await kinds(SYSTEM_FILE)) as [{ fields: unknown[] }])[0].fields.at(-1)).toEqual({ id: 'casting', name: 'Casting', type: 'text' });
+		expect(((await kinds(GAME_FILE)) as [{ fields: unknown[] }])[0].fields.at(-1)).toEqual({ id: 'casting', name: 'Casting', type: 'text' });
 		await tab.open({ entry: 'my-table/long-tide-step' });
 		expect(tab.control('field-casting').value).toBe('1 action');
 	});
@@ -239,7 +239,7 @@ describe('which file it goes into', () => {
 
 	it.each([['an existing kind', 'spell'], ['a new one', null]])('is named before Save in a game that is not marked, for %s', async (_, kind) => {
 		const { tab, writes, kinds } = await open(kind);
-		const [game, book] = [await tab.text(SYSTEM_FILE), await tab.text(MINE)];
+		const [game, book] = [await tab.text(GAME_FILE), await tab.text(MINE)];
 		expect(text(tab)).toContain(NOT_MARKED);
 		expect(times(tab, 'This game is mine')).toBe(1);
 		if (kind === null) tab.type('name', 'Vessel');
@@ -261,22 +261,22 @@ describe('which file it goes into', () => {
 		expect(boxes(tab).map((key) => tab.control(key).value)).toContain('Crew');
 		if (kind === null) expect(tab.control('name').value).toBe('Vessel');
 		expect(writes()).toEqual([]);
-		expect([await tab.text(SYSTEM_FILE), await tab.text(MINE)]).toEqual([game, book]);
+		expect([await tab.text(GAME_FILE), await tab.text(MINE)]).toEqual([game, book]);
 
 		await tab.press('Save');
 		const crew = { id: 'crew', name: 'Crew', type: 'text' };
-		expect(await kinds(SYSTEM_FILE)).toEqual(
+		expect(await kinds(GAME_FILE)).toEqual(
 			kind === null
 				? [SPELL, KNACK, { id: 'vessel', name: 'Vessel', fields: [crew] }]
 				: [{ ...SPELL, fields: [...(SPELL.fields as unknown[]), crew] }, KNACK],
 		);
 		expect(await tab.text(MINE)).toBe(book);
-		expect(writes()).toEqual([`process ${SYSTEM_FILE}`]);
+		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 	});
 
 	it('is still the book that declares part of it once the game is marked', async () => {
 		const { tab, kinds, writes } = await open('spell', { files: withPart(PART) });
-		const game = await tab.text(SYSTEM_FILE);
+		const game = await tab.text(GAME_FILE);
 		await add(tab, 'Mood');
 		await tab.press('This game is mine');
 		await answer('Mark as mine');
@@ -286,7 +286,7 @@ describe('which file it goes into', () => {
 		expect(chosen(tab)).toBe('My table');
 		await tab.press('Save');
 		expect(await kinds(MINE)).toEqual([{ id: 'spell', fields: [MISHAP, { id: 'mood', name: 'Mood', type: 'text' }] }]);
-		expect(await tab.text(SYSTEM_FILE)).toBe(game);
+		expect(await tab.text(GAME_FILE)).toBe(game);
 		expect(writes()).toEqual([`process ${MINE}`]);
 	});
 
@@ -295,8 +295,8 @@ describe('which file it goes into', () => {
 		await add(tab, 'Mood');
 		// One byte of Latin-1 in a name, as an old editor saves it.
 		const latin = `${JSON.stringify(EMBERFALL_SYSTEM, null, 2)}\n`.replace('"Knack"', '"Kn\u00e4ck"');
-		const { path } = tab.file(SYSTEM_FILE);
-		await tab.app.vault.delete(tab.file(SYSTEM_FILE));
+		const { path } = tab.file(GAME_FILE);
+		await tab.app.vault.delete(tab.file(GAME_FILE));
 		await tab.app.vault.createBinary(path, new Uint8Array(Array.from(latin, (letter) => letter.charCodeAt(0))).buffer);
 		await settled();
 		await tab.press('This game is mine');
@@ -379,21 +379,21 @@ describe('which file it goes into', () => {
 	});
 
 	it('is a new book where they have none, holding what is added and no entry', async () => {
-		const { tab, writes } = await open(null, { own: [], files: { [SYSTEM_FILE]: EMBERFALL_SYSTEM } });
+		const { tab, writes } = await open(null, { own: [], files: { [GAME_FILE]: EMBERFALL_SYSTEM } });
 		tab.type('name', 'Vessel');
 		await tab.press('Save');
-		expect(JSON.parse(await tab.text('homebrew/homebrew.json'))).toEqual({
+		expect(JSON.parse(await tab.text('homebrew/homebrew.sheetbook'))).toEqual({
 			book: { id: 'homebrew', name: 'Homebrew' }, kinds: [{ id: 'vessel', name: 'Vessel' }], entries: [],
 		});
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/homebrew']);
-		expect(writes()).toEqual(['createFolder homebrew', 'create homebrew/homebrew.json']);
+		expect(writes()).toEqual(['createFolder homebrew', 'create homebrew/homebrew.sheetbook']);
 		expect(pageTitle(tab)).toBe('Vessel');
 	});
 
 	it('is each of two files of one book that declare it, by its path, with the other locked', async () => {
 		const files = { ...withPart(PART), [MORE]: { book: MY_TABLE.book, kinds: [{ id: 'spell', fields: [{ id: 'mood', name: 'Mood', type: 'text' }] }], entries: [] } };
 		const { tab, kinds } = await open('spell', { files });
-		expect(options(tab)).toEqual([`My table (${MORE})`, `My table (${MINE})`, 'New book…']);
+		expect(options(tab)).toEqual([`My table (${MINE})`, `My table (${MORE})`, 'New book…']);
 		await choose(tab, `My table (${MORE})`);
 		expect(boxes(tab)).toEqual(['kind-mood-name']);
 		expect(text(tab)).toContain(`Comes from ${MINE}. To change it, choose that file under "Add to".`);
@@ -403,6 +403,52 @@ describe('which file it goes into', () => {
 		await tab.press('Save');
 		expect(await kinds(MINE)).toEqual([{ id: 'spell', fields: [] }]);
 		expect(await kinds(MORE)).toHaveLength(1);
+	});
+
+	it.each(COPIED)('is %s and never its copy %s', async (original, copy) => {
+		const { tab, kinds } = await open('spell', { files: twice(original, copy, { ...MY_TABLE, kinds: [PART] }) });
+		const before = await tab.text(copy);
+		expect(options(tab)).toEqual(['My table', 'New book…']);
+		await tab.press('Remove Mishap');
+		await tab.press('Save');
+		expect(await kinds(original)).toEqual([{ id: 'spell', fields: [] }]);
+		expect(await tab.text(copy)).toBe(before);
+	});
+
+	it('is a book whose id is game, beside the game\'s own file', async () => {
+		const files = { ...EMBERFALL_FILES, 'homebrew/game.json': { book: { id: 'game', name: 'Game' }, kinds: [PART], entries: [] } };
+		const { tab, kinds } = await open('spell', { files, own: ['emberfall/game'], games: ['emberfall'] });
+		expect(options(tab)).toEqual([GAME_FILE, 'Game']);
+		const before = await tab.text(GAME_FILE);
+		await choose(tab, 'Game');
+		expect(chosen(tab)).toBe('Game');
+		expect(text(tab)).toContain('Will be saved in homebrew/game.json');
+		await add(tab, 'Mood');
+		await tab.press('Save');
+		expect(await kinds('homebrew/game.json')).toEqual([{ id: 'spell', fields: [MISHAP, { id: 'mood', name: 'Mood', type: 'text' }] }]);
+		expect(await tab.text(GAME_FILE)).toBe(before);
+	});
+
+	it('is named for its own book where another book\'s file came to have the name it had', async () => {
+		const { tab, kinds } = await open('spell', { files: withPart(PART) });
+		tab.type('kind-mishap-name', 'Mishaps');
+		await tab.app.vault.rename(tab.file(MINE), tab.file(MINE).path.replace('my-table', 'renamed'));
+		await tab.app.vault.create(`${EMBERFALL_PATH}/homebrew/my-table.sheetbook`, JSON.stringify({ book: { id: 'friend', name: 'Friend' }, entries: [] }));
+		await settled();
+		expect(text(tab)).toContain('Will be saved in homebrew/renamed.json');
+		await tab.press('Save');
+		expect(await kinds('homebrew/renamed.json')).toEqual([{ id: 'spell', fields: [{ ...MISHAP, name: 'Mishaps' }] }]);
+	});
+
+	it('is named as it would be made again where its book is gone and another\'s file has the name', async () => {
+		const { tab } = await open('spell', { files: withPart(PART) });
+		tab.type('kind-mishap-name', 'Mishaps');
+		await tab.app.vault.delete(tab.file(MINE));
+		await settled();
+		expect(text(tab)).toContain('Will be saved in homebrew/my-table.sheetbook');
+		await tab.app.vault.create(`${EMBERFALL_PATH}/homebrew/my-table.sheetbook`, JSON.stringify({ book: { id: 'friend', name: 'Friend' }, entries: [] }));
+		await settled();
+		expect(text(tab)).toContain('Will be saved in homebrew/my-table-2.sheetbook');
 	});
 
 	it('takes what is being added along, and stays where what it holds was changed', async () => {
@@ -446,14 +492,14 @@ describe('what another file declares', () => {
 			'core-revised.json': { book: { id: 'core-revised', name: 'Revised' }, entries: [{ id: 'fog', kind: 'spell', name: 'Fog', fields: { mishap: 'It rains.' } }] },
 		};
 		const { tab, kinds, untouched } = await open('spell', { files });
-		const before = [await tab.text(SYSTEM_FILE), await tab.text(MINE)];
+		const before = [await tab.text(GAME_FILE), await tab.text(MINE)];
 		expect(text(tab)).toContain('Spell stays, since system.json has it too. 1 entry holds a Mishap. It stays in its file and is no longer shown.');
 		expect(text(tab)).toContain('system.json has it too, as text, and that one is used. Remove yours.');
 		await tab.press('Delete');
 		expect(await kinds(MINE)).toEqual([]);
-		expect(await tab.text(SYSTEM_FILE)).toBe(before[0]);
+		expect(await tab.text(GAME_FILE)).toBe(before[0]);
 		await undo();
-		expect([await tab.text(SYSTEM_FILE), await tab.text(MINE)]).toEqual(before);
+		expect([await tab.text(GAME_FILE), await tab.text(MINE)]).toEqual(before);
 		untouched();
 	});
 });
@@ -479,7 +525,7 @@ describe('what is typed', () => {
 		const { tab, kinds } = await open('spell', { games: ['emberfall'] });
 		tab.type('name', 'Charm');
 		const change = async (spell: Loose, knack: Loose): Promise<void> => {
-			await tab.app.vault.modify(tab.file(SYSTEM_FILE), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds: [spell, knack] }));
+			await tab.app.vault.modify(tab.file(GAME_FILE), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds: [spell, knack] }));
 			await settled();
 		};
 		await change(SPELL, { ...KNACK, name: 'Gift' });
@@ -488,7 +534,7 @@ describe('what is typed', () => {
 		expect(text(tab)).toContain('Spell changed in system.json since you opened it.');
 		expect(text(tab)).toContain('The file now says Circle, a number. Saving keeps that.');
 		await tab.press('Save my changes');
-		expect(await kinds(SYSTEM_FILE)).toEqual([{ ...SPELL, name: 'Charm', fields: [{ id: 'level', name: 'Circle', type: 'number' }] }, KNACK]);
+		expect(await kinds(GAME_FILE)).toEqual([{ ...SPELL, name: 'Charm', fields: [{ id: 'level', name: 'Circle', type: 'number' }] }, KNACK]);
 	});
 
 	it('is saved again where the kind left its file, once asked', async () => {
@@ -524,14 +570,14 @@ describe('what is typed', () => {
 		expect(line(tab, `${key}-name`, 'hint')).toBe('This kind already has a field called RANK.');
 		expect(line(tab, 'kind-rank-name', 'hint')).toBe('This kind already has a field called Rank.');
 		await tab.press('Save');
-		expect(((await kinds(SYSTEM_FILE)) as Loose[])[1]).toMatchObject({ name: 'Gift', fields: [{ id: 'rank' }, { id: 'text' }, { id: 'rank-2', name: 'RANK' }] });
+		expect(((await kinds(GAME_FILE)) as Loose[])[1]).toMatchObject({ name: 'Gift', fields: [{ id: 'rank' }, { id: 'text' }, { id: 'rank-2', name: 'RANK' }] });
 	});
 
 	it('is beside what the file came to say of the name, and of fields that came or went', async () => {
 		const { tab } = await open('knack', { games: ['emberfall'] });
 		tab.type('kind-rank-name', 'Order');
 		const change = async (knack: Loose): Promise<void> => {
-			await tab.app.vault.modify(tab.file(SYSTEM_FILE), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds: [SPELL, knack] }));
+			await tab.app.vault.modify(tab.file(GAME_FILE), JSON.stringify({ ...EMBERFALL_SYSTEM, kinds: [SPELL, knack] }));
 			await settled();
 		};
 		const [rank] = KNACK.fields as [Loose];
@@ -626,7 +672,7 @@ describe('what is typed', () => {
 		});
 		const files = {
 			...EMBERFALL_FILES,
-			[SYSTEM_FILE]: { ...EMBERFALL_SYSTEM, kinds: [{ ...SPELL, fields: [...(SPELL.fields as unknown[]), raised] }, KNACK] },
+			[GAME_FILE]: { ...EMBERFALL_SYSTEM, kinds: [{ ...SPELL, fields: [...(SPELL.fields as unknown[]), raised] }, KNACK] },
 			[MINE]: mine(lit, { id: 'raised', name: 'Up', type: 'text' }),
 		};
 		const { tab, kinds } = await open('spell', { files });

@@ -1,19 +1,19 @@
 /*
  * The compendium editor as a check drives it, and what the plugin keeps outside
- * the vault put back around a check: what `checks/compendium-entry-editor.mjs`
- * and `checks/safe-entry-text.mjs` both need, held once so the two agree about
- * where a row and its page are.
+ * the vault put back around a check: what the checks of
+ * entries, of an import, of the file type and of safe text need, held once so they
+ * agree about where a row and its page are.
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { clickAt, OPEN_BOUND_MS, RELOAD_BOUND_MS, until, wait } from './drive.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, RELOAD_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
 
 export const PLUGIN = 'app.plugins.plugins.sheetsmith';
 /** Every key the editor may use on the device (`compendium-drafts.ts`). */
 const KEYS = ['sheetsmith-compendium-deleted', 'sheetsmith-compendium-last-book', ...Array.from({ length: 100 }, (_, at) => `sheetsmith-compendium-draft-${at}`)];
-const TAB = 'sheetsmith-compendium-editor';
+export const TAB = 'sheetsmith-compendium-editor';
 
 /** What the device holds for the editor, by key, only where it holds something. */
 const kept = (ctx) =>
@@ -49,18 +49,23 @@ async function setKept(ctx, { own, games }, keys) {
  */
 let asFound = null;
 
+/** The plugin's saved settings: where they are, and their bytes, or null where none were ever saved. */
+export function savedSettings(ctx) {
+	const path = join(ctx.vault, '.obsidian/plugins/sheetsmith/data.json');
+	return { path, bytes: existsSync(path) ? readFileSync(path) : null };
+}
+
 /** What is marked as the user's now, in both settings. */
 export const marks = (ctx) => ctx.evaluate(`(({ ownBooks, ownGames }) => ({ own: [...(ownBooks ?? [])], games: [...(ownGames ?? [])] }))(${PLUGIN}.settings)`);
 
 /** Run `body` with these books, each as `<system>/<book>`, marked and nothing kept, and put both back after it. */
 export async function staged(ctx, own, body) {
-	const settings = join(ctx.vault, '.obsidian/plugins/sheetsmith/data.json');
 	asFound ??= {
-		bytes: existsSync(settings) ? readFileSync(settings) : null,
+		saved: savedSettings(ctx),
 		marked: await marks(ctx),
 		keys: await kept(ctx),
 	};
-	const { bytes, marked, keys } = asFound;
+	const { saved, marked, keys } = asFound;
 	await setKept(ctx, { own, games: [] }, {});
 	let failure = null;
 	try {
@@ -71,7 +76,7 @@ export async function staged(ctx, own, body) {
 	}
 	try {
 		await setKept(ctx, marked, keys);
-		if (bytes !== null) writeFileSync(settings, bytes);
+		if (saved.bytes !== null) writeFileSync(saved.path, saved.bytes);
 		ctx.expect(await marks(ctx), marked, 'the marks are put back as the run found them');
 		ctx.expect(await kept(ctx), keys, 'the device keeps what it did before');
 	} catch (thrown) {
@@ -94,6 +99,9 @@ export async function outside(ctx, path, bytes) {
 	);
 	await wait(300);
 }
+
+/** Make the runner's sheet the active tab. */
+export const toSheet = (ctx) => ctx.evaluate('(() => { app.workspace.setActiveLeaf(window.__sheetsmithVaultCheck.leaf, { focus: true }); return true; })()');
 
 /* --- The editor ------------------------------------------------------------- */
 
@@ -139,6 +147,82 @@ export async function openEntry(ctx, kind, name, { by = clickAt, book = '' } = {
 	await choose(ctx, menu('Kind'), kind);
 	await by(ctx, entryRow(name, book), `the row of ${name}`);
 	await until(() => ctx.evaluate(titleIs(name)), OPEN_BOUND_MS, `The page of ${name} did not open.`);
+}
+
+/* --- Its forms ---------------------------------------------------------------- */
+
+export const stateLine = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('.sheetsmith-compendium-editor-state')?.textContent ?? ''`);
+/** What stands over the form: a question, or why it was not saved. */
+export const messages = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-messages .sheetsmith-compendium-editor-message')}.map((el) => el.textContent).join(' ')`);
+export const savedIn = (ctx, file) => until(async () => (await stateLine(ctx)) === `Saved in ${file}`, OPEN_BOUND_MS, `The form did not say it was saved in ${file}.`);
+/** Wait until the app has a file. */
+export const inApp = (ctx, path) => until(() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(path)}) !== null`), OPEN_BOUND_MS, `${path} was not made.`);
+
+/** Type over what a box holds. */
+export async function fill(ctx, key, text, by = clickAt) {
+	const box = boxIn(key);
+	await by(ctx, box, `the box of ${key}`);
+	await until(() => ctx.evaluate(`document.activeElement === ${box}`), OPEN_BOUND_MS, `The box of ${key} did not take focus.`);
+	await selectAll(ctx);
+	await type(ctx, text);
+}
+
+/** Save, and return the bytes the file then has. */
+export async function save(ctx, path, by = clickAt) {
+	const before = noteBytes(ctx, path);
+	await by(ctx, button('Save'), 'Save');
+	const after = await writtenOnce(ctx, path, before);
+	await until(async () => (await stateLine(ctx)).startsWith('Saved in'), OPEN_BOUND_MS, 'late').catch(async () => {
+		throw new Error(`The form did not say it was saved. It says "${await stateLine(ctx)}", and "${await messages(ctx)}".`);
+	});
+	return after;
+}
+
+/** Press Save, for what is in no file yet. */
+export async function saveNew(ctx, path, file) {
+	await clickAt(ctx, button('Save'), 'Save');
+	await inApp(ctx, path);
+	await savedIn(ctx, file);
+}
+
+/** Add a field to the kind on screen, and name it. */
+export async function addField(ctx, name) {
+	await clickAt(ctx, button('Add field'), 'Add field');
+	const boxes = `${found('[data-field^="kind-"][data-field$="-name"]')}.filter((el) => el.querySelector('textarea') !== null)`;
+	await until(() => ctx.evaluate(`${boxes}.at(-1)?.querySelector('textarea').value === ''`), OPEN_BOUND_MS, 'No empty field was added.');
+	await fill(ctx, await ctx.evaluate(`${boxes}.at(-1).dataset.field`), name);
+}
+
+/* --- Its other pages ----------------------------------------------------------- */
+
+const PAGE = '.sheetsmith-compendium-editor-page';
+export const pageText = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('${PAGE}')?.textContent ?? ''`);
+export const pageSays = (ctx, words) =>
+	until(async () => (await pageText(ctx)).includes(words), OPEN_BOUND_MS, 'late').catch(async () => {
+		throw new Error(`The page did not say "${words}". It says "${await pageText(ctx)}".`);
+	});
+export const opened = (ctx, title) => until(() => ctx.evaluate(titleIs(title)), OPEN_BOUND_MS, `The page did not become "${title}".`);
+
+/** Show a game's own page, by the row over the list. */
+export async function openGamePage(ctx, name) {
+	await clickAt(ctx, `${found('.sheetsmith-compendium-editor-row')}.find((el) => el.textContent.startsWith(${JSON.stringify(`${name}: `)}))`, "the game's own row");
+	await opened(ctx, name);
+}
+
+/** Hand the page of an import a file of this name and these bytes, as the device's picker would. */
+export async function hand(ctx, name, bytes) {
+	const input = `${EDITOR}?.querySelector('input[type="file"]')`;
+	await until(() => ctx.evaluate(`${input} != null`), OPEN_BOUND_MS, 'The page of an import did not open.');
+	await ctx.evaluate(`(() => {
+		const held = Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}), (one) => one.charCodeAt(0));
+		const files = new DataTransfer();
+		files.items.add(new File([held], ${JSON.stringify(name)}));
+		const input = ${input};
+		input.files = files.files;
+		input.dispatchEvent(new Event('change'));
+		return true;
+	})()`);
+	await wait(500);
 }
 
 const HEARD = 'window.__sheetsmithHeard';

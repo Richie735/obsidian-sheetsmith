@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { convertJsonCompendiums } from '../compendium-conversion';
 import { DELETED_KEPT } from '../compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, countWrites, EditorTab, enter, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, enter, openEditorTab, restarted, undo } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { formsOf } from '../test/json-forms';
 import { lastNotice } from '../test/notice';
@@ -63,6 +64,24 @@ describe('the list', () => {
 		expect(names(tab)).toHaveLength(7);
 		enter(kind!, 'knack');
 		expect(names(tab)).toEqual(['Rooftop runner', 'Salt oath', 'Ward training']);
+	});
+
+	it('names a copy of the game among its problems, and of no other game', async () => {
+		const tab = await openEditorTab();
+		const problems = (): (string | null)[] => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-problems li')).map((one) => one.textContent);
+		expect(problems()).toEqual([]);
+		const add = async (folder: string, value: unknown): Promise<void> => {
+			await tab.app.vault.createFolder(`${COMPENDIUM_FOLDER}/${folder}`);
+			await tab.app.vault.create(`${COMPENDIUM_FOLDER}/${folder}/system.sheetbook`, JSON.stringify(value));
+		};
+		await add('Emberfall 1', EMBERFALL_SYSTEM);
+		await add('Saltmarsh', { system: { id: 'saltmarsh', name: 'Saltmarsh' }, kinds: [] });
+		await add('Saltmarsh 1', { system: { id: 'saltmarsh', name: 'Saltmarsh' }, kinds: [] });
+		await settled();
+		expect(problems()).toEqual([
+			'Emberfall 1/system.sheetbook: Its id "emberfall" is already used by the game in the folder Emberfall, so the folder Emberfall 1 is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.',
+		]);
+		expect(tab.el.querySelector('.sheetsmith-compendium-editor-wrongs')).toBeNull();
 	});
 
 	it('draws a hundred rows at a time', async () => {
@@ -629,7 +648,7 @@ describe('changing under the form', () => {
 		expect(tab.app.vault.getFileByPath(`${EMBERFALL_PATH}/${MINE}`)).toBeNull();
 		expect(tab.has('Save it again')).toBe(true);
 		await tab.press('Save it again');
-		const made = await bookIn(tab, MINE);
+		const made = await bookIn(tab, 'homebrew/my-table.sheetbook');
 		expect(made.book).toEqual(MY_TABLE.book);
 		expect(made.entries).toMatchObject([{ id: 'long-tide-step', fields: { range: '45 paces' } }]);
 	});
@@ -844,10 +863,10 @@ describe('a new entry', () => {
 		await tab.press('New spell');
 		expect(tab.control('book-name').value).toBe('Homebrew');
 		tab.type('name', 'Moonrise');
-		expect(tab.field('book-name').textContent).toContain('Will be saved in homebrew/homebrew.json');
+		expect(tab.field('book-name').textContent).toContain('Will be saved in homebrew/homebrew.sheetbook');
 		expect(writes).toEqual([]);
 		await tab.press('Save');
-		expect(await bookIn(tab, 'homebrew/homebrew.json')).toEqual({
+		expect(await bookIn(tab, 'homebrew/homebrew.sheetbook')).toEqual({
 			book: { id: 'homebrew', name: 'Homebrew' },
 			entries: [{ id: 'moonrise', kind: 'spell', name: 'Moonrise' }],
 		});
@@ -864,7 +883,7 @@ describe('a new entry', () => {
 		const theirs = await tab.text('theirs.json');
 		tab.type('name', 'Moonrise');
 		await tab.press('Save');
-		expect(await bookIn(tab, 'homebrew/homebrew-2.json')).toEqual({
+		expect(await bookIn(tab, 'homebrew/homebrew-2.sheetbook')).toEqual({
 			book: { id: 'homebrew-2', name: 'Homebrew' },
 			entries: [{ id: 'moonrise', kind: 'spell', name: 'Moonrise' }],
 		});
@@ -879,5 +898,187 @@ describe('a new entry', () => {
 		expect(tab.field('name').textContent).toContain('My table already has a spell called Tide step, the long way.');
 		await tab.press('Save');
 		expect((await bookIn(tab, MINE)).entries.at(-1)?.id).toBe('tide-step-the-long-way');
+	});
+});
+
+/** What the file explorer can do to a game's files now (`docs/features/compendium-file-type.md`, **Q3**). */
+describe('a file renamed, moved or deleted while text waits', () => {
+	const GAME = 'Emberfall: kinds and books';
+	const NEW = (path: string): string => path.replace(/json$/, 'sheetbook');
+	const unsaved = (tab: EditorTab): string[] =>
+		Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved button')).map((one) => one.textContent ?? '');
+	const move = async (tab: EditorTab, from: string, to: string): Promise<void> => {
+		await tab.app.vault.rename(tab.file(from), to.startsWith('/') ? to.slice(1) : `${EMBERFALL_PATH}/${to}`);
+		await settled();
+	};
+	const kindsIn = async (tab: EditorTab, path: string): Promise<Loose[]> => (JSON.parse(await tab.text(path)) as { kinds: Loose[] }).kinds;
+
+	/** Text in an entry, in a kind and in the game's name, with the entry's form open. */
+	async function typed(): Promise<EditorTab> {
+		const tab = await openEditorTab({ games: ['emberfall'] });
+		await tab.press(GAME);
+		tab.type('name', 'Embers');
+		await tab.open({ kind: 'spell' });
+		tab.type('name', 'Charm');
+		await tab.open({ entry: 'my-table/long-tide-step' });
+		tab.type('field-range', '45 paces');
+		expect(unsaved(tab)).toHaveLength(3);
+		return tab;
+	}
+	/** Save the kind and the game's name, and read both back from the game's own file. */
+	async function savesRest(tab: EditorTab, system: string): Promise<void> {
+		await tab.open({ kind: 'spell' });
+		expect(tab.control('name').value).toBe('Charm');
+		await tab.press('Save');
+		expect((await kindsIn(tab, system))[0]?.name).toBe('Charm');
+		await tab.press(GAME);
+		expect(tab.control('name').value).toBe('Embers');
+		await tab.press('Save');
+		expect(JSON.parse(await tab.text(system))).toMatchObject({ system: { id: 'emberfall', name: 'Embers' } });
+		expect(unsaved(tab)).toEqual([]);
+	}
+
+	it.each([
+		['renamed', 'homebrew/mine.json'],
+		['moved within its game', 'my-table.json'],
+		['given the new ending', NEW(MINE)],
+	])('saves all of it where the book\'s file was %s, and leaves the page as it was', async (_, to) => {
+		const tab = await typed();
+		const box = tab.control('field-range');
+		await move(tab, MINE, to);
+		expect(tab.control('field-range')).toBe(box);
+		await tab.press('Save');
+		expect((await bookIn(tab, to)).entries.find(({ id }) => id === 'long-tide-step')).toMatchObject({ fields: { range: '45 paces' } });
+		await savesRest(tab, 'system.json');
+	});
+
+	it.each<[string, (tab: EditorTab) => Promise<unknown>]>([
+		['deleted', (tab) => tab.app.vault.delete(tab.file(MINE))],
+		['moved out of the game', (tab) => move(tab, MINE, '/my-table.json')],
+	])('asks about the entry, saves it again under its old name and keeps the rest where the book\'s file was %s', async (_, go) => {
+		const tab = await typed();
+		await go(tab);
+		await settled();
+		expect(tab.control('field-range').value).toBe('45 paces');
+		expect(tab.page().textContent).toContain('is no longer in homebrew/my-table.json.');
+		await tab.press('Save');
+		await tab.press('Save it again');
+		expect((await bookIn(tab, NEW(MINE))).entries).toMatchObject([{ id: 'long-tide-step', fields: { range: '45 paces' } }]);
+		await savesRest(tab, 'system.json');
+	});
+
+	it('says a page to read is of an entry that is gone where the book\'s file went', async () => {
+		const tab = await openEditorTab();
+		await tab.open({ entry: 'my-table/long-tide-step' });
+		await tab.app.vault.delete(tab.file(MINE));
+		await settled();
+		expect(tab.page().textContent).toContain('Tide step, the long way is no longer in homebrew/my-table.json.');
+	});
+
+	it.each<[string, (tab: EditorTab) => Promise<unknown>]>([
+		['renamed', (tab) => move(tab, 'system.json', 'game.json')],
+		['moved', (tab) => move(tab, 'system.json', 'homebrew/system.json')],
+		['deleted', (tab) => tab.app.vault.delete(tab.file('system.json'))],
+	])('keeps all of it under Not saved where the game\'s own file was %s, and has it back with the name', async (_, go) => {
+		const tab = await typed();
+		await go(tab);
+		await settled();
+		expect(tab.el.textContent).toContain('No compendium called "emberfall"');
+		expect(tab.el.textContent).toContain('It has no system.sheetbook or system.json, so it is not a compendium. If you renamed that file, change its name back.');
+		expect(unsaved(tab)).toHaveLength(3);
+		for (const path of ['game.json', 'homebrew/system.json']) {
+			const there = tab.app.vault.getFileByPath(`${EMBERFALL_PATH}/${path}`);
+			if (there !== null) await tab.app.vault.delete(there);
+		}
+		// Back under either ending.
+		await tab.app.vault.create(`${EMBERFALL_PATH}/system.sheetbook`, JSON.stringify(EMBERFALL_SYSTEM));
+		await settled();
+		await tab.open({ entry: 'my-table/long-tide-step' });
+		expect(tab.control('field-range').value).toBe('45 paces');
+		await tab.press('Save');
+		expect((await bookIn(tab, MINE)).entries.find(({ id }) => id === 'long-tide-step')).toMatchObject({ fields: { range: '45 paces' } });
+		await savesRest(tab, 'system.sheetbook');
+	});
+
+	describe('in a book\'s part of a kind', () => {
+		const PART = { id: 'spell', fields: [{ id: 'mishap', name: 'Mishap', type: 'prose' }] };
+		const LUCK = [{ ...PART, fields: [{ ...PART.fields[0], name: 'Bad luck' }] }];
+		async function typedPart(): Promise<EditorTab> {
+			const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, [MINE]: { ...MY_TABLE, kinds: [PART] } } });
+			await tab.open({ kind: 'spell' });
+			tab.type('kind-mishap-name', 'Bad luck');
+			expect(unsaved(tab)).toHaveLength(1);
+			return tab;
+		}
+		const saved = async (tab: EditorTab, path: string): Promise<void> => {
+			expect(await kindsIn(tab, path)).toEqual(LUCK);
+			expect(unsaved(tab)).toEqual([]);
+		};
+
+		it.each([
+			['renamed', 'homebrew/mine.json'],
+			['moved within its game', 'my-table.json'],
+			['given the new ending', NEW(MINE)],
+		])('saves it where the file was %s, which the form names from then on', async (_, to) => {
+			const tab = await typedPart();
+			const system = await tab.text('system.json');
+			await move(tab, MINE, to);
+			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');
+			expect(tab.page().textContent).toContain(`Will be saved in ${to}`);
+			await tab.press('Save');
+			await saved(tab, to);
+			expect(await tab.text('system.json')).toBe(system);
+		});
+
+		it.each<[string, (tab: EditorTab) => Promise<unknown>]>([
+			['deleted', (tab) => tab.app.vault.delete(tab.file(MINE))],
+			['moved out of the game', (tab) => move(tab, MINE, '/my-table.json')],
+		])('asks, and saves it again under its old name, where the file was %s', async (_, go) => {
+			const tab = await typedPart();
+			await go(tab);
+			await settled();
+			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');
+			await tab.press('Save');
+			expect(tab.page().textContent).toContain('is no longer in homebrew/my-table.json.');
+			await tab.press('Save it again');
+			await saved(tab, NEW(MINE));
+		});
+
+		it('keeps it while the game\'s own file is gone, and saves it once that is back', async () => {
+			const tab = await typedPart();
+			await move(tab, 'system.json', 'game.json');
+			expect(unsaved(tab)).toHaveLength(1);
+			await move(tab, 'game.json', 'system.json');
+			await tab.open({ kind: 'spell' });
+			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');
+			await tab.press('Save');
+			await saved(tab, MINE);
+		});
+
+		it('saves it once every file was converted, after a restart too', async () => {
+			const before = await typedPart();
+			await convertJsonCompendiums(before.plugin);
+			await settled();
+			before.plugin.compendiumDrafts.flush();
+			const tab = await restarted(before);
+			await tab.open({ kind: 'spell' });
+			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');
+			await tab.press('Save');
+			await saved(tab, NEW(MINE));
+		});
+	});
+
+	it('saves all of it once every file was converted, after a restart too', async () => {
+		const before = await typed();
+		await convertJsonCompendiums(before.plugin);
+		await settled();
+		expect(before.control('field-range').value).toBe('45 paces');
+		before.plugin.compendiumDrafts.flush();
+		const tab = await restarted(before);
+		await tab.open({ entry: 'my-table/long-tide-step' });
+		expect(tab.control('field-range').value).toBe('45 paces');
+		await tab.press('Save');
+		expect((await bookIn(tab, NEW(MINE))).entries.find(({ id }) => id === 'long-tide-step')).toMatchObject({ fields: { range: '45 paces' } });
+		await savesRest(tab, 'system.sheetbook');
 	});
 });

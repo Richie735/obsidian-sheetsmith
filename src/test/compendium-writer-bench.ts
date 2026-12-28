@@ -9,12 +9,26 @@ import { CompendiumWriter, SaveRequest } from '../compendium-writer';
 import { Compendiums } from '../compendiums';
 import type { JsonObject } from '../parse/compendium-edit';
 import type { TypedEntry } from '../parse/compendium-typed';
-import { EMBERFALL_FILES } from './compendium-example';
+import { EMBERFALL_FILES, MY_TABLE } from './compendium-example';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, writeCompendium } from './emberfall-vault';
 import { App, TFile } from './obsidian-stub';
 
 /** The one book the writer is told is the user's. */
 export const TABLE = { id: 'my-table', name: 'My table' };
+
+/** The user's book and the copy Obsidian made of it, with each ending on either. */
+export const COPIED: readonly (readonly [original: string, copy: string])[] = [
+	['homebrew/my-table.json', 'homebrew/my-table 1.json'],
+	['homebrew/my-table.sheetbook', 'homebrew/my-table 1.sheetbook'],
+	['homebrew/my-table.json', 'homebrew/my-table 1.sheetbook'],
+	['homebrew/my-table.sheetbook', 'homebrew/my-table 1.json'],
+];
+
+/** The invented game with the user's book in one file and the same again in another. */
+export function twice(one: string, other: string, book: unknown = MY_TABLE): Record<string, unknown> {
+	const { 'homebrew/my-table.json': _mine, ...rest } = EMBERFALL_FILES;
+	return { ...rest, [one]: book, [other]: book };
+}
 
 export interface Bench {
 	app: App;
@@ -91,4 +105,19 @@ export async function bench(
 		},
 	};
 	return made;
+}
+
+/** Have something happen once, after the next change was decided and before it is written. */
+export function midWrite({ app: { vault } }: Pick<Bench, 'app'>, happens: () => Promise<unknown>): void {
+	const real = vault.process.bind(vault);
+	vault.process = async (file, change) => {
+		vault.process = real;
+		await happens();
+		return real(file, change);
+	};
+}
+
+/** Have a file arrive then: a sync, or a copy made in the app. */
+export function arrivesMidWrite(at: Pick<Bench, 'app'>, path: string, text: string): void {
+	midWrite(at, () => at.app.vault.create(`${EMBERFALL_PATH}/${path}`, text));
 }

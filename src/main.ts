@@ -24,6 +24,7 @@ import {
 import { UnsavedLayouts } from './editor/unsaved-layouts';
 import { CompendiumEditorView, VIEW_TYPE_COMPENDIUM_EDITOR } from './view/compendium-editor-view';
 import { LayoutJsonView } from './view/layout-json-view';
+import { registerCompendiumExtension } from './view/compendium-extension';
 import { VIEW_TYPE_LAYOUT_JSON } from './view/layout-view-types';
 import { registerLayoutExtension } from './view/layout-extension';
 import { registerLayoutFileEvents } from './view/layout-file-events';
@@ -125,8 +126,10 @@ export default class SheetsmithPlugin extends Plugin {
 		registerCompendiumEvents(this);
 		this.register(() => this.compendiumDrafts.flush());
 		registerConversionOffer(this);
-		// Last, and caught inside: the app throws where another plugin already
-		// holds the extension, and nothing above may be skipped because of it.
+		// Last, and each caught inside: the app throws where another plugin already
+		// holds an extension, and neither the other nor anything above may be
+		// skipped because of it.
+		registerCompendiumExtension(this);
 		registerLayoutExtension(this);
 	}
 

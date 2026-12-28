@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEXT } from '../en';
 import { character } from '../test/compendium-sheet';
-import { enter } from '../test/compendium-editor-tab';
-import { openEmberfall, OpenedSheet, settled, writeCompendium } from '../test/emberfall-vault';
+import { chooseFile, EditorTab, enter, openEditorTab } from '../test/compendium-editor-tab';
+import { CORE_RULES, EMBERFALL_FILES, MY_TABLE } from '../test/compendium-example';
+import { COMPENDIUM_FOLDER, EMBERFALL_PATH, openEmberfall, OpenedSheet, settled, writeCompendium } from '../test/emberfall-vault';
+import { SPELLS, textOf } from '../test/import-example';
 import { App, Notice, Scope, WorkspaceLeaf } from '../test/obsidian-stub';
 import { commandOf, loadPlugin, pressCommand } from '../test/plugin-shell';
 import { CompendiumEditorView, openCompendiumEditor, VIEW_TYPE_COMPENDIUM_EDITOR } from './compendium-editor-view';
+import { showFile } from '../test/workspace';
 import { SheetView } from './sheet-view';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
@@ -139,6 +143,7 @@ describe('opened from a picker', () => {
 		expect(JSON.parse(JSON.stringify(state))).toEqual({
 			game: 'emberfall',
 			shown: { page: 'entry', tie: 'my-table/long-tide-step' },
+			kind: 'spell',
 			back: { note: 'Mira.md', component: 'spells' },
 		});
 		const again = on.sheet.app.workspace.getLeaf(true);
@@ -204,4 +209,150 @@ it('takes Mod+S before the app does', async () => {
 	expect(scope.press(['Mod'], 's')).toBe(true);
 	await settled();
 	expect(on.editor().contentEl.textContent).toContain('Saved in homebrew/my-table.json');
+});
+
+describe('handed a file that was selected', () => {
+	const LISTED = '.sheetsmith-compendium-editor-list';
+	const title = (tab: EditorTab): string | null | undefined => tab.page().querySelector('h3')?.textContent;
+	const unsaved = (tab: EditorTab): (string | null)[] => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved button')).map((one) => one.textContent);
+	const select = async (tab: EditorTab, path: string): Promise<void> => {
+		await showFile(tab.view, path);
+		await settled();
+	};
+	const FILES = {
+		...EMBERFALL_FILES,
+		'empty.sheetbook': { book: { id: 'empty', name: 'Empty' }, entries: [] },
+		'broken.sheetbook': JSON.stringify({ book: { id: 'late', name: 'Late' }, entries: [] }).slice(0, -1),
+		'core-rules.sheetbook': CORE_RULES,
+		'homebrew/my-table 1.sheetbook': MY_TABLE,
+	};
+	const TO_FIX = 'Use a text editor. Sheetsmith does not change a file it cannot read.';
+	const OUTSIDE = `Sheetsmith does not read this file, because it is not in a game's folder in "${COMPENDIUM_FOLDER}". Move it into its game's folder there.`;
+
+	/** The editor on a game, with text typed in an entry and somewhere to select everything the table names. */
+	async function typed(): Promise<EditorTab> {
+		const tab = await openEditorTab({ files: FILES });
+		await tab.app.vault.create('loose.sheetbook', JSON.stringify(MY_TABLE));
+		await tab.app.vault.createFolder(`${COMPENDIUM_FOLDER}/Bare`);
+		await tab.app.vault.create(`${COMPENDIUM_FOLDER}/Bare/book.sheetbook`, JSON.stringify(MY_TABLE));
+		await tab.open({ entry: 'my-table/salt-oath' });
+		tab.type('field-rank', '3');
+		return tab;
+	}
+
+	it.each<[string, string, (tab: EditorTab) => void]>([
+		['the game\'s page for its own file', `${EMBERFALL_PATH}/system.json`, (tab) => expect(title(tab)).toBe('Emberfall')],
+		['the game\'s page for a book with no entries', `${EMBERFALL_PATH}/empty.sheetbook`, (tab) => expect(title(tab)).toBe('Emberfall')],
+		['the list on a book and its first kind', `${EMBERFALL_PATH}/homebrew/my-table.json`, (tab) => {
+			expect(tab.view.getState()).toMatchObject({ game: 'emberfall', shown: { page: 'none' }, kind: 'spell', book: 'my-table' });
+			expect(tab.view.getState()).not.toHaveProperty('file');
+			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Tide step, the long way');
+			expect(tab.el.querySelector(LISTED)?.textContent).not.toContain('Ember lash');
+		}],
+		['why one cannot be read, titled with its path in the game\'s folder', `${EMBERFALL_PATH}/broken.sheetbook`, (tab) => {
+			expect(title(tab)).toBe('broken.sheetbook');
+			expect(tab.page().textContent).toContain('It is not valid JSON');
+			expect(tab.page().textContent).toContain(TO_FIX);
+		}],
+		['where to put one outside the folder', 'loose.sheetbook', (tab) => {
+			expect(title(tab)).toBe('loose.sheetbook');
+			expect(tab.page().textContent).toContain(OUTSIDE);
+		}],
+		['the folder\'s reason where that has no game', `${COMPENDIUM_FOLDER}/Bare/book.sheetbook`, (tab) => expect(tab.page().textContent).toContain('Bare: It has no system.sheetbook or system.json')],
+		['why one is left out for its name', `${EMBERFALL_PATH}/core-rules.json`, (tab) => expect(tab.page().textContent).toContain('It is left out, because core-rules.sheetbook has the same name')],
+		['why a copy is not used', `${EMBERFALL_PATH}/homebrew/my-table 1.sheetbook`, (tab) => {
+			expect(title(tab)).toBe('homebrew/my-table 1.sheetbook');
+			expect(tab.page().textContent).toContain('It looks like a copy of homebrew/my-table.json');
+		}],
+	])('shows %s, and keeps what was typed', async (_, path, shows) => {
+		const tab = await typed();
+		await select(tab, path);
+		shows(tab);
+		expect(unsaved(tab)).toEqual(['Salt oathKnack in My table']);
+		await tab.open({ entry: 'my-table/salt-oath' });
+		expect(tab.control('field-rank').value).toBe('3');
+		await tab.press('Save');
+		expect(await tab.text('homebrew/my-table.json')).toContain('"rank":3');
+	});
+
+	it('becomes a page of the game once the file is mended, and follows it to another name', async () => {
+		const tab = await typed();
+		await select(tab, `${EMBERFALL_PATH}/broken.sheetbook`);
+		await tab.app.vault.rename(tab.file('broken.sheetbook'), `${EMBERFALL_PATH}/late.sheetbook`);
+		await settled();
+		expect(title(tab)).toBe('late.sheetbook');
+		await tab.app.vault.modify(tab.file('late.sheetbook'), JSON.stringify({ book: { id: 'late', name: 'Late' }, entries: [{ id: 'fog', kind: 'knack', name: 'Fog' }] }));
+		await settled();
+		expect(tab.view.getState()).toMatchObject({ kind: 'knack', book: 'late' });
+		expect(tab.el.querySelector(LISTED)?.textContent).toContain('Fog');
+	});
+
+	it('says what the name has to end in once the open file was given another ending, and keeps what was typed', async () => {
+		const tab = await typed();
+		await select(tab, `${EMBERFALL_PATH}/broken.sheetbook`);
+		expect(tab.page().textContent).toContain('It is not valid JSON');
+		await tab.app.vault.rename(tab.file('broken.sheetbook'), `${EMBERFALL_PATH}/broken.txt`);
+		await settled();
+		expect(title(tab)).toBe('broken.txt');
+		expect(tab.page().textContent).toContain('its name does not end in .sheetbook or .json. If it is a compendium file, rename it to end in .sheetbook.');
+		expect(unsaved(tab)).toEqual(['Salt oathKnack in My table']);
+		await tab.open({ entry: 'my-table/salt-oath' });
+		expect(tab.control('field-rank').value).toBe('3');
+	});
+
+	it('says a deleted one is gone', async () => {
+		const tab = await typed();
+		await select(tab, `${EMBERFALL_PATH}/broken.sheetbook`);
+		await tab.app.vault.delete(tab.file('broken.sheetbook'));
+		await settled();
+		expect(tab.page().textContent).toContain('This file is no longer in the vault.');
+	});
+
+	it('has the app keep what was shown for Back, and is shown again from the tab\'s state', async () => {
+		const tab = await typed();
+		const was = tab.view.getState();
+		const result = { history: false };
+		await tab.view.setState({ file: `${EMBERFALL_PATH}/broken.sheetbook` }, result);
+		await settled();
+		expect(result.history).toBe(true);
+		const file = tab.view.getState();
+		expect(file).toMatchObject({ shown: { page: 'file', path: `${EMBERFALL_PATH}/broken.sheetbook` } });
+		const back = { history: false };
+		await tab.view.setState(was, back);
+		await settled();
+		expect([tab.control('field-rank').value, back.history]).toEqual(['3', false]);
+		await tab.view.setState(JSON.parse(JSON.stringify(file)), { history: false });
+		await settled();
+		expect(title(tab)).toBe('broken.sheetbook');
+	});
+
+	it('moves focus to it only where the app asks for that', async () => {
+		const tab = await typed();
+		const outside = document.body.createEl('button');
+		outside.focus();
+		await select(tab, `${EMBERFALL_PATH}/broken.sheetbook`);
+		tab.view.setEphemeralState({});
+		expect(document.activeElement).toBe(outside);
+		tab.view.setEphemeralState({ focus: true });
+		expect(tab.page().contains(document.activeElement)).toBe(true);
+		// Only for the file: coming back to the tab leaves whoever is in it where they were.
+		outside.focus();
+		tab.view.setEphemeralState({ focus: true });
+		expect(document.activeElement).toBe(outside);
+	});
+
+	it('is let into the tab except while that holds an import', async () => {
+		const tab = await typed();
+		expect(tab.view.navigation).toBe(true);
+		await tab.press(TEXT.importFile);
+		expect(tab.view.navigation).toBe(false);
+		await chooseFile(tab, textOf(SPELLS), 'spells.json');
+		// Still held behind another page of the same tab.
+		await tab.open({ entry: 'my-table/salt-oath' });
+		expect(tab.view.navigation).toBe(false);
+		await tab.view.show({ game: 'emberfall', import: true }, null);
+		await settled();
+		await tab.press('Cancel');
+		expect(tab.view.navigation).toBe(true);
+	});
 });

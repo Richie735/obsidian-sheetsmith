@@ -758,11 +758,11 @@ export class Notice {
 	/** Whether `hide()` has been called, which is what a press of the link does. */
 	hidden = false;
 	/**
-	 * `timeout` is accepted and ignored, which is faithful for what a test can
-	 * see: the app's own timer removes the element, and nothing here observes an
-	 * element that was never attached.
+	 * `timeout` is kept to be read and does nothing, which is faithful for what a
+	 * test can see: the app's own timer removes the element, and nothing here
+	 * observes an element that was never attached. 0 is one that stays.
 	 */
-	constructor(message: string | DocumentFragment, _timeout?: number) {
+	constructor(message: string | DocumentFragment, readonly timeout?: number) {
 		Notice.messages.push(typeof message === 'string' ? message : '');
 		Notice.instances.push(this);
 		// A copy, so a test holding the fragment itself still finds it whole.
@@ -1349,10 +1349,11 @@ export class TFile extends TAbstractFile {
 		const dot = name.lastIndexOf('.');
 		return dot === -1 ? name : name.slice(0, dot);
 	}
+	/** In lower case whatever the name has, as the app's is. */
 	get extension(): string {
 		const name = this.name;
 		const dot = name.lastIndexOf('.');
-		return dot === -1 ? '' : name.slice(dot + 1);
+		return dot === -1 ? '' : name.slice(dot + 1).toLowerCase();
 	}
 }
 
@@ -2505,12 +2506,14 @@ export class WorkspaceLeaf {
 
 	async setViewState(
 		viewState: { type: string; state?: Record<string, unknown> },
-		_eState?: unknown,
+		/** Handed to the view once it has its state, as the app does: `{ focus: true }` where the user is to be taken there. */
+		eState?: unknown,
 	): Promise<void> {
 		if (this.working) return;
 		this.working = true;
 		try {
 			await this.runViewState(viewState);
+			if (eState !== undefined) this.view?.setEphemeralState(eState);
 		} finally {
 			this.working = false;
 		}

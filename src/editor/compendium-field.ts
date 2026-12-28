@@ -299,7 +299,9 @@ export function renderCompendiumSettings(
 		if (list !== null && found.length === 0) editor.offer(TEXT.newGame, { game: null });
 		else if (match !== undefined) editor.offer(TEXT.editCompendium, { game: match.id });
 		else editor.offer(list === null || missing ? null : TEXT.editCompendium);
-		fillReport(systems, (list?.problems ?? []).map(problemText));
+		// A game that was copied is a backup, and nothing for a layout to choose is missing.
+		const copies = (list?.sameGames ?? []).filter(({ isCopy }) => isCopy).map(({ problem }) => problem);
+		fillReport(systems, (list?.problems ?? []).filter((one) => !copies.includes(one)).map(problemText));
 		if (list !== null && found.length === 0 && stored === '') {
 			systems.createDiv({
 				cls: 'setting-item-description',

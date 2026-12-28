@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
 import { bytesOf, SPELLS, textOf, TREE } from '../test/import-example';
 import { makeEntries } from './import-entries';
-import { ChosenRead, readChosen, tooLarge } from './import-file';
+import { ChosenRead, notRead, readChosen, tooLarge } from './import-file';
 import { filledFields, matchNew } from './import-match';
 import { rowsOf } from './import-rows';
 
@@ -41,6 +41,16 @@ describe('readChosen', () => {
 		const ours = 'a.json is already a Sheetsmith file. Put it in its game\'s folder in "Sheetsmith compendiums", and it is read as it is.';
 		expect(said(JSON.stringify(MY_TABLE))).toBe(ours);
 		expect(said(JSON.stringify(EMBERFALL_SYSTEM))).toBe(ours);
+	});
+
+	it('refuses a .sheetbook by its ending, whole or broken, before it is read', () => {
+		const ours = (name: string): string => `${name} is already a Sheetsmith file. Put it in its game's folder in "Sheetsmith compendiums", and it is read as it is.`;
+		for (const name of ['core-rules.sheetbook', 'Core-Rules.SheetBook']) {
+			for (const text of [JSON.stringify(MY_TABLE), '{', '', textOf(SPELLS)]) expect(said(text, name)).toBe(ours(name));
+			expect(notRead(name, 80 * 1024 * 1024, 'Sheetsmith compendiums')).toBe(ours(name));
+		}
+		expect(notRead('spells.json', 10, 'Sheetsmith compendiums')).toBeNull();
+		expect(read(textOf(SPELLS), 'spells.sheetbook.json').ok).toBe(true);
 	});
 
 	it('takes a file with a key called book for what it is', () => {

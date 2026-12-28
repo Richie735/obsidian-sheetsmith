@@ -8,19 +8,15 @@
 
 import type { ImportPlan } from '../compendium-import-writer';
 import { TEXT } from '../en';
-import { SYSTEM_FILE } from '../parse/compendium';
 import type { Unfit } from '../parse/import-entries';
 import type { Fit } from '../parse/import-key';
 import { samePlace } from '../parse/import-lists';
 import type { Placement, WhyOut } from '../parse/import-match';
 import type { SourceRow } from '../parse/import-rows';
 import { placeKey, Steps, withoutWrapper } from '../parse/import-value';
-import { series } from '../parse/spelled';
+import { firstFew, series } from '../parse/spelled';
 import { countOf } from '../ui/noun-in-sentence';
 import type { Finished, Standing } from './compendium-import-session';
-
-/** A list this long is cut in a sentence on the page. The page after an import names all of it. */
-const NAMED = 5;
 
 /** Over this many bytes a book is left out by the cheapest plan of Obsidian's own sync. */
 const SYNCED = 5 * 1024 * 1024;
@@ -31,11 +27,6 @@ export const grouped = (count: number): string => count.toLocaleString('en-US');
 /** `1 entry`, `319 entries`. */
 export function entriesOf(count: number): string {
 	return `${grouped(count)} ${count === 1 ? 'entry' : 'entries'}`;
-}
-
-/** A few names, and how many more there are. */
-function fewOf(names: readonly string[]): string {
-	return names.length > NAMED + 1 ? `${names.slice(0, NAMED).join(', ')} and ${names.length - NAMED} more` : series(names);
 }
 
 const labels = (rows: readonly SourceRow[]): readonly string[] => rows.map(({ label }) => label);
@@ -100,7 +91,7 @@ export function differsSaid(name: string, { missing }: Fit & { fits: false }): s
 		missing?.length === 0
 			? `${name} no longer says how the last file imported into it was laid out.`
 			: `This file is laid out differently from the last one imported into ${name}: ${
-					missing === null ? 'its list is not where it was' : `it has no ${missing.length === 1 ? 'field' : 'fields'} called ${fewOf(quoted)}`
+					missing === null ? 'its list is not where it was' : `it has no ${missing.length === 1 ? 'field' : 'fields'} called ${firstFew(quoted)}`
 				}.`;
 	return `${why} ${TEXT.importFile} makes a new book. To change ${name} instead, select ${anywaySaid(name)}.`;
 }
@@ -112,7 +103,7 @@ export function doNotFitSaid({ made: { unfit } }: ImportPlan): string | null {
 }
 
 /** Where the book will be, and where what it needs is declared. */
-export function savedSaid({ file, kind, game, declares, size }: ImportPlan): string {
+export function savedSaid({ file, kind, game, declares, size, system }: ImportPlan): string {
 	const said = [`Will be saved in ${file}.`];
 	if (declares !== null) {
 		const { declaration: { fields, there }, inSystem } = declares;
@@ -122,7 +113,7 @@ export function savedSaid({ file, kind, game, declares, size }: ImportPlan): str
 			: fields.length === 0
 				? kind.name
 				: `${kind.name} and its ${countOf(fields.length, 'field')}`;
-		said.push(`${what} ${one ? 'goes' : 'go'} into ${inSystem ? SYSTEM_FILE : `the same file, since ${game.name} is not marked as yours`}.`);
+		said.push(`${what} ${one ? 'goes' : 'go'} into ${inSystem ? system : `the same file, since ${game.name} is not marked as yours`}.`);
 	}
 	if (size > SYNCED) said.push(`This book will be ${Math.round(size / 1024 / 1024)} MB. Obsidian Sync's Standard plan leaves out files over 5 MB.`);
 	return said.join(' ');
@@ -147,7 +138,7 @@ export function sharedSaid({ id, name }: Pick<Standing, 'id' | 'name'>): string 
 
 /** `6 fields are left out: Url, Range`. */
 export function outSaid(out: readonly SourceRow[]): string {
-	return `${countOf(out.length, 'field')} ${out.length === 1 ? 'is' : 'are'} left out: ${fewOf(labels(out))}`;
+	return `${countOf(out.length, 'field')} ${out.length === 1 ? 'is' : 'are'} left out: ${firstFew(labels(out))}`;
 }
 
 /** Why a row is left out that nobody left out, under it and on the page after. */
@@ -211,10 +202,10 @@ export function tooFewSaid({ field, fit }: { field: string; fit: number }, of: n
 }
 
 /** What to delete to take a new book back, since the plugin deletes no file. */
-function takeBackSaid({ plan: { file }, folder, made }: Finished, compendiums: string): string {
+function takeBackSaid({ plan: { file, system }, folder, made }: Finished, compendiums: string): string {
 	if (made === null) return `To take this back, delete ${file} in the folder ${folder}.`;
 	return made.there
-		? `To take this back, delete ${SYSTEM_FILE} and ${file} in the folder ${folder}. The folder was there before.`
+		? `To take this back, delete ${system} and ${file} in the folder ${folder}. The folder was there before.`
 		: `To take this back, delete the folder ${folder} in ${compendiums}. That deletes everything in it, so check it first if you have added anything.`;
 }
 
@@ -229,7 +220,7 @@ export interface FinishedWords {
 /** All the page after an import says. `compendiums` is the folder the games are in. */
 export function finishedSaid(finished: Finished, compendiums: string): FinishedWords {
 	const { plan, folder, standing, updates, removed } = finished;
-	const { book, file, made, merged, game, isUpdate, ownGame, marked, kind } = plan;
+	const { book, file, made, merged, game, isUpdate, ownGame, marked, kind, system } = plan;
 	const { out, fresh, unfilled, rows, match } = standing;
 	const gone = merged.gone.length;
 	const goneSaid = gone === 0 ? '' : removed ? ` ${entriesOf(gone)} ${gone === 1 ? 'was' : 'were'} removed.` : ` ${entriesOf(gone)} not in the file ${gone === 1 ? 'was' : 'were'} kept.`;
@@ -252,7 +243,7 @@ export function finishedSaid(finished: Finished, compendiums: string): FinishedW
 		next: [
 			...(marked ? [] : [`To change one, open it and select ${TEXT.makeMyVersion}.`]),
 			`To pick them on a sheet, choose ${game.name} under Compendium in the layout editor.`,
-			...(ownGame ? [`${book.name} uses kinds and fields kept in ${SYSTEM_FILE}. Anyone you send it to needs that file too.`] : []),
+			...(ownGame ? [`${book.name} uses kinds and fields kept in ${system}. Anyone you send it to needs that file too.`] : []),
 			...(isUpdate ? [] : [takeBackSaid(finished, compendiums)]),
 		],
 	};

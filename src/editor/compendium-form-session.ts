@@ -24,7 +24,7 @@
 
 import { begunFrom, Deleted, Draft, isSaved, placeOf, settledIn, typedOver } from '../compendium-drafts';
 import type { Changed, DeleteOutcome, Failed, Gone, Refused } from '../compendium-write-outcome';
-import type { CompendiumSystem } from '../parse/compendium';
+import { CompendiumSystem, fileNow } from '../parse/compendium';
 import type { CutItem, JsonObject } from '../parse/compendium-edit';
 import { isUntouched } from '../parse/compendium-typed';
 import { sameJson, Spelling } from '../parse/json-splice';
@@ -186,6 +186,13 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 		return system === null ? null : placeOf(this.draft, system);
 	}
 
+	/** What it was in, as that is called now. */
+	private get wasIn(): string {
+		const { system, draft: { file, book } } = this;
+		if (file === null) return book?.name ?? '';
+		return (system === null ? null : fileNow(system, file)) ?? file;
+	}
+
 	/** What a save starts from. */
 	asking(): D {
 		return this.draft;
@@ -248,7 +255,7 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 		const { place } = this;
 		if (place === null) {
 			const gone = this.isGone();
-			this.question = gone && !this.untouched ? { ask: 'gone', file: draft.file ?? draft.book?.name ?? '' } : null;
+			this.question = gone && !this.untouched ? { ask: 'gone', file: this.wasIn } : null;
 			return false;
 		}
 		const { raw, file, spelled } = place;

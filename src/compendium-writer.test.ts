@@ -8,12 +8,14 @@ import { BYTE_ORDER_MARK } from './parse/compendium';
 import type { CutItem, JsonObject } from './parse/compendium-edit';
 import { TypedEntry } from './parse/compendium-typed';
 import { answer, countWrites, enter, openEditorTab } from './test/compendium-editor-tab';
-import { Bench, bench, TABLE } from './test/compendium-writer-bench';
+import { arrivesMidWrite, Bench, bench, COPIED, midWrite, TABLE, twice } from './test/compendium-writer-bench';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from './test/compendium-example';
 import { EMBERFALL_PATH } from './test/emberfall-vault';
 import { sharedEnds } from './test/json-forms';
 
 const MINE = 'homebrew/my-table.json';
+/** The same name, made again once its file went. */
+const MADE_AGAIN = 'homebrew/my-table.sheetbook';
 
 const range = (value: string): TypedEntry => ({ fields: { range: { type: 'text', value } } });
 const level = (value: string): TypedEntry => ({ fields: { level: { type: 'number', value } } });
@@ -298,9 +300,9 @@ describe('a file changed since it was read', () => {
 		const asked = { ...(await at.request(LONG, range('60 paces'))), again: true };
 		await at.app.vault.delete(at.file(MINE));
 		at.writes.length = 0;
-		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', id: 'long-tide-step', file: MINE });
-		expect(at.writes).toEqual([`create ${MINE}`]);
-		const made = parsed(at.text(MINE));
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', id: 'long-tide-step', file: MADE_AGAIN });
+		expect(at.writes).toEqual([`create ${MADE_AGAIN}`]);
+		const made = parsed(at.text(MADE_AGAIN));
 		expect(made.book).toEqual(TABLE);
 		expect(made.entries).toHaveLength(1);
 		expect(made.entries[0]).toMatchObject({ ...asked.base, fields: { range: '60 paces' } });
@@ -480,7 +482,7 @@ describe('where a new entry goes', () => {
 		expect(Object.keys(last)).toEqual(['id', 'kind', 'name', 'replaces', 'fields', 'page']);
 	});
 
-	it('the file holding its last entry of the kind, or else the first by path', async () => {
+	it('the first file that has its kind, or else the first by path', async () => {
 		const at = await bench({
 			...EMBERFALL_FILES,
 			[MINE]: book('my-table', 'My table', [knack('a')]),
@@ -488,7 +490,7 @@ describe('where a new entry goes', () => {
 			'homebrew/o.json': book('my-table', 'My table', [spell('c'), knack('d')]),
 			'homebrew/p.json': book('my-table', 'My table', []),
 		});
-		expect(await at.writer.save(NEW)).toMatchObject({ file: 'homebrew/o.json' });
+		expect(await at.writer.save(NEW)).toMatchObject({ file: 'homebrew/n.json' });
 		const none = await bench({
 			...EMBERFALL_FILES,
 			[MINE]: book('my-table', 'My table', [knack('a')]),
@@ -511,10 +513,10 @@ describe('where a new entry goes', () => {
 		const HOME = { id: 'homebrew', name: 'Homebrew' };
 		expect(await at.writer.save({ ...NEW, book: HOME, newBook: true })).toMatchObject({
 			state: 'saved',
-			file: 'homebrew/homebrew.json',
+			file: 'homebrew/homebrew.sheetbook',
 		});
-		expect(at.writes).toEqual(['create homebrew/homebrew.json']);
-		expect(parsed(at.text('homebrew/homebrew.json'))).toEqual({
+		expect(at.writes).toEqual(['create homebrew/homebrew.sheetbook']);
+		expect(parsed(at.text('homebrew/homebrew.sheetbook'))).toEqual({
 			book: HOME,
 			entries: [{ id: 'salt-wall', kind: 'spell', name: 'Salt wall', fields: { level: 3 } }],
 		});
@@ -526,16 +528,16 @@ describe('where a new entry goes', () => {
 		const at = await bench({ ...files, 'Homebrew/House.json': book('friend', 'Friend') });
 		expect(
 			await at.writer.save({ ...NEW, book: { id: 'house', name: 'House' }, newBook: true }),
-		).toMatchObject({ file: 'Homebrew/house-2.json', book: { id: 'house-2', name: 'House' } });
+		).toMatchObject({ file: 'Homebrew/house-2.sheetbook', book: { id: 'house-2', name: 'House' } });
 	});
 
 	it('an id no file of the game is named for, since one that cannot be read may hold it', async () => {
 		const broken = '{ "book": { "id": "homebrew", "name": "Homebrew" }, "entries": [], }';
-		for (const path of ['homebrew/homebrew.json', 'old/HOMEBREW.json', 'homebrew.json']) {
+		for (const path of ['homebrew/homebrew.sheetbook', 'old/HOMEBREW.json', 'homebrew.json']) {
 			const at = await bench({ ...EMBERFALL_FILES, [path]: broken });
 			const outcome = await at.writer.save({ ...NEW, book: { id: 'homebrew', name: 'Homebrew' }, newBook: true });
-			expect(outcome).toMatchObject({ state: 'saved', file: 'homebrew/homebrew-2.json', book: { id: 'homebrew-2' } });
-			expect(parsed(at.text('homebrew/homebrew-2.json')).book).toEqual({ id: 'homebrew-2', name: 'Homebrew' });
+			expect(outcome).toMatchObject({ state: 'saved', file: 'homebrew/homebrew-2.sheetbook', book: { id: 'homebrew-2' } });
+			expect(parsed(at.text('homebrew/homebrew-2.sheetbook')).book).toEqual({ id: 'homebrew-2', name: 'Homebrew' });
 			expect(at.held.books).toEqual(['emberfall/my-table', 'emberfall/homebrew-2']);
 		}
 	});
@@ -601,14 +603,14 @@ describe('where a new entry goes', () => {
 		await at.app.vault.createFolder(`${EMBERFALL_PATH}/Homebrew`);
 		at.writes.length = 0;
 		await at.writer.save({ ...NEW, book: { id: 'house', name: 'House' }, newBook: true });
-		expect(at.writes).toEqual(['create Homebrew/house.json']);
+		expect(at.writes).toEqual(['create Homebrew/house.sheetbook']);
 	});
 
 	it('a homebrew folder of its own where there is none', async () => {
 		const files = Object.fromEntries(Object.entries(EMBERFALL_FILES).filter(([path]) => !path.startsWith('homebrew/')));
 		const at = await bench(files);
 		await at.writer.save({ ...NEW, book: { id: 'house', name: 'House' }, newBook: true });
-		expect(at.writes).toEqual(['createFolder homebrew', 'create homebrew/house.json']);
+		expect(at.writes).toEqual(['createFolder homebrew', 'create homebrew/house.sheetbook']);
 	});
 });
 
@@ -701,8 +703,332 @@ describe('a delete', () => {
 		const at = await bench();
 		const { cut, asked } = await cutOf(at, LONG);
 		await at.app.vault.delete(at.file(MINE));
-		expect(await at.writer.putBack(asked, cut)).toEqual({ state: 'back', file: MINE });
-		expect(parsed(at.text(MINE)).entries).toEqual([asked.base]);
+		expect(await at.writer.putBack(asked, cut)).toEqual({ state: 'back', file: MADE_AGAIN });
+		expect(parsed(at.text(MADE_AGAIN)).entries).toEqual([asked.base]);
+	});
+});
+
+/** Every kind of write to an entry, each on what the last left: the outcomes, with the file each went to. */
+async function everyWrite(at: Bench, more: Partial<SaveRequest> = {}): Promise<unknown[]> {
+	const SALT = 'my-table/salt-oath';
+	const outcomes: { state: string; file?: string }[] = [];
+	const ask = async (tie: string, typed: TypedEntry): Promise<SaveRequest> => ({ ...(await at.request(tie, typed)), ...more });
+	outcomes.push(await at.writer.save(await ask(LONG, range('60 paces'))));
+	outcomes.push(await at.writer.save({ ...NEW, ...more }));
+	const asked = await ask(SALT, {});
+	let held: CutItem | null = null;
+	outcomes.push(await at.writer.remove(asked, (cut) => void (held = cut)));
+	// Gone from the game, and not brought back by another file that still has it.
+	expect((await at.compendiums.open('emberfall'))?.byTie.has(SALT)).toBe(false);
+	expect(await at.writer.save(asked)).toMatchObject({ state: 'gone' });
+	if (held === null) throw new Error('nothing was cut');
+	outcomes.push(await at.writer.putBack(asked, held));
+	expect((await at.compendiums.open('emberfall'))?.byTie.has(SALT)).toBe(true);
+	return outcomes.map(({ state, file }) => [state, file]);
+}
+const every = (file: string): unknown[] => [['saved', file], ['saved', file], ['deleted', file], ['back', file]];
+const OLD = MINE;
+const FRESH = MADE_AGAIN;
+
+describe('two files of one name', () => {
+	it('has every write in the .sheetbook, and the .json as it was', async () => {
+		const at = await bench(twice(OLD, FRESH));
+		const before = at.text(OLD);
+		expect(await everyWrite(at)).toEqual(every(FRESH));
+		// What remembers the path from before the other came means the one that is used.
+		at.writes.length = 0;
+		expect(await at.writer.save({ ...(await at.request(LONG, range('70 paces'))), file: OLD })).toMatchObject({ state: 'saved', file: FRESH });
+		expect(at.writes).toEqual([`process ${FRESH}`]);
+		expect(at.text(OLD)).toBe(before);
+	});
+
+	it.each([
+		['an edit', async (at: Bench) => at.writer.save(await at.request(LONG, range('60 paces')))],
+		['a new entry', async (at: Bench) => at.writer.save(NEW)],
+		['a delete', async (at: Bench) => at.writer.remove(await at.request(LONG, {}), () => undefined)],
+	])('has %s there where that arrives in the middle of it', async (_, write) => {
+		const at = await bench();
+		const before = at.text(OLD);
+		const asked = write(at);
+		arrivesMidWrite(at, FRESH, before);
+		expect(await asked).toMatchObject({ file: FRESH });
+		expect(at.text(OLD)).toBe(before);
+		expect(at.text(FRESH)).not.toBe(before);
+	});
+
+	it('refuses where the .sheetbook cannot be read, and writes neither', async () => {
+		const at = await bench({ ...EMBERFALL_FILES, [FRESH]: JSON.stringify(MY_TABLE).slice(0, -1) });
+		const before = [at.text(OLD), at.text(FRESH)];
+		const LOST = { ...NEW, id: 'long-tide-step', file: OLD, base: {}, typed: range('60 paces') };
+		for (const ask of [NEW, LOST, { ...LOST, again: true }]) {
+			expect(await at.writer.save(ask)).toMatchObject({ state: 'refused', said: expect.stringContaining(`${FRESH} is not valid JSON`) as string });
+		}
+		expect([at.text(OLD), at.text(FRESH)]).toEqual(before);
+	});
+
+	it('stays in a .json that is alone, whose ending no save changes', async () => {
+		const at = await bench();
+		expect(await everyWrite(at)).toEqual(every(OLD));
+		expect(at.writes.every((one) => one === `process ${OLD}`)).toBe(true);
+		expect(at.text(FRESH)).toBe('NO FILE');
+	});
+
+	it.each(['homebrew/house.json', 'homebrew/house.sheetbook', 'homebrew/HOUSE.Json', 'homebrew/House.SHEETBOOK'])('are never made by the plugin beside %s', async (path) => {
+		const at = await bench({ ...EMBERFALL_FILES, [path]: book('friend', 'Friend') });
+		const outcome = await at.writer.save({ ...NEW, book: { id: 'house', name: 'House' }, newBook: true });
+		expect(outcome).toMatchObject({ state: 'saved', file: 'homebrew/house-2.sheetbook', book: { id: 'house-2' } });
+	});
+
+	it.each(['json', 'sheetbook'])('are not made where a .%s of that name comes while the file is being made', async (ending) => {
+		const at = await bench();
+		const own = at.own.mark.bind(at.own);
+		at.own.mark = async (...asked) => {
+			await own(...asked);
+			await at.app.vault.create(`${EMBERFALL_PATH}/homebrew/house.${ending}`, 'theirs');
+		};
+		expect(await at.writer.save({ ...NEW, book: { id: 'house', name: 'House' }, newBook: true })).toEqual({
+			state: 'failed',
+			said: 'homebrew/house.sheetbook could not be written: a file of that name was made just now.',
+		});
+		expect(at.text(`homebrew/house.${ending}`)).toBe('theirs');
+		expect(at.app.vault.getFiles().filter(({ path }) => path.includes('house'))).toHaveLength(1);
+		expect(at.held.books).toEqual(['emberfall/my-table']);
+	});
+});
+
+describe('a book that was copied', () => {
+	it.each(COPIED)('has every write in %s, and %s as it was', async (original, copy) => {
+		const at = await bench(twice(original, copy));
+		const before = at.text(copy);
+		expect(await everyWrite(at)).toEqual(every(original));
+		expect(at.text(copy)).toBe(before);
+	});
+
+	it.each(COPIED)('has them in %s where what is saved remembers %s', async (original, copy) => {
+		const at = await bench(twice(original, copy));
+		const before = at.text(copy);
+		expect(await everyWrite(at, { file: copy })).toEqual(every(original));
+		expect(at.text(copy)).toBe(before);
+	});
+
+	it('has them in the original among several copies, a folder that was copied included', async () => {
+		const copies = ['homebrew/my-table 10.sheetbook', 'homebrew/My-Table 2.json', 'homebrew/my-table 1 1.json', 'homebrew 1/my-table.sheetbook'];
+		const at = await bench({ ...EMBERFALL_FILES, ...Object.fromEntries(copies.map((path) => [path, MY_TABLE])) });
+		const before = copies.map(at.text);
+		expect(await everyWrite(at)).toEqual(every(MINE));
+		expect(copies.map(at.text)).toEqual(before);
+	});
+
+	it.each(COPIED)('is read and written in the copy once %s is gone', async (original, copy) => {
+		const at = await bench(twice(original, copy));
+		const asked = { ...(await at.request(LONG, range('60 paces'))) };
+		expect(asked.file).toBe(original);
+		await at.app.vault.delete(at.file(original));
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: copy });
+		expect(await everyWrite(at)).toEqual(every(copy));
+		expect(at.text(original)).toBe('NO FILE');
+	});
+
+	it.each(COPIED)('is written in neither where %s cannot be read', async (original, copy) => {
+		const at = await bench(twice(original, copy));
+		const asked = await at.request(LONG, range('60 paces'));
+		await at.outside(original, at.text(original).slice(0, -1));
+		const before = [at.text(original), at.text(copy)];
+		at.writes.length = 0;
+		for (const ask of [asked, { ...asked, file: copy }, { ...asked, file: copy, again: true }, NEW]) {
+			expect(await at.writer.save(ask)).toMatchObject({ state: 'refused', said: expect.stringContaining(`${original} is not valid JSON`) as string });
+		}
+		expect(await at.writer.remove({ ...asked, file: copy }, () => undefined)).toMatchObject({ state: 'refused' });
+		expect([at.text(original), at.text(copy)]).toEqual(before);
+		expect(at.writes).toEqual([]);
+	});
+
+	it.each(COPIED)('has a write in %s where that comes back in the middle of one in %s', async (original, copy) => {
+		const at = await bench(twice(original, copy));
+		const whole = at.text(original);
+		await at.app.vault.delete(at.file(original));
+		const asked = await at.request(LONG, range('60 paces'));
+		expect(asked.file).toBe(copy);
+		arrivesMidWrite(at, original, whole);
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: original });
+		expect(at.text(copy)).toBe(whole);
+	});
+
+	it.each(COPIED)('has a write in %s where %s is made in the middle of it', async (original, copy) => {
+		const at = await bench(twice(original, original));
+		const whole = at.text(original);
+		arrivesMidWrite(at, copy, whole);
+		expect(await at.writer.save(await at.request(LONG, range('60 paces')))).toMatchObject({ state: 'saved', file: original });
+		expect(at.text(copy)).toBe(whole);
+	});
+
+	it.each(COPIED)('has every entry deleted from %s stay gone, and %s as it was', async (original, copy) => {
+		const at = await bench(twice(original, copy, book('my-table', 'My table', ['a', 'b', 'c', 'd'].map((id) => spell(id)))));
+		const before = at.text(copy);
+		let held: { asked: SaveRequest; cut: CutItem } | null = null;
+		const has = async (): Promise<string[]> => ((await at.compendiums.open('emberfall'))?.entries ?? []).flatMap(({ tie }) => (tie.startsWith('my-table/') ? [tie] : []));
+		for (const [index, id] of ['a', 'b', 'c', 'd'].entries()) {
+			const asked = await at.request(`my-table/${id}`, {});
+			expect(await at.writer.remove(asked, (cut) => void (held = { asked, cut }))).toEqual({ state: 'deleted', file: original });
+			expect(await has()).toHaveLength(3 - index);
+			expect(at.text(copy)).toBe(before);
+		}
+		expect(await at.writer.save(NEW)).toMatchObject({ state: 'saved', file: original });
+		expect(await has()).toEqual(['my-table/salt-wall']);
+		if (held === null) throw new Error('nothing was cut');
+		const { asked, cut } = held as { asked: SaveRequest; cut: CutItem };
+		expect(await at.writer.putBack(asked, cut)).toEqual({ state: 'back', file: original });
+		expect(await at.writer.save(await at.request('my-table/d', { name: 'Edited' }))).toMatchObject({ state: 'saved', file: original });
+		expect((await has()).sort()).toEqual(['my-table/d', 'my-table/salt-wall']);
+		expect(at.text(copy)).toBe(before);
+	});
+
+	const LARGE = book('my-table', 'My table', Array.from({ length: 40 }, (_, at) => spell(`e${at}`)));
+	const ONE = book('my-table', 'My table', [spell('e0')]);
+	it.each([
+		['a large book', LARGE, 'homebrew/backup.sheetbook'],
+		['a large book, in another folder', LARGE, 'backup/a.json'],
+		['a book of one entry', ONE, 'homebrew/backup.sheetbook'],
+		['a book of one entry, in another folder', ONE, 'backup/a.json'],
+	])('has edits and new entries in the original of %s where the copy was given a name that comes first', async (_, value, copy) => {
+		const at = await bench(twice(MINE, copy, value));
+		const before = at.text(copy);
+		for (const file of [MINE, copy]) {
+			expect(await at.writer.save({ ...(await at.request('my-table/e0', { name: `Edited by ${file}` })), file })).toMatchObject({ state: 'saved', file: MINE });
+			expect(await at.writer.save({ ...NEW, file })).toMatchObject({ state: 'saved', file: MINE });
+			expect(await at.writer.kinds.save({ system: 'emberfall', book: TABLE, id: null, file: null, base: {}, spelled: undefined, typed: { name: `Vessel ${file.length}` } })).toMatchObject({ state: 'saved', file: MINE });
+		}
+		expect(at.text(copy)).toBe(before);
+	});
+
+	it('has an entry deleted from a large original stay gone where the copy was given another name', async () => {
+		const at = await bench(twice(MINE, 'homebrew/backup.sheetbook', LARGE));
+		const before = at.text('homebrew/backup.sheetbook');
+		await at.writer.remove(await at.request('my-table/e0', {}), () => undefined);
+		expect((await at.compendiums.open('emberfall'))?.byTie.has('my-table/e0')).toBe(false);
+		expect(at.text('homebrew/backup.sheetbook')).toBe(before);
+	});
+
+	it('has a write in the file named for the book where that comes in the middle of one in a copy of another name', async () => {
+		const at = await bench(twice('homebrew/backup.sheetbook', 'homebrew/backup.sheetbook'));
+		const whole = at.text('homebrew/backup.sheetbook');
+		const asked = await at.request(LONG, range('60 paces'));
+		arrivesMidWrite(at, MADE_AGAIN, whole);
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: MADE_AGAIN });
+		expect(at.text('homebrew/backup.sheetbook')).toBe(whole);
+	});
+
+	it.each(COPIED)('has every write in %s where that was renamed since, and %s as it was', async (original, copy) => {
+		const large = { ...MY_TABLE, entries: [...MY_TABLE.entries, spell('a'), spell('b'), spell('c')] };
+		const at = await bench(twice(original, copy, large));
+		const before = at.text(copy);
+		const table = original.replace('my-table', 'table');
+		const asked = await at.request(LONG, range('60 paces'));
+		await at.app.vault.rename(at.file(original), `${EMBERFALL_PATH}/${table}`);
+		expect((await at.compendiums.open('emberfall'))?.copies).toEqual([copy]);
+		// What remembers the old path, and what remembers the copy's.
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: table });
+		expect(await everyWrite(at)).toEqual(every(table));
+		expect(await everyWrite(at, { file: copy })).toEqual(every(table));
+		expect(at.text(copy)).toBe(before);
+	});
+
+	it('has edits and new entries in a renamed original that is too small to tell the copy by', async () => {
+		const at = await bench(twice(MINE, 'homebrew/my-table 1.json'));
+		const before = at.text('homebrew/my-table 1.json');
+		await at.app.vault.rename(at.file(MINE), `${EMBERFALL_PATH}/homebrew/table.json`);
+		expect(await at.writer.save(await at.request(LONG, range('60 paces')))).toMatchObject({ state: 'saved', file: 'homebrew/table.json' });
+		expect(await at.writer.save(NEW)).toMatchObject({ state: 'saved', file: 'homebrew/table.json' });
+		expect(at.text('homebrew/my-table 1.json')).toBe(before);
+	});
+
+	it('is written in neither where the original was renamed and cannot be read', async () => {
+		const large = { ...MY_TABLE, entries: [...MY_TABLE.entries, spell('a'), spell('b')] };
+		const at = await bench(twice(MINE, 'homebrew/my-table 1.json', large));
+		const asked = await at.request(LONG, range('60 paces'));
+		await at.app.vault.rename(at.file(MINE), `${EMBERFALL_PATH}/homebrew/table.json`);
+		await at.outside('homebrew/table.json', at.text('homebrew/table.json').slice(0, -1));
+		const before = at.text('homebrew/my-table 1.json');
+		for (const ask of [asked, { ...asked, file: 'homebrew/my-table 1.json' }, NEW]) {
+			expect(await at.writer.save(ask)).toMatchObject({ state: 'refused', said: expect.stringContaining('homebrew/table.json is not valid JSON') as string });
+		}
+		expect(at.text('homebrew/my-table 1.json')).toBe(before);
+	});
+
+	it('has a write in the renamed original where that comes back in the middle of one in the copy', async () => {
+		const large = { ...MY_TABLE, entries: [...MY_TABLE.entries, spell('a'), spell('b')] };
+		const copy = 'homebrew/my-table 1.json';
+		const at = await bench(twice(copy, copy, large));
+		const whole = at.text(copy);
+		const asked = await at.request(LONG, range('60 paces'));
+		arrivesMidWrite(at, 'homebrew/table.json', whole);
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: 'homebrew/table.json' });
+		expect(at.text(copy)).toBe(whole);
+	});
+
+	it.each([
+		['homebrew/my-table 1.json', 'is broken', '{'],
+		['homebrew/my-table 1.json', 'holds another book', JSON.stringify(book('other', 'Other', []))],
+		['homebrew/backup.json', 'is broken', '{'],
+		['homebrew/backup.json', 'holds another book', JSON.stringify(book('other', 'Other', []))],
+	])('has a write in the original and not in %s where that one %s and is itself again in the middle of it', async (copy, _, was) => {
+		const at = await bench(twice(MINE, copy));
+		const whole = at.text(copy);
+		await at.outside(MINE, was);
+		const asked = await at.request(LONG, range('60 paces'));
+		expect(asked.file).toBe(copy);
+		midWrite(at, () => at.outside(MINE, whole));
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: MINE });
+		expect(at.text(copy)).toBe(whole);
+		expect((await at.raw(LONG)).fields).toMatchObject({ range: '60 paces' });
+	});
+
+	it.each([
+		['holds another book', book('other', 'Other', [spell('z')])],
+		['holds a part of this one that shares no entry', book('my-table', 'My table', [spell('z')])],
+		['holds a part of this one that shares one', book('my-table', 'My table', [spell('a'), spell('z')])],
+	])('has a write in the original where a file that %s becomes that in the middle of one in the copy', async (_, was) => {
+		const copy = 'homebrew/my-table 1.sheetbook';
+		const table = 'homebrew/table.sheetbook';
+		const large = { ...MY_TABLE, entries: [...MY_TABLE.entries, spell('a'), spell('b'), spell('c')] };
+		const at = await bench({ ...twice(copy, copy, large), [table]: was });
+		const whole = at.text(copy);
+		const asked = await at.request(LONG, range('60 paces'));
+		expect(asked.file).toBe(copy);
+		midWrite(at, () => at.outside(table, whole));
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: table });
+		expect(at.text(copy)).toBe(whole);
+		expect((await at.raw(LONG)).fields).toMatchObject({ range: '60 paces' });
+	});
+
+	it('is saved in a copy that is the book now, where an unrelated file comes in the middle of it', async () => {
+		const copy = 'homebrew/my-table 1.json';
+		const at = await bench(twice(copy, copy));
+		const asked = await at.request(LONG, range('60 paces'));
+		arrivesMidWrite(at, 'notes.json', JSON.stringify(book('notes', 'Notes', [])));
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: copy });
+	});
+
+	it.each([
+		['with a number and a space, which is left out', 'homebrew/my-table 2.json', false],
+		['with a number and a dash', 'homebrew/my-table-2.json', true],
+		['with words added', 'homebrew/my-table-more.json', true],
+		['with a name of its own', 'homebrew/a-spells.json', true],
+	])('is told from a part of the book that shares no id, %s', async (_, more, used) => {
+		const at = await bench({ ...EMBERFALL_FILES, [more]: book('my-table', 'My table', ['x', 'y', 'z'].map((id) => spell(id))) });
+		const system = await at.compendiums.open('emberfall');
+		expect([system?.copies, system?.byTie.has('my-table/x'), system?.byTie.has(LONG)]).toEqual([used ? [] : [more], used, true]);
+		if (!used) return;
+		expect(await at.writer.save(await at.request('my-table/x', { name: 'Edited' }))).toMatchObject({ state: 'saved', file: more });
+		expect(await at.writer.save(await at.request(LONG, range('60 paces')))).toMatchObject({ state: 'saved', file: MINE });
+	});
+
+	it('leaves a book split over files that are named alike whole', async () => {
+		const more = 'homebrew/my-table-2.json';
+		const at = await bench({ ...EMBERFALL_FILES, [more]: book('my-table', 'My table', [spell('salt-line', 'Salt line')]) });
+		const asked = await at.request('my-table/salt-line', range('Far'));
+		expect(await at.writer.save(asked)).toMatchObject({ state: 'saved', file: more });
+		expect(await at.writer.remove({ ...asked, base: await at.raw('my-table/salt-line') }, () => undefined)).toMatchObject({ state: 'deleted', file: more });
 	});
 });
 
