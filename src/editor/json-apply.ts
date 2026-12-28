@@ -46,7 +46,8 @@ import { ComponentConfig, ConfigFieldSpec } from '../types';
 import { walkLayout } from '../view/grid-cells';
 import { readsOf, siteName, sitesOf } from './id-rename';
 import { levelListsOf, levelReorderNotice } from './level-reorder';
-import { componentIn, fieldEdits, listFieldsOf } from './field-list';
+import { FieldChange } from './field-change';
+import { componentIn, fieldEdits, listFieldsOf, sheetAnswers } from './field-list';
 import { switchChanges, switchNotice } from './switch-change';
 import { messageOf } from '../error-message';
 
@@ -88,6 +89,8 @@ export interface ApplyPlan {
 	reorders: LevelReorder[];
 	/** What each change to a field turning picked modifiers on did, said afterwards. */
 	switches: string[];
+	/** Every other field removed or made to hold something else, for the notes to be read. */
+	fields: FieldChange[];
 	/** True where the bytes being replaced did not parse, so nothing was compared. */
 	repair: boolean;
 }
@@ -361,7 +364,7 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		}
 	}
 	if (old === null) {
-		return { ok: true, layout, intents: [], dangling: [], stale: [], newLabels: [], reorders: [], switches: [], repair: true };
+		return { ok: true, layout, intents: [], dangling: [], stale: [], newLabels: [], reorders: [], switches: [], fields: [], repair: true };
 	}
 
 	const before = byId(old);
@@ -369,13 +372,25 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 	const intents: RenameIntent[] = [];
 	const reorders: LevelReorder[] = [];
 	const switches: string[] = [];
+	const fields: FieldChange[] = [];
 	for (const [id, now] of after) {
 		const was = before.get(id);
 		// A type change on one id infers nothing: its storage may differ.
 		if (was === undefined || was.type !== now.type) continue;
 		if (was.label !== now.label) intents.push({ kind: 'label', from: was.label, to: now.label });
 		intents.push(...keyIntents(was, now, now.label));
-		switches.push(...switchChanges(fieldEdits(was, now)).map(switchNotice));
+		const edits = fieldEdits(was, now);
+		switches.push(
+			...switchChanges(edits).map((change) => switchNotice(change, sheetAnswers(layout, change.key))),
+		);
+		for (const edit of edits) {
+			if (edit.kind === 'rename' || edit.was.whileOn) continue;
+			fields.push({
+				list: id,
+				was: edit.was,
+				now: edit.kind === 'remove' ? null : { type: edit.to, formula: edit.formula },
+			});
+		}
 		const lists = levelListsOf(was as unknown as Record<string, unknown>);
 		for (const reading of levelListsOf(now as unknown as Record<string, unknown>)) {
 			// A Track's names are keyed by its label, which may have moved with
@@ -429,6 +444,7 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		// A list that neither moved nor shortened says nothing whatever the count.
 		reorders: reorders.filter((reorder) => reorder.sentence(1) !== null),
 		switches,
+		fields,
 		repair: false,
 	};
 }

@@ -3,9 +3,10 @@
  * sheet's hosts read a note, and how many of those notes would not read
  * (`docs/features/undeclared-modifier-report.md` §5).
  *
- * **One walk for the two reports that read notes report-only**: an id rename's
- * (`id-rename-report.ts`, which notes still read the old id) and the modifier
- * report's (`undeclared-modifier-report.ts`, which names the notes enrol in).
+ * **One walk for the three reports that read notes report-only**: an id rename's
+ * (`id-rename-report.ts`, which notes still read the old id), the modifier
+ * report's (`undeclared-modifier-report.ts`, which names the notes enrol in) and
+ * a field change's (`field-readers.ts`, which modifiers read the field).
  * Extracted at the second consumer rather than the third, because what the
  * walk holds is mostly policy — which notes count, which count as unreadable,
  * which sections are skipped — and `docs/PATTERNS.md` §1 says a policy climbs

@@ -3268,7 +3268,7 @@ describe('an item\'s short label (docs/features/published-name-labels.md)', () =
 	});
 });
 
-describe('the field that turns picked modifiers on (docs/features/compendium.md, Changing the switch field)', () => {
+describe('the field that turns picked modifiers on (docs/features/field-change-conditions.md, Exact texts C)', () => {
 	const PICKS: ColumnOptionsSpec = {
 		types: ['text', 'number', 'toggle', 'level', 'computed', 'modifier'],
 		unit: 'field',
@@ -3294,7 +3294,7 @@ describe('the field that turns picked modifiers on (docs/features/compendium.md,
 			(to): [string, (el: HTMLElement) => void, SwitchChange] => [
 				`a change to ${to}`,
 				(el) => commit(typeOf(el), to),
-				{ kind: 'type', key: 'Active', to },
+				{ kind: 'type', key: 'Active', to, formula: false },
 			],
 		),
 	];
@@ -3345,6 +3345,22 @@ describe('the field that turns picked modifiers on (docs/features/compendium.md,
 		expect(recorded.confirms).toEqual([]);
 		expect(record.columns[0]).toMatchObject({ key: 'Lit', whileOn: true });
 		expect(recorded.persists).toBe(1);
+	});
+
+	it.each(gestures)('says what modifiers follow instead before %s, where the sheet has the name', (_name, press, change) => {
+		const asked: string[] = [];
+		context.sheetAnswers = (name) => name === 'Active';
+		context.confirm = (message) => void asked.push(message);
+		press(columnsEditor(list(), 0, PICKS));
+		expect(asked).toEqual([switchQuestion(change, true).message]);
+	});
+
+	it('asks about the formula a field already holds as it is made computed', () => {
+		const asked: string[] = [];
+		context.confirm = (message) => void asked.push(message);
+		const record = { columns: [{ key: 'Active', type: 'toggle', whileOn: true, formula: '1 == 1' }] };
+		commit(typeOf(columnsEditor(record, 0, PICKS)), 'computed');
+		expect(asked).toEqual([switchQuestion({ kind: 'type', key: 'Active', to: 'computed', formula: true }).message]);
 	});
 
 	it('does not ask before making it a toggle again', () => {

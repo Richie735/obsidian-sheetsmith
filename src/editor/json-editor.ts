@@ -32,6 +32,7 @@ import { isResolvedLayout } from '../layouts';
 import { lineAt } from '../parse/json-position';
 import { countAdoptions } from '../section-adoption';
 import { ApplyPlan, DanglingRead, planApply, StaleRead, validateLayoutText } from './json-apply';
+import { fieldChangeSaid } from './field-change';
 import { createJsonEditor, followAppTheme, JsonProblem } from './json-codemirror';
 import { messageOf } from '../error-message';
 import { UNDO_TIMEOUT } from '../ui/undo-notice';
@@ -378,7 +379,8 @@ export class JsonEditor {
 			plan.intents.length > 0 ||
 			plan.reorders.length > 0 ||
 			plan.newLabels.length > 0 ||
-			plan.switches.length > 0;
+			plan.switches.length > 0 ||
+			plan.fields.length > 0;
 		if (!touches) {
 			host.refreshSheets();
 			return [];
@@ -387,7 +389,9 @@ export class JsonEditor {
 		// What a changed field does to the modifiers stays as long as the visual
 		// editor's notice does, whose Undo it lacks. Any other keeps the app's time.
 		const timeout =
-			plan.switches.length > 0 || plan.intents.some(isFieldIntent) ? UNDO_TIMEOUT : undefined;
+			plan.switches.length > 0 || plan.fields.length > 0 || plan.intents.some(isFieldIntent)
+				? UNDO_TIMEOUT
+				: undefined;
 		if (!resolved) {
 			for (const reorder of plan.reorders) {
 				const said = reorder.sentence(0);
@@ -407,6 +411,10 @@ export class JsonEditor {
 			timeout,
 			after: async () => {
 				const said: string[] = [...plan.switches];
+				for (const change of plan.fields) {
+					const sentence = await fieldChangeSaid(app, name, plan.layout, change);
+					if (sentence !== null) said.push(sentence);
+				}
 				for (const reorder of plan.reorders) {
 					const { notes } = await countAdoptions(app, name, [reorder.label]);
 					const sentence = reorder.sentence(notes);

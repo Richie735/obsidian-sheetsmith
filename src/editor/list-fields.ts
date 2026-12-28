@@ -52,6 +52,8 @@ import { PickedField, takesEntryValue } from '../components/picked-record';
 import { fieldType, RecordField } from '../components/record-fields';
 import { fillMenu, followModifierCount, PickingList } from './compendium-field';
 import { exampleOf, missingField, switchProblems } from './compendium-report';
+import { FieldChange } from './field-change';
+import { ListField } from './field-list';
 import { SwitchChange, switchQuestion } from './switch-change';
 import { readableName } from '../formula/rename-names';
 import { fencedKeyProblem } from '../parse/fenced';
@@ -125,6 +127,18 @@ export interface ListContext {
 		label: string,
 		sentence: (notes: number) => string | null,
 	) => void;
+	/**
+	 * Write a field's removal or its change of type, and say afterwards which notes
+	 * hold a modifier that reads it (`docs/features/field-change-conditions.md`, 8).
+	 * Optional for `suggestNames`' reason, and `persist` stands in for it.
+	 */
+	persistFieldChange?: (change: FieldChange) => void;
+	/**
+	 * Whether something on the sheet besides a record's own field answers to a name,
+	 * which decides what a modifier reading it does once the field stops answering.
+	 * Optional for the same reason, and then nothing does.
+	 */
+	sheetAnswers?: (name: string) => boolean;
 }
 
 export function moveItem<T>(
@@ -234,6 +248,8 @@ export function addControls<T>(
 	 * rescan (`modifier-definitions-field.ts`).
 	 */
 	onRemoved?: () => void,
+	/** Writes the removal, where it owes the author more than the write. */
+	commit: () => void = () => context.persist(),
 ): void {
 	row.addEventListener('dragover', (event) => {
 		const from = context.drag.index;
@@ -313,7 +329,7 @@ export function addControls<T>(
 		const drop = () => {
 			list.splice(index, 1);
 			onRemoved?.();
-			context.persist();
+			commit();
 			context.redraw();
 		};
 		const cost = describeRemoval?.() ?? null;
@@ -1371,12 +1387,32 @@ export function renderColumnsEditor(
 	// The controls that fill a field make its entry taller, so the list's cap is.
 	listEl.toggleClass('sheetsmith-list-picking', picks && picking?.chosen === true);
 
+	/** Whether the sheet has a value by a field's name, which its modifiers would follow. */
+	const answers = (key: string): boolean => context.sheetAnswers?.(key) === true;
+
+	/** Write a change to a field no question was asked about, or just write it. */
+	const commitField = (was: ListField, now: FieldChange['now']): void => {
+		if (address?.fence !== 'record' || context.persistFieldChange === undefined || was.whileOn) {
+			context.persist();
+			return;
+		}
+		context.persistFieldChange({ list: ownerId, was, now });
+	};
+
+	/** A column as the notice after a change describes it. */
+	const fieldAs = (column: ColumnEntry, type: string): ListField => ({
+		key: column.key,
+		type,
+		...((column.formula ?? '').trim() === '' ? {} : { formula: column.formula }),
+		whileOn: isSwitch(column),
+	});
+
 	/** Whether picked records read this column to know their modifiers are on. */
 	const isSwitch = (column: ColumnEntry): boolean => picks && column.whileOn === true;
 
 	/** Ask before a change to the switch, saying what it does to records already picked. */
 	const askSwitch = (change: SwitchChange, then: () => void): void => {
-		const { message, cta } = switchQuestion(change);
+		const { message, cta } = switchQuestion(change, answers(change.key));
 		context.confirm(message, cta, then);
 	};
 
@@ -1509,9 +1545,10 @@ export function renderColumnsEditor(
 				// in the component form follow — and it is the component's default,
 				// not this list's, or a column would be stored as one type and read
 				// as another.
+				const was = fieldAs(column, shownType);
 				if (next === DEFAULT_COLUMN_TYPE) delete column.type;
 				else column.type = next;
-				context.persist();
+				commitField(was, { type: next, formula: was.formula !== undefined });
 				// The type decides which fields below are worth showing.
 				context.flashAfterRedraw?.(`${prefix}-col-${column.key}-detail`);
 				context.redraw();
@@ -1522,7 +1559,10 @@ export function renderColumnsEditor(
 			}
 			// Back before the question opens, so **Cancel** has nothing to undo.
 			type.value = shownType;
-			askSwitch({ kind: 'type', key: column.key, to: next as ColumnType }, retype);
+			askSwitch(
+				{ kind: 'type', key: column.key, to: next as ColumnType, formula: (column.formula ?? '').trim() !== '' },
+				retype,
+			);
 		});
 		drawSelectFace(type);
 
@@ -1535,7 +1575,9 @@ export function renderColumnsEditor(
 			context,
 			() => {
 				// Ahead of what the column itself loses: this reaches the notes.
-				if (isSwitch(column)) return switchQuestion({ kind: 'remove', key: column.key }).message;
+				if (isSwitch(column)) {
+					return switchQuestion({ kind: 'remove', key: column.key }, answers(column.key)).message;
+				}
 				if ((column.formula ?? '').trim() !== '') {
 					return `Remove the column "${column.key}"? Its formula is lost. Character notes keep any "${column.key}" cells they already hold.`;
 				}
@@ -1544,6 +1586,9 @@ export function renderColumnsEditor(
 				}
 				return null;
 			},
+			true,
+			undefined,
+			() => commitField(fieldAs(column, shownType), null),
 		);
 
 		/**

@@ -2,8 +2,9 @@
  * What a modifier typed on a record reads of one field of its list, by name
  * (`docs/features/field-change-conditions.md`, 4).
  *
- * One reader for a rename, which rewrites those reads, its Undo, and the layout's
- * own places that name the field: each has to mean the same thing by "reads it".
+ * One reader for a rename, which rewrites those reads, its Undo, the layout's own
+ * places that name the field, and the notice after a removal or a change of type:
+ * each has to mean the same thing by "reads it".
  *
  * **The record's field wins over the sheet**, and inside `sum()` and `count()` the
  * walked row's field wins over the record's. So a read there belongs to this list
@@ -12,6 +13,7 @@
  */
 
 import { partExpressions } from '../parse/modifier-cell';
+import { Expression, parseExpression } from './expression';
 import { typedEffectOf } from './modifier-definitions';
 import { bareReads, BareRead } from './rename-names';
 
@@ -32,6 +34,46 @@ export function fieldReads(source: string, name: string, owner: FieldOwner): Bar
 function reaches(walked: readonly string[], { list, others }: FieldOwner): boolean {
 	const nearest = walked.find((id) => id === list || others.includes(id));
 	return nearest === undefined || nearest === list;
+}
+
+/**
+ * Whether a condition compares the field by `==` or `!=` with something that may be a
+ * yes or no, or hands it to `&&`, `||` or `!` inside such a comparison.
+ *
+ * Those are the places outside a call where a stored `yes` is one thing in a toggle and
+ * another in a field that keeps it as text: the outside of a condition reads both as on,
+ * and arithmetic takes neither (`condition.ts`). A comparison with a number is false of
+ * both, so it is not one of them.
+ */
+export function comparedAsFlag(when: string, name: string): boolean {
+	let root: Expression;
+	try {
+		root = parseExpression(when);
+	} catch {
+		return false;
+	}
+	const isField = (node: Expression): boolean => node.kind === 'name' && node.name === name;
+	/** What sits under a sign that takes only a yes or no, or null where the node is not one. */
+	const flags = (node: Expression): Expression[] | null =>
+		node.kind === 'unary' && node.op === '!'
+			? [node.operand]
+			: node.kind === 'binary' && (node.op === '&&' || node.op === '||')
+				? [node.left, node.right]
+				: null;
+	const numeric = (node: Expression): boolean =>
+		node.kind === 'num' ||
+		(node.kind === 'unary' && node.op === '-') ||
+		(node.kind === 'binary' && ['+', '-', '*', '/', '%'].includes(node.op));
+	/** `inside`: within a comparison, where those signs refuse text. */
+	const found = (node: Expression, inside: boolean): boolean => {
+		const under = flags(node);
+		if (under !== null) return under.some((one) => (inside && isField(one)) || found(one, inside));
+		if (node.kind !== 'binary' || (node.op !== '==' && node.op !== '!=')) return false;
+		const { left, right } = node;
+		if ((isField(left) && !numeric(right)) || (isField(right) && !numeric(left))) return true;
+		return found(left, true) || found(right, true);
+	};
+	return found(root, false);
 }
 
 /** Two names of one field, before and after, as each list's rows hold them. */

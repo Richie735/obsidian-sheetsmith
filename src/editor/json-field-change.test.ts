@@ -9,7 +9,7 @@ import { UNDO_TIMEOUT } from '../ui/undo-notice';
 import { JsonEditor } from './json-editor';
 
 /*
- * A field renamed in the JSON view
+ * A field renamed, removed or retyped in the JSON view
  * (`docs/features/field-change-conditions.md`, 7 and **Exact texts** E). The notes
  * are held to the bytes the pane leaves them with (`field-rename-pane.test.ts`).
  */
@@ -231,7 +231,7 @@ describe('a field renamed in the text', () => {
 		const draft = await drafted({ Bran: BRAN });
 		await apply(draft, keyed(START, 'Active', 'Is raised'));
 		expect(Notice.messages).toEqual([
-			'Renamed "Active" to "Is raised" in 1 character note. "Active" was renamed to "Is raised". It turns picked modifiers on, and records already picked look for it by this name. Every value they change will show ? instead of its number, even where Active is off. Naming it "Active" again fixes them.',
+			'Renamed "Active" to "Is raised" in 1 character note. "Active" was renamed to "Is raised". It turns picked modifiers on, and no modifier can read a name like that. Modifiers already picked stop applying, even where it is on. Each value they change shows its own number and a mark saying why. Naming it "Active" again fixes them.',
 		]);
 	});
 });
@@ -344,5 +344,73 @@ describe('going back to the text before the last Apply', () => {
 		await apply(draft, START.replace('"label": "Knacks"', '"label": "Talents"'));
 		expect(Notice.messages.at(-1)).toContain('Renamed "Raised" to "Active" in 1 character note.');
 		expect(await read('Bran')).toBe(BRAN);
+	});
+});
+
+describe('a field removed or retyped in the text', () => {
+	/** The start with one field edited. */
+	const changed = (edit: (fields: Record<string, unknown>[]) => void): string =>
+		serialiseLayout(layoutOf((spells) => edit(spells.fields)));
+	const without = (key: string): string =>
+		changed((fields) => fields.splice(fields.findIndex((field) => field.key === key), 1));
+	const holding = (key: string, type: string): string =>
+		changed((fields) => Object.assign(fields.find((field) => field.key === key) ?? {}, { type }));
+
+	it.each<[string, string, string]>([
+		[
+			'a removal',
+			without('Charged'),
+			'The field "Charged" was removed, and 1 modifier in 1 character note reads it: Mira. A modifier that reads it in its condition no longer applies, and the value it changes has a mark saying why. Adding the field again fixes it.',
+		],
+		[
+			'a change of type',
+			holding('Charged', 'level'),
+			'"Charged" was made a level field, and 1 modifier in 1 character note reads it: Mira. A record where it was on counts as off until a level is chosen, and nothing on the sheet says so. Making it a toggle field again fixes it.',
+		],
+		[
+			'the switch, removed',
+			without('Active'),
+			'The field "Active" was removed. It turns picked modifiers on, and records already picked look for it. Those modifiers stop applying, even where Active is on. Each value they change shows its own number and a mark saying why. Adding a toggle keyed "Active" fixes them.',
+		],
+		[
+			'the switch, made a number',
+			holding('Active', 'number'),
+			'"Active" was made a number field. It turns picked modifiers on. Records already picked keep working: no, 0 and blank count as off, and anything else counts as on.',
+		],
+	])('says what %s does, with no Undo', async (_what, text, said) => {
+		const draft = await drafted({ Mira: MIRA, Bran: BRAN });
+		await apply(draft, text);
+		expect(Notice.messages).toEqual([said]);
+		expect(Notice.instances.map(({ timeout }) => timeout)).toEqual([UNDO_TIMEOUT]);
+		expect(await read('Mira')).toBe(MIRA);
+	});
+
+	it('reads its records again once a field added since takes the name', async () => {
+		const draft = await drafted({ Mira: MIRA, Bran: BRAN });
+		await apply(draft, without('Active'));
+		const added = changed((fields) => {
+			fields.splice(fields.findIndex(({ key }) => key === 'Active'), 1);
+			fields.push({ key: 'Lit', type: 'toggle' });
+		});
+		await apply(draft, added);
+		Notice.messages = [];
+		await apply(draft, keyed(added, 'Lit', 'Active'));
+		expect(Notice.messages).toEqual([]);
+		expect(await read('Mira')).toBe(MIRA);
+		expect(await read('Bran')).toBe(BRAN);
+	});
+
+	it('says what the switch loses on a layout no character reads, for as long', async () => {
+		const draft = await drafted({}, START, 'Field changes.sheetsmith');
+		await apply(draft, without('Active'));
+		expect(Notice.messages).toHaveLength(1);
+		expect(Notice.messages[0]).toMatch(/^The field "Active" was removed\. It turns picked modifiers on/);
+		expect(Notice.instances.map(({ timeout }) => timeout)).toEqual([UNDO_TIMEOUT]);
+	});
+
+	it('says nothing where nothing reads it', async () => {
+		const draft = await drafted({ Mira: MIRA });
+		await apply(draft, without('Range'));
+		expect(Notice.messages).toEqual([]);
 	});
 });

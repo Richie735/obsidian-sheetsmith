@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { serialiseLayout } from '../parse/layout';
 import { BRAN, BRAN_RAISED, layoutOf, MIRA, MIRA_RAISED, note, record } from '../test/field-change-sample';
-import { Harness, control, open, redo, settle, tick, type, undo } from '../test/layout-editor-pane';
+import { Harness, choose, control, open, redo, settle, tick, type, undo } from '../test/layout-editor-pane';
 import { lastNotice, pressNoticeLink } from '../test/notice';
 import { Notice, TFile } from '../test/obsidian-stub';
 import { openView, showFile } from '../test/workspace';
@@ -10,7 +11,7 @@ import { SheetView } from '../view/sheet-view';
 
 /*
  * A field renamed in the layout editor, and undone, over real notes with a sheet
- * open beside the pane (`docs/features/field-change-conditions.md`, 4 to 6).
+ * open beside the pane (`docs/features/field-change-conditions.md`, 4 to 6 and 8).
  *
  * What one section's text does is `formula/field-rename.test.ts`'s, and each
  * sentence is `field-rename-notice.test.ts`'s. What is held here is what only the
@@ -556,5 +557,66 @@ describe('a sheet open beside the editor', () => {
 		expect(armor(sheet)).toBe('15');
 		expect(sheet.contentEl.querySelector('[aria-label*="cannot apply"]')).toBeNull();
 		expect(said()).not.toContain('left alone');
+	});
+});
+
+describe('removing a field, or changing what it holds', () => {
+	const remove = async (key: string): Promise<void> => {
+		const button = Array.from(harness.container.querySelectorAll<HTMLElement>('[aria-label]')).find(
+			(el) => el.getAttribute('aria-label') === `Remove ${key}`,
+		);
+		if (button === undefined) throw new Error(`no remove for ${key}`);
+		button.click();
+		await landed();
+	};
+	const retype = async (key: string, to: string): Promise<void> => {
+		const row = control(harness, `spells-col-${(await fields()).findIndex((field) => field.key === key)}-key`).closest(
+			'.sheetsmith-list-row, li, .sheetsmith-column-row, div',
+		)?.parentElement;
+		const select = row?.querySelector<HTMLSelectElement>("select[aria-label='What the field holds']");
+		if (select === null || select === undefined) throw new Error('no type select');
+		choose(select, to);
+		await landed();
+	};
+	const STOPS =
+		'A modifier that reads it in its condition no longer applies, and the value it changes has a mark saying why.';
+
+	it('says who read it once it is gone, marks the value, and undoes', async () => {
+		await opened({ [PATHS.mira]: MIRA, [PATHS.bran]: BRAN });
+		const layout = await harness.raw();
+		const sheet = await sheetBeside();
+		await remove('Charged');
+		expect(said()).toBe(
+			`The field "Charged" was removed, and 1 modifier in 1 character note reads it: Mira. ${STOPS} Adding the field again fixes it. Undo`,
+		);
+		expect(armor(sheet)).toBe('12');
+		expect(sheet.contentEl.querySelector('[aria-label="1 modifier cannot apply"]')).not.toBeNull();
+		pressNoticeLink();
+		await landed();
+		expect(await harness.raw()).toBe(layout);
+		expect(await read(PATHS.mira)).toBe(MIRA);
+	});
+
+	it('says it of a change of type, and nothing where nothing reads the field', async () => {
+		await opened({ [PATHS.mira]: MIRA });
+		await retype('Charged', 'level');
+		expect(said()).toBe(
+			'"Charged" was made a level field, and 1 modifier in 1 character note reads it: Mira. A record where it was on counts as off until a level is chosen, and nothing on the sheet says so. Making it a toggle field again fixes it. Undo',
+		);
+		const raised = Notice.instances.length;
+		await retype('Range', 'number');
+		await remove('Range');
+		expect(Notice.instances).toHaveLength(raised);
+	});
+
+	it('asks before the ticked switch goes, and raises no second notice', async () => {
+		await opened({ [PATHS.mira]: MIRA });
+		await remove('Active');
+		expect(document.querySelector('.modal')?.textContent).toContain('Remove the field "Active"?');
+		expect(await harness.raw()).toBe(serialiseLayout(layoutOf()));
+		Array.from(document.querySelectorAll<HTMLButtonElement>('.modal button')).find((el) => el.textContent === 'Remove')?.click();
+		await landed();
+		expect((await fields()).map(({ key }) => key)).not.toContain('Active');
+		expect(Notice.instances).toEqual([]);
 	});
 });

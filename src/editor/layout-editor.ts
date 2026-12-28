@@ -17,6 +17,8 @@ import {
 import { getComponent } from '../components';
 import { TEXT } from '../en';
 import { fieldRenameOf } from './field-carry';
+import { FieldChange, fieldChangeSaid } from './field-change';
+import { sheetAnswers } from './field-list';
 import { renameFieldPlaces } from './field-places';
 import { Canvas } from './canvas';
 import { ComponentPicker } from './component-picker';
@@ -1703,6 +1705,25 @@ export class LayoutEditorSection {
 	}
 
 	/**
+	 * Write a field's removal or its change of type, then say which notes hold a
+	 * modifier that reads it (`docs/features/field-change-conditions.md` §8). The
+	 * bytes, the flush and the gate are `persistReorder`'s, for its reasons. A write
+	 * that failed says nothing here: the standing block says the layout is not saved,
+	 * and no sheet reads the change yet.
+	 */
+	private persistFieldChange(change: FieldChange): void {
+		const step = this.persistStep();
+		if (step === null) return;
+		const { saving, file, written } = step;
+		void saving.then(async (saved) => {
+			if (!saved || written === null || !this.mayAdopt(file)) return;
+			await this.host.flushSheets();
+			const said = await fieldChangeSaid(this.plugin.app, file.basename, parseLayout(written), change);
+			if (said !== null) this.offerGuardedUndo(said, file, written);
+		});
+	}
+
+	/**
 	 * Which layout file this is, as a copy's `from` records it and a paste
 	 * compares it (`parse/component-clipboard.ts`): the vault's name and the
 	 * file's path, hashed so neither is readable in the clipboard text.
@@ -2028,6 +2049,8 @@ export class LayoutEditorSection {
 			drag: this.drag,
 			suggestNames: (input, owner) => this.suggestNames(input, owner),
 			persistReorder: (label, sentence) => this.persistReorder(label, sentence),
+			persistFieldChange: (change) => this.persistFieldChange(change),
+			sheetAnswers: (name) => this.layout !== null && sheetAnswers(this.layout, name),
 		};
 	}
 
