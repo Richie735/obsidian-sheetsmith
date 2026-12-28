@@ -53,6 +53,7 @@ import {
 	NameLabel,
 } from '../types';
 import {
+	EMPTY_SCOPE,
 	FormulaError,
 	FunctionLibrary,
 	NO_FUNCTIONS,
@@ -99,6 +100,7 @@ import {
 	stateVerdict,
 } from './modifier-states';
 import { suppressionWording } from './suppression-wording';
+import { readCondition, rowScope } from './condition';
 import { faultInAnyBranch } from './every-branch';
 import { nameText, withColumn } from './name-label';
 import {
@@ -1419,6 +1421,10 @@ export function sheetModifiers(
 					};
 		},
 		notable: (name) => notable.has(name) && candidates().has(name),
+		condition: (when, row) => {
+			const read = readCondition(when, rowScope(row, calls.base ?? EMPTY_SCOPE), calls);
+			return 'reason' in read ? { reason: read.reason } : { holds: read.kind === 'holds' };
+		},
 		/*
 		 * **Refused rather than absent where the host has no writer**, so the form
 		 * is one surface however it was drawn: a member that came and went would

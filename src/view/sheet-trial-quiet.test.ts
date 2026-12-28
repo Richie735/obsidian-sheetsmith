@@ -451,8 +451,6 @@ describe('what a module keeps waiting for the next draw', () => {
 			'roster.ts CELL_CLIPPING',
 			// The text zones a reader opened, which a draw reads and leaves.
 			'stat-block-zones.ts openZones',
-			'stored-flag.ts CLEAR',
-			'stored-flag.ts SET',
 			'table.ts CELL_CLIPPING',
 		]);
 	});

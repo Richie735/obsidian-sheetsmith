@@ -35,28 +35,12 @@
  * matters: a shared set with `has(text.toLowerCase())` written at both sites is
  * a policy shared and its application duplicated, and the copy that can still
  * drift is the one nothing is watching.
- */
-
-/** What the note is written as. `yes` and `no` read well in a file for a flag. */
-const TRUE_TEXT = 'yes';
-const FALSE_TEXT = 'no';
-
-/**
- * Everything that reads as set. Wider than what is written, because a note is
- * hand-editable and a person writing a flag by hand writes whichever of these
- * their own sheets use.
- */
-const SET = new Set([TRUE_TEXT, 'true', 'x', '✓', '✔', '1']);
-
-/**
- * Everything that reads as cleared, beyond a blank and a zero.
  *
- * Named rather than left as "anything else" because one caller needs to tell a
- * flag from a mistake: Track reports a value that is neither a number nor a flag
- * as a malformed section, so `no` has to be a spelling it knows rather than
- * merely something that is not `yes`.
+ * The sets themselves are `parse/flag-spelling.ts`'s, because a modifier's
+ * condition reads `no` as off too and `formula/` may not import from here.
  */
-const CLEAR = new Set([FALSE_TEXT, 'false']);
+
+import { CLEAR_SPELLINGS, FALSE_TEXT, SET_SPELLINGS, TRUE_TEXT } from '../parse/flag-spelling';
 
 /** What to write into the note for a flag's state. */
 export function flagText(on: boolean): string {
@@ -65,7 +49,7 @@ export function flagText(on: boolean): string {
 
 /** Whether a stored value reads as set. Anything unrecognised is not. */
 export function isFlagSet(raw: string): boolean {
-	return SET.has(raw.trim().toLowerCase());
+	return SET_SPELLINGS.has(raw.trim().toLowerCase());
 }
 
 /**
@@ -77,5 +61,5 @@ export function isFlagSet(raw: string): boolean {
  */
 export function isFlagSpelling(raw: string): boolean {
 	const text = raw.trim().toLowerCase();
-	return SET.has(text) || CLEAR.has(text);
+	return SET_SPELLINGS.has(text) || CLEAR_SPELLINGS.has(text);
 }

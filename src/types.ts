@@ -2563,6 +2563,13 @@ export interface ModifierContext {
 	 */
 	faultIn?(effect: TypedEffect, own: ReadonlySet<string>): string | null;
 	/**
+	 * What a modifier's condition comes to on one row, read as the sheet reads it
+	 * (`formula/condition.ts`): `no` is off, and `Active && (…)` holds for a
+	 * number. A formula field's own reader is stricter, so a component asks this
+	 * and never that one. Optional on `notable`'s terms.
+	 */
+	condition?(when: string, row: RowValues): { holds: boolean } | { reason: string };
+	/**
 	 * Add one definition to the layout under `name`, then answer whether it landed
 	 * (SPEC §7).
 	 *

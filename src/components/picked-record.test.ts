@@ -319,14 +319,29 @@ describe('a modifier the list cannot take whole', () => {
 		},
 	);
 
-	it.each([
-		['armor_class += 2 when nowhere >= 3', 'no such name'],
-		['armor_class += 2 when abilities.MIG', 'a condition that is a number'],
-	])('leaves out "%s" while on, where the switch would break the number: %s', (text) => {
+	it('leaves out one while on whose condition names nothing, where the switch would break the number', () => {
+		const text = 'armor_class += 2 when nowhere >= 3';
 		const { fields, said } = modified(emberfallLayout(), [change(text, 'while on')]);
 		expect(fields).toEqual({});
 		expect(said).toHaveLength(1);
 		expect(said[0]).toContain(`"${text}" cannot be worked out here: `);
+	});
+
+	it('writes one while on whose condition is a number, which the switch reads as on', () => {
+		expect(modified(emberfallLayout(), [change('armor_class += 2 when abilities.MIG', 'while on')])).toMatchObject({
+			fields: { Modifiers: 'armor_class += 2 when Active && (abilities.MIG)' },
+			said: [],
+		});
+	});
+
+	it('writes one while on whose condition is a number field of the record', () => {
+		const layout = emberfallLayout((held) => {
+			recordSetOf(held).fields?.push({ key: 'Charges', type: 'number' });
+		});
+		expect(modified(layout, [change('armor_class += 2 when Charges', 'while on')])).toMatchObject({
+			fields: { Modifiers: 'armor_class += 2 when Active && (Charges)' },
+			said: [],
+		});
 	});
 
 	it('writes one that comes to nothing today, which harms no number', () => {

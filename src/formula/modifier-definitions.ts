@@ -59,6 +59,7 @@ import {
 	Scope,
 	Value,
 } from './expression';
+import { ConditionReading, readCondition, rowScope } from './condition';
 
 /** The layout's definitions by name, which is how a cell addresses one. */
 export type DefinitionTable = ReadonlyMap<string, ModifierDefinitionView>;
@@ -237,22 +238,6 @@ export type Enrolment =
 			/** Whether the part carries a condition at all. */
 			conditional: boolean;
 	  } & PartSource);
-
-/**
- * The scope a modifier's expressions see: the enrolling row's names, layered
- * over the sheet.
- *
- * The row wins, which is what makes `Equipped` mean this row's cell rather than
- * some component that happens to publish the name — the same way a component's
- * own data shadows the sheet in `fieldReaders`. `rowValues` has already layered
- * the row's stored cells, its declared values and its computed columns, so what
- * a modifier is evaluated against is the same account of the row the cells on
- * screen are.
- */
-function rowScope(row: RowValues, base: Scope): Scope {
-	return (name) =>
-		Object.hasOwn(row.values, name) ? row.values[name] : base(name);
-}
 
 /** Evaluate one expression, or say why it would not. */
 function read(
@@ -477,40 +462,22 @@ export function enrolledName(part: string): string | null {
  * `always` and `holds` are deliberately two: a part with no condition carries no
  * `Only while …` line, and one whose condition is true does.
  */
-type Verdict =
-	| { kind: 'always' }
-	| { kind: 'holds' }
-	| { kind: 'inactive' }
-	| { kind: 'unreadable'; reason: string };
+type Verdict = { kind: 'always' } | ConditionReading;
 
 /**
  * Read one condition, or say there is none.
  *
- * **One spelling of what a false condition is**, which is `PATTERNS.md` §1's own
- * standing example — the truthiness spellings a second reader would have to
- * match. It was written out twice in this file, once for the named tier and once
- * for the typed one, and those are the two tiers of one feature: a rule landing in
- * one copy and not the other would be a typed effect behaving differently from the
- * identical definition, which is exactly the second engine this file's header
- * forbids.
+ * One reader for the named tier and the typed one, and it is `condition.ts`: a
+ * rule landing in one tier and not the other would be a typed effect behaving
+ * differently from the identical definition, which is exactly the second engine
+ * this file's header forbids.
  */
 function verdictOf(
 	when: string | null,
 	scope: Scope,
 	calls: FunctionEnv,
 ): Verdict {
-	if (when === null) return { kind: 'always' };
-	const condition = read(when, scope, calls);
-	if ('reason' in condition) {
-		return { kind: 'unreadable', reason: condition.reason };
-	}
-	// A blank string and a zero both read as false, which is what a cell nobody
-	// has filled in is.
-	return condition.value === false ||
-		condition.value === 0 ||
-		condition.value === ''
-		? { kind: 'inactive' }
-		: { kind: 'holds' };
+	return when === null ? { kind: 'always' } : readCondition(when, scope, calls);
 }
 
 /** One change, against a condition somebody else has already read. */
@@ -530,7 +497,7 @@ function settle(
 			condition: true,
 		};
 	}
-	if (verdict.kind === 'inactive') {
+	if (verdict.kind === 'off') {
 		// Read tolerantly: an inactive row contributes nothing, so an amount it
 		// cannot resolve must not be able to refuse its target's slot.
 		const amount = read(fields.amount, scope, calls);

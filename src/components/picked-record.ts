@@ -43,6 +43,7 @@ import {
 	PickedRecord,
 	PickSource,
 	PickWord,
+	ModifierContext,
 	RowValues,
 	SheetReaders,
 	TieSource,
@@ -359,6 +360,9 @@ function nowhereToLand(
  * amount are each tried on their own, on a record whose switch is on: a
  * condition joined to one that is off is never read past it. `sheet` holds the
  * record without the change, whose amount may count the list it joins.
+ *
+ * **The condition is read by the sheet's own reader** and never as a formula,
+ * which would refuse `Active && (…)` on a list whose switch is a number.
  */
 function unworkable(
 	effect: TypedEffect,
@@ -367,9 +371,11 @@ function unworkable(
 	{ resolveExpression: resolve, explainExpression: explain, modifiers }: SheetReaders,
 ): string | null {
 	if (resolve === undefined) return null;
-	for (const text of [effect.when ?? '', effect.option === undefined ? effect.amount : '']) {
-		if (text.trim() === '' || resolve(text, row.values) !== null) continue;
-		return explain?.(text, row.values) ?? 'it did not resolve';
+	const asked = conditionOn(effect, row, modifiers);
+	if (asked !== null && 'reason' in asked) return asked.reason;
+	const amount = effect.option === undefined ? effect.amount : '';
+	if (amount.trim() !== '' && resolve(amount, row.values) === null) {
+		return explain?.(amount, row.values) ?? 'it did not resolve';
 	}
 	if (modifiers === undefined || nowhereToLand(effect, modifiers) !== null) return null;
 	// The sheet's own verdict, on the change with no condition and then with it:
@@ -382,6 +388,21 @@ function unworkable(
 		}
 	}
 	return null;
+}
+
+/** What a change's condition comes to on this record, or null where it has none. */
+function conditionOn(
+	{ when }: TypedEffect,
+	row: RowValues,
+	modifiers: ModifierContext | undefined,
+): { holds: boolean } | { reason: string } | null {
+	return (when ?? '').trim() === '' ? null : (modifiers?.condition?.(when ?? '', row) ?? null);
+}
+
+/** Whether a change applies on this record today, or has no condition to ask. */
+function holdsOn(effect: TypedEffect, row: RowValues, modifiers: ModifierContext | undefined): boolean {
+	const asked = conditionOn(effect, row, modifiers);
+	return asked === null ? effect.when === undefined : 'holds' in asked && asked.holds;
 }
 
 /**
@@ -466,7 +487,7 @@ function convertModifiers(
 			readers.modifiers?.faultIn?.(effect, own) ??
 			stopsAValue(
 				effect,
-				effect.when === undefined || sheet.resolveExpression?.(effect.when, row.values) === true,
+				holdsOn(effect, row, sheet.modifiers),
 				(tried) => holding(spellParts([...parts, spellTypedEffect(tried)])),
 				without,
 				readers,

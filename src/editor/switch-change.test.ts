@@ -10,16 +10,17 @@ import { character, emberfallLayout, sheetOf } from '../test/compendium-sheet';
  *
  * **The table is run through the real sheet**, a computed one over the example
  * layout, so a sentence promising an error or a wrong number is held to what the
- * sheet does with a record already picked.
+ * sheet does with a record already picked. What reads as off is
+ * `docs/features/field-change-conditions.md`'s, 1.
  */
 
 type Field = Record<string, unknown>;
 
-/** A picked Lantern ward as the note holds it, its switch on, off or never set. */
-function picked(active: 'yes' | 'no' | null): string {
+/** Lantern ward as the note holds it, its switch on, off or never set. */
+function picked(active: 'yes' | 'no' | null, when: string): string {
 	const line = active === null ? '' : `Active: ${active}\n`;
 	return character(
-		`\n## Spells\n\n### Lantern ward\n\n\`\`\`sheet\nLevel: 1\n${line}Modifiers: armor_class += 2 as ward when Active\nCompendium entry: core-rules/lantern-ward\n\`\`\`\n`,
+		`\n## Spells\n\n### Lantern ward\n\n\`\`\`sheet\nLevel: 1\n${line}Modifiers: armor_class += 2 as ward when ${when}\nCompendium entry: core-rules/lantern-ward\n\`\`\`\n`,
 	);
 }
 
@@ -34,9 +35,9 @@ function changed(edit: (fields: Field[], active: Field) => void): Layout {
 }
 
 /** Armor class with the switch on, off and never set: a number, or why it is an error. */
-function armor(layout: Layout): unknown[] {
+function armor(layout: Layout, when: string): unknown[] {
 	return (['yes', 'no', null] as const).map((active) => {
-		const sheet = sheetOf(layout, picked(active));
+		const sheet = sheetOf(layout, picked(active, when));
 		return sheet.why('armor_class') ?? sheet.value('armor_class');
 	});
 }
@@ -77,11 +78,13 @@ describe('what each change does to a record already picked', () => {
 			(_fields, active) => Object.assign(active, { type: 'computed', formula: '1 == 2' }),
 			[10, 10, 10],
 		],
-		['making it a number', (_fields, active) => (active.type = 'number'), [12, 12, 10]],
-		['making it a modifier', (_fields, active) => (active.type = 'modifier'), [12, 12, 10]],
+		['making it a number', (_fields, active) => (active.type = 'number'), [12, 10, 10]],
+		['making it a modifier', (_fields, active) => (active.type = 'modifier'), [12, 10, 10]],
 		['making it a level', (_fields, active) => (active.type = 'level'), [10, 10, 10]],
 	])('%s', (_name, edit, expected) => {
-		expect(armor(changed(edit))).toEqual(expected);
+		for (const when of ['Active', 'Active && (Level > 0)']) {
+			expect(armor(changed(edit), when), when).toEqual(expected);
+		}
 	});
 });
 
