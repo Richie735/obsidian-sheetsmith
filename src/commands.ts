@@ -1,6 +1,7 @@
 import { MarkdownView, Notice } from 'obsidian';
 import type SheetsmithPlugin from './main';
 import { chooseLayoutForNewCharacter } from './characters';
+import { convertJsonCompendiums } from './compendium-conversion';
 import { TEXT } from './en';
 import { convertJsonLayouts } from './layout-conversion';
 import { chooseStarterLayout } from './starters/picker';
@@ -105,6 +106,13 @@ export function registerCommands(plugin: SheetsmithPlugin): void {
 		id: 'convert-json-layouts',
 		name: 'Convert JSON layout files',
 		callback: () => void convertJsonLayouts(plugin),
+	});
+
+	// The same reason, and the only door to this one.
+	plugin.addCommand({
+		id: 'convert-json-compendium-files',
+		name: 'Convert JSON compendium files',
+		callback: () => void convertJsonCompendiums(plugin),
 	});
 
 	plugin.addCommand({

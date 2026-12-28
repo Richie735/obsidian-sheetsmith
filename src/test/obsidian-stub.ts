@@ -758,11 +758,11 @@ export class Notice {
 	/** Whether `hide()` has been called, which is what a press of the link does. */
 	hidden = false;
 	/**
-	 * `timeout` is accepted and ignored, which is faithful for what a test can
-	 * see: the app's own timer removes the element, and nothing here observes an
-	 * element that was never attached.
+	 * `timeout` is kept to be read and does nothing, which is faithful for what a
+	 * test can see: the app's own timer removes the element, and nothing here
+	 * observes an element that was never attached. 0 is one that stays.
 	 */
-	constructor(message: string | DocumentFragment, _timeout?: number) {
+	constructor(message: string | DocumentFragment, readonly timeout?: number) {
 		Notice.messages.push(typeof message === 'string' ? message : '');
 		Notice.instances.push(this);
 		// A copy, so a test holding the fragment itself still finds it whole.

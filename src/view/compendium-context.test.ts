@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { convertJsonCompendiums } from '../compendium-conversion';
+import { registerCompendiumEvents } from '../compendiums';
 import { parseLayout, serialiseLayout } from '../parse/layout';
 import { NO_CHANGES } from '../parse/safe-text-changes';
 import { takeSnapshot } from '../snapshots';
 import { STARTERS } from '../starters';
 import { EMBERFALL_FILES, EMBERFALL_LAYOUT, systemOf } from '../test/compendium-example';
 import { character } from '../test/compendium-sheet';
-import { openEmberfall, settled } from '../test/emberfall-vault';
+import { EMBERFALL_PATH, openEmberfall, settled } from '../test/emberfall-vault';
 import { openView, showFile } from '../test/workspace';
 import { Notice } from '../test/obsidian-stub';
 import { compendiumContext, tieSource } from './compendium-context';
@@ -85,6 +87,48 @@ describe('when a sheet reads the compendium', () => {
 			PICKED.replace('core-rules/ember-lash\n', 'core-rules/ember-lash\nRange: Near\n'),
 		);
 		expect(reads).toEqual([]);
+	});
+});
+
+/** A tie is a book and an entry and holds no path (`docs/features/compendium-file-type.md`, **Q3**). */
+describe('a picked record whose book\'s file has another name', () => {
+	/** What the records that are open say. */
+	const told = (root: HTMLElement): string[] => lines(root).filter((one) => one !== '');
+
+	it.each<[string, (path: string) => string | null]>([
+		['renamed', () => 'Our rules.json'],
+		['moved within the game', () => 'books/core-rules.json'],
+		['converted, with every other', () => null],
+	])('finds its entry where that was %s, and the note keeps its bytes', async (_, to) => {
+		const { app, plugin, section, text } = await openEmberfall(PICKED);
+		registerCompendiumEvents({ ...plugin, registerEvent: () => undefined } as never);
+		open(section('spells'), 'Lash');
+		await settled();
+		expect(told(section('spells'))).toEqual(['From Ember lash (Core rules)']);
+		const [file] = app.vault.getFiles().filter(({ path }) => path === `${EMBERFALL_PATH}/core-rules.json`);
+		if (file === undefined) throw new Error('no book');
+		const path = to(file.path);
+		if (path === null) await convertJsonCompendiums(plugin);
+		else {
+			if (path.includes('/')) await app.vault.createFolder(`${EMBERFALL_PATH}/books`);
+			await app.fileManager.renameFile(file, `${EMBERFALL_PATH}/${path}`);
+		}
+		await settled();
+		expect(file.path).not.toBe(`${EMBERFALL_PATH}/core-rules.json`);
+		open(section('spells'), 'Step');
+		await settled();
+		expect(lines(section('spells'))).toEqual(['From Ember lash (Core rules)', 'From Tide step (Core rules)']);
+		expect(text()).toBe(PICKED);
+	});
+
+	it('stays, and says its entry is gone, where the file was deleted', async () => {
+		const { app, plugin, section, text } = await openEmberfall(PICKED);
+		registerCompendiumEvents({ ...plugin, registerEvent: () => undefined } as never);
+		await app.vault.delete(app.vault.getFileByPath(`${EMBERFALL_PATH}/core-rules.json`)!);
+		open(section('spells'), 'Lash');
+		await settled();
+		expect(told(section('spells'))).toEqual([expect.stringMatching(/^From core-rules\/ember-lash, which is not in the Emberfall compendium\./)]);
+		expect(text()).toBe(PICKED);
 	});
 });
 

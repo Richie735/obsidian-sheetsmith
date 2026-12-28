@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { convertJsonCompendiums } from '../compendium-conversion';
 import { DELETED_KEPT } from '../compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, countWrites, EditorTab, enter, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, enter, openEditorTab, restarted, undo } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { formsOf } from '../test/json-forms';
 import { lastNotice } from '../test/notice';
@@ -1053,5 +1054,31 @@ describe('a file renamed, moved or deleted while text waits', () => {
 			await tab.press('Save');
 			await saved(tab, MINE);
 		});
+
+		it('saves it once every file was converted, after a restart too', async () => {
+			const before = await typedPart();
+			await convertJsonCompendiums(before.plugin);
+			await settled();
+			before.plugin.compendiumDrafts.flush();
+			const tab = await restarted(before);
+			await tab.open({ kind: 'spell' });
+			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');
+			await tab.press('Save');
+			await saved(tab, NEW(MINE));
+		});
+	});
+
+	it('saves all of it once every file was converted, after a restart too', async () => {
+		const before = await typed();
+		await convertJsonCompendiums(before.plugin);
+		await settled();
+		expect(before.control('field-range').value).toBe('45 paces');
+		before.plugin.compendiumDrafts.flush();
+		const tab = await restarted(before);
+		await tab.open({ entry: 'my-table/long-tide-step' });
+		expect(tab.control('field-range').value).toBe('45 paces');
+		await tab.press('Save');
+		expect((await bookIn(tab, NEW(MINE))).entries.find(({ id }) => id === 'long-tide-step')).toMatchObject({ fields: { range: '45 paces' } });
+		await savesRest(tab, 'system.sheetbook');
 	});
 });
