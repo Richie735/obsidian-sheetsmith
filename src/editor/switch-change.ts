@@ -3,10 +3,9 @@
  * already picked, said before it happens or after
  * (`docs/features/compendium.md`, **Changing the switch field**).
  *
- * A picked "while on" modifier is stored in the note as `when Active`, and no
- * layout edit rewrites that text. Renaming the field, removing it or changing
- * what it holds therefore changes every value those records reach, in some cases
- * to a wrong number that nothing on the sheet reports.
+ * A picked "while on" modifier is stored in the note as `when Active`. A rename
+ * carries into that text where a modifier can read the new name; removing the field
+ * or changing what it holds cannot, so either changes what those records do.
  *
  * **One set of sentences for two callers.** The columns editor asks before each
  * gesture (`list-fields.ts`), and the JSON view, which has no gesture to
@@ -19,8 +18,9 @@
  * nothing.
  */
 
-import { getComponent } from '../components';
-import { ColumnType, fallbackColumnType } from '../components/column-types';
+import { ColumnType } from '../components/column-types';
+import { readableName } from '../formula/rename-names';
+import { FieldEdit } from './field-list';
 
 /** What was done, or is about to be, to the field keyed `key`. */
 export type SwitchChange =
@@ -80,57 +80,26 @@ export function switchNotice(change: SwitchChange): string {
 	return `${done} ${cost(change)}`;
 }
 
-/** One entry of a list, as far as this module looks at it. */
-interface Entry {
-	key?: unknown;
-	type?: unknown;
-	whileOn?: unknown;
-}
-
-/** The entries of `record`'s list `key`, or none where it holds no list. */
-function entriesOf(record: Record<string, unknown>, key: string): Entry[] {
-	const value = record[key];
-	if (!Array.isArray(value)) return [];
-	return value.filter((entry): entry is Entry => typeof entry === 'object' && entry !== null);
-}
-
 /**
- * What an edit from `before` to `after`, two configs of one component, did to
- * each field ticked as the switch in `before`.
- *
- * **A rename is read as the migration reads one** (`json-apply.ts`): a new key at
- * the same place that the old list did not hold. Anything else that lost the key
- * is a removal. The two break the same records in the same way, so a guess wrong
- * between them names the wrong gesture and nothing worse.
+ * What an edit did to the fields ticked as the switch, where it costs records already
+ * picked anything. A new name that a modifier can read is carried into them, and a
+ * toggle again is the fix, so neither is one.
  */
-export function switchChanges(
-	before: Record<string, unknown>,
-	after: Record<string, unknown>,
-): SwitchChange[] {
-	const definition = typeof after.type === 'string' ? getComponent(after.type) : undefined;
-	const changes: SwitchChange[] = [];
-	for (const field of definition?.configFields ?? []) {
-		if (field.kind !== 'columns' || field.columnOptions?.compendium !== true) continue;
-		const fallback = fallbackColumnType(field.columnOptions.types);
-		const typeOf = (entry: Entry): string =>
-			typeof entry.type === 'string' ? entry.type : fallback;
-		const old = entriesOf(before, field.key);
-		const now = entriesOf(after, field.key);
-		old.forEach((entry, index) => {
-			const { key } = entry;
-			if (entry.whileOn !== true || typeof key !== 'string') return;
-			const kept = now.find((other) => other.key === key);
-			if (kept !== undefined) {
-				const to = typeOf(kept);
-				if (to !== typeOf(entry) && to !== 'toggle') {
-					changes.push({ kind: 'type', key, to: to as ColumnType });
-				}
-				return;
+export function switchChanges(edits: readonly FieldEdit[]): SwitchChange[] {
+	return edits
+		.filter(({ was }) => was.whileOn)
+		.flatMap((edit): SwitchChange[] => {
+			const { key } = edit.was;
+			switch (edit.kind) {
+				case 'rename':
+					return readableName(edit.to) ? [] : [{ kind: 'rename', key, to: edit.to }];
+				case 'remove':
+					return [{ kind: 'remove', key }];
+				case 'type':
+					// Under a name no modifier reads, what it holds decides nothing.
+					return edit.to === 'toggle' || !readableName(key)
+						? []
+						: [{ kind: 'type', key, to: edit.to as ColumnType }];
 			}
-			const there = now[index]?.key;
-			const renamed = typeof there === 'string' && !old.some((other) => other.key === there);
-			changes.push(renamed ? { kind: 'rename', key, to: there } : { kind: 'remove', key });
 		});
-	}
-	return changes;
 }

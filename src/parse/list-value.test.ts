@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinParts, LIST_SEPARATOR, listParts } from './list-value';
+import { joinParts, LIST_SEPARATOR, listParts, listSpans } from './list-value';
 
 /*
  * The split and the join every value holding several parts shares with a
@@ -79,5 +79,17 @@ describe('joining parts back into one stored value', () => {
 		// new decision.
 		expect(joinParts(listParts('A;B ;C'))).toBe('A; B; C');
 		expect(joinParts(listParts('A;B'))).toBe('A; B');
+	});
+});
+
+describe('where each part sits', () => {
+	it('gives the offset of each part\'s first character, past odd spacing and empty parts', () => {
+		const raw = ' A ;;  B  C;D ; ';
+		expect(listSpans(raw)).toEqual([
+			{ text: 'A', start: 1 },
+			{ text: 'B  C', start: 7 },
+			{ text: 'D', start: 12 },
+		]);
+		for (const { text, start } of listSpans(raw)) expect(raw.slice(start, start + text.length)).toBe(text);
 	});
 });

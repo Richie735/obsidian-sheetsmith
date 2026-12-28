@@ -7,11 +7,16 @@ import {
 	TFile,
 } from 'obsidian';
 import {
-	RenameIntent,
 	carryRenames,
+	FieldIntent,
+	FieldMemory,
+	isFieldIntent,
+	RenameIntent,
+	takenBack,
 } from '../component-rename-migration';
 import { getComponent } from '../components';
 import { TEXT } from '../en';
+import { fieldRenameOf } from './field-carry';
 import { Canvas } from './canvas';
 import { ComponentPicker } from './component-picker';
 import { ConfigPanel, PANEL_BACK_TOKEN, PANEL_TITLE_ROW_CLASS, PANEL_TITLE_TOKEN } from './config-panel';
@@ -111,7 +116,24 @@ interface Snapshot {
 	 * through it and a redo forward again. A step without one remaps nothing.
 	 */
 	renamed?: { from: string; to: string };
+	/**
+	 * The field rename this step is, where it is one: the notes go back with the
+	 * layout (`docs/features/field-change-conditions.md` §6). `memory` is what held
+	 * the new name before it ran, filled in once the notes have been rewritten, and
+	 * null where none were: the file is not the one its name resolves to.
+	 */
+	field?: { rename: FieldIntent; memory: FieldMemory | null };
 }
+
+/**
+ * What an undo or a redo did: nothing, something, or something it has already said
+ * in a notice of its own, which the command's own "Undone." would only repeat.
+ */
+export type Replayed = boolean | 'said';
+
+/** What an undo of a field rename says where the layout will not save. */
+const FIELD_UNDO_REFUSED =
+	'Not undone, because this layout is not saved yet and its character notes cannot be put back until it saves.';
 
 /** What a commit carrying a rename says while the layout is not on disk. */
 const RENAME_REFUSED =
@@ -119,6 +141,24 @@ const RENAME_REFUSED =
 
 /** What an **ID** commit says when the layout it was typed against is no longer held. */
 const ID_RENAME_GONE = 'Not renamed, because this layout is no longer open here.';
+
+/** The rename that takes a field's rename back. */
+function undoing(rename: FieldIntent, memory: FieldMemory): FieldIntent {
+	return { ...rename, from: rename.to, to: rename.from, field: takenBack(rename.field, memory) };
+}
+
+/** What one write of the layout does beside writing it. */
+interface WriteOptions {
+	push: boolean;
+	clearRedo: boolean;
+	rename?: RenameIntent;
+	renamed?: Snapshot['renamed'];
+	/** An undo or a redo that is not to be held where it fails, and what it is told. */
+	replay?: {
+		landed: () => void;
+		carried: (memory: FieldMemory | null, said: boolean) => void;
+	};
+}
 
 /** The message an unknown thrown value carries. */
 function messageOf(error: unknown): string {
@@ -561,7 +601,7 @@ export class LayoutEditorSection {
 		// handed the map itself, so both halves write into one map rather than two
 		// answering the same question.
 		this.panel = new ConfigPanel({
-			persist: (rename) => void this.persist(true, rename),
+			persist: (rename) => void this.persist(true, this.carried(rename)),
 			renameRefusal: () => this.renameRefusal(),
 			drafts: this.drafts,
 			focusAfterRedraw: (token) => {
@@ -1607,7 +1647,7 @@ export class LayoutEditorSection {
 	 * step the press meant. False is what keeps the command silent: it says
 	 * "Undone." only for an action that happened.
 	 */
-	private deferred(then: () => boolean | Promise<boolean>): Promise<boolean> {
+	private deferred(then: () => Replayed | Promise<Replayed>): Promise<Replayed> {
 		const file = this.file;
 		const commits = this.commits;
 		return this.settled().then(() =>
@@ -1972,7 +2012,7 @@ export class LayoutEditorSection {
 	/** What the list editors in list-fields.ts need from this editor. */
 	private listContext(): ListContext {
 		return {
-			persist: (rename) => void this.persist(true, rename),
+			persist: (rename) => void this.persist(true, this.carried(rename)),
 			renameRefusal: () => this.renameRefusal(),
 			redraw: () => this.redraw(),
 			focusAfterRedraw: (token) => {
@@ -2057,25 +2097,18 @@ export class LayoutEditorSection {
 	 * Tracked in `writes` for as long as it is in flight, so `release` can wait
 	 * for it.
 	 */
-	private write(options: {
-		push: boolean;
-		clearRedo: boolean;
-		rename?: RenameIntent;
-		renamed?: Snapshot['renamed'];
-	}): Promise<boolean> {
+	private write(options: WriteOptions): Promise<boolean> {
 		const writing = this.writeNow(options);
 		this.writes.add(writing);
-		void writing.then(() => this.writes.delete(writing));
+		// Whichever way it ends: one left here would hold every later undo for good.
+		const over = (): void => void this.writes.delete(writing);
+		writing.then(over, over);
 		return writing;
 	}
 
-	private async writeNow(options: {
-		push: boolean;
-		clearRedo: boolean;
-		rename?: RenameIntent;
-		renamed?: Snapshot['renamed'];
-	}): Promise<boolean> {
-		const { push, clearRedo, rename, renamed } = options;
+	private async writeNow(options: WriteOptions): Promise<boolean> {
+		const { push, clearRedo, rename, renamed, replay } = options;
+		const field: Snapshot['field'] = isFieldIntent(rename) ? { rename, memory: null } : undefined;
 		// Taken once, before the write is awaited: the pane may be on another
 		// file by the time it resolves, and the migration below belongs to the
 		// file this write went to.
@@ -2148,7 +2181,8 @@ export class LayoutEditorSection {
 		} catch (error) {
 			if (this.file !== file) return false;
 			if (this.expected === serialised) this.expected = this.onDisk;
-			this.hold({ reason: 'write', message: messageOf(error) });
+			// A step being replayed stays on its stack, so there is nothing to hold.
+			if (replay === undefined) this.hold({ reason: 'write', message: messageOf(error) });
 			return false;
 		} finally {
 			this.inFlight.splice(this.inFlight.indexOf(serialised), 1);
@@ -2159,8 +2193,13 @@ export class LayoutEditorSection {
 			this.onDisk = serialised;
 			this.canonical = serialised;
 			if (push && before !== null && before !== serialised) {
-				this.undoStack.push({ text: before, ...(renamed !== undefined ? { renamed } : {}) });
+				this.undoStack.push({
+					text: before,
+					...(renamed !== undefined ? { renamed } : {}),
+					...(field !== undefined ? { field } : {}),
+				});
 			}
+			replay?.landed();
 		}
 		if (this.file === file && this.expected === serialised && this.unsaved !== null) {
 			this.unsaved = null;
@@ -2183,11 +2222,19 @@ export class LayoutEditorSection {
 			// The bracket the JSON view's Apply runs too: flush, count, migrate,
 			// one notice, reload (`carryRenames`, which says why each half is a
 			// correction rather than care).
-			await carryRenames(this.plugin.app, file.basename, this.host, {
+			const { memories, said } = await carryRenames(this.plugin.app, file.basename, this.host, {
 				intents: [rename],
 				arrivals: rename.kind === 'label' ? [rename.to] : [],
 				subject: 'component',
+				// A field's rename is taken back in the notes too, so its notice offers it.
+				...(!isFieldIntent(rename)
+					? {}
+					: rename.field.undo === undefined
+						? { say: (text: string) => this.offerGuardedUndo(text, file, serialised) }
+						: { timeout: UNDO_TIMEOUT }),
 			});
+			if (field !== undefined) field.memory = memories[0] ?? null;
+			replay?.carried(memories[0] ?? null, said);
 			return true;
 		}
 		this.host.refreshSheets();
@@ -2248,7 +2295,7 @@ export class LayoutEditorSection {
 	 * file already holds those bytes. Everything since the last save is one
 	 * step: none of the states between was ever a file.
 	 */
-	undo(): boolean | Promise<boolean> {
+	undo(): Replayed | Promise<Replayed> {
 		if (!this.file) return false;
 		if (this.writes.size > 0) return this.deferred(() => this.undo());
 		if (this.unsaved !== null && this.layout !== null && this.onDisk !== null) {
@@ -2261,6 +2308,7 @@ export class LayoutEditorSection {
 		}
 		const snapshot = this.undoStack.pop();
 		if (snapshot === undefined) return false;
+		if (snapshot.field !== undefined) return this.replayField(snapshot.text, snapshot.field, 'undo');
 		const { renamed } = snapshot;
 		if (this.onDisk !== null) {
 			this.redoStack.push({ text: this.onDisk, ...(renamed !== undefined ? { renamed } : {}) });
@@ -2268,6 +2316,71 @@ export class LayoutEditorSection {
 		if (renamed !== undefined) this.remapPosture(renamed.to, renamed.from);
 		this.restoreSnapshot(snapshot.text);
 		return true;
+	}
+
+	/**
+	 * Undo or redo a field's rename, in the layout and then in the character notes
+	 * (`docs/features/field-change-conditions.md` §6).
+	 *
+	 * **The layout first, and nothing at all where it will not save**: notes put back
+	 * under a layout still on the new name would leave every record unread. So the
+	 * step returns to its stack, the pane keeps what it held, and the notice says why.
+	 *
+	 * An undo is the same rename in reverse with what it remembered. A redo is a new
+	 * rename on the notes as they are now, with a memory of its own.
+	 */
+	private async replayField(
+		text: string,
+		step: NonNullable<Snapshot['field']>,
+		way: 'undo' | 'redo',
+	): Promise<Replayed> {
+		const { rename, memory } = step;
+		const [from, onto] =
+			way === 'undo' ? [this.undoStack, this.redoStack] : [this.redoStack, this.undoStack];
+		const { file } = this;
+		const held = this.layout;
+		const leaving = this.onDisk;
+		// One entry on the other stack, whose memory is known only once the notes are.
+		const next: NonNullable<Snapshot['field']> = { rename, memory };
+		let said = false;
+		this.layout = parseLayout(text);
+		this.redraw();
+		const saved = await this.write({
+			push: false,
+			clearRedo: false,
+			// Never carried to a note, never carried back.
+			rename: way === 'redo' ? rename : memory === null ? undefined : undoing(rename, memory),
+			replay: {
+				landed: () => {
+					if (leaving !== null) onto.push({ text: leaving, field: next });
+				},
+				carried: (found, spoke) => {
+					said = spoke;
+					if (way === 'redo') next.memory = found;
+				},
+			},
+		});
+		if (saved) return said ? 'said' : true;
+		if (this.file !== file) return false;
+		from.push({ text, field: step });
+		this.layout = held;
+		this.redraw();
+		new Notice(way === 'undo' ? FIELD_UNDO_REFUSED : RENAME_REFUSED, UNDO_TIMEOUT);
+		return 'said';
+	}
+
+	/**
+	 * A field's rename with what it carries into the notes; any other rename unchanged.
+	 */
+	private carried(rename: RenameIntent | undefined): RenameIntent | undefined {
+		if (rename?.kind !== 'key' || rename.list === undefined || this.layout === null) return rename;
+		const field = fieldRenameOf(this.layout, this.layout, {
+			list: rename.list,
+			from: rename.from,
+			to: rename.to,
+		});
+		if (field === null) return rename;
+		return { ...rename, field: { rename: field } };
 	}
 
 	/**
@@ -2279,7 +2392,7 @@ export class LayoutEditorSection {
 	 * so. It pushes the bytes it leaves without clearing redo, as the step it
 	 * replays did.
 	 */
-	redo(): boolean | Promise<boolean> {
+	redo(): Replayed | Promise<Replayed> {
 		if (!this.file) return false;
 		if (this.writes.size > 0) return this.deferred(() => this.redo());
 		const snapshot = this.redoStack.pop();
@@ -2290,6 +2403,7 @@ export class LayoutEditorSection {
 			void this.write({ push: true, clearRedo: false });
 			return true;
 		}
+		if (snapshot.field !== undefined) return this.replayField(snapshot.text, snapshot.field, 'redo');
 		const { renamed } = snapshot;
 		if (this.onDisk !== null) {
 			this.undoStack.push({ text: this.onDisk, ...(renamed !== undefined ? { renamed } : {}) });

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { SwitchChange, switchChanges, switchNotice, switchQuestion } from './switch-change';
+import { fieldEdits } from './field-list';
 import { Layout } from '../parse/layout';
+import { ComponentConfig } from '../types';
 import { character, emberfallLayout, sheetOf } from '../test/compendium-sheet';
 
 /*
@@ -140,43 +142,45 @@ describe('what is asked', () => {
 });
 
 describe('what an edit to a whole component did', () => {
-	const before = (): Record<string, unknown> => ({
-		type: 'record-set',
-		fields: [
-			{ key: 'Rank', type: 'number' },
-			{ key: 'Active', type: 'toggle', whileOn: true },
-		],
-	});
-	const after = (fields: Field[]) => switchChanges(before(), { type: 'record-set', fields });
+	const config = (fields: Field[], type = 'record-set', key = 'fields') =>
+		({ id: 'spells', type, label: 'Spells', position: { col: 1, row: 1, width: 4, height: 2 }, [key]: fields }) as unknown as ComponentConfig;
+	const read = (before: ComponentConfig, after: ComponentConfig) => switchChanges(fieldEdits(before, after));
+	const ticked = { key: 'Active', type: 'toggle', whileOn: true };
+	const rank = { key: 'Rank', type: 'number' };
+	const after = (fields: Field[]) => read(config([rank, ticked]), config(fields));
 
 	it.each<[string, Field[], SwitchChange[]]>([
-		['nothing', [{ key: 'Active', type: 'toggle', whileOn: true }], []],
-		['a new place', [{ key: 'Active', type: 'toggle' }, { key: 'Rank', type: 'number' }], []],
+		['nothing', [ticked], []],
+		['a new place', [{ key: 'Active', type: 'toggle' }, rank], []],
+		['a new key in its place that a modifier can read', [rank, { ...ticked, key: 'Raised' }], []],
 		[
-			'a new key in its place',
-			[{ key: 'Rank', type: 'number' }, { key: 'Raised', type: 'toggle', whileOn: true }],
-			[{ kind: 'rename', key: 'Active', to: 'Raised' }],
+			'a new key in its place that no modifier can read',
+			[rank, { ...ticked, key: 'Is raised' }],
+			[{ kind: 'rename', key: 'Active', to: 'Is raised' }],
 		],
-		['its removal', [{ key: 'Rank', type: 'number' }], [{ kind: 'remove', key: 'Active' }]],
+		['its removal', [rank], [{ kind: 'remove', key: 'Active' }]],
 		[
 			'no type, which this list reads as text',
-			[{ key: 'Rank', type: 'number' }, { key: 'Active' }],
+			[rank, { key: 'Active' }],
 			[{ kind: 'type', key: 'Active', to: 'text' }],
+		],
+		[
+			'a new key and a new type at once',
+			[rank, { key: 'Raised', type: 'computed', formula: '1 == 1' }],
+			[{ kind: 'type', key: 'Raised', to: 'computed' }],
 		],
 	])('reads %s', (_name, fields, expected) => {
 		expect(after(fields)).toEqual(expected);
 	});
 
 	it('reads nothing off a field that was not ticked, or one made a toggle again', () => {
-		const number = { type: 'record-set', fields: [{ key: 'Active', type: 'number', whileOn: true }] };
-		const toggle = { type: 'record-set', fields: [{ key: 'Active', type: 'toggle', whileOn: true }] };
-		const unticked = { type: 'record-set', fields: [{ key: 'Active', type: 'toggle' }] };
-		expect(switchChanges(number, toggle)).toEqual([]);
-		expect(switchChanges(unticked, number)).toEqual([]);
+		const number = config([{ ...ticked, type: 'number' }]);
+		expect(read(number, config([ticked]))).toEqual([]);
+		expect(read(config([{ key: 'Active', type: 'toggle' }]), number)).toEqual([]);
 	});
 
 	it('reads nothing off a component whose fields no compendium fills', () => {
-		const table = (key: string) => ({ type: 'table', columns: [{ key, type: 'toggle', whileOn: true }] });
-		expect(switchChanges(table('Active'), table('Raised'))).toEqual([]);
+		expect(read(config([ticked], 'table', 'columns'), config([], 'table', 'columns'))).toEqual([]);
+		expect(read(config([ticked], 'stat-block'), config([], 'stat-block'))).toEqual([]);
 	});
 });

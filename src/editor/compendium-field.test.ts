@@ -420,7 +420,7 @@ describe('changing the switch in the pane', () => {
 	it('asks, and Cancel leaves the file and the key as they were', async () => {
 		const before = await harness.raw();
 		const key = control<HTMLInputElement>(harness, 'spells-col-3-key');
-		key.value = 'Raised';
+		key.value = 'Is raised';
 		key.dispatchEvent(new Event('change'));
 		await settle(harness.pane);
 		await pressed('Cancel');
@@ -430,9 +430,19 @@ describe('changing the switch in the pane', () => {
 
 	it('renames on the button, as one step back', async () => {
 		const key = control<HTMLInputElement>(harness, 'spells-col-3-key');
-		key.value = 'Raised';
+		key.value = 'Is raised';
 		key.dispatchEvent(new Event('change'));
 		await pressed('Rename');
+		const spells = (await harness.stored()).components.find(({ id }) => id === 'spells') as unknown as { fields: Loose[] };
+		expect(fieldOf(spells, 'Is raised').whileOn).toBe(true);
+	});
+
+	it('does not ask before a name a modifier can read', async () => {
+		const key = control<HTMLInputElement>(harness, 'spells-col-3-key');
+		key.value = 'Raised';
+		key.dispatchEvent(new Event('change'));
+		await settle(harness.pane);
+		expect(document.querySelector('.modal')).toBeNull();
 		const spells = (await harness.stored()).components.find(({ id }) => id === 'spells') as unknown as { fields: Loose[] };
 		expect(fieldOf(spells, 'Raised').whileOn).toBe(true);
 	});

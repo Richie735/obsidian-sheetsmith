@@ -73,3 +73,20 @@ export function series(names: readonly string[]): string {
 	if (names.length <= 1) return names.join('');
 	return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
+
+/**
+ * What a scan says about the notes it could not read, with no closing stop:
+ * `1 character note could not be read and was left alone`, or `could not be saved`
+ * where the vault refused the write.
+ *
+ * **One clause for every notice that scans notes**, a rename's, its Undo's and
+ * the two reports' (`id-rename-report.ts`, `undeclared-modifier-report.ts`),
+ * which each end on it in their own punctuation. A
+ * clause both say is a policy, so it is shared rather than spelled twice
+ * (`docs/PATTERNS.md` §1).
+ */
+export function unreadableClause(count: number, what: 'read' | 'saved' = 'read'): string {
+	return `${count} character ${count === 1 ? 'note' : 'notes'} could not be ${what} and ${
+		count === 1 ? 'was' : 'were'
+	} left alone`;
+}

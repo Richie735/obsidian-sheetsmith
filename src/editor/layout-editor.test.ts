@@ -4505,9 +4505,7 @@ describe('the component rename migration', () => {
 		expect(await harness.app.vault.read(harness.app.vault.getFileByPath('Aramil.md')!)).toBe(
 			CHARACTER.split('Level: 3').join('Spell level: 3').split('Level: 1').join('Spell level: 1'),
 		);
-		expect(Notice.messages).toEqual([
-			'Renamed "Level" to "Spell level" in 1 character note.',
-		]);
+		expect(lastNotice()).toBe('Renamed "Level" to "Spell level" in 1 character note. Undo');
 	});
 
 	it('migrates a renamed Track row key, which reaches the same migration', async () => {

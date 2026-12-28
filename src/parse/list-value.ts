@@ -61,12 +61,29 @@ export const LIST_SEPARATOR = ';';
  * part: `"A; B;"` gives `['A', 'B']`, not `['A', 'B', '']`.
  */
 export function listParts(raw: string): readonly string[] {
-	const parts: string[] = [];
+	return listSpans(raw).map(({ text }) => text);
+}
+
+/** One part of a value, and where its text sits in it. */
+export interface ListSpan {
+	text: string;
+	/** Offset of the part's first character, the space before it left out. */
+	start: number;
+}
+
+/**
+ * `listParts` with each part's place, for a caller that changes a few characters
+ * inside one and has to keep every other byte (`formula/field-rename.ts`).
+ */
+export function listSpans(raw: string): readonly ListSpan[] {
+	const spans: ListSpan[] = [];
+	let from = 0;
 	for (const piece of raw.split(LIST_SEPARATOR)) {
-		const part = piece.trim();
-		if (part !== '') parts.push(part);
+		const text = piece.trim();
+		if (text !== '') spans.push({ text, start: from + piece.indexOf(text) });
+		from += piece.length + LIST_SEPARATOR.length;
 	}
-	return parts;
+	return spans;
 }
 
 /**

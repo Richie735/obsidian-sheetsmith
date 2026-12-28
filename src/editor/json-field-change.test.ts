@@ -1,0 +1,252 @@
+// @vitest-environment happy-dom
+import { undo } from '@codemirror/commands';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { serialiseLayout } from '../parse/layout';
+import { BRAN, BRAN_RAISED, layoutOf, MIRA, MIRA_RAISED, note, record } from '../test/field-change-sample';
+import { App, Notice, TFile } from '../test/obsidian-stub';
+import { LAYOUT_FOLDER } from '../test/plugin';
+import { UNDO_TIMEOUT } from '../ui/undo-notice';
+import { JsonEditor } from './json-editor';
+
+/*
+ * A field renamed in the JSON view (`docs/features/field-change-conditions.md`, 7). The notes
+ * are held to the bytes the pane leaves them with (`field-rename-pane.test.ts`).
+ */
+
+const LAYOUT_PATH = `${LAYOUT_FOLDER}/Field changes.sheetsmith`;
+
+let app: App;
+let parent: HTMLElement;
+let editor: JsonEditor | null = null;
+
+beforeEach(() => {
+	app = new App();
+	parent = document.body.createDiv();
+	Notice.messages = [];
+	Notice.instances = [];
+});
+
+afterEach(() => {
+	editor?.destroy();
+	editor = null;
+	parent.remove();
+});
+
+const START = serialiseLayout(layoutOf());
+
+async function drafted(notes: Record<string, string>, start = START, path = LAYOUT_PATH): Promise<JsonEditor> {
+	await app.vault.createFolder(LAYOUT_FOLDER);
+	const file = await app.vault.create(path, start);
+	for (const [name, text] of Object.entries(notes)) await app.vault.create(`${name}.md`, text);
+	editor = new JsonEditor(
+		{
+			app: app as never,
+			folder: LAYOUT_FOLDER,
+			file: file as never,
+			changedOnDisk: () => undefined,
+			refreshSheets: () => undefined,
+			flushSheets: async () => undefined,
+			reloadSheets: async () => undefined,
+		},
+		parent,
+		start,
+	);
+	return editor;
+}
+
+const file = (name: string): TFile => {
+	const found = app.vault.getFileByPath(`${name}.md`);
+	if (found === null) throw new Error(`no ${name}`);
+	return found;
+};
+const read = (name: string): Promise<string> => app.vault.read(file(name));
+
+/** Type `text` over the draft, and apply it. */
+async function apply(draft: JsonEditor, text: string): Promise<void> {
+	const { state } = draft.editorView;
+	draft.editorView.dispatch({ changes: { from: 0, to: state.doc.length, insert: text } });
+	await draft.apply();
+}
+
+/** The layout's text with one field's key typed over. */
+const keyed = (text: string, from: string, to: string): string => {
+	const after = text.replace(`"key": "${from}"`, `"key": "${to}"`);
+	expect(after).not.toBe(text);
+	return after;
+};
+
+const RENAMED =
+	'Renamed "Active" to "Raised" in 2 character notes; 1 note has a record still under "Active". 3 modifiers that read it now read "Raised". 1 modifier still reads "Active", because its record already has an entry called "Raised". Change it by hand. 1 modifier was left alone because it already reads "Raised": Haste in Mira. Check it by hand.';
+
+describe('a field renamed in the text', () => {
+	it('leaves the notes as the pane does, writes the text as typed, and says A', async () => {
+		const draft = await drafted({ Mira: MIRA, Bran: BRAN });
+		const text = keyed(START, 'Active', 'Raised');
+		await apply(draft, text);
+		expect(await read('Mira')).toBe(MIRA_RAISED);
+		expect(await read('Bran')).toBe(BRAN_RAISED);
+		expect(await app.vault.read(app.vault.getFileByPath(LAYOUT_PATH)!)).toBe(text);
+		expect(Notice.messages).toEqual([RENAMED]);
+		expect(Notice.instances.map(({ timeout }) => timeout)).toEqual([UNDO_TIMEOUT]);
+	});
+
+	it('keeps the app\'s own time for a label renamed alone', async () => {
+		const draft = await drafted({ Bran: BRAN });
+		await apply(draft, START.replace('"label": "Spells"', '"label": "Charms"'));
+		expect(Notice.messages).toEqual(['Renamed "Spells" to "Charms" in 1 character note.']);
+		expect(Notice.instances.map(({ timeout }) => timeout)).toEqual([undefined]);
+	});
+
+	it('carries two renames in one Apply, each building on the last, and a chain over two', async () => {
+		const held = (first: string, second: string) =>
+			note(
+				record(
+					'Haste',
+					`${first}: yes`,
+					`${second}: no`,
+					`Modifiers: armor_class += 1 when ${first} && ${second};armor_class += 2 when ${second}`,
+				),
+			);
+		const draft = await drafted({ Mira: held('Active', 'Charged') });
+		const both = keyed(keyed(START, 'Active', 'Raised'), 'Charged', 'Lit');
+		await apply(draft, both);
+		expect(await read('Mira')).toBe(held('Raised', 'Lit'));
+		await apply(draft, keyed(keyed(both, 'Lit', 'Kindled'), 'Raised', 'Lit'));
+		// One field taking the name another leaves reads as an insertion and a removal too.
+		expect(await read('Mira')).toBe(held('Raised', 'Lit'));
+		await apply(draft, both);
+		await apply(draft, keyed(both, 'Lit', 'Kindled'));
+		await apply(draft, keyed(keyed(both, 'Lit', 'Kindled'), 'Raised', 'Lit'));
+		expect(await read('Mira')).toBe(held('Lit', 'Kindled'));
+	});
+
+	it('follows a cell of modifiers renamed beside the field they read', async () => {
+		const draft = await drafted({ Bran: BRAN });
+		const text = keyed(START, 'Active', 'Raised');
+		// The second list has a field of modifiers too, so only this one's is typed over.
+		await apply(draft, keyed(text, 'Modifiers', 'Effects'));
+		expect(await read('Bran')).toBe(BRAN_RAISED.replace('Modifiers:', 'Effects:'));
+	});
+
+	it('counts a note it could not save, and reaches the others', async () => {
+		const draft = await drafted({ Bran: BRAN, Mira: MIRA, Una: BRAN });
+		const process = app.vault.process.bind(app.vault);
+		app.vault.process = async (one, change) => {
+			if (one.path === 'Mira.md') throw new Error('locked');
+			return process(one, change);
+		};
+		await apply(draft, keyed(START, 'Active', 'Raised'));
+		app.vault.process = process;
+		expect([await read('Bran'), await read('Mira'), await read('Una')]).toEqual([BRAN_RAISED, MIRA, BRAN_RAISED]);
+		expect(Notice.messages).toEqual([
+			'Renamed "Active" to "Raised" in 2 character notes. 1 character note could not be saved and was left alone. 2 modifiers that read it now read "Raised".',
+		]);
+	});
+
+	it('says what the switch loses to a name no modifier reads, once', async () => {
+		const draft = await drafted({ Bran: BRAN });
+		await apply(draft, keyed(START, 'Active', 'Is raised'));
+		expect(Notice.messages).toEqual([
+			'Renamed "Active" to "Is raised" in 1 character note. "Active" was renamed to "Is raised". It turns picked modifiers on, and records already picked look for it by this name. Every value they change will show ? instead of its number, even where Active is off. Naming it "Active" again fixes them.',
+		]);
+	});
+});
+
+describe('going back to the text before the last Apply', () => {
+	it('works as an Undo does, for a switch pressed since and a record that held the key', async () => {
+		const draft = await drafted({ Mira: MIRA, Bran: BRAN });
+		await apply(draft, keyed(START, 'Active', 'Raised'));
+		await app.vault.modify(file('Mira'), MIRA_RAISED.replace('+= 2 when Raised\n', '+= 2 when Raised\nRaised: yes\n'));
+		undo(draft.editorView);
+		expect(draft.text).toBe(START);
+		await draft.apply();
+		expect(await read('Mira')).toBe(MIRA.replace('+= 2 when Active\n', '+= 2 when Active\nActive: yes\n'));
+		expect(await read('Bran')).toBe(BRAN);
+		expect(Notice.messages.at(-1)).toBe(
+			'Undone. "Raised" is "Active" again in 2 character notes, and 3 modifiers read "Active" again.',
+		);
+		expect(Notice.instances.at(-1)?.timeout).toBe(UNDO_TIMEOUT);
+	});
+
+	/*
+	 * Two fields of one list in one Apply. Each rename builds on the one before it, so
+	 * the way back is right only in the reverse order, whichever field comes first.
+	 */
+	const CELL = 'armor_class += 2 as ward when';
+	describe.each(['first', 'last'])('with the first field renamed %s in the list', (place) => {
+		it.each<[what: string, renames: [string, string][], held: string, renamed: string, back: string]>([
+			[
+				'the field and the cells that read it',
+				[['Active', 'Raised'], ['Modifiers', 'Effects']],
+				record('Ward', 'Active:  no', `Modifiers: ${CELL} Active`),
+				record('Ward', 'Raised:  no', `Effects: ${CELL} Raised`),
+				'and 1 modifier reads "Active" again.',
+			],
+			[
+				'two fields one cell reads, one of them by its new name already',
+				[['Active', 'Raised'], ['Charged', 'Lit']],
+				record('Ward', 'Active: yes', 'Modifiers: armor_class += 1 when Raised && Charged; armor_class += 3 when Active && Charged'),
+				record('Ward', 'Raised: yes', 'Modifiers: armor_class += 1 when Raised && Lit; armor_class += 3 when Raised && Lit'),
+				'and 1 modifier reads "Active" again.',
+			],
+			[
+				'two fields two modifiers read',
+				[['Active', 'Raised'], ['Charged', 'Lit']],
+				record('Ward', 'Active: yes', 'Modifiers: armor_class += 1 when Raised && Charged; armor_class += 3 when Active'),
+				record('Ward', 'Raised: yes', 'Modifiers: armor_class += 1 when Raised && Lit; armor_class += 3 when Raised'),
+				'and 1 modifier reads "Active" again.',
+			],
+		])('takes back %s', async (_what, renames, held, renamed, back) => {
+			const start = serialiseLayout(
+				layoutOf((spells) => {
+					if (place === 'last') spells.fields.reverse();
+				}),
+			);
+			const draft = await drafted({ Bran: note(held) }, start);
+			await apply(draft, renames.reduce((text, [from, to]) => keyed(text, from, to), start));
+			expect(await read('Bran')).toBe(note(renamed));
+			await apply(draft, start);
+			expect(await read('Bran')).toBe(note(held));
+			const said = Notice.messages.at(-1) ?? '';
+			expect(said).toContain(`Undone. "Raised" is "Active" again in 1 character note, ${back}`);
+			expect(said).not.toContain('left alone');
+			expect(said.match(/Undone\./g)).toHaveLength(2);
+			// And forward once more, from what going back left.
+			await apply(draft, renames.reduce((text, [from, to]) => keyed(text, from, to), start));
+			expect(await read('Bran')).toBe(note(renamed));
+		});
+	});
+
+	it.each(['after the Apply', 'while its notes are being written'])('is an ordinary rename once the file changed %s', async (when) => {
+		const draft = await drafted({ Bran: BRAN });
+		const raised = keyed(START, 'Active', 'Raised');
+		const { vault } = app;
+		const process = vault.process.bind(vault);
+		const change = async (): Promise<void> => {
+			await vault.modify(vault.getFileByPath(LAYOUT_PATH)!, `${raised}\n`);
+			draft.takeDisk(`${raised}\n`);
+		};
+		if (when.startsWith('while')) {
+			vault.process = async (one, edit) => {
+				if (one.path === 'Bran.md') await change();
+				return process(one, edit);
+			};
+		}
+		await apply(draft, raised);
+		vault.process = process;
+		if (when.startsWith('after')) await change();
+		await apply(draft, START);
+		expect(Notice.messages.at(-1)).toContain('Renamed "Raised" to "Active" in 1 character note.');
+		expect(await read('Bran')).toBe(BRAN);
+	});
+
+	it('is an ordinary rename once another Apply has come between', async () => {
+		const draft = await drafted({ Bran: BRAN });
+		const raised = keyed(START, 'Active', 'Raised');
+		await apply(draft, raised);
+		await apply(draft, raised.replace('"label": "Knacks"', '"label": "Talents"'));
+		await apply(draft, START.replace('"label": "Knacks"', '"label": "Talents"'));
+		expect(Notice.messages.at(-1)).toContain('Renamed "Raised" to "Active" in 1 character note.');
+		expect(await read('Bran')).toBe(BRAN);
+	});
+});

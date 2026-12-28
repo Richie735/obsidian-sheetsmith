@@ -31,6 +31,7 @@
  * between cases.
  */
 
+import type { Replayed } from '../editor/layout-editor';
 import { LayoutEditorView } from '../view/layout-editor-view';
 import { Layout, parseLayout, serialiseLayout } from '../parse/layout';
 import { App } from './obsidian-stub';
@@ -663,14 +664,14 @@ export function unevenSchematic(): Layout {
 }
 
 /** Undo, and let the write and the redraw it triggers settle. */
-export async function undo(harness: Harness): Promise<boolean> {
+export async function undo(harness: Harness): Promise<Replayed> {
 	const result = harness.pane.undo();
 	await tick();
 	return result;
 }
 
 /** Redo, and let the write and the redraw it triggers settle. */
-export async function redo(harness: Harness): Promise<boolean> {
+export async function redo(harness: Harness): Promise<Replayed> {
 	const result = harness.pane.redo();
 	await tick();
 	return result;

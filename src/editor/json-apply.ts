@@ -36,6 +36,7 @@
  * anyway deletes nothing and still hands every value to the wrong card.
  */
 
+import { fieldRenameOf, modifierKeys } from './field-carry';
 import { keyRename, headingRename, RenameIntent } from '../component-rename-migration';
 import { getComponent } from '../components';
 import { pathOffset, syntaxErrorOffset, withoutEnginePosition } from '../parse/json-position';
@@ -44,6 +45,7 @@ import { ComponentConfig, ConfigFieldSpec } from '../types';
 import { walkLayout } from '../view/grid-cells';
 import { readsOf, siteName, sitesOf } from './id-rename';
 import { levelListsOf, levelReorderNotice } from './level-reorder';
+import { componentIn, fieldEdits, listFieldsOf } from './field-list';
 import { switchChanges, switchNotice } from './switch-change';
 import { messageOf } from '../error-message';
 
@@ -186,7 +188,7 @@ function keyIntents(
 				const from = was[index] ?? '';
 				const to = is[index] ?? '';
 				if (from === to || is.includes(from) || was.includes(to)) continue;
-				const intent = keyRename(address, label, from, to);
+				const intent = keyRename(address, label, from, to, after.id);
 				if (intent !== undefined) intents.push(intent);
 			}
 			continue;
@@ -259,6 +261,42 @@ function ordered(intents: RenameIntent[]): RenameIntent[] | { error: string } {
 	return result;
 }
 
+/**
+ * Each rename of a record's field with what it carries into the notes
+ * (`docs/features/field-change-conditions.md`, 7).
+ */
+function withCarries(
+	before: Layout,
+	after: Layout,
+	intents: readonly RenameIntent[],
+): RenameIntent[] {
+	return intents.map((intent, at): RenameIntent => {
+		if (intent.kind !== 'key' || intent.list === undefined) return intent;
+		const { list, from, to } = intent;
+		// The keys of the cells as the notes hold them when this one runs: the new
+		// ones, but for a rename of this list still to come.
+		const cells = modifierKeys(after, list).map((key) =>
+			[...intents.slice(at)].reverse().reduce(
+				(held, one) => (one.kind === 'key' && one.list === list && one.to === held ? one.from : held),
+				key,
+			),
+		);
+		const rename = fieldRenameOf(before, after, { list, from, to }, cells);
+		if (rename === null) return intent;
+		const config = componentIn(before, list);
+		const ticked =
+			config !== undefined && listFieldsOf(config).some(({ key, whileOn }) => key === from && whileOn);
+		return {
+			...intent,
+			field: {
+				rename,
+				// The switch's own notice says it (`switch-change.ts`).
+				...(ticked ? { stuckSaid: true } : {}),
+			},
+		};
+	});
+}
+
 /** Where a component formula site sits, as the report names it. */
 function siteLabel(site: ReturnType<typeof sitesOf>[number]): string {
 	const where = site.where;
@@ -306,12 +344,7 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		if (was === undefined || was.type !== now.type) continue;
 		if (was.label !== now.label) intents.push({ kind: 'label', from: was.label, to: now.label });
 		intents.push(...keyIntents(was, now, now.label));
-		switches.push(
-			...switchChanges(
-				was as unknown as Record<string, unknown>,
-				now as unknown as Record<string, unknown>,
-			).map(switchNotice),
-		);
+		switches.push(...switchChanges(fieldEdits(was, now)).map(switchNotice));
 		const lists = levelListsOf(was as unknown as Record<string, unknown>);
 		for (const reading of levelListsOf(now as unknown as Record<string, unknown>)) {
 			// A Track's names are keyed by its label, which may have moved with
@@ -356,7 +389,7 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 	return {
 		ok: true,
 		layout,
-		intents: sequence,
+		intents: withCarries(old, layout, sequence),
 		dangling,
 		newLabels,
 		// A list that neither moved nor shortened says nothing whatever the count.

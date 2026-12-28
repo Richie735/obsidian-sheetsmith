@@ -3284,7 +3284,11 @@ describe('the field that turns picked modifiers on (docs/features/compendium.md,
 	};
 	/** One gesture on the first field, by what it changes. */
 	const gestures: [string, (el: HTMLElement) => void, SwitchChange][] = [
-		['a rename', (el) => commit(cell(el, 'Field key'), 'Lit'), { kind: 'rename', key: 'Active', to: 'Lit' }],
+		[
+			'a rename to a name no modifier can read',
+			(el) => commit(cell(el, 'Field key'), 'Is lit'),
+			{ kind: 'rename', key: 'Active', to: 'Is lit' },
+		],
 		['a removal', (el) => byLabel(el, 'Remove Active').click(), { kind: 'remove', key: 'Active' }],
 		...(['text', 'computed', 'number', 'modifier', 'level'] as const).map(
 			(to): [string, (el: HTMLElement) => void, SwitchChange] => [
@@ -3333,6 +3337,14 @@ describe('the field that turns picked modifiers on (docs/features/compendium.md,
 	it.each(gestures)('never asks before %s on a list no compendium fills', (_name, press) => {
 		press(columnsEditor(list(), 0, { ...PICKS, compendium: undefined }));
 		expect(recorded.confirms).toEqual([]);
+	});
+
+	it('asks nothing before an ordinary rename, which the modifiers follow', () => {
+		const record = list();
+		commit(cell(columnsEditor(record, 0, PICKS), 'Field key'), 'Lit');
+		expect(recorded.confirms).toEqual([]);
+		expect(record.columns[0]).toMatchObject({ key: 'Lit', whileOn: true });
+		expect(recorded.persists).toBe(1);
 	});
 
 	it('does not ask before making it a toggle again', () => {

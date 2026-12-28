@@ -579,9 +579,45 @@ function clauseAt(text: string, keyword: string): number {
  * moves no number because a note never does.
  */
 export function parseModifierPart(part: string): ModifierPart {
+	return readPart(part).read;
+}
+
+/** Where an expression sits in a part's own text. */
+export interface PartSpan {
+	text: string;
+	start: number;
+}
+
+/** The expressions a typed part holds, each where the parser found it. */
+export interface PartExpressions {
+	/** Absent where the part has no amount: a note alone, or an option. */
+	amount?: PartSpan;
+	when?: PartSpan;
+}
+
+/**
+ * The amount and the condition of a typed part with their places in `part`, or
+ * null where the part names a definition.
+ *
+ * From the one parser, so a rewrite splices exactly what the sheet reads
+ * (`formula/field-rename.ts`).
+ */
+export function partExpressions(part: string): PartExpressions | null {
+	return readPart(part).at;
+}
+
+/** A clause's text trimmed, with where that text starts once `from` is added. */
+function clauseSpan(clause: string, from: number): PartSpan {
+	const text = clause.trim();
+	return { text, start: from + clause.indexOf(text) };
+}
+
+function readPart(part: string): { read: ModifierPart; at: PartExpressions | null } {
 	const text = part.trim();
 	const head = assignmentHead(text);
-	if (head === null) return { kind: 'named', name: text };
+	if (head === null) return { read: { kind: 'named', name: text }, at: null };
+	/** Where `rest` starts in `part`. Every clause comes off its end, so it holds. */
+	const from = part.indexOf(text) + head[0].length;
 	const target = head[1] as string;
 	const operator: ModifierOperator =
 		head[2] === SETS ? 'override' : head[2] === AT_LEAST ? 'upgrade' : 'add';
@@ -615,10 +651,11 @@ export function parseModifierPart(part: string): ModifierPart {
 		rest = rest.slice(0, whereAt);
 	}
 
-	let when: string | undefined;
+	let when: PartSpan | undefined;
 	const at = clauseAt(rest, 'when');
 	if (at >= 0) {
-		when = rest.slice(at + ' when '.length).trim();
+		const after = at + ' when '.length;
+		when = clauseSpan(rest.slice(after), from + after);
 		rest = rest.slice(0, at);
 	}
 	let bonusType: string | undefined;
@@ -667,14 +704,15 @@ export function parseModifierPart(part: string): ModifierPart {
 	 * amount that parses, so a cell with no such head runs exactly the path it
 	 * ran before.
 	 */
-	let amount = rest.trim();
+	const spelled = clauseSpan(rest, from);
+	let amount = spelled.text;
 	let option: string | undefined;
 	if (amount.startsWith(OPTION_KEYWORD)) {
 		option = amount.slice(OPTION_KEYWORD.length).trim();
 		amount = '';
 	}
 
-	return {
+	const read: ModifierPart = {
 		kind: 'typed',
 		effect: {
 			target,
@@ -684,9 +722,16 @@ export function parseModifierPart(part: string): ModifierPart {
 			...(option !== undefined ? { option } : {}),
 			...(applies !== undefined ? { applies } : {}),
 			...(bonusType !== undefined && bonusType !== '' ? { bonusType } : {}),
-			...(when !== undefined && when !== '' ? { when } : {}),
+			...(when !== undefined && when.text !== '' ? { when: when.text } : {}),
 			...(where !== undefined ? { where } : {}),
 			...(note !== undefined && note !== '' ? { note } : {}),
+		},
+	};
+	return {
+		read,
+		at: {
+			...(amount !== '' ? { amount: spelled } : {}),
+			...(when !== undefined && when.text !== '' ? { when } : {}),
 		},
 	};
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { componentReferences, renameNames } from './rename-names';
+import { bareReads, componentReferences, readableName, renameNames } from './rename-names';
 
 const renames = new Map([
 	['hp', 'hp_2'],
@@ -122,5 +122,37 @@ describe('componentReferences: which aggregate a reference sits in', () => {
 			['bag', undefined],
 			['level', undefined],
 		]);
+	});
+});
+
+describe('bareReads', () => {
+	const at = (source: string, name: string) => bareReads(source, name)?.map(({ start, end }) => [start, end]);
+
+	it('finds the whole name and nothing longer, dotted, called or walked', () => {
+		expect(at('Active + Actively + Active.value + mod.Active + Active(1)', 'Active')).toEqual([[0, 6]]);
+		expect(at('count(Active, Active)', 'Active')).toEqual([[14, 20]]);
+	});
+
+	it('names the rows a read is over, the innermost first', () => {
+		expect(bareReads('Active + sum(a, sum(b, Active))', 'Active')?.map(({ walked }) => walked)).toEqual([[], ['b', 'a']]);
+	});
+
+	it('answers null for text it cannot read', () => {
+		expect(bareReads('Active "', 'Active')).toBeNull();
+	});
+});
+
+describe('readableName', () => {
+	it.each([
+		['Active', true],
+		['is_active2', true],
+		['Is raised', false],
+		['true', false],
+		['2nd', false],
+		['a-b', false],
+		['Actif\u00e9', false],
+		['', false],
+	])('%s: %s', (name, readable) => {
+		expect(readableName(name)).toBe(readable);
 	});
 });

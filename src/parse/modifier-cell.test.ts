@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	partExpressions,
 	cellParts,
 	groupsOf,
 	groupTargetOf,
@@ -917,5 +918,26 @@ describe('the reserved member condition (docs/features/table-row-modifier-target
 			operator: 'add',
 			amount: 'where + 1',
 		});
+	});
+});
+
+describe('where a part\'s amount and condition sit (docs/features/field-change-conditions.md)', () => {
+	it.each([
+		['armor += 1', '1', undefined],
+		['  armor  +=   Level + 1   as ward  when   Active && Raised  ', 'Level + 1', 'Active && Raised'],
+		['armor += Active when Active note: when Active', 'Active', 'Active'],
+		['armor += 2 in Bonus to result as ward when Active', '2', 'Active'],
+		['size = option: Active when Active', undefined, 'Active'],
+		['armor += note: Active', undefined, undefined],
+	])('%s', (part, amount, when) => {
+		const at = partExpressions(part);
+		expect({ amount: at?.amount?.text, when: at?.when?.text }).toEqual({ amount, when });
+		for (const span of [at?.amount, at?.when]) {
+			if (span !== undefined) expect(part.slice(span.start, span.start + span.text.length)).toBe(span.text);
+		}
+	});
+
+	it('has none for a part naming a definition', () => {
+		expect(partExpressions('Bless')).toBeNull();
 	});
 });

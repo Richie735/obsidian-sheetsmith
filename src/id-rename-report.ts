@@ -29,13 +29,12 @@
  */
 
 import { App } from 'obsidian';
-import { unreadableClause } from './component-rename-migration';
 import { typedEffectOf } from './formula/modifier-definitions';
 import { componentReferences } from './formula/rename-names';
 import { localNames } from './formula/vocabulary';
 import { layoutNoteParts } from './layout-note-parts';
 import { Layout } from './parse/layout';
-import { namedOrCounted } from './parse/spelled';
+import { namedOrCounted, unreadableClause } from './parse/spelled';
 import { ModifierPush } from './types';
 
 /** What the scan found, across every note naming the layout. */

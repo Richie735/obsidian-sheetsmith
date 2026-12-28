@@ -3,9 +3,10 @@
  *
  * The action is the reader's way back from something the plugin just did or is
  * about to lose. Five callers: a reset trigger on a sheet, which offers
- * **Undo** (`view/sheet-view.ts`); an edit from the layout editor's tree, a
- * removal or a paste, which offers **Undo** too
- * (`docs/features/layout-editor-tree.md` §5); a layout the editor could not
+ * **Undo** (`view/sheet-view.ts`); an edit in the layout editor, a removal or a
+ * paste in its tree or a field modifiers read, which offers **Undo** too
+ * (`docs/features/layout-editor-tree.md` §5,
+ * `docs/features/field-change-conditions.md`); a layout the editor could not
  * keep, which offers **Copy layout** (`editor/layout-copy.ts`,
  * `docs/features/unsaveable-layout.md` §5); a snapshot just taken, which offers
  * **Open** (`snapshot-modal.ts`); and the compendium editor's form, which offers

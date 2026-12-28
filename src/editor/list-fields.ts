@@ -53,6 +53,7 @@ import { fieldType, RecordField } from '../components/record-fields';
 import { fillMenu, followModifierCount, PickingList } from './compendium-field';
 import { exampleOf, missingField, switchProblems } from './compendium-report';
 import { SwitchChange, switchQuestion } from './switch-change';
+import { readableName } from '../formula/rename-names';
 import { fencedKeyProblem } from '../parse/fenced';
 import {
 	ColumnOptionsSpec,
@@ -1454,6 +1455,7 @@ export function renderColumnsEditor(
 				typeof record.label === 'string' ? record.label : '',
 				stored,
 				next,
+				ownerId,
 			);
 			if (refusedRename(intent, context.renameRefusal, keyInput, stored, fieldError)) return;
 			fieldError(keyInput, null);
@@ -1462,7 +1464,8 @@ export function renderColumnsEditor(
 				context.persist(intent);
 				context.redraw();
 			};
-			if (!isSwitch(column) || next === stored) {
+			// The name is carried into every modifier that reads it, unless none could.
+			if (!isSwitch(column) || next === stored || readableName(next)) {
 				rename();
 				return;
 			}

@@ -25,11 +25,10 @@
  */
 
 import { App } from 'obsidian';
-import { unreadableClause } from './component-rename-migration';
 import { enrolledName } from './formula/modifier-definitions';
 import { layoutNoteParts } from './layout-note-parts';
 import { Layout } from './parse/layout';
-import { namedOrCounted } from './parse/spelled';
+import { namedOrCounted, unreadableClause } from './parse/spelled';
 
 /** What a scan of a layout's notes found. */
 export interface NoteEnrolments {
