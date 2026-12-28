@@ -23,8 +23,9 @@
  */
 
 import { debounce } from 'obsidian';
-import { CompendiumSystem, KindPlace, kindIn, SYSTEM_FILE, tieKey } from './parse/compendium';
+import { CompendiumSystem, KindPlace, kindIn, tieKey } from './parse/compendium';
 import { BookName, CutItem, isJsonObject, JsonObject } from './parse/compendium-edit';
+import { sameName } from './parse/compendium-file';
 import { conversionsOf, copiedFrom, isUntouched, settled, TypedEntry, TypedModifier, withoutNone, withTyped } from './parse/compendium-typed';
 import { settledKind, TypedKind, typedOnto } from './parse/compendium-typed-kind';
 import { restored } from './parse/json-spelling';
@@ -43,7 +44,7 @@ interface Unsaved<Typed> {
 	tag: string;
 	/** The game's id. Nothing for a new game. */
 	system: string;
-	/** Its book, or null where it is in the game's `system.json`. */
+	/** Its book, or null where it is in the game's own file. */
 	book: BookName | null;
 	/** The book does not exist yet, and is made with this. */
 	newBook?: true;
@@ -161,7 +162,10 @@ export function tagOfDeleted(gone: Deleted): string {
 	return gone.what === 'kind' ? kindTag(gone.system, gone.id) : entryTag(gone.system, gone.book.id, gone.id);
 }
 
-/** One file's part of a kind as things stand, or undefined where that file declares none. */
+/**
+ * One file's part of a kind as things stand, or undefined where that file declares
+ * none. The game's own part is the one of no book, whatever its file is called now.
+ */
 export function kindPlaceOf(
 	{ declared }: Pick<CompendiumSystem, 'declared'>,
 	{ id, book, file }: Pick<KindDraft, 'id' | 'book' | 'file'>,
@@ -170,8 +174,9 @@ export function kindPlaceOf(
 		(one) =>
 			id !== null &&
 			tieKey(one.id) === tieKey(id) &&
-			(file === null || one.file === file) &&
-			(book === null ? one.book === null : one.book !== null && tieKey(one.book) === tieKey(book.id)),
+			(book === null
+				? one.book === null
+				: one.book !== null && tieKey(one.book) === tieKey(book.id) && (file === null || sameName(one.file, file))),
 	);
 }
 
@@ -186,7 +191,7 @@ export function begunFrom<D extends Draft>(draft: D, now: JsonObject, spelled: S
 
 /** Where a draft's thing is in the files now, or null where it is nowhere. */
 export function placeOf(draft: Draft, system: CompendiumSystem, id = draft.id): { file: string; raw: JsonObject; spelled?: Spelling } | null {
-	if (draft.what === 'game') return id === null ? null : { file: SYSTEM_FILE, raw: system.raw };
+	if (draft.what === 'game') return id === null ? null : { file: system.file, raw: system.raw };
 	if (draft.what === 'kind') return kindPlaceOf(system, { ...draft, id }) ?? null;
 	return id === null ? null : (system.places.get(tieKey(`${draft.book.id}/${id}`)) ?? null);
 }

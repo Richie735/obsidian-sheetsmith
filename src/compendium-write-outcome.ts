@@ -50,13 +50,19 @@ export interface ReadFile<O> {
 /** Which file a change is for: a book's, or the game's own. */
 export interface Target {
 	system: string;
-	/** Null for the game's `system.json`. */
+	/** Null for the game's own file. */
 	book: BookName | null;
 	/** The book does not exist yet. */
 	newBook?: boolean;
 }
 
 /** What deciding a change needs of the vault, and the one way to have it written. */
+/** A game by its id, and the folder it was in. */
+export interface GameAddress {
+	system: string;
+	folder: string;
+}
+
 export interface WriterHands {
 	/** Decide a change on the files as they are now, and write it, if what it goes into is the user's. */
 	inFile: <T extends { state: string }>(
@@ -64,12 +70,12 @@ export interface WriterHands {
 		decide: (opened: OpenSystem) => Promise<Decided<T>>,
 		current?: (opened: OpenSystem) => boolean,
 	) => Promise<T | Refused | Failed>;
-	/** A file's exact text and what `open` makes of it, or null where there is no such file. */
+	/** The exact text of the file that a path means and what `open` makes of it, or null where there is no such file. */
 	read: <O extends OpenedFile>(folder: string, inside: string, open: (whole: string, file: string) => O | Refusal) => Promise<ReadFile<O> | null>;
-	/** Make a file, and mark what it makes. */
-	create: (system: string, made: NewFile) => Promise<unknown>;
-	/** Write a file that still reads `from`, or answer that it moved on. Asks for no mark, so whoever calls it has its own permission. */
-	replace: (file: TFile, from: string, to: string) => Promise<'unmarked' | 'moved' | null>;
+	/** Make a file, and mark what it makes. False where another has come to have its name, and then nothing is made. */
+	create: (system: string, made: NewFile) => Promise<boolean>;
+	/** Write a file that still reads `from`, is still used and is still in that game's folder, or answer that it moved on. Asks for no mark, so whoever calls it has its own permission. */
+	replace: (game: GameAddress, file: TFile, from: string, to: string) => Promise<'unmarked' | 'moved' | null>;
 	/** Where a book whose files are gone is made again. */
 	againAt: (folder: string, at: { file: string | null; book: BookName }) => { path: string; inside: string };
 	newBook: (opened: Pick<OpenSystem, 'folder'> & { system: Pick<CompendiumSystem, 'books' | 'unread'> }, name: string, id?: string) => BookName;

@@ -111,10 +111,10 @@ export function askMine(
 }
 
 /** The same of a game, whose own file may then be changed. */
-export function askGameMine(host: Pick<PageHost, 'app' | 'own'>, { system: { id, name } }: OpenSystem, onClosed?: () => void): void {
+export function askGameMine(host: Pick<PageHost, 'app' | 'own'>, { system: { id, name, file } }: OpenSystem, onClosed?: () => void): void {
 	new ConfirmModal(
 		host.app,
-		`Mark ${name} as yours? Saving its name, a kind or a field then changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		`Mark ${name} as yours? Saving its name, a kind or a field then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
 		'Mark as mine',
 		() => void host.own.markGame(id),
 		[],

@@ -2,8 +2,9 @@
  * The compendium folder: which systems it holds, and one of them read whole
  * (`docs/features/compendium.md`, **Q5. When files are read**).
  *
- * The only module that reads the vault for a compendium, but for the bytes of a
- * file about to be changed (`compendium-writer.ts`). **Nothing is read
+ * It reads the vault for everything that shows a compendium. Two others read a file
+ * themselves: `compendium-writer.ts`, the bytes of one about to be changed, and
+ * `compendium-conversion.ts`, each `.json` before it is renamed. **Nothing is read
  * until something asks**, so a vault holding none pays nothing, and a sheet on a
  * layout naming none asks nothing. What is read is kept for one system, the last
  * one asked for, and an entry file is read again only where the vault says it
@@ -12,6 +13,12 @@
  * Reads go through one queue, so two askers at once share one read. An event
  * arriving mid-read leaves what was read marked stale, and the next use reads
  * the changed file.
+ *
+ * **It is the one resolver** (`docs/features/compendium-file-type.md`, **Q1**,
+ * **Q7**). Two files may have one name, and one may be a copy of another, so which
+ * file a path means is asked here (`fileAt`) by everything that reads or writes
+ * one, whether a file may be written still (`mayWrite`), and whether a name is
+ * taken (`filesNamed`).
  *
  * It never writes. `compendium-writer.ts` is the one module that does, only when
  * the user saves, deletes or puts back something in the compendium editor, or
@@ -27,11 +34,12 @@ import {
 	CompendiumSystem,
 	readBook,
 	readSystem,
-	SYSTEM_FILE,
 	SystemRead,
 	tieKey,
 	UnreadFile,
 } from './parse/compendium';
+import { addedTo, inPathOrder, isCompendiumFile, isSystemFile, LeftOut, leftOutSaid, nameKey, namesOf, rankIn, sameName } from './parse/compendium-file';
+import { mayHold } from './parse/compendium-unread';
 
 /** One system the folder holds, as a menu offers it. */
 export interface ListedSystem {
@@ -41,21 +49,40 @@ export interface ListedSystem {
 	name: string;
 }
 
+/** A folder whose game has the id of another one, which is used. */
+export interface SameGame {
+	/** The folder of the one that is used, by its whole vault path. */
+	used: string;
+	/** It has the name Obsidian gives a copy of that folder, as a backup does. */
+	isCopy: boolean;
+	problem: CompendiumProblem;
+}
+
 /** The folder's systems, by name, and why any other folder in it is not one. */
 export interface SystemList {
 	systems: readonly ListedSystem[];
 	problems: readonly CompendiumProblem[];
-	/** Every `system.json` that is no game as it stands. Its id is known only from its text. */
+	/** Those of the problems that are another folder with a game's id, for that game to show too. */
+	sameGames: readonly SameGame[];
+	/** Every game's own file that is no game as it stands. Its id is known only from its text. */
 	unread: readonly UnreadFile[];
 }
 
-/** What a `system.json` reads as, with its text where that is no game. */
+/** What a game's own file reads as, with its text where that is no game. */
 type DeclarationRead = (SystemRead & { ok: true }) | (SystemRead & { ok: false; text: string });
 
 /** One system, and the folder it was read from. */
 export interface OpenSystem {
 	folder: string;
 	system: CompendiumSystem;
+	/** How every file its names meant stood then, its own aside, by `nameKey` of its path inside the folder. */
+	files: ReadonlyMap<string, { mtime: number; size: number }>;
+}
+
+/** The files that a folder's names mean, by path, and those left out for one of the same name. */
+interface Names {
+	used: TFile[];
+	leftOut: LeftOut<TFile>[];
 }
 
 /** A file's parse, and what says whether it still holds. */
@@ -65,6 +92,18 @@ interface Kept<T> {
 	read: T;
 }
 
+/** A game that opens, with what its folder holds besides its own file. */
+interface DeclaredSystem extends ListedSystem, Names {
+	read: SystemRead & { ok: true };
+}
+
+/** A file's path inside a folder that it is in. */
+const insideOf = (folder: string, { path }: TFile): string => path.slice(folder.length + 1);
+
+/** One problem for each file left out for its name, its path as it is inside `shownFrom`: the game's folder unless told. */
+const leftOutProblems = (leftOut: Names['leftOut'], folder: string, shownFrom = folder): CompendiumProblem[] =>
+	leftOut.map(({ file, by }) => ({ file: insideOf(shownFrom, file), said: leftOutSaid(insideOf(folder, file), insideOf(folder, by)) }));
+
 const UNREADABLE = 'It could not be read. Check that it opens.';
 const UNPARSED = 'It opens, but what it holds could not be understood, so it is left out. Undo its last change or use another copy, and it is read again.';
 
@@ -72,11 +111,13 @@ const UNPARSED = 'It opens, but what it holds could not be understood, so it is 
 const YIELD_AFTER = 16;
 
 export class Compendiums {
-	/** Every `system.json` read so far, by path. */
+	/** Every game's own file read so far, by path. */
 	private readonly declarations = new Map<string, Kept<DeclarationRead>>();
 	/** The entry files of the one system kept, by path. */
 	private books = new Map<string, Kept<BookFile>>();
 	private held: (OpenSystem & { stamp: number }) | null = null;
+	/** The copies in each game's folder as it was last read, kept past the game itself: a save may still be on its way there. */
+	private readonly copies = new Map<string, readonly string[]>();
 	/** Whether a book that declares kinds changed since the held system was read. */
 	private kindsMoved = false;
 	/** Moves with every event under the folder and with the folder itself, so a read knows what overtook it. */
@@ -95,13 +136,14 @@ export class Compendiums {
 		return normalizePath(this.setting());
 	}
 
-	/** Every system in the folder. Reads each one's `system.json` and nothing else. */
+	/** Every system in the folder. Reads each one's own file and nothing else. */
 	list(): Promise<SystemList> {
 		return this.inTurn(async () => {
-			const { systems, problems, unread } = await this.declared();
+			const { systems, problems, sameGames, unread } = await this.declared();
 			return {
 				systems: systems.map(({ folder, id, name }) => ({ folder, id, name })),
 				problems,
+				sameGames,
 				unread,
 			};
 		});
@@ -119,11 +161,71 @@ export class Compendiums {
 
 	/**
 	 * Whether a system's kinds are still the ones last read: false from the moment
-	 * its `system.json` changes, or a book of it that declares any, until something
-	 * asks for the system again.
+	 * its own file changes, or a book of it that declares any, or another file takes
+	 * the name of one of those, until something asks for the system again.
 	 */
 	holdsKinds(folder: string): boolean {
-		return this.declarations.has(`${folder}/${SYSTEM_FILE}`) && !this.kindsMoved;
+		const own = this.namesIn(folder).used.find((file) => isSystemFile(insideOf(folder, file)));
+		return own !== undefined && this.declarations.has(own.path) && !this.kindsMoved;
+	}
+
+	/**
+	 * The file used for a name in a game's folder, `inside` being a path there with
+	 * either ending. Null where there is none, or where it is a copy of another, as
+	 * the game was last read: a path to one of those was kept from before, and what
+	 * it named is in its book's other files.
+	 */
+	fileAt(folder: string, inside: string): TFile | null {
+		const key = nameKey(inside);
+		const file = this.namesIn(folder).used.find((one) => nameKey(insideOf(folder, one)) === key);
+		return file === undefined || this.copies.get(folder)?.includes(insideOf(folder, file)) === true ? null : file;
+	}
+
+	/** Every file that a name in a game's folder means, by path. */
+	filesIn(folder: string): readonly TFile[] {
+		return this.namesIn(folder).used;
+	}
+
+	/**
+	 * Whether a file is still in the game's `folder`, the one its name means there, and
+	 * no copy, so that a change decided on `opened` may go into it. Asked at the
+	 * moment of the write, which cannot wait for a read: a file that came or changed
+	 * since the game was read may be the one this is a copy of, whatever it held then,
+	 * where its name with something added is this one's or puts it before this one
+	 * (`rankIn`). The game's own file never is. `opened` is null where the game cannot be
+	 * read, and then a name with a number is a copy's.
+	 */
+	mayWrite(file: TFile, folder: string, opened: OpenSystem | null): boolean {
+		if (this.gameFolderOf(file.path) !== folder) return false;
+		const inside = insideOf(folder, file);
+		if (this.fileAt(folder, inside) !== file) return false;
+		if (opened === null) return !this.filesIn(folder).some((other) => addedTo(inside, insideOf(folder, other)) === 'number');
+		if (this.isCurrent(opened)) return true;
+		const book = opened.system.files.find((one) => sameName(one.file, inside))?.book;
+		return !this.filesIn(folder).some((other) => {
+			const its = insideOf(folder, other);
+			const then = opened.files.get(nameKey(its));
+			if (isSystemFile(its) || (then?.mtime === other.stat.mtime && then.size === other.stat.size)) return false;
+			return addedTo(inside, its) !== null || (book !== undefined && rankIn(its, book) < rankIn(inside, book));
+		});
+	}
+
+	/** Every compendium file under a folder, used or not, in no order. */
+	filesUnder(folder: string): TFile[] {
+		return this.app.vault.getFiles().filter(({ path }) => path.startsWith(`${folder}/`) && isCompendiumFile(path));
+	}
+
+	/** Every compendium file that has the name of a vault path, under either ending and in any letter case, since some disks fold it. */
+	filesNamed(path: string): TFile[] {
+		const key = nameKey(path);
+		return this.app.vault.getFiles().filter((file) => isCompendiumFile(file.path) && nameKey(file.path) === key);
+	}
+
+	/** The folder in the compendium folder that a path is in, or null where it is in none. */
+	gameFolderOf(path: string): string | null {
+		const root = `${this.folder}/`;
+		const end = path.startsWith(root) ? path.indexOf('/', root.length) : -1;
+		return end === -1 ? null : path.slice(0, end);
 	}
 
 	/** Whether nothing under the folder has changed since this was read. */
@@ -149,8 +251,10 @@ export class Compendiums {
 		if (inside.length === 0) return;
 		for (const path of inside) {
 			this.declarations.delete(path);
-			const book = this.books.get(path)?.read;
-			if (book?.ok === true && book.declared.length > 0) this.kindsMoved = true;
+			// A file that takes the name of one that declares some is a change to those too.
+			for (const [kept, { read }] of this.books) {
+				if (read.ok && read.declared.length > 0 && nameKey(kept) === nameKey(path)) this.kindsMoved = true;
+			}
 			this.books.delete(path);
 		}
 		this.stamp += 1;
@@ -164,12 +268,10 @@ export class Compendiums {
 		return turn;
 	}
 
-	/** Every `.json` file under the folder, in path order. */
-	private files(folder: string): TFile[] {
-		return this.app.vault
-			.getFiles()
-			.filter((file) => file.extension === 'json' && file.path.startsWith(`${folder}/`))
-			.sort((left, right) => (left.path < right.path ? -1 : 1));
+
+	/** What the names under a folder mean. */
+	private namesIn(folder: string): Names {
+		return namesOf(this.filesUnder(folder), ({ path }) => path);
 	}
 
 	/**
@@ -208,33 +310,34 @@ export class Compendiums {
 
 	/** Every system the folder declares, with what is wrong with the rest. */
 	private async declared(): Promise<{
-		systems: (ListedSystem & { read: SystemRead & { ok: true } })[];
+		systems: DeclaredSystem[];
 		problems: CompendiumProblem[];
+		sameGames: SameGame[];
 		unread: UnreadFile[];
 	}> {
 		const root = this.folder;
-		const cut = root.length + 1;
-		const files = this.files(root);
+		const folders = new Set(this.filesUnder(root).flatMap(({ path }) => this.gameFolderOf(path) ?? []));
 		const problems: CompendiumProblem[] = [];
+		const sameGames: SameGame[] = [];
 		const unread: UnreadFile[] = [];
-		const systems: (ListedSystem & { read: SystemRead & { ok: true } })[] = [];
-		const names = new Set(
-			files
-				.map((file) => file.path.slice(cut))
-				.filter((path) => path.includes('/'))
-				.map((path) => path.slice(0, path.indexOf('/'))),
-		);
-		for (const name of names) {
-			const folder = `${root}/${name}`;
-			const shown = `${name}/${SYSTEM_FILE}`;
-			const file = files.find((one) => one.path === `${folder}/${SYSTEM_FILE}`);
+		const systems: DeclaredSystem[] = [];
+		for (const folder of inPathOrder([...folders], (path) => path)) {
+			const { used, leftOut } = this.namesIn(folder);
+			const name = folder.slice(root.length + 1);
+			const refuse = (problem: CompendiumProblem): void => {
+				problems.push(problem);
+				// The game's own list has them where it opens.
+				problems.push(...leftOutProblems(leftOut, folder, root));
+			};
+			const file = used.find((one) => isSystemFile(insideOf(folder, one)));
 			if (file === undefined) {
-				problems.push({
+				refuse({
 					file: name,
-					said: `It has no ${SYSTEM_FILE}, so it is not a compendium. Add one, or move the folder out.`,
+					said: 'It has no system.sheetbook or system.json, so it is not a compendium. If you renamed that file, change its name back. If not, add one, or move the folder out.',
 				});
 				continue;
 			}
+			const shown = insideOf(root, file);
 			const read = await this.parsed<DeclarationRead>(
 				file,
 				this.declarations,
@@ -245,24 +348,36 @@ export class Compendiums {
 				(said, text) => ({ ok: false, text, problem: { file: shown, said } }),
 			);
 			if (!read.ok) {
-				problems.push(read.problem);
+				refuse(read.problem);
 				unread.push({ file: shown, text: read.text });
 				continue;
 			}
 			const { id } = read.system;
 			const first = systems.find((other) => tieKey(other.id) === tieKey(id));
 			if (first !== undefined) {
+				const used = first.folder.slice(root.length + 1);
+				const problem = {
+					file: shown,
+					said: `Its id "${id}" is already used by the game in the folder ${used}, so the folder ${name} is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.`,
+				};
+				problems.push(problem);
+				sameGames.push({ used: first.folder, isCopy: addedTo(name, used) === 'number', problem });
+				continue;
+			}
+			const broken = unread.find((one) => addedTo(name, one.file.slice(0, one.file.lastIndexOf('/'))) === 'number' && mayHold(one.text, id));
+			if (broken !== undefined) {
 				problems.push({
 					file: shown,
-					said: `Its id "${id}" is already used by ${first.name}, so it is left out. Give it an id of its own.`,
+					said: `It may be a copy of ${broken.file}, which cannot be read, so the folder ${name} is left out. Fix that file, or delete its folder to use this one.`,
 				});
 				continue;
 			}
-			systems.push({ folder, id, name: read.system.name, read });
+			systems.push({ folder, id, name: read.system.name, read, used: used.filter((one) => one !== file), leftOut });
 		}
 		return {
 			systems: systems.sort((left, right) => left.name.localeCompare(right.name)),
 			problems,
+			sameGames,
 			unread,
 		};
 	}
@@ -272,18 +387,20 @@ export class Compendiums {
 		const { systems } = await this.declared();
 		const found = systems.find((one) => tieKey(one.id) === tieKey(id));
 		if (found === undefined) return null;
-		const { folder, read } = found;
+		const { folder, read, used: files, leftOut } = found;
 		if (this.held?.folder === folder && this.held.stamp === stamp) return this.held;
 		if (this.held?.folder !== folder) this.books = new Map();
 
-		const own = `${folder}/${SYSTEM_FILE}`;
-		const files = this.files(folder).filter((file) => file.path !== own);
 		const books: BookFile[] = [];
+		const known = new Map<string, { mtime: number; size: number }>();
 		// From before they are read, so one that changes meanwhile is heard.
 		this.kindsMoved = false;
 		let since = Date.now();
 		for (const file of files) {
-			const inside = file.path.slice(folder.length + 1);
+			const inside = insideOf(folder, file);
+			// As it stood before it is read, so one that changes meanwhile is not taken for what was read.
+			const { mtime, size } = file.stat;
+			known.set(nameKey(inside), { mtime, size });
 			books.push(
 				await this.parsed<BookFile>(
 					file,
@@ -296,8 +413,12 @@ export class Compendiums {
 			await new Promise((resolve) => window.setTimeout(resolve, 0));
 			since = Date.now();
 		}
-		const system = assembleSystem(read.system, books, read.problems);
-		this.held = { folder, stamp, system };
+		const system = assembleSystem(read.system, books, [
+			...read.problems,
+			...leftOutProblems(leftOut, folder),
+		]);
+		this.held = { folder, stamp, system, files: known };
+		this.copies.set(folder, system.copies);
 		return this.held;
 	}
 }

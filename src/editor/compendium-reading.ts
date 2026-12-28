@@ -9,7 +9,7 @@
  * in is left alone.
  *
  * **Only what something on screen asked for is read.** The Layout panel wants
- * each folder's `system.json`, and a form or a layout naming a system wants that
+ * each folder's own game file, and a form or a layout naming a system wants that
  * system. A region whose element is gone asks for nothing.
  */
 

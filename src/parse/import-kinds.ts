@@ -2,8 +2,8 @@
  * The kind and the fields an import has to declare, and where
  * (`docs/features/compendium-import.md`, **O5**, **Data and file model**).
  *
- * In `system.json` where the game is the user's, and in the imported book where it
- * is not. **What is missing is what `system.json` itself lacks**, even where another
+ * In the game's own file where the game is the user's, and in the imported book where it
+ * is not. **What is missing is what the game's own file itself lacks**, even where another
  * book declares it, so deleting one import never empties another. A field another
  * book has is declared again just as it is there, which the reader takes for the
  * same field. Nothing that is there is changed.
@@ -29,7 +29,7 @@ export interface Declaration {
 const written = ({ id, name, type, filter }: KindField): JsonObject => ({ id, name, type, ...(filter ? { filter } : {}) });
 
 /**
- * What `system.json` lacks of the fields an import fills, or null where it lacks
+ * What the game's own file lacks of the fields an import fills, or null where it lacks
  * nothing. `system` is null for a game that is only now made.
  */
 export function missingIn(system: Pick<CompendiumSystem, 'declared'> | null, kind: Pick<CompendiumKind, 'id' | 'name'>, fields: readonly KindField[]): Declaration | null {

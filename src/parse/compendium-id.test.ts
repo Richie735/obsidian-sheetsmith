@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isCompendiumId } from './compendium';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from '../test/compendium-example';
-import { freeId, idFromName, mayHold, takenIds, unreadInTheWay } from './compendium-id';
+import { freeId, idFromName, takenIds, unreadInTheWay } from './compendium-id';
 
 describe('an id from a name', () => {
 	it.each([
@@ -32,30 +32,9 @@ describe('an id nothing has', () => {
 	});
 });
 
-describe('an id in a file that cannot be read', () => {
-	it.each([
-		['"id": "salt-oath", }', true],
-		['"id": " Salt-Oath "', true],
-		// One of its quotes missing, which may be the mistake.
-		['"id": "salt-oath, "kind"', true],
-		['"id": salt-oath", "kind"', true],
-		['salt-oath"', true],
-		// All of them another, or none.
-		['\u201cid\u201d: \u201csalt-oath\u201d', true],
-		["'id': 'salt-oath'", true],
-		['id: salt-oath', true],
-		['salt-oath', true],
-		['"text": "the salt-oath is old"', true],
-		['"id": "salt-oaths", "x": "salt-oath"', true],
-		['"id": "salt-oath-2"', false],
-		['\u201cid\u201d: \u201csalt-oath-2\u201d', false],
-		['"id": "old-salt-oath"', false],
-		['"id": "salt-oaths"', false],
-		['"id": "salt-oath\u{1D4B6}"', false],
-		['', false],
-	])('%s', (text, may) => {
-		expect(mayHold(text, 'salt-oath')).toBe(may);
-		expect(freeId('salt-oath', [], [{ file: 'a.json', text }])).toBe(may ? 'salt-oath-2' : 'salt-oath');
+describe('an id nothing has, beside a file that cannot be read', () => {
+	it.each([['"id": "salt-oath", }', 'salt-oath-2'], ['"id": "salt-oath-2"', 'salt-oath']])('that says %s', (text, id) => {
+		expect(freeId('salt-oath', [], [{ file: 'a.json', text }])).toBe(id);
 	});
 });
 

@@ -8,6 +8,7 @@
  */
 
 import { CompendiumSystem, kindIn, placesOf } from '../parse/compendium';
+import { sameName } from '../parse/compendium-file';
 import { entriesHolding, entriesOfKind, entriesUnfit, HeldField } from '../parse/compendium-typed-kind';
 import { series } from '../parse/spelled';
 import { KindField, KindFieldType } from '../types';
@@ -27,7 +28,7 @@ const one = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${
 /** The files besides `file` that declare a field of a kind, or the kind where no field is named. */
 function othersWith(system: CompendiumSystem, kind: string, file: string, field?: string): readonly string[] {
 	return placesOf(system, kind)
-		.filter((place) => place.file !== file && (field === undefined || place.fields.some(({ id }) => id === field)))
+		.filter((place) => !sameName(place.file, file) && (field === undefined || place.fields.some(({ id }) => id === field)))
 		.map((place) => place.file);
 }
 

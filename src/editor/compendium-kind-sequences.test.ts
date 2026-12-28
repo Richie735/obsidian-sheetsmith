@@ -21,10 +21,10 @@
 import { env } from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CompendiumDrafts, deviceStorage, isSaved } from '../compendium-drafts';
-import { SYSTEM_FILE } from '../parse/compendium';
 import { chances } from '../test/chances';
 import { EditorTab, openEditorTab } from '../test/compendium-editor-tab';
-import { EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
+import { EMBERFALL_FILES, EMBERFALL_SYSTEM, GAME_FILE, MY_TABLE } from '../test/compendium-example';
+import { isCompendiumFile } from '../parse/compendium-file';
 import { settled } from '../test/emberfall-vault';
 import { pressNoticeLink } from '../test/notice';
 import { Notice, TFile, WorkspaceLeaf } from '../test/obsidian-stub';
@@ -101,7 +101,7 @@ class Table {
 
 	private marked(path: string): boolean {
 		const { own, app } = { own: this.tab.plugin.ownBooks, app: this.tab.app };
-		if (path === SYSTEM_FILE) return own.hasGame('emberfall');
+		if (path === GAME_FILE) return own.hasGame('emberfall');
 		const text = app.vault.rawContent(`Sheetsmith compendiums/Emberfall/${path}`);
 		return own.has('emberfall', OWNED[path] ?? (text === undefined || text === null ? 'homebrew' : (JSON.parse(text) as { book: { id: string } }).book.id));
 	}
@@ -119,7 +119,7 @@ class Table {
 		const { vault } = this.tab.app;
 		return vault
 			.getFiles()
-			.filter(({ path }) => path.startsWith('Sheetsmith compendiums/') && path.endsWith('.json'))
+			.filter(({ path }) => path.startsWith('Sheetsmith compendiums/') && isCompendiumFile(path))
 			.map(({ path }) => ({ path, text: vault.rawContent(path) ?? '' }));
 	}
 
@@ -172,16 +172,16 @@ class Table {
 
 	private async changeOutside(): Promise<void> {
 		const { app } = this.tab;
-		const path = this.one([SYSTEM_FILE, ...BOOKS]);
+		const path = this.one([GAME_FILE, ...BOOKS]);
 		const whole = JSON.parse(await this.tab.text(path)) as { system?: { name: string }; kinds?: Kind[] };
 		const said = [...this.live].filter((value) => JSON.stringify(whole).includes(value));
 		// Over nothing that was typed, or it would be gone for a good reason.
 		const free = (whole.kinds ?? []).filter((kind) => !said.some((value) => JSON.stringify(kind).includes(value)));
 		const at = this.chance();
-		if (path === SYSTEM_FILE && at < 0.2 && whole.system !== undefined && !said.includes(whole.system.name)) whole.system.name = `Outside ${++this.count}`;
+		if (path === GAME_FILE && at < 0.2 && whole.system !== undefined && !said.includes(whole.system.name)) whole.system.name = `Outside ${++this.count}`;
 		else if (free.length > 0) {
 			const kind = this.one(free);
-			if (at < 0.4 && path !== SYSTEM_FILE) whole.kinds = whole.kinds?.filter((one) => one !== kind);
+			if (at < 0.4 && path !== GAME_FILE) whole.kinds = whole.kinds?.filter((one) => one !== kind);
 			else if (at < 0.7 && kind.fields?.[0] !== undefined) kind.fields = [{ ...kind.fields[0], name: `Outside ${++this.count}` }, ...kind.fields.slice(1)];
 			else kind.fields = [...(kind.fields ?? []), { id: `outside-${++this.count}`, name: `Outside ${this.count}`, type: 'text' } as { id: string; name: string }];
 		} else return;
@@ -370,7 +370,7 @@ class Table {
 		await this.check();
 		if (this.drafts.every('emberfall').some(({ tag }) => this.drafts.isWriting(tag))) throw new Error('something is said to be written for ever');
 		// The game reads as it did, whatever was done to it.
-		const { system } = JSON.parse(await this.tab.text(SYSTEM_FILE)) as typeof EMBERFALL_SYSTEM;
+		const { system } = JSON.parse(await this.tab.text(GAME_FILE)) as typeof EMBERFALL_SYSTEM;
 		if (system.id !== 'emberfall') throw new Error('the game has another id');
 		await this.closeOther();
 		await (this.tab.view.leaf as unknown as WorkspaceLeaf).detach();

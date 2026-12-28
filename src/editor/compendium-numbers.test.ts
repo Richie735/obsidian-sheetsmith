@@ -11,15 +11,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DELETED_KEY } from '../compendium-drafts';
+import { asSheetbook } from '../parse/compendium-file';
 import { spelled } from '../parse/json-spelling';
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM } from '../test/compendium-example';
 import { EditorTab, openEditorTab, restarted, undo } from '../test/compendium-editor-tab';
+import { EMBERFALL_PATH } from '../test/emberfall-vault';
 import { Notice } from '../test/obsidian-stub';
 
 type Loose = Record<string, unknown>;
 
 const MINE = 'homebrew/my-table.json';
-const NEW_BOOK = 'homebrew/homebrew.json';
+const NEW_BOOK = 'homebrew/homebrew.sheetbook';
 /** None of them is what its value prints. */
 const NUMBERS = ['2.50', '1.0', '1e3', '12345678901234567891'];
 
@@ -34,7 +36,10 @@ const mine = (entries: string): string => bookOf('my-table', 'My table', entries
 /** A list of a file, each number in it as its own characters. */
 const listIn = (text: string, key: 'entries' | 'kinds'): Loose[] => (spelled(text) as Record<string, Loose[]>)[key] ?? [];
 const read = (text: string): Loose => spelled(text) as Loose;
-const lastIn = async (tab: EditorTab, path = MINE, key: 'entries' | 'kinds' = 'entries'): Promise<Loose | undefined> => listIn(await tab.text(path), key).at(-1);
+/** A file's text, under the new ending where it was made again. */
+const textOf = (tab: EditorTab, path: string): Promise<string> =>
+	tab.text(tab.app.vault.getFileByPath(`${EMBERFALL_PATH}/${path}`) === null ? asSheetbook(path) : path);
+const lastIn = async (tab: EditorTab, path = MINE, key: 'entries' | 'kinds' = 'entries'): Promise<Loose | undefined> => listIn(await textOf(tab, path), key).at(-1);
 
 const openMine = (n: string): Promise<EditorTab> => openEditorTab({ files: { ...EMBERFALL_FILES, [MINE]: mine(gauge(n)) } });
 const change = (tab: EditorTab, path: string, text: string): Promise<void> => tab.app.vault.modify(tab.file(path), text);
@@ -360,7 +365,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 			const tab = await restarted(first);
 			await tab.press('Emberfall: kinds and books');
 			await tab.press('Put back Vessel');
-			expect(listIn(await tab.text(MINE), 'kinds').find(({ id }) => id === 'vessel')).toEqual(read(KIND));
+			expect(listIn(await textOf(tab, MINE), 'kinds').find(({ id }) => id === 'vessel')).toEqual(read(KIND));
 		});
 
 		it('that is saved again, one field taken out and one changed', async () => {
@@ -417,7 +422,7 @@ describe('a number too large to be one', () => {
 		await tab.open({ entry: 'my-table/gauge' });
 		expect(tab.has('Save my changes')).toBe(false);
 		await tab.press('Save');
-		expect(await tab.text(MINE)).toBe(mine(gauge('1e999').replace('armor += 2', 'armor += 9')));
+		expect(await textOf(tab, MINE)).toBe(mine(gauge('1e999').replace('armor += 2', 'armor += 9')));
 	});
 });
 
@@ -476,7 +481,7 @@ describe('what was stored on the device before the characters were', () => {
 		);
 		await tab.press('OldNew spell in My table');
 		await tab.press('Save');
-		expect((JSON.parse(await tab.text(MINE)) as { entries: unknown[] }).entries).toEqual([{ ...base, name: 'Old' }]);
+		expect((JSON.parse(await textOf(tab, MINE)) as { entries: unknown[] }).entries).toEqual([{ ...base, name: 'Old' }]);
 		expect(tab.app.loadLocalStorage('sheetsmith-compendium-draft-0')).toBeNull();
 	});
 

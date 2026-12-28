@@ -78,21 +78,21 @@ export interface OpenedBook extends OpenedFile {
 	entries: readonly unknown[];
 }
 
-/** A file whose kinds may be changed: a book's, or `system.json`. */
+/** A file whose kinds may be changed: a book's, or the game's own. */
 export interface OpenedKinds extends OpenedFile {
-	/** The book's id, as written, or null for `system.json`. */
+	/** The book's id, as written, or null for the game's own. */
 	book: string | null;
 	/** None where a book has no such list yet. */
 	kinds: readonly unknown[];
 }
 
-/** A `system.json`, whose name may be changed as well. */
+/** A game's own file, whose name may be changed as well. */
 export interface OpenedSystem extends OpenedKinds {
 	book: null;
 	system: JsonObject;
 }
 
-/** The id of the game a file is of, as written, or null where it is no `system.json`. */
+/** The id of the game a file is of, as written, or null where it is no game's own. */
 export function gameOf({ root }: OpenedFile): string | null {
 	return namedIn(root, 'system');
 }
@@ -153,7 +153,7 @@ export function openBookKinds(whole: string, file: string): OpenedKinds | Refusa
 	return { ...open, kinds: (kinds ?? []) as unknown[] };
 }
 
-/** Read a `system.json` for a change to the game's name or to a kind. */
+/** Read a game's own file for a change to the game's name or to a kind. */
 export function openSystem(whole: string, file: string): OpenedSystem | Refusal {
 	const open = openJson(whole, file);
 	if (!open.ok) return open;
@@ -387,7 +387,7 @@ export function newBookOfKind(book: BookName, kind: JsonObject, spelled?: Spelli
 	return newJson({ book: bookName(book), kinds: [kind], entries: [] }, { kinds: { 0: spelled } });
 }
 
-/** A new game's `system.json`, with no kinds unless told. */
+/** A new game's own file, with no kinds unless told. */
 export function newSystemText(system: { id: string; name: string }, kinds: readonly JsonObject[] = []): string {
 	return newJson({ system: { id: system.id, name: system.name }, kinds });
 }

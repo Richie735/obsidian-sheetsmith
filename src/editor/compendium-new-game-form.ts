@@ -2,12 +2,12 @@
  * A new game: its name, and the folder it is made in
  * (`docs/features/compendium-entry-editor.md`, **The editor**).
  *
- * The folder and its `system.json` are made together at Save, and nothing is made
+ * The folder and the game's own file are made together at Save, and nothing is made
  * before it. A folder of that name that holds no game is taken for this one's.
  */
 
 import type { GameDraft } from '../compendium-drafts';
-import { SYSTEM_FILE } from '../parse/compendium';
+import { SYSTEM_FILE } from '../parse/compendium-file';
 import { messagesOf, paintHead, pressSave } from './compendium-form-answers';
 import { FormField } from './compendium-form-field';
 import { FormFrame } from './compendium-form-frame';

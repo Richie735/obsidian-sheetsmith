@@ -28,7 +28,7 @@ import { SEVERAL, SPELLS, SPELLS_EDITION, SPELLS_NEXT, textOf, TREE } from '../s
  */
 const SHOWS = {
 	'import-start': 'Choose a JSON file on this device.',
-	'import-new': 'fields go into system.json.',
+	'import-new': 'fields go into system.sheetbook.',
 	'import-lists': '3 lists. Nothing is written yet.',
 	'import-refused': 'emberfall-tree.json is not a list of entries',
 	'import-update': '1 new, 1 changed, 7 not in this file.',
@@ -128,7 +128,7 @@ async function stage(tab: EditorTab, state: CompendiumImportState): Promise<void
 		case 'import-ask':
 		case 'import-update': {
 			await importSpells(tab);
-			const file = tab.file('imported/emberfall-spells.json');
+			const file = tab.file('imported/emberfall-spells.sheetbook');
 			await tab.app.vault.modify(file, (await tab.app.vault.read(file)).replace('"name": "Kindle"', '"name": "Kindle, at my table"'));
 			await update(tab, SPELLS_NEXT.slice(0, 1).concat(SPELLS_NEXT.slice(7)), 'emberfall-spells-2.json');
 			if (state === 'import-ask') await tab.press('Update');

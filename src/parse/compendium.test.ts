@@ -581,3 +581,249 @@ it('reads a file with one text of millions of characters, and its numbers as the
 	expect(read.entries).toEqual([{ id: 'e', text: 'a\\"9.0 '.repeat(1_200_000), n: 2.5 }]);
 	expect(spellingAt(spellingAt(read.spelled, 0), 'n')).toBe('2.50');
 });
+
+describe('a file that is a copy of another', () => {
+	const ids = (count: number, from = 0): Record<string, unknown>[] => Array.from({ length: count }, (_, at) => ({ id: `e${at + from}` }));
+	const looks = (copy: string, of: string): string =>
+		`${copy}: It looks like a copy of ${of}, so it is not used or changed. Keep it as a backup, or delete it. To use it instead, delete the other file.`;
+	const numbered = (copy: string, of: string, which = 'it'): string => `${looks(copy, of)} If it is another part of the book, give ${which} a name without the number at the end.`;
+	const used = ({ files }: CompendiumSystem): string[] => files.map(({ file }) => file);
+
+	it('is left out whole, with one line for a book of 300 entries', () => {
+		const system = only({ 'big.sheetbook': book('big', ids(300)), 'big 1.sheetbook': book('big', ids(300).map((one) => ({ ...one, name: 'Edited' }))) });
+		expect(said(system)).toEqual([numbered('big 1.sheetbook', 'big.sheetbook')]);
+		expect([system.entries.length, system.copies, used(system)]).toEqual([300, ['big 1.sheetbook'], ['big.sheetbook']]);
+		expect(entryFor(system, 'big/e0')?.name).toBe('Name e0');
+	});
+
+	it.each([
+		['json', 'json'],
+		['json', 'sheetbook'],
+		['sheetbook', 'json'],
+	])('is told whichever endings the two have: .%s and .%s', (one, other) => {
+		const system = only({ [`homebrew/mine 1.${other}`]: book('mine', ids(4)), [`homebrew/mine.${one}`]: book('mine', ids(4)) });
+		expect(said(system)).toEqual([numbered(`homebrew/mine 1.${other}`, `homebrew/mine.${one}`)]);
+	});
+
+	it('is each of several, by the file that is used', () => {
+		const files = ['mine 1.json', 'mine 1 1.json', 'mine 10.json', 'MINE 2.json'];
+		const system = only({ 'homebrew/mine.json': book('mine', ids(2)), ...Object.fromEntries([...files.map((name) => `homebrew/${name}`), 'homebrew 1/mine.json'].map((path) => [path, book('mine', ids(2))])) });
+		expect(used(system)).toEqual(['homebrew/mine.json']);
+		expect(said(system)).toHaveLength(5);
+		for (const line of said(system)) expect(line).toContain('It looks like a copy of homebrew/mine.json, so');
+	});
+
+	it('says nothing of its own faults', () => {
+		const odd = { kind: 'nothing', name: '' };
+		const system = only({ 'mine.json': book('mine', ids(2)), 'mine 1.json': book('mine', [...ids(2), odd]) });
+		expect(said(system)).toEqual([numbered('mine 1.json', 'mine.json')]);
+	});
+
+	// Each condition just missed, and every one of these files stays its book's.
+	it.each<[string, Record<string, unknown>, number]>([
+		['another book', { 'mine 1.json': book('yours', ids(4)) }, 8],
+		['a folder more', { 'backup/mine 1.json': book('mine', ids(1, 9)) }, 5],
+		['a name of its own', { 'spells.json': book('mine', ids(1, 9)) }, 5],
+		['two of two, under a name of its own', { 'backup.json': book('mine', ids(2)) }, 4],
+		['a digit and no space', { 'mine1.json': book('mine', ids(1, 9)) }, 5],
+		['two of two, with words added', { 'mine-more.json': book('mine', ids(2)) }, 4],
+		['three of seven, with words added', { 'mine-more.json': book('mine', [...ids(3), ...ids(4, 9)]) }, 8],
+		['no entries, with words added', { 'mine-kinds.json': book('mine', []) }, 4],
+	])('is not one with %s', (_, files, entries) => {
+		const system = only({ 'mine.json': book('mine', ids(4)), ...files });
+		expect(system.copies).toEqual([]);
+		expect(used(system)).toHaveLength(2);
+		expect(system.entries).toHaveLength(entries);
+	});
+
+	it('is one with the same just met', () => {
+		for (const file of [
+			{ 'mine 1.json': book('mine', [{ id: 'e0' }, { id: 'x' }, { id: 'y' }]) },
+			{ 'mine 1.json': book('mine', ids(9, 20)) },
+			{ 'mine-more.json': book('mine', [...ids(3), ...ids(3, 9)]) },
+			{ 'backup.json': book('mine', [...ids(3), ...ids(3, 9)]) },
+			{ 'mine 1.json': book('mine', []) },
+		]) {
+			const system = only({ 'mine.json': book('mine', ids(4)), ...file });
+			expect([system.copies, system.entries.length]).toEqual([Object.keys(file), 4]);
+		}
+	});
+
+	it('is none of a book split over files that are named alike', () => {
+		const parts = ['core.json', 'spells.json', 'spells-2.json', 'spells3.sheetbook', 'spells-high.json', 'spells 2/high.json', 'core-more.json'];
+		const system = only(Object.fromEntries(parts.map((path, at) => [path, book('core', ids(20, at * 20))])));
+		expect([system.copies, system.problems, system.entries.length]).toEqual([[], [], 140]);
+		expect(new Set(used(system))).toEqual(new Set(parts));
+	});
+
+	it('is a part of the book too where its name has the number, and its line says how it is read', () => {
+		const field = (id: string): Record<string, unknown> => ({ id: 'ship', name: 'Ship', fields: [{ id, name: id, type: 'text' }] });
+		const kinds = (id: string): Record<string, unknown> => ({ ...book('mine', []), kinds: [field(id)] });
+		const system = only({ 'mine.json': kinds('hull'), 'mine 2.json': kinds('sail') });
+		expect(said(system)).toEqual([numbered('mine 2.json', 'mine.json')]);
+		const fields = ({ kinds: all }: CompendiumSystem): string[] | undefined => all.find(({ id }) => id === 'ship')?.fields.map(({ id }) => id);
+		expect(fields(system)).toEqual(['hull']);
+		expect(fields(only({ 'mine.json': kinds('hull'), 'mine-2.json': kinds('sail') }))).toEqual(['hull', 'sail']);
+	});
+
+	it('says that its folder has the number, where that is what does', () => {
+		const system = only({ 'homebrew/mine.json': book('mine', ids(2)), 'homebrew 1/mine.json': book('mine', ids(2)) });
+		expect(said(system)).toEqual([numbered('homebrew 1/mine.json', 'homebrew/mine.json', 'its folder')]);
+	});
+
+	it('is told by its name however little of the original is left', () => {
+		for (const left of [3, 1, 0]) {
+			const system = only({ 'mine.json': book('mine', ids(left)), 'mine 1.json': book('mine', ids(4)) });
+			expect([system.copies, system.entries.length]).toEqual([['mine 1.json'], left]);
+		}
+	});
+
+	it('says nothing of a number where what it holds tells it', () => {
+		expect(said(only({ 'mine.json': book('mine', ids(4)), 'backup.json': book('mine', ids(4)) }))).toEqual([looks('backup.json', 'mine.json')]);
+	});
+
+	it('comes after the file named for the book where it is too small to tell', () => {
+		const edited = [{ id: 'e0', name: 'Edited' }];
+		const system = only({ 'backup.json': book('mine', edited), 'homebrew/mine.json': book('mine', ids(1)) });
+		expect([system.copies, used(system)]).toEqual([[], ['homebrew/mine.json', 'backup.json']]);
+		expect(entryFor(system, 'mine/e0')?.name).toBe('Name e0');
+		expect(system.places.get('mine/e0')?.file).toBe('homebrew/mine.json');
+	});
+
+	describe('of an original that was renamed', () => {
+		const edited = (count: number, from = 0): Record<string, unknown>[] => ids(count, from).map((one) => ({ ...one, name: 'Edited' }));
+
+		it('comes after it, and is left out whole by what it holds', () => {
+			for (const copy of ['homebrew/mine 1.sheetbook', 'homebrew/Mine 12.json', 'homebrew/mine 1 1.json', 'homebrew/mine 1-old.json', 'a/mine 1.json']) {
+				// One of six was deleted since, and one added.
+				const system = only({ 'homebrew/table.sheetbook': book('mine', [...edited(5, 1), { id: 'new' }]), [copy]: book('mine', ids(6)) });
+				expect(said(system)).toEqual([looks(copy, 'homebrew/table.sheetbook')]);
+				expect([system.entries.length, entryFor(system, 'mine/e1')?.name, entryFor(system, 'mine/e0')]).toEqual([6, 'Edited', null]);
+			}
+		});
+
+		it('is read after it where too little is left to tell', () => {
+			for (const [left, mine] of [[ids(2), ids(6)], [ids(2), ids(2)]] as const) {
+				const system = only({ 'table.json': book('mine', left.map((one) => ({ ...one, name: 'Edited' }))), 'mine 1.json': book('mine', mine) });
+				expect([system.copies, used(system)]).toEqual([[], ['table.json', 'mine 1.json']]);
+				expect([entryFor(system, 'mine/e0')?.name, system.entries.length]).toEqual(['Edited', mine.length]);
+			}
+		});
+
+		it('is read after it where the book is of kinds alone', () => {
+			const kinds = (name: string): Record<string, unknown> => ({ ...book('mine', []), kinds: [{ id: 'ship', name, fields: [] }] });
+			const system = only({ 'table.json': kinds('Vessel'), 'mine 1.json': kinds('Ship') });
+			expect([used(system), system.kinds.find(({ id }) => id === 'ship')?.name]).toEqual([['table.json', 'mine 1.json'], 'Vessel']);
+		});
+
+		it('is a part of a split book where they share no id', () => {
+			const system = only({ 'spells.json': book('mine', ids(5)), 'mine 2.json': book('mine', ids(5, 5)), 'mine 3 items.json': book('mine', ids(5, 10)) });
+			expect([system.copies, system.problems, system.entries.length]).toEqual([[], [], 15]);
+		});
+
+		it('is each of several, and one of them is the book once the original is gone', () => {
+			const copies = { 'mine 1.json': book('mine', ids(4)), 'mine 2.json': book('mine', edited(4)), 'mine 1 1.json': book('mine', ids(4)) };
+			expect(only({ 'table.json': book('mine', ids(4)), ...copies }).copies).toEqual(['mine 1.json', 'mine 1 1.json', 'mine 2.json']);
+			const alone = only(copies);
+			expect([used(alone)[0], alone.entries.length, entryFor(alone, 'mine/e0')?.name]).toEqual(['mine 1.json', 4, 'Name e0']);
+		});
+
+		it('stays the book where a copy of it has its name with something added', () => {
+			const system = only({ 'mine 1.json': book('mine', edited(4)), 'mine 1-old.json': book('mine', ids(4)) });
+			expect([system.copies, entryFor(system, 'mine/e0')?.name]).toEqual([['mine 1-old.json'], 'Edited']);
+		});
+	});
+
+	it('is not a part that entries were moved into, though an old copy has them all', () => {
+		const system = only({ 'homebrew/mine.json': book('mine', ids(1)), 'homebrew 1/mine.json': book('mine', ids(6)), 'spells.json': book('mine', ids(5, 1)) });
+		expect([system.copies, system.entries.length]).toEqual([['homebrew 1/mine.json'], 6]);
+	});
+
+	it('is left out too where the other cannot be read and says its book, and is the book once that is gone', () => {
+		const whole = JSON.stringify(book('mine', ids(4)));
+		const copy = { 'mine 1.sheetbook': whole };
+		const system = only({ 'mine.sheetbook': whole.slice(0, -1), ...copy });
+		expect([system.entries, system.copies]).toEqual([[], ['mine 1.sheetbook']]);
+		expect(said(system).at(-1)).toBe('mine 1.sheetbook: It may be a copy of mine.sheetbook, which cannot be read, so it is not used or changed. Fix that file, or delete it to use this one.');
+		expect(only(copy).entries).toHaveLength(4);
+		// It is another book's: then what can be read is used.
+		expect(only({ 'mine.sheetbook': whole.slice(0, -1).replace('"id":"mine"', '"id":"yours"'), ...copy }).entries).toHaveLength(4);
+		// The same by what it holds, where the name does not say it, and not where it holds something else.
+		for (const [broken, name] of [['mine', 'mine-more'], ['mine', 'backup'], ['table', 'mine 1'], ['table', 'mine 1-old']]) {
+			const other = { [`${broken}.sheetbook`]: whole.slice(0, -1) };
+			expect(only({ ...other, [`${name}.sheetbook`]: whole }).copies).toEqual([`${name}.sheetbook`]);
+			expect(only({ ...other, [`${name}.sheetbook`]: book('mine', ids(6, 2)) }).entries).toHaveLength(6);
+		}
+		expect(only({ 'table.sheetbook': whole.slice(0, -1).replace('"id":"mine"', '"id":"yours"'), ...copy }).entries).toHaveLength(4);
+	});
+});
+
+describe('a part of a book whose other part cannot be read', () => {
+	const named = (names: readonly string[]): Record<string, unknown>[] => names.map((id) => ({ id }));
+	const broken = (value: unknown): string => JSON.stringify(value).slice(0, -1);
+
+	it('is read where its ids are values, kinds or fields there, and no entries', () => {
+		const spells = {
+			...book('my-table', [{ id: 'fire-bolt', kind: 'spell', fields: { classes: ['Wizard', 'Cleric', 'Bard'] } }]),
+			kinds: [{ id: 'spell', name: 'Spell', fields: [{ id: 'range', name: 'Range' }, { id: 'level', name: 'Level' }] }],
+		};
+		for (const ids of [['wizard', 'cleric', 'bard'], ['spell', 'range', 'level'], ['my-table', 'spell', 'fire-bolt']]) {
+			const system = only({ 'my-table.sheetbook': broken(spells), 'classes.sheetbook': book('my-table', named(ids)) });
+			expect([system.copies, system.entries.length]).toEqual([[], 3]);
+		}
+	});
+
+	it('is left out where it is that one over again', () => {
+		const spells = book('my-table', named(['wizard', 'cleric', 'bard']).map((one) => ({ ...one, fields: { classes: ['Druid'] } })));
+		expect(only({ 'my-table.sheetbook': broken(spells), 'backup.sheetbook': spells }).copies).toEqual(['backup.sheetbook']);
+		expect(only({ 'table.sheetbook': broken(spells), 'my-table 1.sheetbook': spells }).copies).toEqual(['my-table 1.sheetbook']);
+		// The two shapes of a slip that hid its entries.
+		const kinds = '"kinds":[{"id":"spell","name":"Spell","fields":[]}]';
+		const stray = JSON.stringify(spells).replace('"entries":[', `${kinds},"entries":"[`);
+		const empty = JSON.stringify(spells).replace(/"classes":\["Druid"\]/g, '"kinds":[]').slice(0, -1);
+		for (const text of [stray, empty]) expect(only({ 'table.sheetbook': text, 'my-table 1.sheetbook': spells }).copies, text).toEqual(['my-table 1.sheetbook']);
+		// The name says it here, and not what it holds.
+		expect(only({ 'my-table.sheetbook': broken(spells), 'my-table 1.sheetbook': book('my-table', named(['druid'])) }).copies).toEqual(['my-table 1.sheetbook']);
+	});
+});
+
+describe('many entries of one file that another has', () => {
+	const ids = (count: number, from = 0): Record<string, unknown>[] => Array.from({ length: count }, (_, at) => ({ id: `e${at + from}` }));
+	const lines = (more: Record<string, unknown>[]): string[] => said(only({ 'backup/mine.json': book('mine', ids(120)), 'homebrew/mine.json': book('mine', more) }));
+
+	it('are one line at three and half the file', () => {
+		expect(lines([...ids(118), ...ids(2, 200)])).toEqual([
+			'homebrew/mine.json: 118 of its 120 entries are already in backup/mine.json, which is used, so these are left out. ' +
+			"If one of the two is a copy, delete it or move it out of the game's folder. If not, give these entries ids of their own.",
+		]);
+		expect(lines([...ids(3), ...ids(3, 200)])).toHaveLength(1);
+	});
+
+	it('are named one by one below either', () => {
+		expect(lines(ids(2))).toHaveLength(2);
+		expect(lines([...ids(3), ...ids(4, 200)])).toHaveLength(3);
+		for (const line of lines(ids(2))) expect(line).toContain('is already used in backup/mine.json');
+	});
+
+	it('leave the file\'s other problems where they were', () => {
+		const all = lines([{ id: 'odd one' }, ...ids(4), { id: 'late', kind: 'nothing' }]);
+		expect(all).toHaveLength(3);
+		expect(all[1]).toContain('4 of its 6 entries');
+	});
+});
+
+describe('a copy of the game\'s own file', () => {
+	const SAID = 'It describes a game, and only system.json does that in this folder, so it is not used. If it is a copy, keep it as a backup, or delete it. If it is another game, put it in a folder of its own and name it system.sheetbook.';
+	it.each(['system 1.json', 'system 1.sheetbook', 'System 2.json', 'old/game.json'])('gets a line of its own as %s, and is in no id\'s way', (path) => {
+		const system = only({ [path]: EMBERFALL_SYSTEM });
+		expect(said(system)).toEqual([`${path}: ${SAID}`]);
+		expect(system.unread).toEqual([]);
+	});
+
+	it('is in no id\'s way where it is broken either', () => {
+		const system = only({ 'system 1.json': JSON.stringify(EMBERFALL_SYSTEM).slice(0, -1) });
+		expect(system.unread).toEqual([]);
+		expect(said(system)[0]).toContain('system 1.json');
+		expect(said(system)).toHaveLength(1);
+	});
+});

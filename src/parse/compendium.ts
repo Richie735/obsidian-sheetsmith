@@ -5,7 +5,7 @@
  *
  * **Two steps, because one is cached and the other is not.** `readBook` depends
  * on the file's text alone, so a file that did not change is never parsed twice;
- * `assembleSystem` puts together the kinds `system.json` and the books declare,
+ * `assembleSystem` puts together the kinds the game's own file and the books declare,
  * checks every entry against them and works out what replaces what, which any one file changing can alter.
  *
  * **A problem stays as small as it can**: a broken file loses that file, a
@@ -24,12 +24,15 @@
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */
 
+import { CopySide, inBookOrder, isMostly, isNumberedCopy, isRenamedCopy, isSystemCopy, MANY_SHARED, sameName, SYSTEM_FILE, withoutEnding } from './compendium-file';
+import { entryIdsIn, namesBook } from './compendium-unread';
 import { lineAt, syntaxErrorOffset } from './json-position';
 import { spellingOf } from './json-spelling';
 import { Spelling, spellingAt } from './json-splice';
 import { holdsSeparator, parseModifierPart } from './modifier-cell';
 import { openFenceAtEnd } from './open-fence';
 import { plainMath } from './safe-math';
+import { tieKey } from './tie-key';
 import {
 	CompendiumKind,
 	EntryModifier,
@@ -38,13 +41,14 @@ import {
 	KindFieldType,
 } from '../types';
 
-/** The one file name with a meaning: it declares the system its folder holds. */
-export const SYSTEM_FILE = 'system.json';
+export { tieKey };
 
 export const KIND_FIELD_TYPES = ['text', 'number', 'toggle', 'list', 'prose'] as const satisfies readonly KindFieldType[];
 
-/** What `system.json` declares, or, in a system read whole, that and what its books add. */
+/** What a game's own file declares, or, in a system read whole, that and what its books add. */
 export interface SystemDeclaration {
+	/** That file, by its path inside the system's folder, under whichever ending it has. */
+	file: string;
 	id: string;
 	name: string;
 	kinds: readonly CompendiumKind[];
@@ -58,7 +62,7 @@ export interface SystemDeclaration {
 export interface KindPlace {
 	/** The file, by its path inside the system's folder. */
 	file: string;
-	/** Its book's id, or null for `system.json`. */
+	/** Its book's id, or null for the game's own file. */
 	book: string | null;
 	id: string;
 	/** Nothing where this file gives it none. */
@@ -130,8 +134,10 @@ export interface EntryFile {
 /** One system, read whole. */
 export interface CompendiumSystem extends SystemDeclaration {
 	books: readonly CompendiumBook[];
-	/** Every file that names a book, by path. */
+	/** Every file that names a book and is used, in the order they are read (`inBookOrder`). */
 	files: readonly EntryFile[];
+	/** Every file left out as a copy of another. Never read as its book's, and never written. */
+	copies: readonly string[];
 	/** Every other one, whose entries come back once it is fixed. */
 	unread: readonly UnreadFile[];
 	/** Where each usable entry is written, by `tieKey`. */
@@ -173,15 +179,6 @@ export function parseTie(text: string): string | null {
 	return found === null ? null : `${found[1]}/${found[2]}`;
 }
 
-/**
- * What two spellings of one id or tie share. Case is folded because a line in a
- * note may be retyped by hand, and an accent composed or decomposed by a sync is
- * the same letter.
- */
-export function tieKey(text: string): string {
-	return text.normalize('NFC').toLowerCase();
-}
-
 /** Whether a fence key is the tie's, whatever its case and spacing. */
 export function isTieKey(key: string): boolean {
 	return key.trim().replace(/\s+/g, ' ').toLowerCase() === TIE_KEY.toLowerCase();
@@ -203,9 +200,14 @@ export function placesOf({ declared }: Pick<CompendiumSystem, 'declared'>, kind:
 	return declared.filter(({ id }) => tieKey(id) === tieKey(kind));
 }
 
-/** Every file of a book, by path. */
+/** Every file of a book, the one named for its id first and the others by path. */
 export function filesOf({ files }: Pick<CompendiumSystem, 'files'>, book: string): readonly EntryFile[] {
 	return files.filter((one) => tieKey(one.book) === tieKey(book));
+}
+
+/** The file that has the name of a path kept from before, as it is called now, or null where the game has none. */
+export function fileNow({ file, files, unread }: Pick<CompendiumSystem, 'file' | 'files' | 'unread'>, kept: string): string | null {
+	return [{ file }, ...files, ...unread].find((one) => sameName(one.file, kept))?.file ?? null;
 }
 
 /** A problem as one line: the file, the entry, then what is wrong and the fix. */
@@ -231,8 +233,8 @@ export function missingKind(system: Pick<SystemDeclaration, 'name'>, kind: strin
 }
 
 /** Why an entry cannot be saved: the kind it is of was taken out of the system. */
-export function kindGone(system: Pick<SystemDeclaration, 'name'>, kind: string): string {
-	return `${system.name} has no kind called "${kind}" any more. Put it back in ${SYSTEM_FILE} or in a book, then try again.`;
+export function kindGone(system: Pick<SystemDeclaration, 'name' | 'file'>, kind: string): string {
+	return `${system.name} has no kind called "${kind}" any more. Put it back in ${system.file} or in a book, then try again.`;
 }
 
 /**
@@ -312,12 +314,12 @@ function oneLine(name: string): { name: string; broken: boolean } {
 	return { name: joined, broken: joined !== trimmed };
 }
 
-/** A `system.json`, or the one reason its system is not listed. */
+/** A game's own file, or the one reason its system is not listed. */
 export type SystemRead =
 	| { ok: true; system: SystemDeclaration; problems: readonly CompendiumProblem[] }
 	| { ok: false; problem: CompendiumProblem };
 
-/** Read a `system.json`. A broken kind or field loses only itself. */
+/** Read a game's own file. A broken kind or field loses only itself. */
 export function readSystem(text: string, file: string): SystemRead {
 	const refuse = (said: string): SystemRead => ({ ok: false, problem: { file, said } });
 	const root = readObject(text);
@@ -336,10 +338,12 @@ export function readSystem(text: string, file: string): SystemRead {
 
 	const problems: CompendiumProblem[] = [];
 	// Named by its place in the system's folder, as a book is, and not by `file`, which may say the folder.
-	const declared = readKinds(rawKinds as unknown[], spellingAt(spellingOf(withoutMark(text)), 'kinds'), SYSTEM_FILE, null, (said) => void problems.push({ file, said }));
+	const own = file.slice(file.lastIndexOf('/') + 1);
+	const declared = readKinds(rawKinds as unknown[], spellingAt(spellingOf(withoutMark(text)), 'kinds'), own, null, (said) => void problems.push({ file, said }));
 	return {
 		ok: true,
 		system: {
+			file: own,
 			id,
 			name: oneLine(named?.text('name') ?? '').name || id,
 			kinds: mergeKinds(declared),
@@ -406,8 +410,8 @@ function readKinds(raw: readonly unknown[], spelled: Spelling | undefined, file:
 }
 
 /**
- * The game's kinds out of what every file declares, `system.json` first and then
- * books by path. A kind declared again adds its fields after the ones there are.
+ * The game's kinds out of what every file declares, its own file first and then
+ * books as they are read. A kind declared again adds its fields after the ones there are.
  * Of a field declared twice the first is used, which is said only where the two
  * disagree on what it holds.
  */
@@ -455,13 +459,20 @@ export type BookFile =
 			imported?: unknown;
 			problems: readonly CompendiumProblem[];
 	  }
-	| UnreadFile & { ok: false; problems: readonly CompendiumProblem[] };
+	| UnreadFile & {
+			ok: false;
+			/** It is about a game and no book: a copy of the game's own file, which is never read for one. */
+			game?: true;
+			problems: readonly CompendiumProblem[];
+	  };
 
 /** Read one entry file's text. `file` is its path inside the system's folder. */
 export function readBook(text: string, file: string): BookFile {
-	const refuse = (said: string): BookFile => ({ ok: false, file, text, problems: [{ file, said }] });
+	const refuse = (said: string): BookFile => ({ ok: false, file, text, ...(isSystemCopy(file) ? { game: true } : {}), problems: [{ file, said }] });
 	const root = readObject(text);
 	if (typeof root === 'string') return refuse(root);
+	// Which file is the game's is not known here, so what is wrong is said by `assembleSystem`.
+	if (root.get('book') === undefined && fieldsOf(root.get('system')) !== null) return { ok: false, file, text, game: true, problems: [] };
 	const book = fieldsOf(root.get('book'));
 	const id = book?.text('id') ?? '';
 	if (book === null || !isCompendiumId(id)) {
@@ -525,11 +536,6 @@ export function entryIndex(
 /** A name as a heading holds it: one line, and nothing around it. */
 export function nameOnOneLine(name: string): string {
 	return oneLine(name).name;
-}
-
-/** Files in the order every "first" in this module means: by path. */
-function byPath(left: { file: string }, right: { file: string }): number {
-	return left.file < right.file ? -1 : left.file > right.file ? 1 : 0;
 }
 
 /** What a value of each type has to be, as a problem says it. */
@@ -616,7 +622,7 @@ interface PlacedEntry {
 	report: (said: string) => void;
 }
 
-/** The books over every file, the first by path deciding where two disagree. */
+/** The books over every file, the first that is read deciding where two disagree. */
 function mergeBooks(
 	files: readonly (BookFile & { ok: true })[],
 	problems: CompendiumProblem[],
@@ -690,21 +696,118 @@ function mergeBooks(
 	return books;
 }
 
+/** The file that a copy is one of, and what tells it: its name, what it holds, or either of them where that file cannot be read. */
+interface CopiedFrom {
+	file: string;
+	by: 'number' | 'entries' | 'broken';
+}
+
+const sideOf = ({ file, book, entries }: BookFile & { ok: true }): CopySide => ({
+	file,
+	book: book.id,
+	ids: entries.flatMap((raw) => fieldsOf(raw)?.text('id') || []),
+	count: entries.length,
+});
+
 /**
- * One system out of its declaration and every entry file under its folder.
+ * Which of a game's files, in the order they are read, are copies of another of
+ * them. A copy of a copy is one of the file that is used. **Where that one cannot be
+ * read, its copy is left out all the same**: what was saved there would be gone from
+ * the game once the other was fixed. What such a file holds is told by the ids in its
+ * text.
  *
- * `declared` is what reading `system.json` reported, carried so the picker names
- * every fault in one list.
+ * What a file holds is compared with the files that are used and no others. Entries
+ * moved into a new part of a book are in an old copy of it still, and are used.
+ */
+function copiesAmong(files: readonly BookFile[]): ReadonlyMap<string, CopiedFrom> {
+	const copies = new Map<string, CopiedFrom>();
+	const before: CopySide[] = [];
+	/** The files that cannot be read and name a book, with their ids. Kept by book, since each asks for its whole text. */
+	const unread = new Map<string, readonly CopySide[]>();
+	const unreadOf = (book: string): readonly CopySide[] => {
+		const key = tieKey(book);
+		const its = unread.get(key) ?? files.flatMap((one): CopySide[] => {
+			if (one.ok || one.game === true || !namesBook(one, book)) return [];
+			const ids = [...entryIdsIn(one.text, book)];
+			return [{ file: one.file, book, ids, count: ids.length }];
+		});
+		unread.set(key, its);
+		return its;
+	};
+	for (const file of files) {
+		if (!file.ok) continue;
+		const side = sideOf(file);
+		const numbered = before.find((one) => isNumberedCopy(side, one))?.file;
+		const broken = unreadOf(side.book).find((one) => isNumberedCopy(side, one) || isRenamedCopy(side, one));
+		const renamed = before.find((one) => !copies.has(one.file) && isRenamedCopy(side, one))?.file;
+		if (numbered !== undefined) {
+			const from = copies.get(numbered);
+			copies.set(file.file, from?.by === 'broken' ? from : { file: from?.file ?? numbered, by: 'number' });
+		} else if (broken !== undefined) {
+			copies.set(file.file, { file: broken.file, by: 'broken' });
+		} else if (renamed !== undefined) {
+			copies.set(file.file, { file: renamed, by: 'entries' });
+		}
+		before.push(side);
+	}
+	return copies;
+}
+
+/** Why a copy is left out. One told by its name alone may be a part of the book, so it says how that is read. */
+function copySaid(copy: string, { file, by }: CopiedFrom): string {
+	if (by === 'broken') return `It may be a copy of ${file}, which cannot be read, so it is not used or changed. Fix that file, or delete it to use this one.`;
+	const said = `It looks like a copy of ${file}, so it is not used or changed. Keep it as a backup, or delete it. To use it instead, delete the other file.`;
+	if (by === 'entries') return said;
+	const which = / \d+$/.test(withoutEnding(copy)) ? 'it' : 'its folder';
+	return `${said} If it is another part of the book, give ${which} a name without the number at the end.`;
+}
+
+/** An entry left out because its id is taken, and the file that has it. */
+interface Repeated {
+	problem: CompendiumProblem;
+	id: string;
+	first: string;
+}
+
+/**
+ * One line in place of the many a file gives that holds another one over again.
+ * Anything less is a slip in one entry or two, and each of those is named.
+ */
+function gatherRepeated(problems: CompendiumProblem[], file: string, count: number, repeated: readonly Repeated[]): void {
+	for (const first of new Set(repeated.map((one) => one.first))) {
+		const its = repeated.filter((one) => one.first === first);
+		if (first === file || new Set(its.map(({ id }) => id)).size < MANY_SHARED || !isMostly(its.length, count)) continue;
+		const said = `${its.length} of its ${count} entries are already in ${first}, which is used, so these are left out. If one of the two is a copy, delete it or move it out of the game's folder. If not, give these entries ids of their own.`;
+		const gathered = new Set(its.map(({ problem }) => problem));
+		const at = problems.findIndex((one) => gathered.has(one));
+		const kept = problems.slice(at).filter((one) => !gathered.has(one));
+		problems.splice(at, problems.length - at, { file, said }, ...kept);
+	}
+}
+
+/**
+ * One system out of its declaration and every entry file its folder's names mean.
+ *
+ * `declared` is what reading the game's own file reported, and which files were left
+ * out for another of their name, carried so the picker names every fault in one list.
  */
 export function assembleSystem(
 	system: SystemDeclaration,
 	read: readonly BookFile[],
 	declared: readonly CompendiumProblem[] = [],
 ): CompendiumSystem {
-	const files = [...read].sort(byPath);
+	const every = inBookOrder(read, ({ file }) => file, (one) => (one.ok ? one.book.id : null));
+	const copies = copiesAmong(every);
+	const files = every.filter(({ file }) => !copies.has(file));
 	const problems: CompendiumProblem[] = [
 		...declared,
-		...files.flatMap((file) => file.problems),
+		...every.flatMap((one): readonly CompendiumProblem[] => {
+			const { file } = one;
+			const from = copies.get(file);
+			if (from !== undefined) return [{ file, said: copySaid(file, from) }];
+			if (one.ok || one.game !== true || one.problems.length > 0) return one.problems;
+			return [{ file, said: `It describes a game, and only ${system.file} does that in this folder, so it is not used. If it is a copy, keep it as a backup, or delete it. If it is another game, put it in a folder of its own and name it ${SYSTEM_FILE}.` }];
+		}),
 	];
 	const good = files.filter((file): file is BookFile & { ok: true } => file.ok);
 	const books = mergeBooks(good, problems);
@@ -719,6 +822,7 @@ export function assembleSystem(
 	const undeclared = new Set<string>();
 	for (const { file, book, entries, spelled } of good) {
 		const bookKey = tieKey(book.id);
+		const repeated: Repeated[] = [];
 		entries.forEach((raw, at) => {
 			const fields = fieldsOf(raw);
 			const id = fields?.text('id') ?? '';
@@ -754,9 +858,9 @@ export function assembleSystem(
 			const tie = `${book.id}/${id}`;
 			const first = places.get(tieKey(tie));
 			if (first !== undefined) {
-				report(
-					`The id "${tie}" is already used in ${first.file}, so this one is left out. Give it an id of its own.`,
-				);
+				const problem = { file, entry, said: `The id "${tie}" is already used in ${first.file}, so this one is left out. Give it an id of its own.` };
+				problems.push(problem);
+				repeated.push({ problem, id: tieKey(id), first: first.file });
 				return;
 			}
 			if (broken) report('Its name holds a line break, which is read as a space. Put it on one line.');
@@ -824,6 +928,7 @@ export function assembleSystem(
 				report,
 			});
 		});
+		gatherRepeated(problems, file, entries.length, repeated);
 	}
 
 	return {
@@ -838,7 +943,8 @@ export function assembleSystem(
 			kinds: entries.flatMap((raw) => fieldsOf(raw)?.text('kind') || []),
 			...(imported === undefined ? {} : { imported }),
 		})),
-		unread: files.flatMap((one) => (one.ok ? [] : [{ file: one.file, text: one.text }])),
+		copies: [...copies.keys()],
+		unread: files.flatMap((one) => (one.ok || one.game === true ? [] : [{ file: one.file, text: one.text }])),
 		places,
 		entries: placed.map(({ entry }) => entry),
 		byTie,

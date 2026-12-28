@@ -16,7 +16,7 @@ import type { SavedKind, SaveKindOutcome } from '../compendium-kind-writer';
 import { HOMEBREW_BOOK, notMarkedSentence } from '../compendium-own';
 import type { DeleteOutcome } from '../compendium-write-outcome';
 import type { OpenSystem } from '../compendiums';
-import { CompendiumSystem, kindGone, kindIn, placesOf, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { CompendiumSystem, fileNow, filesOf, kindGone, kindIn, placesOf, tieKey } from '../parse/compendium';
 import type { CutItem, JsonObject } from '../parse/compendium-edit';
 import { AddedField, changesHeld, declares, KindDifference, partChanged, settledKind, TypedField, typedAfterSave, TypedKind, typedOnto } from '../parse/compendium-typed-kind';
 import { sameJson } from '../parse/json-splice';
@@ -49,8 +49,15 @@ export function kindDraftOf(host: Pick<PageHost, 'own' | 'drafts' | 'writer'>, o
 
 /** The file a draft of a kind would be saved in as things stand. */
 export function fileOfKind({ writer }: Pick<PageHost, 'writer'>, opened: OpenSystem, { book, newBook, file, id }: KindDraft): string {
-	if (book === null) return SYSTEM_FILE;
-	return file ?? writer.kinds.fileFor(opened, newBook === true ? writer.newBook(opened, book.name) : book, id);
+	const { system } = opened;
+	if (book === null) return system.file;
+	// Among the book's own files: another book's may have come to have the name.
+	const its = filesOf(system, book.id);
+	const now = file === null ? null : fileNow({ ...system, files: its }, file);
+	if (now !== null) return now;
+	// A book with no file left is made again, under the name it had where that is free.
+	if (file !== null && its.length === 0) return writer.againAt(opened.folder, { file, book }).inside;
+	return writer.kinds.fileFor(opened, newBook === true ? writer.newBook(opened, book.name) : book, id);
 }
 
 export class KindSession extends FormSession<KindDraft, KindStanding, KindDifference, SavedKind> implements Deletes<KindDraft> {

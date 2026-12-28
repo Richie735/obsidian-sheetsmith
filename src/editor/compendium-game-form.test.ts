@@ -25,7 +25,7 @@ it('lists each book with its files', async () => {
 	const books = Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-books > li')).map((one) =>
 		Array.from(one.querySelectorAll('.sheetsmith-compendium-editor-row-text > *')).map((part) => part.textContent),
 	);
-	expect(books).toContainEqual(['Core rules', 'core-rules-more.json', 'core-rules.json']);
+	expect(books).toContainEqual(['Core rules', 'core-rules.json', 'core-rules-more.json']);
 	expect(books).toContainEqual(['My table', 'homebrew/my-table.json']);
 	expect(box(tab, 'My table').checked).toBe(true);
 	expect(box(tab, 'Core rules').checked).toBe(false);
@@ -200,7 +200,7 @@ describe('the game itself', () => {
 describe('a new game', () => {
 	const title = (tab: EditorTab): string | null | undefined => tab.page().querySelector('h3')?.textContent;
 
-	it('makes the compendium folder, its own and its system.json at Save, and nothing before', async () => {
+	it('makes the compendium folder, its own and its system.sheetbook at Save, and nothing before', async () => {
 		const tab = await openEditorTab({ files: null });
 		const writes = countWrites(tab.app);
 		await tab.press('New game');
@@ -209,11 +209,11 @@ describe('a new game', () => {
 		expect(text(tab)).toContain('Give the game a name.');
 		tab.type('name', 'Cinderfall');
 		await settled();
-		expect(text(tab)).toContain('Will be saved in Cinderfall/system.json');
+		expect(text(tab)).toContain('Will be saved in Cinderfall/system.sheetbook');
 		expect(writes).toEqual([]);
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 		await tab.press('Save');
-		expect(writes).toEqual([`createFolder ${FOLDER}`, `createFolder ${FOLDER}/Cinderfall`, `create ${FOLDER}/Cinderfall/system.json`]);
+		expect(writes).toEqual([`createFolder ${FOLDER}`, `createFolder ${FOLDER}/Cinderfall`, `create ${FOLDER}/Cinderfall/system.sheetbook`]);
 		expect(tab.plugin.settings.ownGames).toEqual(['cinderfall']);
 		expect(title(tab)).toBe('Cinderfall');
 		expect(tab.has('Cinderfall: kinds and books')).toBe(true);
@@ -224,10 +224,10 @@ describe('a new game', () => {
 		await tab.press('New spell');
 		tab.type('name', 'Fog walk');
 		await tab.press('Save');
-		expect(JSON.parse(tab.app.vault.rawContent(`${FOLDER}/Cinderfall/system.json`) ?? '')).toEqual({
+		expect(JSON.parse(tab.app.vault.rawContent(`${FOLDER}/Cinderfall/system.sheetbook`) ?? '')).toEqual({
 			system: { id: 'cinderfall', name: 'Cinderfall' }, kinds: [{ id: 'spell', name: 'Spell' }],
 		});
-		expect(JSON.parse(tab.app.vault.rawContent(`${FOLDER}/Cinderfall/homebrew/homebrew.json`) ?? '')).toEqual({
+		expect(JSON.parse(tab.app.vault.rawContent(`${FOLDER}/Cinderfall/homebrew/homebrew.sheetbook`) ?? '')).toEqual({
 			book: { id: 'homebrew', name: 'Homebrew' }, entries: [{ id: 'fog-walk', kind: 'spell', name: 'Fog walk' }],
 		});
 	});
@@ -249,7 +249,7 @@ describe('a new game', () => {
 		expect(inside(tab)).toEqual(before);
 		tab.type('name', 'cinderfall');
 		await tab.press('Save');
-		expect(inside(tab)).toEqual([...before, `${FOLDER}/Cinderfall/system.json`].sort());
+		expect(inside(tab)).toEqual([...before, `${FOLDER}/Cinderfall/system.sheetbook`].sort());
 		expect(tab.app.vault.rawContent(`${FOLDER}/Cinderfall/notes.md`)).toBe('mine');
 		expect(title(tab)).toBe('cinderfall');
 	});
@@ -261,7 +261,7 @@ describe('a new game', () => {
 		const real = tab.app.vault.create.bind(tab.app.vault);
 		tab.app.vault.create = () => Promise.reject(new Error('EACCES: permission denied'));
 		await tab.press('Save');
-		expect(text(tab)).toContain('Not saved. Cinderfall/system.json could not be written: EACCES: permission denied');
+		expect(text(tab)).toContain('Not saved. Cinderfall/system.sheetbook could not be written: EACCES: permission denied');
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 		tab.app.vault.create = real;
 		await tab.press('Try again');

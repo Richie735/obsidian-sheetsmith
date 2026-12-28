@@ -4,7 +4,7 @@
  *
  * **The user says so, or the editor made it.** Nothing in a file can tell a
  * hand-written book from a downloaded one, so a book nobody marked is read and
- * never written, and a game's `system.json` the same. The mark is kept with the
+ * never written, and a game's own file the same. The mark is kept with the
  * plugin's settings and not in the file: whose a book is depends on who is asking,
  * and a mark in the file would travel with shared homebrew.
  *
@@ -40,7 +40,7 @@ export class OwnBooks {
 		return this.drop(this.books, `${system}/${book}`);
 	}
 
-	/** The same three of a game, whose mark is for its `system.json` alone. */
+	/** The same three of a game, whose mark is for its own file alone. */
 	hasGame(system: string): boolean {
 		return holds(this.games, system);
 	}

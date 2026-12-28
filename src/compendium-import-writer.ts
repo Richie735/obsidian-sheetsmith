@@ -13,7 +13,7 @@
  * **Everything is decided twice**, for the page to show and again at the press.
  * Where the two differ nothing is written and the page shows the second.
  *
- * At most two writes, each leaving whole files: `system.json` first, where the game
+ * At most two writes, each leaving whole files: the game's own first, where the game
  * is the user's and lacks something, and then the book in one. So an import that
  * stops halfway has declared what it needs and written no entry, and the next press
  * finishes it.
@@ -25,8 +25,9 @@ import { TEXT } from './en';
 import type { KindWriter } from './compendium-kind-writer';
 import { IMPORTED_FOLDER, OwnBooks } from './compendium-own';
 import { couldNotWrite, Decided, Failed, keepsChanging, Refused, refused, WriterHands } from './compendium-write-outcome';
-import { filesOf, kindGone, kindIn, missingSystem, placesOf, SYSTEM_FILE, tieKey } from './parse/compendium';
+import { filesOf, kindGone, kindIn, missingSystem, placesOf, tieKey } from './parse/compendium';
 import { addKind, BookName, bookName, changeKind, gameOf, JsonObject, kindIndex, openBook, OpenedBook, openSystem } from './parse/compendium-edit';
+import { SYSTEM_FILE } from './parse/compendium-file';
 import { freeId, idFromName, unreadInTheWay } from './parse/compendium-id';
 import { Edition, editionsOf } from './parse/import-editions';
 import { MadeEntries, makeEntries, MergedEntries, mergeEntries } from './parse/import-entries';
@@ -67,6 +68,8 @@ export interface ImportRequest {
 export interface ImportPlan {
 	/** The game's name, and its id, or null where it is only now made. */
 	game: { id: string | null; name: string };
+	/** The game's own file, by its path inside the game's folder. */
+	system: string;
 	kind: { id: string; name: string };
 	book: BookName;
 	/** The book's file, by its path inside the game's folder. */
@@ -75,9 +78,9 @@ export interface ImportPlan {
 	isUpdate: boolean;
 	made: MadeEntries;
 	merged: MergedEntries;
-	/** What is declared for it, and whether in `system.json`. Null where nothing is missing. */
+	/** What is declared for it, and whether in the game's own file. Null where nothing is missing. */
 	declares: { declaration: Declaration; inSystem: boolean } | null;
-	/** Whether the game is the user's, so its kinds are kept in `system.json`. */
+	/** Whether the game is the user's, so its kinds are kept in its own file. */
 	ownGame: boolean;
 	/** Whether the book was changed since an import wrote it, and whether it is marked as the user's. */
 	changed: boolean;
@@ -94,7 +97,7 @@ export type Look = { ok: true; plan: ImportPlan } | { ok: false; said: string };
 export interface MadeOnTheWay {
 	/** The game, where this import made it. */
 	game: { id: string; name: string; folder: string; there: boolean } | null;
-	/** The kind as `system.json` has it, by id. */
+	/** The kind as the game's own file has it, by id. */
 	kind: string;
 	/** What each new field of it is called there, by the place it is filled from. */
 	fields: ReadonlyMap<string, string>;
@@ -102,6 +105,10 @@ export interface MadeOnTheWay {
 
 /** A book's file before an update and after it. */
 export interface UpdateUndo {
+	/** The game's id. */
+	system: string;
+	/** The game's folder then, for where the game cannot be read any more. */
+	folder: string;
 	file: TFile;
 	name: string;
 	was: string;
@@ -168,8 +175,10 @@ export class ImportWriter {
 		const text = decided.text();
 		const stopped = (said: string): ImportOutcome => ({ state: 'failed', said: notFinished(said, plan, made), made });
 		try {
-			if (decided.read === null) await this.hands.create(system, { path: `${made?.game?.folder ?? folder}/${plan.file}`, text, unmarks: plan.book });
-			else if ((await this.hands.replace(decided.read.file, decided.read.from, text)) !== null) return stopped(`${plan.file} changed just now.`);
+			if (decided.read === null) {
+				const isMade = await this.hands.create(system, { path: `${made?.game?.folder ?? folder}/${plan.file}`, text, unmarks: plan.book });
+				if (!isMade) return stopped(`Another file came to be called ${plan.file} just now.`);
+			} else if ((await this.hands.replace({ system, folder }, decided.read.file, decided.read.from, text)) !== null) return stopped(`${plan.file} changed just now.`);
 		} catch (error) {
 			return stopped(`${couldNotWrite(plan.file, error).said}.`);
 		}
@@ -178,15 +187,19 @@ export class ImportWriter {
 			plan,
 			system,
 			made,
-			undo: decided.read === null ? null : { file: decided.read.file, name: plan.book.name, was: decided.read.from, now: text },
+			undo: decided.read === null ? null : { system, folder, file: decided.read.file, name: plan.book.name, was: decided.read.from, now: text },
 		};
 	}
 
-	/** Put a book's file back as it was before an update, where nothing has changed it since. Answers why not. */
-	async undo({ file, name, was, now }: UpdateUndo): Promise<string | null> {
+	/**
+	 * Put a book's file back as it was before an update, wherever in its game's
+	 * folder it is by now, and where it is still used and nothing has changed it.
+	 * Answers why not.
+	 */
+	async undo({ file, name, was, now, ...game }: UpdateUndo): Promise<string | null> {
 		try {
-			const left = await this.hands.replace(file, now, was);
-			return left === null ? null : `${name} was changed or moved after the update, so it was left as it is.`;
+			const left = await this.hands.replace(game, file, now, was);
+			return left === null ? null : `${name} was changed, moved or replaced after the update, so it was left as it is.`;
 		} catch (error) {
 			return couldNotWrite(file.name, error).said;
 		}
@@ -198,7 +211,7 @@ export class ImportWriter {
 		if (opened === null) return refused(missingSystem(request.game.id, this.compendiums.folder));
 		if ('id' in request.kind && kindIn(opened.system, request.kind.id) === null) return refused(kindGone(opened.system, request.kind.id));
 		if (this.own.hasGame(opened.system.id)) {
-			const system = await this.hands.read(opened.folder, SYSTEM_FILE, openSystem);
+			const system = await this.hands.read(opened.folder, opened.system.file, openSystem);
 			if (system?.open.ok === false) return refused(system.open.said);
 		}
 		return 'id' in request.book ? this.decideUpdate(request, opened, request.book.id) : this.decideNew(request, opened);
@@ -219,6 +232,7 @@ export class ImportWriter {
 		const { made, merged, size } = this.entries(request, kind.id, null);
 		const plan: ImportPlan = {
 			game: { id: opened?.system.id ?? null, name: game },
+			system: opened?.system.file ?? SYSTEM_FILE,
 			kind,
 			book,
 			file,
@@ -266,6 +280,7 @@ export class ImportWriter {
 		const changed = wasChanged(open.root);
 		const plan: ImportPlan = {
 			game: { id: system.id, name: system.name },
+			system: system.file,
 			kind,
 			book,
 			file: only.file,
@@ -358,12 +373,12 @@ export class ImportWriter {
 		}
 		if (declares === null || !declares.inSystem) return null;
 		const { declaration } = declares;
-		const written = await this.hands.inFile<{ state: 'saved' } | Refused>({ system: opened.system.id, book: null }, async ({ folder }): Promise<Decided<{ state: 'saved' } | Refused>> => {
-			const read = await this.hands.read(folder, SYSTEM_FILE, openSystem);
-			if (read === null) return { outcome: keepsChangingAs(SYSTEM_FILE) };
+		const written = await this.hands.inFile<{ state: 'saved' } | Refused>({ system: opened.system.id, book: null }, async ({ folder, system: { file: own } }): Promise<Decided<{ state: 'saved' } | Refused>> => {
+			const read = await this.hands.read(folder, own, openSystem);
+			if (read === null) return { outcome: keepsChangingAs(own) };
 			const { open, from, file } = read;
 			if (!open.ok) return { outcome: refused(open.said) };
-			if (tieKey(gameOf(open) ?? '') !== tieKey(opened.system.id)) return { outcome: keepsChangingAs(SYSTEM_FILE) };
+			if (tieKey(gameOf(open) ?? '') !== tieKey(opened.system.id)) return { outcome: keepsChangingAs(own) };
 			const at = kindIndex(open, declaration.id);
 			const changed = at === -1 ? addKind(open, withDeclared(declaration)) : changeKind(open, at, withDeclared(declaration, open.kinds[at] as JsonObject));
 			return changed.ok ? { write: { file, from, to: changed.text }, done: { state: 'saved' } } : { outcome: refused(changed.said) };
@@ -402,8 +417,8 @@ function showing({ book, kind, file, made, merged, declares, changed, marked, ow
 }
 
 /** What a book that could not be written leaves behind, and that pressing again finishes. */
-function notFinished(said: string, { kind, declares, game }: ImportPlan, made: MadeOnTheWay | null): string {
+function notFinished(said: string, { kind, declares, game, system }: ImportPlan, made: MadeOnTheWay | null): string {
 	if (made === null) return `${said} No entries were written. Try again.`;
-	const added = declares === null || declares.declaration.there ? `${kind.name} has its new fields in ${SYSTEM_FILE}` : `${kind.name} was added to ${SYSTEM_FILE}`;
+	const added = declares === null || declares.declaration.there ? `${kind.name} has its new fields in ${system}` : `${kind.name} was added to ${system}`;
 	return `Not finished. ${said} ${made.game === null ? added : `${game.name} was made with ${kind.name} in it`}, and no entries were written. Try again.`;
 }

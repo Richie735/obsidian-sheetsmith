@@ -16,7 +16,7 @@ import { FormSession, ReadNow, Refusal } from './compendium-form-session';
 export interface GameStanding {
 	/** Null for a new one. */
 	opened: OpenSystem | null;
-	/** Why its `system.json` cannot be written. */
+	/** Why its own file cannot be written. */
 	problem: string | null;
 }
 
@@ -80,8 +80,8 @@ export class GameSession extends FormSession<GameDraft, GameStanding, NameDiffer
 		return asked.id === null ? kinds.create(name, (pending) => reserve({ pending })) : kinds.rename(asked.system, asked.base.name, name);
 	}
 
-	became(_: GameDraft, { id, entry }: SavedGame, typed: TypedGame): GameDraft {
-		const now: GameDraft = { what: 'game', tag: gameTag(id), system: id, book: null, file: 'system.json', id, base: entry, typed };
+	became(_: GameDraft, { id, file, entry }: SavedGame, typed: TypedGame): GameDraft {
+		const now: GameDraft = { what: 'game', tag: gameTag(id), system: id, book: null, file: file.slice(file.lastIndexOf('/') + 1), id, base: entry, typed };
 		return { ...now, typed: settledIn(now, entry) };
 	}
 

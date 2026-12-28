@@ -22,7 +22,7 @@ import type { OpenSystem, SystemList } from '../compendiums';
 import { messageOf } from '../error-message';
 import { TEXT } from '../en';
 import { HOMEBREW_BOOK } from '../compendium-own';
-import { EntryPlace, kindIn, leftOut, leftOutIn, missingSystem, nameOnOneLine, problemText, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { EntryPlace, fileNow, kindIn, leftOut, leftOutIn, missingSystem, nameOnOneLine, problemText, tieKey } from '../parse/compendium';
 import { BookName, bookName, JsonObject } from '../parse/compendium-edit';
 import { drawSelectFace } from '../ui/select-face';
 import { EntryForm } from './compendium-entry-form';
@@ -384,7 +384,7 @@ export class CompendiumEditor implements PageHost {
 	private async route(opened: OpenSystem, shown: Shown, stale: () => boolean): Promise<() => void> {
 		const { page } = this;
 		if (shown.page === 'game') {
-			const problem = this.own.hasGame(opened.system.id) ? await this.writer.problemIn(opened, SYSTEM_FILE) : null;
+			const problem = this.own.hasGame(opened.system.id) ? await this.writer.problemIn(opened, opened.system.file) : null;
 			return () =>
 				page instanceof GamePage && tieKey(page.game) === tieKey(opened.system.id)
 					? page.refresh(opened, problem)
@@ -423,7 +423,7 @@ export class CompendiumEditor implements PageHost {
 		if (own && (place !== null || out !== null) && problem === null) return this.form(held, standing, shown);
 		if (place === null && out === null && problem === null) {
 			const { name } = held.base;
-			const said = `${typeof name === 'string' ? nameOnOneLine(name) : shown.tie} is no longer in ${held.file ?? held.book.name}.`;
+			const said = `${typeof name === 'string' ? nameOnOneLine(name) : shown.tie} is no longer in ${held.file === null ? held.book.name : (fileNow(system, held.file) ?? held.file)}.`;
 			return () => {
 				// Said by the focus on it where whoever was here is taken to it.
 				if (!this.mount(() => new MessagePage(this.beside, shown, said))) this.say(said);
@@ -444,7 +444,7 @@ export class CompendiumEditor implements PageHost {
 			if (page instanceof MessagePage && page.shown === shown) return () => undefined;
 			const said = last === null
 				? `${opened.system.name} has no kind called "${id}" any more.`
-				: `${typeof last.base.name === 'string' ? nameOnOneLine(last.base.name) : id} is no longer in ${last.file ?? last.book?.name ?? SYSTEM_FILE}.`;
+				: `${typeof last.base.name === 'string' ? nameOnOneLine(last.base.name) : id} is no longer in ${wasIn(opened, last)}.`;
 			return () => {
 				// Said by the focus on it where whoever was here is taken to it.
 				if (!this.mount(() => new MessagePage(this.beside, shown, said)) && last !== null) this.say(said);
@@ -527,7 +527,8 @@ export class CompendiumEditor implements PageHost {
 	private drawList(): void {
 		const { games, opened, game } = this;
 		if (opened !== null) {
-			this.list.draw(opened, null);
+			const same = (games?.sameGames ?? []).filter(({ used }) => used === opened.folder);
+			this.list.draw(opened, null, same.map(({ problem }) => problemText(problem)));
 			return;
 		}
 		const { folder } = this.compendiums;
@@ -649,6 +650,12 @@ export class CompendiumEditor implements PageHost {
 		if (this.game === null || tieKey(this.game) !== tieKey(asked.system) || this.showing.page === 'game') return;
 		this.show(asked.what === 'kind' ? { page: 'kind', id: asked.id } : { page: 'entry', tie: `${asked.book.id}/${asked.id}` });
 	}
+}
+
+/** What a kind was in, as that is called now. */
+function wasIn({ system }: OpenSystem, { file, book }: KindDraft): string {
+	if (book === null) return system.file;
+	return file === null ? book.name : (fileNow(system, file) ?? file);
 }
 
 /** An entry as it stands in its file, nothing typed. */

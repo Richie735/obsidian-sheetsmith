@@ -20,7 +20,7 @@ import { CompendiumBook, filesOf, kindIn, tieKey } from '../parse/compendium';
 import { BookName, bookName, isJsonObject } from '../parse/compendium-edit';
 import { kindShared } from '../parse/import-editions';
 import { namedRecords, recordName } from '../parse/import-entries';
-import { ChosenFile, readChosen, tooLarge } from '../parse/import-file';
+import { ChosenFile, notRead, readChosen } from '../parse/import-file';
 import { idOf, idPlace, idPlaces, idText, onlyNumbers } from '../parse/import-ids';
 import { Fit, fitOf, ImportKey, readImportKey } from '../parse/import-key';
 import { kindNamed } from '../parse/import-kinds';
@@ -212,7 +212,7 @@ export class ImportSession {
 	/** Read a file. Answers whether it is one to import. */
 	async choose(file: { name: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> }): Promise<boolean> {
 		const turn = ++this.turn;
-		this.said = tooLarge(file.name, file.size);
+		this.said = notRead(file.name, file.size, this.services.compendiums.folder);
 		if (this.said !== null) return this.refuse();
 		this.reading = true;
 		this.view.paint();

@@ -15,7 +15,8 @@ import { KindDraft, newTag } from '../compendium-drafts';
 import { KindHome, sameHome } from '../compendium-kind-home';
 import { notMarkedSentence } from '../compendium-own';
 import { FIELD_TYPE_LABELS, TEXT } from '../en';
-import { KIND_FIELD_TYPES, nameOnOneLine, placesOf, SYSTEM_FILE, tieKey } from '../parse/compendium';
+import { KIND_FIELD_TYPES, nameOnOneLine, placesOf, tieKey } from '../parse/compendium';
+import { nameKey, sameName } from '../parse/compendium-file';
 import { AddedField, declares, FieldParts, heldFields, HeldField, undeclaredFields } from '../parse/compendium-typed-kind';
 import { KindField, KindFieldType } from '../types';
 import { drawEntryCheck } from '../ui/entry-check';
@@ -173,7 +174,8 @@ export class KindForm implements Page, KindView {
 		const all = making || homes.some((home) => sameHome(home, held)) ? homes : [...homes, held];
 		const several = (book: KindHome['book']): boolean =>
 			book !== null && all.filter((one) => one.book !== null && bookKey(one.book) === bookKey(book)).length > 1;
-		const keyOf = ({ book, file }: KindHome): string => (book === null ? SYSTEM_FILE : `${bookKey(book)}${several(book) ? ` ${file ?? ''}` : ''}`);
+		// A `/` is in no id, so no book's place has the game's key, or another book's.
+		const keyOf = ({ book, file }: KindHome): string => (book === null ? '/' : `${bookKey(book)}${several(book) ? `/${nameKey(file ?? '')}` : ''}`);
 		this.home = drawBookField(
 			{
 				host,
@@ -182,7 +184,7 @@ export class KindForm implements Page, KindView {
 				places: all.map((home) => ({
 					key: keyOf(home),
 					book: home.book,
-					...(home.book === null ? { text: SYSTEM_FILE } : {}),
+					...(home.book === null ? { text: system.file } : {}),
 					...(several(home.book) && home.file !== null ? { file: home.file } : {}),
 				})),
 				// In a game that is the user's a kind goes into its own file, or into a book that has part of it.
@@ -238,7 +240,7 @@ export class KindForm implements Page, KindView {
 		const text = `Will be saved in ${session.file}`;
 		if (host.own.hasGame(system.id)) return { text };
 		return {
-			text: `${text}. ${system.name} is not marked as yours, so its ${SYSTEM_FILE} is not changed.`,
+			text: `${text}. ${system.name} is not marked as yours, so its ${system.file} is not changed.`,
 			button: { text: TEXT.thisGameIsMine, press: () => askGameMine(host, opened, () => this.focusHome()) },
 		};
 	}
@@ -252,7 +254,7 @@ export class KindForm implements Page, KindView {
 	/** Where something that cannot be changed here comes from. */
 	private comesFrom(file: string): string {
 		const { system, homes } = this.session;
-		if (homes.some((home) => (home.file ?? (home.book === null ? SYSTEM_FILE : null)) === file)) return `Comes from ${file}. To change it, choose that file under "Add to".`;
+		if (homes.some((home) => home.file === file)) return `Comes from ${file}. To change it, choose that file under "Add to".`;
 		const book = system.declared.find((one) => one.file === file)?.book ?? null;
 		const name = book === null ? system.name : (system.books.find(({ id }) => tieKey(id) === tieKey(book))?.name ?? book);
 		return `Comes with ${name}, which is not marked as yours.`;
@@ -267,7 +269,7 @@ export class KindForm implements Page, KindView {
 		const rows: Row[] = [];
 		const seen = new Set<string>();
 		for (const field of kind?.fields ?? []) {
-			const from = places.find(({ fields }) => fields.some(({ id }) => id === field.id))?.file ?? SYSTEM_FILE;
+			const from = places.find(({ fields }) => fields.some(({ id }) => id === field.id))?.file ?? system.file;
 			if (from !== file) {
 				rows.push({ own: 'other', field, from });
 				continue;
@@ -289,7 +291,7 @@ export class KindForm implements Page, KindView {
 		if (draft.id === null) return null;
 		const first = placesOf(system, draft.id).find(({ fields }) => fields.some((field) => field.id === id));
 		const field = first?.fields.find((one) => one.id === id);
-		return first === undefined || field === undefined || first.file === draft.file ? null : { file: first.file, type: field.type };
+		return first === undefined || field === undefined || sameName(first.file, draft.file) ? null : { file: first.file, type: field.type };
 	}
 
 	private drawOther(field: KindField, from: string): void {

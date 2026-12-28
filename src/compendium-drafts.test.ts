@@ -21,7 +21,7 @@ import {
 } from './compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from './test/compendium-example';
 import { EditorTab, enter, openEditorTab, restarted, undo } from './test/compendium-editor-tab';
-import { settled } from './test/emberfall-vault';
+import { EMBERFALL_PATH, settled } from './test/emberfall-vault';
 import { App, WorkspaceLeaf } from './test/obsidian-stub';
 
 /** The device's storage, as text by key, and every key written since the last look. */
@@ -650,7 +650,7 @@ describe('what the version before kinds left on the device', () => {
 		await tab.press('Fog walkNew spell in Homebrew');
 		expect(tab.control('name').value).toBe('Fog walk');
 		await tab.press('Save');
-		expect(JSON.parse(await tab.text('homebrew/homebrew.json'))).toMatchObject({ entries: [{ id: 'fog-walk', kind: 'spell', name: 'Fog walk' }] });
+		expect(JSON.parse(await tab.text('homebrew/homebrew.sheetbook'))).toMatchObject({ entries: [{ id: 'fog-walk', kind: 'spell', name: 'Fog walk' }] });
 		expect(rows(tab)).toEqual([]);
 		expect(tab.app.loadLocalStorage('sheetsmith-compendium-draft-0')).toBeNull();
 	});
@@ -676,5 +676,35 @@ describe('what the version before kinds left on the device', () => {
 		expect(rows(tab)).toEqual(['Salt oathKnack in My table']);
 		await tab.open({ entry: 'my-table/salt-oath' });
 		expect(tab.control('field-rank').value).toBe('5');
+	});
+});
+
+describe('something in Deleted lately, once its file has another name', () => {
+	beforeEach(() => void vi.useRealTimers());
+	afterEach(() => document.body.replaceChildren());
+	const MINE = 'homebrew/my-table.json';
+
+	it.each([
+		['renamed', 'homebrew/mine.json'],
+		['converted', 'homebrew/my-table.sheetbook'],
+	])('goes back into it where that was %s, and its row names it', async (_, to) => {
+		const kinds = [{ id: 'vessel', name: 'Vessel', fields: [] }];
+		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, [MINE]: { ...(EMBERFALL_FILES[MINE] as object), kinds } } });
+		const before = await tab.text(MINE);
+		await tab.open({ entry: 'my-table/salt-oath' });
+		await tab.press('Delete');
+		await tab.open({ kind: 'vessel' });
+		await tab.press('Delete');
+		await tab.app.vault.rename(tab.file(MINE), `${EMBERFALL_PATH}/${to}`);
+		await settled();
+		await tab.press('Emberfall: kinds and books');
+		const details = Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-row-detail')).map((one) => one.textContent);
+		// Named as it is now where its name is known still, and by its book alone where it is not.
+		expect(details.filter((one) => one?.includes('.json') === true && one.includes('my-table'))).toEqual([]);
+		expect(details).toContain(to.endsWith('.sheetbook') ? `My table, ${to}` : 'My table');
+		await tab.press('Put back Vessel');
+		await tab.press('Emberfall: kinds and books');
+		await tab.press('Put back Salt oath');
+		expect(await tab.text(to)).toBe(before);
 	});
 });
