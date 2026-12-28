@@ -20,7 +20,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ADD, boxOf, component, lastRecord, listed, onPhone, openPicker, PICKER, pickButton, recordAt, row, SEARCH, shut, tabUntil } from '../compendium-drive.mjs';
+import { ADD, boxOf, component, lastRecord, listed, onPhone, openPicker, PICKER, pickButton, recordAt, row, SEARCH, shut, sourceOf, tabUntil } from '../compendium-drive.mjs';
 import { CORE_RULES, fixtureFiles, LAYOUT, NOTE, TWO_PICKS } from '../compendium-fixture.mjs';
 import {
 	choose,
@@ -120,19 +120,6 @@ const armorClass = (ctx) =>
 
 const armorClassIs = (ctx, value, what) =>
 	until(async () => (await armorClass(ctx)) === value, OPEN_BOUND_MS, `Armor class did not come to ${value}: ${what}.`);
-
-/** Open a record of Spells and return the line saying where it came from. */
-async function sourceOf(ctx, at) {
-	const button = `${recordAt(SPELLS, at)}?.querySelector('.sheetsmith-record-disclosure')`;
-	if ((await ctx.evaluate(`${button}?.getAttribute('aria-expanded')`)) !== 'true') {
-		await clickAt(ctx, button, `the arrow of record ${at + 1}`);
-	}
-	return until(
-		() => ctx.evaluate(`${recordAt(SPELLS, at)}?.querySelector('.sheetsmith-record-source')?.textContent || null`),
-		OPEN_BOUND_MS,
-		`Record ${at + 1} did not say where it came from.`,
-	);
-}
 
 /** What the picker says is wrong with the files: its count, and each line. */
 const problems = (ctx) =>
@@ -403,16 +390,16 @@ const steps = [
 			const keeps = 'This spell keeps everything it holds.';
 			const missing = (tie) => `From core-rules/${tie}, which is not in the Emberfall compendium.`;
 			ctx.expect(
-				await sourceOf(ctx, TIED.ember),
+				await sourceOf(ctx, SPELLS, TIED.ember),
 				`${missing('ember-lash')} Cinder lash (Core rules, revised) replaced it. ${keeps}`,
 				'the record says what replaced its entry',
 			);
 			ctx.expect(
-				await sourceOf(ctx, TIED.tide),
+				await sourceOf(ctx, SPELLS, TIED.tide),
 				`${missing('tide-step')} Tide step (Core rules, revised) and Tide step, the long way (My table) replaced it. ${keeps}`,
 				'the record names both entries that replaced its own',
 			);
-			ctx.expect(await sourceOf(ctx, TIED.gone), `${missing('gone')} ${keeps}`, 'an entry nothing replaced is only missing');
+			ctx.expect(await sourceOf(ctx, SPELLS, TIED.gone), `${missing('gone')} ${keeps}`, 'an entry nothing replaced is only missing');
 			await openPicker(ctx, SPELLS);
 			ctx.expect(await problems(ctx), found, 'the picker reports no new problem');
 			await press(ctx, 'Escape');
@@ -467,7 +454,7 @@ const steps = [
 			});
 			await press(ctx, 'Escape');
 			await shut(ctx);
-			await sourceOf(ctx, TIED.ember);
+			await sourceOf(ctx, SPELLS, TIED.ember);
 			await withThemeMatrix(ctx, async (combo) => {
 				ctx.log(`shot: ${await ctx.shotOf(component(SPELLS), shotName('record', combo), { scroll: true })}`);
 			});

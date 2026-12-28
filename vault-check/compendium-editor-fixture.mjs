@@ -35,8 +35,8 @@ export const MADE = {
 	id: 'lantern-court',
 	name: 'Lantern court',
 	folder: MADE_FOLDER,
-	system: `${MADE_FOLDER}/system.json`,
-	book: `${MADE_FOLDER}/homebrew/homebrew.json`,
+	system: `${MADE_FOLDER}/system.sheetbook`,
+	book: `${MADE_FOLDER}/homebrew/homebrew.sheetbook`,
 };
 
 /** The books the checks say are the user's. */

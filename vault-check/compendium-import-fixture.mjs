@@ -35,9 +35,9 @@ export const MADE = {
 	id: 'import-workshop',
 	name: 'Import workshop',
 	folder: MADE_FOLDER,
-	system: `${MADE_FOLDER}/system.json`,
-	book: `${MADE_FOLDER}/imported/emberfall-spells.json`,
-	edition: `${MADE_FOLDER}/imported/emberfall-second-edition.json`,
+	system: `${MADE_FOLDER}/system.sheetbook`,
+	book: `${MADE_FOLDER}/imported/emberfall-spells.sheetbook`,
+	edition: `${MADE_FOLDER}/imported/emberfall-second-edition.sheetbook`,
 };
 
 const CHARACTER = `---

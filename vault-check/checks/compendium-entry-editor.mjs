@@ -20,19 +20,27 @@ import { existsSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+	addField,
 	boxIn,
 	button,
 	choose,
 	EDITOR,
 	entryRow,
+	fill,
 	found,
 	marks,
 	menu,
+	messages,
 	openEntry,
 	openGame,
+	openGamePage,
 	outside,
 	reloadPlugin,
+	save,
+	savedIn,
+	saveNew,
 	staged,
+	stateLine,
 	titleIs,
 } from '../compendium-editor-drive.mjs';
 import { ADD, boxOf, component, onPhone, openPicker, PICKER, pickButton, recordAt, row, shut, tabUntil } from '../compendium-drive.mjs';
@@ -96,34 +104,11 @@ const bytesApart = (one, other) => (one.length !== other.length ? -1 : one.reduc
 
 /* --- The editor ------------------------------------------------------------- */
 
-const stateLine = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('.sheetsmith-compendium-editor-state')?.textContent ?? ''`);
-/** What stands over the form: a question, or why it was not saved. */
-const messages = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-messages .sheetsmith-compendium-editor-message')}.map((el) => el.textContent).join(' ')`);
 
 const says = (ctx, words) => until(async () => (await messages(ctx)).includes(words), OPEN_BOUND_MS, `The form did not say "${words}".`);
 
 /** Run the command, and show the fixture's game. */
 const openEditor = (ctx) => openGame(ctx, 'Emberfall workshop');
-
-/** Type over what a box holds. */
-async function fill(ctx, key, text, by = clickAt) {
-	const box = boxIn(key);
-	await by(ctx, box, `the box of ${key}`);
-	await until(() => ctx.evaluate(`document.activeElement === ${box}`), OPEN_BOUND_MS, `The box of ${key} did not take focus.`);
-	await selectAll(ctx);
-	await type(ctx, text);
-}
-
-/** Save, and return the bytes the file then has. */
-async function save(ctx, path, by = clickAt) {
-	const before = noteBytes(ctx, path);
-	await by(ctx, button('Save'), 'Save');
-	const after = await writtenOnce(ctx, path, before);
-	await until(async () => (await stateLine(ctx)).startsWith('Saved in'), OPEN_BOUND_MS, 'late').catch(async () => {
-		throw new Error(`The form did not say it was saved. It says "${await stateLine(ctx)}", and "${await messages(ctx)}".`);
-	});
-	return after;
-}
 
 /** Press Save where it is to be refused, wait it out, and hold the file to the bytes it had. */
 async function saveRefused(ctx, path, words) {
@@ -301,24 +286,7 @@ function expectAdded(ctx, before, after, name) {
 
 /* --- A game and its kinds --------------------------------------------------- */
 
-const savedIn = (ctx, file) => until(async () => (await stateLine(ctx)) === `Saved in ${file}`, OPEN_BOUND_MS, `The form did not say it was saved in ${file}.`);
-const inApp = (ctx, path) => until(() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(path)}) !== null`), OPEN_BOUND_MS, `${path} was not made.`);
 const madeJson = (ctx, path) => JSON.parse(noteBytes(ctx, path).toString('utf8'));
-
-/** Add a field to the kind on screen, and name it. */
-async function addField(ctx, name) {
-	await clickAt(ctx, button('Add field'), 'Add field');
-	const boxes = `${found('[data-field^="kind-"][data-field$="-name"]')}.filter((el) => el.querySelector('textarea') !== null)`;
-	await until(() => ctx.evaluate(`${boxes}.at(-1)?.querySelector('textarea').value === ''`), OPEN_BOUND_MS, 'No empty field was added.');
-	await fill(ctx, await ctx.evaluate(`${boxes}.at(-1).dataset.field`), name);
-}
-
-/** Press Save, for what is in no file yet. */
-async function saveNew(ctx, path, file) {
-	await clickAt(ctx, button('Save'), 'Save');
-	await inApp(ctx, path);
-	await savedIn(ctx, file);
-}
 
 /** The folder a check made, taken away again as it made it, whatever came of the check. */
 async function takeAway(ctx) {
@@ -830,7 +798,7 @@ const steps = [
 				await until(() => ctx.evaluate(titleIs('New game')), OPEN_BOUND_MS, 'The form of a new game did not open.');
 				await fill(ctx, 'name', MADE.name);
 				ctx.expect(existsSync(join(ctx.vault, MADE.folder)), false, 'nothing is made before Save');
-				await saveNew(ctx, MADE.system, 'system.json');
+				await saveNew(ctx, MADE.system, 'system.sheetbook');
 				ctx.expect(madeJson(ctx, MADE.system).system, { id: MADE.id, name: MADE.name }, 'the game is what was typed');
 				ctx.expect((await marks(ctx)).games, [MADE.id], "and is marked as the user's");
 
@@ -842,14 +810,14 @@ const steps = [
 				const bare = noteBytes(ctx, MADE.system);
 				await clickAt(ctx, button('Save'), 'Save');
 				await writtenOnce(ctx, MADE.system, bare);
-				await savedIn(ctx, 'system.json');
+				await savedIn(ctx, 'system.sheetbook');
 				ctx.expect(madeJson(ctx, MADE.system).kinds, [{ id: 'spell', name: 'Spell', fields: [{ id: 'range', name: 'Range', type: 'text' }] }], 'the kind is what was typed');
 
 				await clickAt(ctx, button('New spell'), 'New spell');
 				await until(() => ctx.evaluate(titleIs('New spell')), OPEN_BOUND_MS, 'The form of a new spell did not open.');
 				await fill(ctx, 'name', 'Paper lantern');
 				await fill(ctx, 'field-range', '30 paces');
-				await saveNew(ctx, MADE.book, 'homebrew/homebrew.json');
+				await saveNew(ctx, MADE.book, 'homebrew/homebrew.sheetbook');
 
 				// The fixture's own layout on the new game for as long as this takes, since a sheet picks from the one it names.
 				await ctx.close();
@@ -875,10 +843,9 @@ const steps = [
 		name: "a field added to a kind of somebody else's game goes into my book",
 		async run(ctx) {
 			const system = noteBytes(ctx, SYSTEM_JSON);
-			const table = noteBytes(ctx, MY_TABLE);
+			const more = noteBytes(ctx, MORE);
 			await openEditor(ctx);
-			await clickAt(ctx, `${found('.sheetsmith-compendium-editor-row')}.find((el) => el.textContent.startsWith('Emberfall workshop: '))`, "the game's own row");
-			await until(() => ctx.evaluate(titleIs('Emberfall workshop')), OPEN_BOUND_MS, 'The page of the game did not open.');
+			await openGamePage(ctx, 'Emberfall workshop');
 			const kind = `${found('.sheetsmith-compendium-editor-page button.sheetsmith-compendium-editor-row')}.find((el) => el.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent === 'Spell')`;
 			await clickAt(ctx, kind, 'the row of Spell');
 			await until(() => ctx.evaluate(titleIs('Spell')), OPEN_BOUND_MS, 'The page of Spell did not open.');
@@ -886,23 +853,23 @@ const steps = [
 			const said = await ctx.evaluate(`${EDITOR}.querySelector('[data-field="book"]').textContent`);
 			ctx.log(said);
 			ctx.expect(
-				[said.includes('Will be saved in homebrew/my-table-more.json'), said.includes('is not marked as yours'), await ctx.evaluate(`${button('This game is mine')} !== undefined`)],
+				[said.includes('Will be saved in homebrew/my-table.json'), said.includes('is not marked as yours'), await ctx.evaluate(`${button('This game is mine')} !== undefined`)],
 				[true, true, true],
 				'before Save it says which file, and offers the mark',
 			);
 			await addField(ctx, 'Mishap');
 			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'kind')}`);
-			const after = await save(ctx, MORE);
+			const after = await save(ctx, MY_TABLE);
 			const [added] = JSON.parse(after.toString('utf8')).kinds;
 			ctx.expect(added, { id: 'spell', fields: [{ id: 'mishap', name: 'Mishap', type: 'text' }] }, 'the file declares that field alone');
 			// What was there before is there still, in one run before the new part and one after it.
-			const old = BUILT[MORE];
+			const old = BUILT[MY_TABLE];
 			let start = 0;
 			while (start < old.length && old[start] === after[start]) start++;
 			expectBytes(after.subarray(after.length - (old.length - start)), old.subarray(start), 'every byte around the new part is as it was');
-			ctx.expect(allWindows(after), true, 'every line ends as Windows ends one');
+			ctx.expect(after.includes('\r'), false, 'every line ends as the file ends one');
 			expectBytes(noteBytes(ctx, SYSTEM_JSON), system, 'system.json is byte-identical');
-			expectBytes(noteBytes(ctx, MY_TABLE), table, "and so is the book's other file");
+			expectBytes(noteBytes(ctx, MORE), more, "and so is the book's other file");
 			await openEntry(ctx, 'Spell', 'Tide step, the long way');
 			ctx.expect(await ctx.evaluate(`${boxIn('field-mishap')} != null`), true, 'an entry of the kind has the field');
 		},

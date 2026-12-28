@@ -20,10 +20,29 @@
 import { existsSync, rmdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { boxIn, button, choose, EDITOR, found, openEntry, openGame, PLUGIN, reloadPlugin, staged, titleIs } from '../compendium-editor-drive.mjs';
+import {
+	boxIn,
+	button,
+	choose,
+	EDITOR,
+	fill,
+	hand,
+	inApp,
+	openEntry,
+	openGame,
+	openGamePage,
+	opened,
+	pageSays,
+	pageText,
+	PLUGIN,
+	reloadPlugin,
+	staged,
+	stateLine,
+	toSheet,
+} from '../compendium-editor-drive.mjs';
 import { ADD, boxOf, listed, openPicker, PICKER, row, shut } from '../compendium-drive.mjs';
 import { EDITION, FIRST, fixtureFiles, LAYOUT, MADE, NEXT, NOTE, TREE } from '../compendium-import-fixture.mjs';
-import { clickAt, noteBytes, OPEN_BOUND_MS, press, selectAll, settle, type, until, wait, waitForWrite, writtenOnce } from '../drive.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, press, settle, until, wait, waitForWrite, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
 
 /** The note every check opens, as a vault path. */
@@ -45,39 +64,8 @@ const entryOf = (ctx, id) => bookNow(ctx).entries.find((one) => one.id === id);
 
 /* --- The page of an import --------------------------------------------------- */
 
-const PAGE = '.sheetsmith-compendium-editor-page';
-const stateLine = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('.sheetsmith-compendium-editor-state')?.textContent ?? ''`);
-const pageSays = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('${PAGE}')?.textContent ?? ''`);
-const says = (ctx, words) =>
-	until(async () => (await pageSays(ctx)).includes(words), OPEN_BOUND_MS, 'late').catch(async () => {
-		throw new Error(`The page did not say "${words}". It says "${await pageSays(ctx)}".`);
-	});
-const opened = (ctx, title) => until(() => ctx.evaluate(titleIs(title)), OPEN_BOUND_MS, `The page did not become "${title}".`);
-
-/** Hand a file of the vault to the page's input, as the device's picker would. */
-async function hand(ctx, path) {
-	await until(() => ctx.evaluate(`${EDITOR}?.querySelector('input[type="file"]') != null`), OPEN_BOUND_MS, 'The page of an import did not open.');
-	await ctx.evaluate(`(async () => {
-		const bytes = await app.vault.adapter.readBinary(${JSON.stringify(path)});
-		const files = new DataTransfer();
-		files.items.add(new File([bytes], ${JSON.stringify(path.split('/').at(-1))}));
-		const input = ${EDITOR}.querySelector('input[type="file"]');
-		input.files = files.files;
-		input.dispatchEvent(new Event('change'));
-		return true;
-	})()`);
-	await wait(500);
-}
-
-async function fill(ctx, key, text) {
-	const box = boxIn(key);
-	await clickAt(ctx, box, `the box of ${key}`);
-	await until(() => ctx.evaluate(`document.activeElement === ${box}`), OPEN_BOUND_MS, `The box of ${key} did not take focus.`);
-	await selectAll(ctx);
-	await type(ctx, text);
-}
-
-const inApp = (ctx, path) => until(() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(path)}) !== null`), OPEN_BOUND_MS, `${path} was not made.`);
+/** Hand a file of the vault to the page's input. */
+const handFrom = (ctx, path) => hand(ctx, path.split('/').at(-1), noteBytes(ctx, path));
 
 /** Which of the three menus the page of an import has. */
 const menusOf = (ctx) => ctx.evaluate(`['book', 'game', 'kind'].filter((key) => ${EDITOR}?.querySelector('[data-field="' + key + '"] select') != null)`);
@@ -86,27 +74,26 @@ const gamesIn = (ctx) => ctx.evaluate(`(async () => (await ${PLUGIN}.compendiums
 /** Import the first file into a game of its own, by the command. */
 async function importFirst(ctx) {
 	await ctx.command('command', { id: 'sheetsmith:import-compendium-entries' });
-	await hand(ctx, FIRST);
+	await handFrom(ctx, FIRST);
 	// The page has no such menu in a vault with no game, where there is nothing else to choose.
 	await until(() => ctx.evaluate(`${boxIn('bookName')} != null`), OPEN_BOUND_MS, 'The page did not ask for the name of a book.');
 	if (await ctx.evaluate(`${boxIn('game', 'select')} != null`)) await choose(ctx, boxIn('game', 'select'), 'New game…');
 	await until(() => ctx.evaluate(`${boxIn('gameName')} != null`), OPEN_BOUND_MS, 'The page did not ask for the name of a new game.');
 	ctx.expect(await menusOf(ctx), (await gamesIn(ctx)) > 0 ? ['game'] : [], 'a menu is there only while it has a choice');
-	await says(ctx, 'This is how one entry will be saved. If something is in the wrong place, change its menu.');
+	await pageSays(ctx, 'This is how one entry will be saved. If something is in the wrong place, change its menu.');
 	await fill(ctx, 'gameName', MADE.name);
 	await clickAt(ctx, button('Import 12 entries'), 'Import 12 entries');
 	await inApp(ctx, MADE.book);
 	await opened(ctx, 'Imported 12 entries');
-	await says(ctx, `delete the folder ${MADE.name} in Sheetsmith compendiums`);
+	await pageSays(ctx, `delete the folder ${MADE.name} in Sheetsmith compendiums`);
 }
 
 /** Press **Update from a file** on the book, and hand it one. */
 async function updateFrom(ctx, path) {
 	await openGame(ctx, MADE.name);
-	await clickAt(ctx, `${found('.sheetsmith-compendium-editor-row')}.find((el) => el.textContent.startsWith(${JSON.stringify(`${MADE.name}: `)}))`, "the game's own row");
-	await opened(ctx, MADE.name);
+	await openGamePage(ctx, MADE.name);
 	await clickAt(ctx, button('Update from a file'), 'Update from a file');
-	await hand(ctx, path);
+	await handFrom(ctx, path);
 }
 
 const QUESTION = `[...document.querySelectorAll('.modal')].find((el) => el.textContent.includes(${JSON.stringify(`Update ${BOOK}?`)}))`;
@@ -151,8 +138,6 @@ async function unmark(ctx) {
 	await reloadPlugin(ctx);
 }
 
-const toSheet = (ctx) => ctx.evaluate('(() => { app.workspace.setActiveLeaf(window.__sheetsmithVaultCheck.leaf, { focus: true }); return true; })()');
-
 /** The folder a check made, taken away again, whatever came of the check. */
 async function takeAway(ctx) {
 	for (const path of created) rmSync(join(ctx.vault, path), { force: true });
@@ -183,7 +168,7 @@ const steps = [
 
 			await updateFrom(ctx, NEXT);
 			ctx.expect(await stateLine(ctx), '1 new, 3 changed, 1 not in this file.', 'it counts what changes');
-			await says(ctx, 'New in this file, and left out: Mishap.');
+			await pageSays(ctx, 'New in this file, and left out: Mishap.');
 			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'update')}`);
 			await pressUpdate(ctx, null);
 			ctx.expect(entryOf(ctx, 'lantern-ward')?.id, 'lantern-ward', 'the entry keeps its id');
@@ -220,7 +205,7 @@ const steps = [
 			await save(ctx);
 			await unmark(ctx);
 			await updateFrom(ctx, FIRST);
-			await says(ctx, 'This book was changed after it was imported');
+			await pageSays(ctx, 'This book was changed after it was imported');
 			await pressUpdate(ctx, 'It was changed after it was imported.');
 			ctx.expect('left' in bookNow(ctx).import, false, 'its file still says that it was changed');
 			await updateFrom(ctx, NEXT);
@@ -239,7 +224,7 @@ const steps = [
 			await clickAt(ctx, button('Undo'), 'Undo');
 			await until(() => noteBytes(ctx, MADE.book).equals(before), OPEN_BOUND_MS, 'Undo did not give the file back byte for byte.');
 			await opened(ctx, `${BOOK} is as it was`);
-			ctx.expect((await pageSays(ctx)).includes(LASTS), false, 'and not once it was pressed');
+			ctx.expect((await pageText(ctx)).includes(LASTS), false, 'and not once it was pressed');
 			expectBytes(await settle(ctx, MADE.book), before, 'and it stays so');
 		},
 	},
@@ -250,7 +235,7 @@ const steps = [
 			await updateFrom(ctx, NEXT);
 			await pressUpdate(ctx, null);
 			await updateFrom(ctx, EDITION);
-			await says(ctx, `This file is laid out differently from the last one imported into ${BOOK}`);
+			await pageSays(ctx, `This file is laid out differently from the last one imported into ${BOOK}`);
 			ctx.expect(await menusOf(ctx), ['book', 'game', 'kind'], 'each menu is there, having a second option');
 			await choose(ctx, boxIn('updates', 'select'), `${BOOK}, 12 of 12 shared`);
 			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'edition')}`);
@@ -276,8 +261,8 @@ const steps = [
 		name: 'a file that is no list is refused, and nothing is written',
 		async run(ctx) {
 			await ctx.command('command', { id: 'sheetsmith:import-compendium-entries' });
-			await hand(ctx, TREE);
-			await says(ctx, 'emberfall-tree.json is not a list of entries');
+			await handFrom(ctx, TREE);
+			await pageSays(ctx, 'emberfall-tree.json is not a list of entries');
 			await wait(1000);
 			ctx.expect(existsSync(join(ctx.vault, MADE.folder)), false, 'no folder was made');
 		},
