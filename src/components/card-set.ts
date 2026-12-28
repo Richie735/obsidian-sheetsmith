@@ -27,7 +27,7 @@ import {
 	ownGroups,
 	withGroups,
 } from './member-groups';
-import { modifierBreakdown, movesNumber } from './modifier-breakdown';
+import { modifierAccount } from './modifier-breakdown';
 import { sampleNumber, sampleSeed } from './sample-values';
 
 export interface CardSetEntry {
@@ -470,6 +470,10 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 		for (const entry of config.entries ?? []) {
 			/** What the note says for this entry, which is what its breakdown is about. */
 			const stored = derivedFor(entry.key)(values[entry.key] ?? '');
+			const account = modifierAccount(
+				context.modifiers?.breakdown(`${config.id}.${entry.key}`),
+				stored.value,
+			);
 			const card = strip.createDiv();
 			// The place a compare marks this card by, and where its name sits.
 			stampComparePart(card, entry.key);
@@ -504,11 +508,11 @@ export const cardSet: ComponentDefinition<CardSetConfig, CardSetData> = {
 								// The entry's own number goes with it, so the total
 								// line under an override is the number on that card's
 								// face rather than a second answer to it.
-								modifiers: ((pushed) =>
-									movesNumber(pushed) ? modifierBreakdown(pushed, stored.value) : null)(
-									context.modifiers?.breakdown(`${config.id}.${entry.key}`),
-								),
+								modifiers: account.arithmetic ? account.text : null,
 							},
+				// For a stopped modifier alone: a Card set draws no notes, so none is
+				// ever listed here and every other entry keeps its face.
+				notes: account,
 			});
 		}
 	},

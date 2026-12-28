@@ -143,6 +143,10 @@ const ALLOWED = [
 	// reports and worked example read the rules a pick is written by.
 	"import { pickRecord } from './picked-record';",
 	"import { fitTier } from '../components/record-line-fit';",
+	// Which declared names a row gives no value, and why no condition reads one: the
+	// four components with rows owe the engine one answer in one wording (§1's policy tier).
+	"import { unreadNames } from './unread-names';",
+	"import { unreadNames } from '../components/unread-names';",
 	// A fenced record's typed fields as data, and the controls that edit one:
 	// Record set's, moved out when Stat block became the second consumer, on
 	// §1's two-consumer rung rather than copied (`docs/features/character-forms.md`).

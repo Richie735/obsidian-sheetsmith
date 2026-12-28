@@ -29,7 +29,9 @@
  * different sentence about a different event.
  */
 
-import { App, Notice } from 'obsidian';
+import { App, Notice, TFile } from 'obsidian';
+import { FieldRename, FieldRenamed, renameField, Remembered, reversed } from './formula/field-rename';
+import { fieldRenameSentences, fieldUndoMessage, LayoutPlaces, NO_PLACES } from './field-rename-notice';
 import { layoutCandidates } from './layout-notes';
 import { AdoptionSubject, adoptionReport } from './section-adoption';
 import { EntryAddress } from './types';
@@ -42,6 +44,7 @@ import {
 } from './parse/character';
 import { renameFencedEntry } from './parse/fenced';
 import { joinRecords, splitRecords } from './parse/records';
+import { unreadableClause } from './parse/spelled';
 import { renameZoneHeading } from './parse/zones';
 
 /**
@@ -67,6 +70,10 @@ export type RenameIntent =
 			from: string;
 			to: string;
 			perRecord: boolean;
+			/** The id of the list the key is a field of, where it is one of a record's. */
+			list?: string;
+			/** What a Record set or Stat block field carries beside its key line. */
+			field?: FieldCarry;
 	  }
 	/*
 	 * A Stat block zone's heading: one `#### ` line inside every `### ` record
@@ -76,6 +83,67 @@ export type RenameIntent =
 	 * reader that knows which lines are zone headings.
 	 */
 	| { kind: 'heading'; label: string; from: string; to: string };
+
+/**
+ * What a field's rename carries into the modifiers that read it
+ * (`docs/features/field-change-conditions.md`, 4 and 6). Worked out once from the
+ * layout (`editor/field-carry.ts`), so nothing here learns a component.
+ */
+export interface FieldCarry {
+	rename: FieldRename;
+	/** What the same layout write did to the places in the layout that name it. */
+	places: LayoutPlaces;
+	/** Present on an Undo, which is this rename in reverse: what held the name first. */
+	undo?: FieldMemory;
+	/** The modifiers left on the old name are said already, by the question's own text. */
+	stuckSaid?: boolean;
+}
+
+/** A rename of a record's field, with what it carries into the modifiers. */
+export type FieldIntent = Extract<RenameIntent, { kind: 'key' }> & { field: FieldCarry };
+
+/** Whether a rename is a record's field's, so it reaches modifiers and its undo the notes. */
+export function isFieldIntent(rename: RenameIntent | undefined): rename is FieldIntent {
+	return rename?.kind === 'key' && rename.field !== undefined;
+}
+
+/**
+ * What held the new name before a field was renamed, and which notes the rename
+ * changed.
+ *
+ * **By file and not by path**, so a note moved since is followed. A note missing
+ * from `held` held nothing: one created since, or moved onto the layout since.
+ */
+export interface FieldMemory {
+	held: ReadonlyMap<TFile, Remembered>;
+	changed: ReadonlySet<TFile>;
+}
+
+/**
+ * What takes a field's rename back: the rename in reverse, on the notes as they are
+ * now but for what it remembered. The pane's Undo and the JSON view's way back both
+ * run this.
+ */
+export function takenBack({ rename }: FieldCarry, memory: FieldMemory): FieldCarry {
+	return { rename: reversed(rename), places: NO_PLACES, undo: memory };
+}
+
+/** What a field rename did beside its key lines, over every note. */
+export interface FieldTally {
+	/** Notes any byte of which changed, the key line's and a modifier's alike. */
+	notes: number;
+	rewritten: number;
+	kept: number;
+	unread: number;
+	stuck: { condition: number; amount: number };
+	doubtful: number;
+	blocked: number;
+	/** Notes this rename's first run changed that no longer hold the list's section. */
+	gone: number;
+	/** Each modifier left because it reads the new name already, in vault-path order. */
+	named: { record: string; note: string }[];
+	memory: FieldMemory;
+}
 
 /**
  * The intent a zone heading's commit carries, or `undefined` where there is
@@ -111,6 +179,8 @@ export function keyRename(
 	label: string,
 	from: string,
 	to: string,
+	/** The component's id, which a record's field is carried into its modifiers by. */
+	list?: string,
 ): RenameIntent | undefined {
 	if (address === undefined) return undefined;
 	if (from === '' || to === '' || from === to) return undefined;
@@ -120,13 +190,14 @@ export function keyRename(
 		from,
 		to,
 		perRecord: address.fence === 'record',
+		...(address.fence === 'record' && list !== undefined ? { list } : {}),
 	};
 }
 
 /**
  * What the scan did, across every note it found for this layout.
  *
- * Four counts rather than two, because three of them are outcomes the author
+ * Five counts rather than two, because four of them are outcomes the author
  * has to be told about and only the first is a success. A summary that carried
  * the renames alone reported an all-clear over a refused record and over a
  * note that could not be read at all, which is the one thing this feature's
@@ -149,6 +220,10 @@ export interface MigrationSummary {
 	 * and its data stays under the old name with nothing else to say so.
 	 */
 	unreadable: number;
+	/** Notes the vault would not write, which hold what they held. */
+	unsaved: number;
+	/** Present for a field's rename, which reaches the modifiers too. */
+	field?: FieldTally;
 }
 
 /**
@@ -160,10 +235,33 @@ export interface MigrationSummary {
  * record that kept the old key looks exactly like a record the rename never
  * reached.
  */
-type NoteOutcome =
+type NoteOutcome = (
 	| { outcome: 'unaffected' }
 	| { outcome: 'collision' }
-	| { outcome: 'renamed'; text: string; kept: boolean };
+	| { outcome: 'renamed'; text: string; kept: boolean }
+) & {
+	/** What a field's rename did in this note, whatever the verdict. */
+	field?: FieldRenamed;
+	/** True where the note is on the layout and holds no section for the component. */
+	sectionless?: true;
+};
+
+/**
+ * A field rename that carries nothing but its key line: a caller with no layout
+ * to work the rest out from.
+ */
+function keyLineOnly({ from, to }: { from: string; to: string }): FieldRename {
+	return {
+		from,
+		to,
+		list: '',
+		cells: [],
+		others: { from: [], to: [] },
+		modifiers: 'leave',
+		answered: false,
+		answeredBefore: false,
+	};
+}
 
 /**
  * Apply one rename intent to one note's current source, composing the two
@@ -196,6 +294,7 @@ function applyIntent(
 	source: string,
 	intent: RenameIntent,
 	layoutName: string,
+	file: TFile,
 ): NoteOutcome {
 	const note = parseCharacter(source);
 	if (note.layoutName !== layoutName) return { outcome: 'unaffected' };
@@ -212,7 +311,7 @@ function applyIntent(
 	}
 
 	const section = getSection(note, intent.label);
-	if (section === undefined) return { outcome: 'unaffected' };
+	if (section === undefined) return { outcome: 'unaffected', sectionless: true };
 
 	if (intent.kind === 'heading') {
 		/*
@@ -257,48 +356,29 @@ function applyIntent(
 	}
 
 	/*
-	 * Record set: one fence per `### ` record inside this one section, each
-	 * renamed on its own. `record.head` is already the exact chunk
-	 * `splitRecords` carved out as "the heading's own body down to and
-	 * including the fence's closing line" — `renameFencedEntry` wants no more
-	 * of it than `readFenced`/`writeFenced` ever did.
+	 * A Record set's or Stat block's field: one fence per `### ` record, each
+	 * renamed on its own, and the modifiers those records hold with it
+	 * (`formula/field-rename.ts`).
 	 *
-	 * **A record that would collide is left alone rather than merged, and the
-	 * note is still counted "renamed" where at least one other record
-	 * changed.** The feature doc names the single-fence collision rule but
-	 * leaves a multi-fence note's aggregate verdict to this module; refusing
-	 * the whole note over one colliding record would be worse than this,
-	 * since every other record's data would go on reading under a key the
-	 * layout no longer looks for merely because one sibling record already
-	 * had the target key. "Collision" as this note's own verdict is reserved
-	 * for the case nothing in it could be renamed at all.
+	 * **A record that already holds the new key is left alone rather than merged,
+	 * and the note is still counted "renamed" where anything else in it changed.**
+	 * Refusing the whole note over one record would leave every other record's data
+	 * under a key the layout no longer looks for. "Collision" as this note's own
+	 * verdict is reserved for the case nothing in it could be renamed at all.
 	 *
 	 * **The refusal is still reported**, through `kept`, rather than being
-	 * swallowed by the aggregate verdict. The verdict decides what the note
-	 * counts as; it does not get to decide whether the author hears that a
-	 * record kept the old key, which no other signal would tell them.
+	 * swallowed by the aggregate verdict: no other signal would tell the author
+	 * that a record kept the old key.
 	 */
-	const split = splitRecords(section.body);
-	let changed = false;
-	let anyCollision = false;
-	const records = split.records.map((record) => {
-		const result = renameFencedEntry(record.head, intent.from, intent.to);
-		if (result.kind === 'absent') return record;
-		if (result.kind === 'collision') {
-			anyCollision = true;
-			return record;
-		}
-		changed = true;
-		return { ...record, head: result.body };
-	});
-	if (!changed) {
-		return anyCollision ? { outcome: 'collision' } : { outcome: 'unaffected' };
-	}
-	const body = joinRecords({ preamble: split.preamble, records });
+	const { field: carry } = intent;
+	const remembered = carry?.undo === undefined ? undefined : (carry.undo.held.get(file) ?? null);
+	const field = renameField(section.body, carry?.rename ?? keyLineOnly(intent), remembered);
+	if (!field.changed) return { outcome: field.collided ? 'collision' : 'unaffected', field };
 	return {
 		outcome: 'renamed',
-		text: serialiseCharacter(setSectionBody(note, intent.label, body)),
-		kept: anyCollision,
+		text: serialiseCharacter(setSectionBody(note, intent.label, field.body)),
+		kept: field.collided,
+		field,
 	};
 }
 
@@ -315,6 +395,10 @@ function applyIntent(
  * is to migrate data, not to repair a note that is already broken on its own
  * terms — but a note it could not migrate is exactly what the author has to
  * be told about, since its data stays under the old name.
+ *
+ * **A write the vault refuses is that note's alone.** It is counted and the scan
+ * goes on: stopping there would leave the characters split between two names with
+ * nothing said, and the layout is on the new one already.
  */
 export async function migrateComponentRename(
 	app: App,
@@ -325,28 +409,32 @@ export async function migrateComponentRename(
 	let collided = 0;
 	let partlyKept = 0;
 	let unreadable = 0;
+	let unsaved = 0;
+	const field = intent.kind === 'key' && intent.field !== undefined ? new Tally(intent.field.undo) : null;
 
 	for (const { file, certain } of layoutCandidates(app, layoutName)) {
 		let source: string;
 		try {
 			source = await app.vault.read(file);
 		} catch {
+			field?.unknown(file);
 			if (certain) unreadable += 1;
 			continue;
 		}
 		let decision: NoteOutcome;
 		try {
-			decision = applyIntent(source, intent, layoutName);
+			decision = applyIntent(source, intent, layoutName, file);
 		} catch {
+			field?.unknown(file);
 			// Only a note whose frontmatter named this layout exactly: one
 			// admitted as undecidable may be nobody's, and an empty
 			// `sheet-layout:` is both undecidable and unparseable.
 			if (certain) unreadable += 1;
 			continue;
 		}
-		if (decision.outcome === 'unaffected') continue;
-		if (decision.outcome === 'collision') {
-			collided += 1;
+		if (decision.outcome !== 'renamed') {
+			field?.add(file, decision);
+			if (decision.outcome === 'collision') collided += 1;
 			continue;
 		}
 		/*
@@ -363,16 +451,22 @@ export async function migrateComponentRename(
 		 * `appendModifierDefinition` names.
 		 */
 		const attempts: (NoteOutcome | { outcome: 'unreadable' })[] = [];
-		await app.vault.process(file, (current) => {
-			try {
-				const applied = applyIntent(current, intent, layoutName);
-				attempts.push(applied);
-				return applied.outcome === 'renamed' ? applied.text : current;
-			} catch {
-				attempts.push({ outcome: 'unreadable' });
-				return current;
-			}
-		});
+		try {
+			await app.vault.process(file, (current) => {
+				try {
+					const applied = applyIntent(current, intent, layoutName, file);
+					attempts.push(applied);
+					return applied.outcome === 'renamed' ? applied.text : current;
+				} catch {
+					attempts.push({ outcome: 'unreadable' });
+					return current;
+				}
+			});
+		} catch {
+			field?.unknown(file);
+			unsaved += 1;
+			continue;
+		}
 		// The last attempt is the one whose text the file now holds. An empty
 		// list is a `process` that never called its callback, which nothing
 		// does, and counting it as unread rather than as renamed keeps the
@@ -380,6 +474,8 @@ export async function migrateComponentRename(
 		const written = attempts[attempts.length - 1] ?? {
 			outcome: 'unreadable' as const,
 		};
+		if (written.outcome === 'unreadable') field?.unknown(file);
+		else field?.add(file, written);
 		if (written.outcome === 'renamed') {
 			renamed += 1;
 			if (written.kept) partlyKept += 1;
@@ -390,7 +486,59 @@ export async function migrateComponentRename(
 		}
 	}
 
-	return { renamed, collided, partlyKept, unreadable };
+	return {
+		renamed,
+		collided,
+		partlyKept,
+		unreadable,
+		unsaved,
+		...(field === null ? {} : { field: field.done() }),
+	};
+}
+
+/** Adds each note's `FieldRenamed` into one `FieldTally`, and gathers the memory. */
+class Tally {
+	private readonly held = new Map<TFile, Remembered>();
+	private readonly changed = new Set<TFile>();
+	private readonly named: { record: string; file: TFile }[] = [];
+	private readonly sum = { notes: 0, rewritten: 0, kept: 0, unread: 0, doubtful: 0, blocked: 0, gone: 0 };
+	private readonly stuck = { condition: 0, amount: 0 };
+
+	constructor(private readonly undo: FieldMemory | undefined) {}
+
+	/** A note nothing could be read of or written to now, so a later Undo is in doubt about all of it. */
+	unknown(file: TFile): void {
+		this.held.set(file, 'unknown');
+	}
+
+	add(file: TFile, outcome: NoteOutcome): void {
+		if (outcome.sectionless === true && this.undo?.changed.has(file) === true) this.sum.gone += 1;
+		const { field } = outcome;
+		if (field === undefined) return;
+		if (field.changed) {
+			this.sum.notes += 1;
+			this.changed.add(file);
+		}
+		if (field.memory !== null) this.held.set(file, field.memory);
+		for (const key of ['rewritten', 'kept', 'unread', 'doubtful', 'blocked'] as const) {
+			this.sum[key] += field[key];
+		}
+		this.stuck.condition += field.stuck.condition;
+		this.stuck.amount += field.stuck.amount;
+		for (const record of field.named) this.named.push({ record, file });
+	}
+
+	done(): FieldTally {
+		return {
+			...this.sum,
+			stuck: this.stuck,
+			// Stable, so one note's records keep their own order.
+			named: this.named
+				.sort((a, b) => (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0))
+				.map(({ record, file }) => ({ record, note: file.basename })),
+			memory: { held: this.held, changed: this.changed },
+		};
+	}
 }
 
 /**
@@ -413,10 +561,31 @@ export function migrationMessage(
 	intent: RenameIntent,
 	summary: MigrationSummary,
 ): string | null {
-	const { renamed, collided, partlyKept, unreadable } = summary;
-	if (renamed === 0 && collided === 0 && unreadable === 0) return null;
-
+	const { renamed, collided, partlyKept, unreadable, unsaved } = summary;
 	const { from, to } = intent;
+	const carry = intent.kind === 'key' ? intent.field : undefined;
+	if (carry?.undo !== undefined && summary.field !== undefined) {
+		return fieldUndoMessage(intent, summary.field, { unreadable, unsaved }, intent.kind === 'key' ? intent.label : '');
+	}
+	const after = [
+		...(unsaved > 0 ? [`${unreadableClause(unsaved, 'saved')}.`] : []),
+		...(carry === undefined || summary.field === undefined
+			? []
+			: fieldRenameSentences(
+					carry.rename,
+					carry.stuckSaid === true
+						? { ...summary.field, stuck: { condition: 0, amount: 0 } }
+						: summary.field,
+					carry.places,
+				)),
+	];
+	if (renamed === 0 && collided === 0 && unreadable === 0) {
+		return after.length === 0 ? null : [`Renamed "${from}" to "${to}".`, ...after].join(' ');
+	}
+	/** The layout was renamed whatever the notes held, where one of its places was, or stopped for it. */
+	const inLayout = (carry?.places.rewritten ?? 0) > 0 || (carry?.places.stuck.length ?? 0) > 0;
+	const nothing = inLayout ? `Renamed "${from}" to "${to}" in this layout only` : 'Nothing was renamed';
+
 	const target =
 		intent.kind === 'label' ? 'a section' : intent.kind === 'heading' ? 'a heading' : 'an entry';
 	const notes = (count: number): string =>
@@ -449,14 +618,14 @@ export function migrationMessage(
 		// string where its two siblings open on a verb. It carries the same
 		// route as the clause above, in the shape its own sentence wants.
 		parts.push(
-			`Nothing was renamed: ${notes(collided)} ${
+			`${nothing}: ${notes(collided)} ${
 				collided === 1 ? 'already has' : 'already have'
 			} ${target} called "${to}", so ${
 				collided === 1 ? 'it keeps' : 'each keeps'
 			} "${from}" and needs moving by hand`,
 		);
 	} else {
-		parts.push('Nothing was renamed');
+		parts.push(nothing);
 	}
 	if (partlyKept > 0) {
 		parts.push(
@@ -466,22 +635,7 @@ export function migrationMessage(
 		);
 	}
 	if (unreadable > 0) parts.push(unreadableClause(unreadable));
-	return `${parts.join('; ')}.`;
-}
-
-/**
- * What a scan says about the notes it could not read, with no closing stop:
- * `1 character note could not be read and was left alone`.
- *
- * **One clause for two notices**, this migration's and an id rename's report
- * (`id-rename-report.ts`), which each end on it in their own punctuation. A
- * clause both say is a policy, so it is shared rather than spelled twice
- * (`docs/PATTERNS.md` §1).
- */
-export function unreadableClause(count: number): string {
-	return `${count} character ${count === 1 ? 'note' : 'notes'} could not be read and ${
-		count === 1 ? 'was' : 'were'
-	} left alone`;
+	return [`${parts.join('; ')}.`, ...after].join(' ');
 }
 
 /** The open sheets, as the bracket around a migration needs them. */
@@ -507,6 +661,18 @@ export interface RenameCarry {
 	 * they count notes under the labels those now hold: a level list's reorder.
 	 */
 	after?: () => Promise<readonly string[]>;
+	/** How the one notice is shown, where it is more than its text: with an **Undo**. */
+	say?: (text: string) => void;
+	/** How long the notice stays without a `say`, in milliseconds, or the app's own time. */
+	timeout?: number;
+}
+
+/** What a carry leaves behind it, for the caller that may take it back. */
+export interface Carried {
+	/** What each intent's field held before it ran, or null for any other rename. */
+	memories: readonly (FieldMemory | null)[];
+	/** Whether a notice was shown. */
+	said: boolean;
 }
 
 /**
@@ -542,7 +708,7 @@ export async function carryRenames(
 	layoutName: string,
 	sheets: OpenSheetsBracket,
 	carry: RenameCarry,
-): Promise<void> {
+): Promise<Carried> {
 	await sheets.flushSheets();
 	const without = new Map<string, string>();
 	for (const intent of carry.intents) {
@@ -553,14 +719,21 @@ export async function carryRenames(
 			? null
 			: await adoptionReport(app, layoutName, carry.arrivals, carry.subject, without);
 	const sentences: string[] = [];
+	const memories: (FieldMemory | null)[] = [];
 	for (const intent of carry.intents) {
 		const summary = await migrateComponentRename(app, layoutName, intent);
+		memories.push(summary.field?.memory ?? null);
 		const said = migrationMessage(intent, summary);
 		if (said !== null) sentences.push(said);
 	}
 	if (adoption !== null) sentences.push(adoption);
 	if (carry.after !== undefined) sentences.push(...(await carry.after()));
-	if (sentences.length > 0) new Notice(sentences.join(' '));
+	const said = sentences.length > 0;
+	if (said) {
+		if (carry.say === undefined) new Notice(sentences.join(' '), carry.timeout);
+		else carry.say(sentences.join(' '));
+	}
 	if (carry.intents.length > 0) await sheets.reloadSheets();
 	else sheets.refreshSheets();
+	return { memories, said };
 }

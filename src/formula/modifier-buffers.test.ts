@@ -8,6 +8,7 @@ import {
 	foldBuffer,
 	FoundGrant,
 	grantKeyProblem,
+	refoldBuffer,
 	wholePoints,
 } from './modifier-buffers';
 import {
@@ -95,6 +96,12 @@ describe('foldBuffer: the highest of the stored points and each remainder', () =
 		const account = foldBuffer('HP', '4', {}, { error: 'Row "Ring": nope.' });
 		expect(account).toMatchObject({ effective: 4, error: 'Row "Ring": nope.', grants: [] });
 	});
+});
+
+it('keeps what is stopped as a spend or a typed value moves the points', () => {
+	const stopped = [{ label: 'Ring', source: 'Gear', operator: 'upgrade', type: null, applies: 'value', amount: 5, reason: 'why' }] as const;
+	const account = foldBuffer('HP', '2', {}, { ...lines(grant(10)), stopped });
+	expect(refoldBuffer(account, '4', {})).toMatchObject({ stored: 4, stopped });
 });
 
 describe('the owner’s case: max minus damage, across every buffer', () => {

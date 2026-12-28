@@ -50,7 +50,7 @@
 
 import { FieldValue, ModifierContext, StateAccount } from '../types';
 import { refold, stateKey } from '../formula/modifier-states';
-import { AccountDoor, renderAccountDoor } from './account-door';
+import { renderAccountDoor } from './account-door';
 import {
 	ModifierAccount,
 	ownNowLine,
@@ -58,8 +58,10 @@ import {
 	stampStateHost,
 	stateAccountText,
 	stateOwnDescription,
+	stoppedIn,
+	withCannotApply,
 } from './modifier-breakdown';
-import { renderAccountNotes } from './note-mark';
+import { NotesAt, renderAccountNotes } from './note-mark';
 import { RingControlOptions } from './ring-control';
 import { StateColumn, stateColumn } from './row-states';
 
@@ -104,17 +106,18 @@ export interface StateRing {
 	text: () => string;
 	/** The door's description as it reads now: the reader's own, or null. */
 	own: () => string | null;
+	/** How many modifiers the account lists as stopped. No press moves it. */
+	stopped: number;
 	/** Run `then` whenever a press moves what the note holds. */
 	watch: (then: () => void) => void;
 	/**
 	 * Draw the door onto this account into `parent`, its description and its
-	 * account kept in step with the ring as a press moves the note
-	 * (`renderStateDoor`).
+	 * account kept in step with the ring as a press moves the note.
 	 */
 	door: (
 		parent: HTMLElement,
 		name: string,
-		place?: { cls?: string; notes?: string | null },
+		place?: { cls?: string; notes?: NotesAt | null },
 	) => HTMLButtonElement;
 }
 
@@ -154,20 +157,28 @@ export function stateRing(
 		},
 		text: () => stateAccountText(current, inRows),
 		own: () => stateOwnDescription(current),
+		stopped: stoppedIn(account),
 		watch: (then) => watchers.push(then),
 		door: (parent, name, place = {}) => {
 			const notes = place.notes ?? null;
-			const text = () => (notes === null ? set.text() : `${set.text()}\n\n${notes}`);
-			return renderRowDoor(parent, name, [set], [{ heading: '', text }], place);
+			const part = { heading: '', text: withNotes(set, notes), stopped: set.stopped + (notes?.stopped ?? 0) };
+			return renderRowDoor(parent, name, [set], [part], place);
 		},
 	};
 	return set;
+}
+
+/** A ring's account, then what was noted at its own name. */
+function withNotes(set: StateRing, notes: NotesAt | null): () => string {
+	return () => (notes === null ? set.text() : `${set.text()}\n\n${notes.text}`);
 }
 
 /** One part of a row door's account: its column's name and its lines. */
 export interface DoorPart {
 	heading: string;
 	text: () => string;
+	/** How many stopped modifiers its lines hold. Absent is none. */
+	stopped?: number;
 }
 
 /**
@@ -201,7 +212,14 @@ function renderRowDoor(
 ): HTMLButtonElement {
 	const text = () => doorText(parts);
 	const own = () => sets.map((set) => set.own()).find((said) => said !== null) ?? null;
-	const { button, refresh } = renderStateDoor(parent, name, text, place, own);
+	const stopped = parts.reduce((sum, part) => sum + (part.stopped ?? 0), 0);
+	const { button, refresh } = renderAccountDoor(parent, {
+		cls: place.cls ?? STATE_DOOR_CLASS,
+		name: withCannotApply(name, stopped),
+		stopped,
+		text,
+		description: own,
+	});
 	for (const set of sets) set.watch(refresh);
 	return button;
 }
@@ -209,8 +227,8 @@ function renderRowDoor(
 /** A ring on a row that a modifier set, gathered as the row is drawn. */
 export interface RowState {
 	set: StateRing;
-	/** The account of what was noted at the ring's own name, or null. */
-	notes: string | null;
+	/** What was noted at the ring's own name, or null. */
+	notes: NotesAt | null;
 	/** Its column's name, the key where the column has none. */
 	heading: string;
 }
@@ -253,12 +271,13 @@ export function finishRowDoor(
 	const parts: DoorPart[] = [
 		...states.map(({ set, notes, heading }) => ({
 			heading,
-			text: () => (notes === null ? set.text() : `${set.text()}\n\n${notes}`),
+			text: withNotes(set, notes),
+			stopped: set.stopped + (notes?.stopped ?? 0),
 		})),
 		...accounts.flatMap(({ account, heading }) =>
 			account?.text === null || account?.text === undefined
 				? []
-				: [{ heading, text: () => account.text as string }],
+				: [{ heading, text: () => account.text as string, stopped: account.stopped }],
 		),
 	];
 	end.classList.add(holding);
@@ -337,21 +356,4 @@ export function cellStateRing(options: {
 	const set = stateRing(account, announce, true);
 	const stamp = (row: HTMLElement) => stampStateHost(button, name, at, account.stored, row);
 	return { ring: set.ring, set, stamp };
-}
-
-/**
- * Draw the door into `parent`, through the one door there is
- * (`account-door.ts`'s `renderAccountDoor`).
- */
-function renderStateDoor(
-	parent: HTMLElement,
-	name: string,
-	text: () => string,
-	place: {
-		/** The door's class: the row door's own, or a caller's door it borrows. */
-		cls?: string;
-	} = {},
-	description?: () => string | null,
-): AccountDoor {
-	return renderAccountDoor(parent, { cls: place.cls ?? STATE_DOOR_CLASS, name, text, description });
 }

@@ -52,6 +52,7 @@ import {
 	ModifierPhase,
 	ModifierGroup,
 	ModifierPush,
+	StoppedModifier,
 	TintColour,
 	contestsByValue,
 	phaseOf,
@@ -81,6 +82,7 @@ import {
 	stateVerdict,
 } from './modifier-states';
 import { ChoiceLookup, ChoiceShapes, choiceVerdict } from './modifier-choices';
+import { Stopped, stoppedLine, withStopped } from './stopped';
 import { suppressionWording } from './suppression-wording';
 
 /**
@@ -139,6 +141,12 @@ export function modifierSlot(name: string): string {
 	return `${MODIFIER_NAMESPACE}.${name}`;
 }
 
+/** The value a name is about: the one a slot belongs to, and any other name itself. */
+export function slottedName(name: string): string {
+	const prefix = modifierSlot('');
+	return name.startsWith(prefix) ? name.slice(prefix.length) : name;
+}
+
 /** What a slot is worth, or the row that stopped it being worth anything. */
 export type ModifierResult =
 	| {
@@ -178,13 +186,15 @@ export type ModifierResult =
 			 * stacking rule.
 			 */
 			notes?: readonly ModifierNote[];
+			/** The modifiers their own condition stopped here, on `notes`' terms. */
+			stopped?: readonly StoppedModifier[];
 	  }
 	/**
 	 * A refused slot. **Its notes survive the refusal**, because a note moves no
 	 * number and so cannot be what stopped one: a card drawing `?` still lists
 	 * what was noted at it.
 	 */
-	| { error: string; notes?: readonly ModifierNote[] };
+	| { error: string; notes?: readonly ModifierNote[]; stopped?: readonly StoppedModifier[] };
 
 /**
  * Ask what has been pushed at one published name.
@@ -313,6 +323,31 @@ interface Walked {
 	 * note, and every claim they make stays true without an edit.
 	 */
 	noted: Map<string, ModifierNote[]>;
+	/** Per account (`stoppedAt`), what its own condition stopped. None of them refuses anything. */
+	stopped: Map<string, StoppedModifier[]>;
+}
+
+/** The accounts beside a name's own: a state has its key, and a name alone is the number's. */
+const choiceAccountKey = (name: string): string => `choice\u0000${name}`;
+const bufferAccountKey = (name: string): string => `buffer\u0000${name}`;
+
+/** Which account a stopped modifier is listed in, or null where its target takes nothing of the kind. */
+function stoppedAt(
+	{ fields }: Stopped,
+	shapes: StateShapes,
+	buffers: ReadonlySet<string>,
+	choices: ChoiceShapes,
+): string | null {
+	const { target, column, option } = fields;
+	// A note is the name's own, whatever else the name is.
+	if (isNoteOnly(fields)) return target;
+	if (option !== null) {
+		return column === null && choices.has(target) ? choiceAccountKey(target) : null;
+	}
+	if (aimsAtBuffer(buffers, target, column)) return bufferAccountKey(target);
+	const address = addressOf(shapes, target, column);
+	if (address.kind === 'stray') return null;
+	return address.kind === 'state' ? address.key : target;
 }
 
 /**
@@ -422,6 +457,7 @@ export function buildModifierTables(
 		const grantRefused = new Map<string, Refused>();
 		const chosen = new Map<string, ChoiceLine[]>();
 		const choiceRefused = new Map<string, Refused>();
+		const stopped = new Map<string, StoppedModifier[]>();
 		/*
 		 * **A change aimed at groups is the same change aimed at each member**
 		 * (D3), expanded here before any reduction runs, so every rule after it —
@@ -481,6 +517,15 @@ export function buildModifierTables(
 			}
 			const target = found.fields.target;
 			if (target === '') return;
+			if (found.kind === 'stopped') {
+				const account = stoppedAt(found, shapes, bufferNames, choiceShapes);
+				if (account === null) return;
+				const line = stoppedLine(found, push, via);
+				const already = stopped.get(account);
+				if (already === undefined) stopped.set(account, [line]);
+				else already.push(line);
+				return;
+			}
 			/*
 			 * **The note first, and listed whatever the arithmetic does.** A
 			 * condition that will not resolve lists it as not applying, with
@@ -673,7 +718,7 @@ export function buildModifierTables(
 				}
 			}
 		}
-		return { applied, refused, noted, stated, stateRefused, granted, grantRefused, chosen, choiceRefused };
+		return { applied, refused, noted, stated, stateRefused, granted, grantRefused, chosen, choiceRefused, stopped };
 	};
 
 	/**
@@ -716,22 +761,25 @@ export function buildModifierTables(
 			};
 		}
 		// Attached only where there are any, so every result on a sheet with no
-		// notes is the object it always was.
+		// notes and nothing stopped is the object it always was.
 		const notes = found.noted.get(name);
-		const withNotes = notes === undefined ? {} : { notes };
-		const stopped = found.refused.get(name);
-		if (stopped !== undefined) {
+		const beside = {
+			...(notes === undefined ? {} : { notes }),
+			...withStopped(found.stopped.get(name)),
+		};
+		const refusal = found.refused.get(name);
+		if (refusal !== undefined) {
 			// One unreadable amount refuses the whole slot, and the message names
 			// the row: that is the aggregate's rule exactly — a quietly wrong number
 			// is worse than a missing one — and it is why this is an error rather
 			// than a contribution worth zero.
-			return { error: inRowMessage(stopped.label, stopped.reason), ...withNotes };
+			return { error: inRowMessage(refusal.label, refusal.reason), ...beside };
 		}
 		const contributions = found.applied.get(name);
 		if (contributions === undefined) {
-			return notes === undefined ? EMPTY : { ...EMPTY, notes };
+			return Object.keys(beside).length === 0 ? EMPTY : { ...EMPTY, ...beside };
 		}
-		const result = { ...stackModifiers(contributions), ...withNotes };
+		const result = { ...stackModifiers(contributions), ...beside };
 		stacked.set(name, result);
 		return result;
 	};
@@ -756,11 +804,12 @@ export function buildModifierTables(
 						: `A modifier's own condition or amount reads ${column} on "${name}", which a modifier sets, and the modifiers on this sheet are still being worked out. Read a value no modifier sets instead.`,
 			};
 		}
-		const stopped = found.stateRefused.get(key);
-		if (stopped !== undefined) {
-			return { shape, error: inRowMessage(stopped.label, stopped.reason) };
+		const stopped = withStopped(found.stopped.get(key));
+		const refusal = found.stateRefused.get(key);
+		if (refusal !== undefined) {
+			return { shape, error: inRowMessage(refusal.label, refusal.reason), ...stopped };
 		}
-		const result: StateResult = { shape, lines: (found.stated.get(key) ?? []).map(stateLine) };
+		const result: StateResult = { shape, lines: (found.stated.get(key) ?? []).map(stateLine), ...stopped };
 		return result;
 	};
 
@@ -777,9 +826,10 @@ export function buildModifierTables(
 				error: `A modifier's own condition or amount reads "${name}", which a grant raises, and the modifiers on this sheet are still being worked out. Read the value as stored (${name}.value) instead.`,
 			};
 		}
-		const stopped = found.grantRefused.get(name);
-		if (stopped !== undefined) return { error: inRowMessage(stopped.label, stopped.reason) };
-		return { lines: found.granted.get(name) ?? [] };
+		const stopped = withStopped(found.stopped.get(bufferAccountKey(name)));
+		const refusal = found.grantRefused.get(name);
+		if (refusal !== undefined) return { error: inRowMessage(refusal.label, refusal.reason), ...stopped };
+		return { lines: found.granted.get(name) ?? [], ...stopped };
 	};
 
 	const choices: ChoiceLookup = (name) => {
@@ -797,9 +847,10 @@ export function buildModifierTables(
 				error: `A modifier's own condition or amount reads "${name}", which a modifier sets, and the modifiers on this sheet are still being worked out. Read the value as stored (${name}.value) instead.`,
 			};
 		}
-		const stopped = found.choiceRefused.get(name);
-		if (stopped !== undefined) return { shape, error: inRowMessage(stopped.label, stopped.reason) };
-		return { shape, lines: found.chosen.get(name) ?? [] };
+		const stopped = withStopped(found.stopped.get(choiceAccountKey(name)));
+		const refusal = found.choiceRefused.get(name);
+		if (refusal !== undefined) return { shape, error: inRowMessage(refusal.label, refusal.reason), ...stopped };
+		return { shape, lines: found.chosen.get(name) ?? [], ...stopped };
 	};
 
 	return { slots, states, buffers, choices };
@@ -1155,6 +1206,16 @@ export function enrolmentOutcome(
 		target: fields.target,
 		targetLabel: label(fields.target),
 	};
+	if (found.kind === 'stopped') {
+		return {
+			...named,
+			applies: false,
+			// Known, so its line still says what it would add.
+			amount: typeof found.amount === 'boolean' ? null : found.amount,
+			condition: null,
+			suppressed: found.reason,
+		};
+	}
 	if (found.kind === 'unreadable') {
 		return {
 			...named,

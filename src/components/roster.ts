@@ -96,6 +96,7 @@ import {
 import { sampleFlag, sampleNumber, sampleSeed, sampleText } from './sample-values';
 import { flagText, isFlagSet } from './stored-flag';
 import { boundedText, formatComputed, typedValue, typeOf } from './typed-value';
+import { columnUnread, unreadNames } from './unread-names';
 import {
 	ComponentConfig,
 	ComponentDefinition,
@@ -419,7 +420,11 @@ function rowValues(
 		);
 		if (value !== null) values[column.key] = value;
 	});
-	return { label: rowLabel(view.row.label), values };
+	const declared = [
+		...(config.columns ?? []).map((column) => [column.key, columnUnread(column)] as const),
+		...['stat', 'stat.value'].map((own) => [own, null] as const),
+	];
+	return { label: rowLabel(view.row.label), values, ...unreadNames(values, declared) };
 }
 
 function columnIndex(config: RosterConfig, column: RosterColumn): number {

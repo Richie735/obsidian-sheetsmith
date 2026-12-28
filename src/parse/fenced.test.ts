@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	fencedEntryAt,
 	fenceLines,
 	opensSheetBlock,
 	readFenced,
@@ -265,5 +266,23 @@ describe('fenceLines', () => {
 		// successful read — but a caller scanning for its *other* value must not
 		// read a fence's contents as prose on the way past.
 		expect(fenceLines('\n```sheet\nvalue: 1\n')).toEqual({ open: 1, close: 2 });
+	});
+});
+
+describe('fencedEntryAt', () => {
+	const body = '\nActive: outside\n\n```sheet\r\nLevel: 3\r\n  Active :  yes \r\nActive: no\r\nEmpty:\r\n```\r\nActive: after\n';
+
+	it('gives the first value in the fence and where it starts', () => {
+		const entry = fencedEntryAt(body, 'Active');
+		expect(entry?.value.trim()).toBe('yes');
+		expect(body.slice(entry?.start, (entry?.start ?? 0) + (entry?.value.length ?? 0))).toBe(entry?.value);
+		expect(body.slice(0, entry?.start)).toContain('Active :');
+	});
+
+	it('gives a blank value its place, and nothing where the fence has no such key', () => {
+		expect(fencedEntryAt(body, 'Empty')?.value).toBe('');
+		expect(fencedEntryAt(body, 'active')).toBeNull();
+		expect(fencedEntryAt('\nActive: yes\n', 'Active')).toBeNull();
+		expect(fencedEntryAt(body, 'after')).toBeNull();
 	});
 });

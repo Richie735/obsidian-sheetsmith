@@ -72,7 +72,7 @@ The component a change is aimed at reads it in its own formula as `mod.self`, as
 
 <!--@include: ../.generated/guide/formulas/modifiers.md-->
 
-`mod.level` is 0 because nothing pushes at Level, while a misspelled name fails, because a typo must not read as zero. A card whose formula reads no `mod.self` takes no modifiers. The layout editor reports a modifier aimed at one, and on the sheet that modifier's cell says it changes nothing. A modifier can also set a number or put a floor under it rather than add to it: the [Mage Armor](/guide/recipes#mage-armor) recipe shows both.
+`mod.level` is 0 because nothing pushes at Level, while a misspelled name fails, because a typo must not read as zero. A card whose formula reads no `mod.self` takes no modifiers. The layout editor reports a modifier aimed at one, and on the sheet that modifier's cell says it changes nothing. A modifier can also set a number or put a floor under it rather than add to it: the [Mage Armor](/guide/recipes#mage-armor) recipe shows both. In a modifier's condition, a misspelled name stops that modifier and nothing else: the value keeps its own number and shows a mark that says why.
 
 ## The layout's function library
 

@@ -270,7 +270,8 @@ describe('resolveEnrolments', () => {
 			}),
 		]);
 		const found = only(table, 'Bad', row('A row'), {});
-		expect(found.kind).toBe('unreadable');
+		// At fault rather than unreadable: no data could make it parse.
+		expect(found.kind).toBe('stopped');
 	});
 });
 

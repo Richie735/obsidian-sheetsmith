@@ -300,7 +300,7 @@ async function stageEditor(into: HTMLElement, state: CompendiumState): Promise<v
 		);
 	}
 	if (state === 'switch') {
-		typeInto(control<HTMLInputElement>('spells-col-3-key'), 'Raised', 'change');
+		typeInto(control<HTMLInputElement>('spells-col-3-key'), 'Is raised', 'change');
 		await settled();
 	}
 }

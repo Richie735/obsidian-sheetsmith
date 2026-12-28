@@ -44,6 +44,7 @@ import { MarkdownTable, readTable, writeTable } from '../parse/table';
 import { displayText, hasLink } from '../parse/wikilink';
 import { ColumnType, PUBLISHABLE_TYPES, TOTALLED_TYPES } from './column-types';
 import { boundedText, formatComputed, typedValue, typeOf } from './typed-value';
+import { columnUnread, unreadNames } from './unread-names';
 import {
 	CompareMark,
 	ComponentConfig,
@@ -786,7 +787,12 @@ function rowValues(
 		);
 		if (value !== null) values[column.key] = value;
 	});
-	return { label: rowLabel(view.label), values };
+	const row = view.declared === null ? undefined : config.rows?.[view.declared];
+	const declared = [
+		...(config.columns ?? []).map((column) => [column.key, columnUnread(column)] as const),
+		...Object.keys(row?.values ?? {}).map((own) => [own, null] as const),
+	];
+	return { label: rowLabel(view.label), values, ...unreadNames(values, declared) };
 }
 
 /**

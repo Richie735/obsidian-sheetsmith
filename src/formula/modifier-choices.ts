@@ -33,10 +33,12 @@ import {
 	ChoiceShape,
 	ChoiceTarget,
 	ModifierOperator,
+	StoppedModifier,
 } from '../types';
 import { OPERATOR_LABELS, TEXT } from '../en';
 import { FormulaError } from './expression';
 import { isOptionChange } from '../parse/modifier-cell';
+import { withStopped } from './stopped';
 import { suppressionWording } from './suppression-wording';
 import { called, Enrolment } from './modifier-definitions';
 
@@ -184,7 +186,7 @@ export function choiceVerdict(
 		label,
 		{
 			afterStray: (shape) =>
-				found.kind === 'inactive' || found.kind === 'unfinished' || found.kind === 'noted'
+				found.kind === 'inactive' || found.kind === 'unfinished' || found.kind === 'noted' || found.kind === 'stopped'
 					? { kind: 'quiet', shape }
 					: null,
 			afterOperator: (shape) =>
@@ -229,8 +231,8 @@ export function storedChoiceFaults(
 
 /** What the walk found at one dropdown, before the note's own value is known. */
 export type ChoiceResult =
-	| { shape: ChoiceShape; lines: readonly ChoiceLine[] }
-	| { shape: ChoiceShape; error: string };
+	| { shape: ChoiceShape; lines: readonly ChoiceLine[]; stopped?: readonly StoppedModifier[] }
+	| { shape: ChoiceShape; error: string; stopped?: readonly StoppedModifier[] };
 
 /**
  * What the walk found at one dropdown, or null where nothing is declared
@@ -263,7 +265,8 @@ function sourceOf(line: ChoiceLine): string {
 export function foldChoice(result: ChoiceResult, stored: FieldStored): ChoiceAccount {
 	const { shape } = result;
 	const own = storedText(stored);
-	if ('error' in result) return { shape, stored: own, drawn: own, lines: [], error: result.error };
+	const stopped = withStopped(result.stopped);
+	if ('error' in result) return { shape, stored: own, drawn: own, lines: [], error: result.error, ...stopped };
 	const firsts = new Map<string, ChoiceLine>();
 	for (const line of result.lines) if (!firsts.has(line.option)) firsts.set(line.option, line);
 	if (firsts.size > 1) {
@@ -272,7 +275,7 @@ export function foldChoice(result: ChoiceResult, stored: FieldStored): ChoiceAcc
 		);
 		const said = `${named.slice(0, -1).join(', to ')} and to ${named[named.length - 1]}`;
 		const error = `${shape.label} is set to ${said}, so ${firsts.size === 2 ? 'neither applies' : 'none of them applies'}. Turn ${firsts.size === 2 ? 'one of them' : 'all but one of them'} off.`;
-		return { shape, stored: own, drawn: own, lines: [], error };
+		return { shape, stored: own, drawn: own, lines: [], error, ...stopped };
 	}
 	let taken = false;
 	const lines = result.lines.map((line): ChoiceLine => {
@@ -281,7 +284,7 @@ export function foldChoice(result: ChoiceResult, stored: FieldStored): ChoiceAcc
 		return { ...line, suppressed: null };
 	});
 	const winner = lines[0];
-	return { shape, stored: own, drawn: winner === undefined ? own : winner.option, lines, error: null };
+	return { shape, stored: own, drawn: winner === undefined ? own : winner.option, lines, error: null, ...stopped };
 }
 
 /** What a note may hold for a dropdown's value, as the name table reads it. */

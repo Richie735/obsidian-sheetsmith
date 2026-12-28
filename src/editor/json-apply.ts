@@ -36,6 +36,8 @@
  * anyway deletes nothing and still hands every value to the wrong card.
  */
 
+import { fieldRenameOf, modifierKeys } from './field-carry';
+import { fieldPlaces, placesOf } from './field-places';
 import { keyRename, headingRename, RenameIntent } from '../component-rename-migration';
 import { getComponent } from '../components';
 import { pathOffset, syntaxErrorOffset, withoutEnginePosition } from '../parse/json-position';
@@ -44,6 +46,8 @@ import { ComponentConfig, ConfigFieldSpec } from '../types';
 import { walkLayout } from '../view/grid-cells';
 import { readsOf, siteName, sitesOf } from './id-rename';
 import { levelListsOf, levelReorderNotice } from './level-reorder';
+import { FieldChange } from './field-change';
+import { componentIn, fieldEdits, listFieldsOf, sheetAnswers } from './field-list';
 import { switchChanges, switchNotice } from './switch-change';
 import { messageOf } from '../error-message';
 
@@ -53,6 +57,13 @@ export interface DanglingRead {
 	site: string;
 	/** The id it still reads. */
 	id: string;
+}
+
+/** A place in the layout still naming a field by the key a rename took from it. */
+export interface StaleRead {
+	/** Where it is: `Spells (Group by)`, `the modifier "Bless"`. */
+	place: string;
+	name: string;
 }
 
 /**
@@ -71,11 +82,15 @@ export interface ApplyPlan {
 	/** Every rename, in an order that migrates: labels first, each chain tail first. */
 	intents: RenameIntent[];
 	dangling: DanglingRead[];
+	/** Places that name a field this edit renamed by its old key, as the text was typed. */
+	stale: StaleRead[];
 	/** Labels the new layout holds and the old did not, for the adoption report. */
 	newLabels: string[];
 	reorders: LevelReorder[];
 	/** What each change to a field turning picked modifiers on did, said afterwards. */
 	switches: string[];
+	/** Every other field removed or made to hold something else, for the notes to be read. */
+	fields: FieldChange[];
 	/** True where the bytes being replaced did not parse, so nothing was compared. */
 	repair: boolean;
 }
@@ -186,7 +201,7 @@ function keyIntents(
 				const from = was[index] ?? '';
 				const to = is[index] ?? '';
 				if (from === to || is.includes(from) || was.includes(to)) continue;
-				const intent = keyRename(address, label, from, to);
+				const intent = keyRename(address, label, from, to, after.id);
 				if (intent !== undefined) intents.push(intent);
 			}
 			continue;
@@ -259,6 +274,63 @@ function ordered(intents: RenameIntent[]): RenameIntent[] | { error: string } {
 	return result;
 }
 
+/**
+ * Each rename of a record's field with what it carries into the notes, and the
+ * places in the text that still name such a field by its old key
+ * (`docs/features/field-change-conditions.md`, 7).
+ *
+ * **The places are reported and never rewritten**, because Apply writes the text
+ * exactly as it was typed. One the author has moved already is silent. One that read
+ * the new name before this Apply is said in the notice, as the visual editor says it.
+ */
+function withCarries(
+	before: Layout,
+	after: Layout,
+	intents: readonly RenameIntent[],
+): { intents: RenameIntent[]; stale: StaleRead[] } {
+	const stale: StaleRead[] = [];
+	const carried = intents.map((intent, at): RenameIntent => {
+		if (intent.kind !== 'key' || intent.list === undefined) return intent;
+		const { list, from, to } = intent;
+		// The keys of the cells as the notes hold them when this one runs: the new
+		// ones, but for a rename of this list still to come.
+		const cells = modifierKeys(after, list).map((key) =>
+			[...intents.slice(at)].reverse().reduce(
+				(held, one) => (one.kind === 'key' && one.list === list && one.to === held ? one.from : held),
+				key,
+			),
+		);
+		const rename = fieldRenameOf(before, after, { list, from, to }, cells);
+		if (rename === null) return intent;
+		const { renamed, left, stuck, already } = fieldPlaces(after, rename);
+		const reading = [
+			...placesOf(renamed),
+			...placesOf(stuck),
+			...placesOf(already.filter(({ both }) => both)),
+		];
+		for (const place of new Set(reading)) stale.push({ place, name: from });
+		// By name or by text, since this Apply may have changed either of a place it left.
+		const stood = fieldPlaces(before, rename).already.filter(({ both }) => !both);
+		const read = already.filter(
+			(one) => !one.both && stood.some(({ place, source }) => place === one.place || source === one.source),
+		);
+		const config = componentIn(before, list);
+		const ticked =
+			config !== undefined && listFieldsOf(config).some(({ key, whileOn }) => key === from && whileOn);
+		return {
+			...intent,
+			field: {
+				rename,
+				// What no formula can move is in the list under the text (`stale`).
+				places: { ...left, rewritten: 0, stuck: [], already: placesOf(read) },
+				// The switch's own notice says it (`switch-change.ts`).
+				...(ticked ? { stuckSaid: true } : {}),
+			},
+		};
+	});
+	return { intents: carried, stale };
+}
+
 /** Where a component formula site sits, as the report names it. */
 function siteLabel(site: ReturnType<typeof sitesOf>[number]): string {
 	const where = site.where;
@@ -292,7 +364,7 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		}
 	}
 	if (old === null) {
-		return { ok: true, layout, intents: [], dangling: [], newLabels: [], reorders: [], switches: [], repair: true };
+		return { ok: true, layout, intents: [], dangling: [], stale: [], newLabels: [], reorders: [], switches: [], fields: [], repair: true };
 	}
 
 	const before = byId(old);
@@ -300,18 +372,25 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 	const intents: RenameIntent[] = [];
 	const reorders: LevelReorder[] = [];
 	const switches: string[] = [];
+	const fields: FieldChange[] = [];
 	for (const [id, now] of after) {
 		const was = before.get(id);
 		// A type change on one id infers nothing: its storage may differ.
 		if (was === undefined || was.type !== now.type) continue;
 		if (was.label !== now.label) intents.push({ kind: 'label', from: was.label, to: now.label });
 		intents.push(...keyIntents(was, now, now.label));
+		const edits = fieldEdits(was, now);
 		switches.push(
-			...switchChanges(
-				was as unknown as Record<string, unknown>,
-				now as unknown as Record<string, unknown>,
-			).map(switchNotice),
+			...switchChanges(edits).map((change) => switchNotice(change, sheetAnswers(layout, change.key))),
 		);
+		for (const edit of edits) {
+			if (edit.kind === 'rename' || edit.was.whileOn) continue;
+			fields.push({
+				list: id,
+				was: edit.was,
+				now: edit.kind === 'remove' ? null : { type: edit.to, formula: edit.formula },
+			});
+		}
 		const lists = levelListsOf(was as unknown as Record<string, unknown>);
 		for (const reading of levelListsOf(now as unknown as Record<string, unknown>)) {
 			// A Track's names are keyed by its label, which may have moved with
@@ -348,6 +427,8 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 		}
 	}
 
+	const { intents: carried, stale } = withCarries(old, layout, sequence);
+
 	const oldLabels = new Set([...before.values()].map((config) => config.label));
 	const newLabels = [...after.values()]
 		.map((config) => config.label)
@@ -356,12 +437,14 @@ export function planApply(text: string, base: string | null): ApplyPlan | ApplyR
 	return {
 		ok: true,
 		layout,
-		intents: sequence,
+		intents: carried,
 		dangling,
+		stale,
 		newLabels,
 		// A list that neither moved nor shortened says nothing whatever the count.
 		reorders: reorders.filter((reorder) => reorder.sentence(1) !== null),
 		switches,
+		fields,
 		repair: false,
 	};
 }

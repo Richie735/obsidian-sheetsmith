@@ -286,6 +286,33 @@ export function renameFencedEntry(
 	return { kind: 'renamed', body: out.join('') };
 }
 
+/**
+ * One entry of a section's `sheet` fence, with where its value starts in `body`,
+ * or null where the fence holds no such key: the first fence and the first
+ * occurrence, as `renameFencedEntry` finds one.
+ *
+ * For a caller that changes a few characters inside a value and has to keep the
+ * rest of the line (`formula/field-rename.ts`), which `writeFenced` replaces whole.
+ */
+export function fencedEntryAt(body: string, key: string): { value: string; start: number } | null {
+	let inFence = false;
+	let from = 0;
+	for (const line of splitLines(body)) {
+		const text = lineText(line);
+		if (!inFence) inFence = FENCE_OPEN.test(text);
+		else if (FENCE_CLOSE.test(text)) return null;
+		else {
+			const entry = ENTRY.exec(text);
+			if (entry !== null && (entry[1] ?? '').trim() === key) {
+				const value = entry[3] ?? '';
+				return { value, start: from + text.length - value.length };
+			}
+		}
+		from += line.length;
+	}
+	return null;
+}
+
 /** Canonical body for a section that does not exist yet. */
 function freshBody(updates: ReadonlyMap<string, string | null>): string {
 	let block = '\n```sheet\n';

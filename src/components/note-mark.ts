@@ -3,7 +3,9 @@
  * (`docs/features/modifier-notes.md`).
  *
  * A glyph-only `<button>` drawing Lucide `info`, drawn only where at least
- * one note is listed for the name. **A shape and not a colour** (`docs/UI.md`
+ * one note is listed for the name, or a modifier its own condition stopped
+ * (`docs/features/field-change-conditions.md`, 3), which changes the glyph to
+ * `alert-triangle`. **A shape and not a colour** (`docs/UI.md`
  * §1), and an SVG in `currentColor`, so it survives `forced-colors: active`. It
  * is distinct from the arithmetic mark on every surface that draws one: the
  * arithmetic mark is an underline on the number, and this is a glyph beside it.
@@ -29,6 +31,7 @@
 import { ModifierContext } from '../types';
 import { renderAccountDoor } from './account-door';
 import {
+	markName,
 	ModifierAccount,
 	modifierAccount,
 } from './modifier-breakdown';
@@ -59,19 +62,20 @@ export const NOTE_TABLE_CLASS = 'sheetsmith-note-table';
 
 /**
  * Draw the note mark into `parent`: a door onto the whole account, named by
- * its count — `1 note`, `3 notes` — because its visible mark is not words
- * (`docs/UI.md` §6).
+ * what it lists — `1 note`, `1 modifier cannot apply, 2 notes` — because its
+ * visible mark is not words (`docs/UI.md` §6).
  */
 export function renderNoteMark(
 	parent: HTMLElement,
 	/** The value's whole account, from `modifierAccount`. */
 	account: string,
-	/** How many notes it lists. */
-	count: number,
+	/** What it lists: the notes, and the modifiers their own condition stopped. */
+	listed: Pick<ModifierAccount, 'notes' | 'stopped'>,
 ): HTMLButtonElement {
 	return renderAccountDoor(parent, {
 		cls: NOTE_MARK_CLASS,
-		name: count === 1 ? '1 note' : `${count} notes`,
+		name: markName(listed),
+		stopped: listed.stopped,
 		text: () => account,
 	}).button;
 }
@@ -114,6 +118,12 @@ export function renderNotesAt(
 	return renderAccountNotes(parent, account, holding);
 }
 
+/** What `renderNotesAt` would open for a name, and how many stopped modifiers it lists. */
+export interface NotesAt {
+	text: string;
+	stopped: number;
+}
+
 /**
  * The account of what was noted at a name, or null where nothing was — the
  * text `renderNotesAt` would open, for a control that carries the notes in an
@@ -124,10 +134,12 @@ export function renderNotesAt(
 export function notesAt(
 	modifiers: ModifierContext | undefined,
 	name: string | undefined,
-): string | null {
+): NotesAt | null {
 	if (name === undefined || modifiers?.notable?.(name) !== true) return null;
 	const account = modifierAccount(modifiers.breakdown(name), null, true);
-	return account.notes === 0 ? null : account.text;
+	return (account.notes === 0 && account.stopped === 0) || account.text === null
+		? null
+		: { text: account.text, stopped: account.stopped };
 }
 
 /**
@@ -147,9 +159,9 @@ export function renderAccountNotes(
 	holding: string,
 ): boolean {
 	if (account === null || account === undefined) return false;
-	if (account.notes === 0 || account.text === null) return false;
+	if ((account.notes === 0 && account.stopped === 0) || account.text === null) return false;
 	parent.classList.add(holding);
-	renderNoteMark(parent, account.text, account.notes);
+	renderNoteMark(parent, account.text, account);
 	return true;
 }
 

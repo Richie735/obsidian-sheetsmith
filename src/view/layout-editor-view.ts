@@ -33,6 +33,7 @@ import {
 	LayoutEditorHost,
 	LayoutEditorSection,
 	SHEET_DESTINATION,
+	Replayed,
 } from '../editor/layout-editor';
 import { offerLayoutCopy } from '../editor/layout-copy';
 import { stoppedSentence } from '../editor/unsaved-layouts';
@@ -314,11 +315,11 @@ export class LayoutEditorView extends FileView implements LayoutEditorHost {
 	 * was still in flight and the action waits for it
 	 * (`docs/features/unsaveable-layout.md` §3).
 	 */
-	undo(): boolean | Promise<boolean> {
+	undo(): Replayed | Promise<Replayed> {
 		return this.editor.undo();
 	}
 
-	redo(): boolean | Promise<boolean> {
+	redo(): Replayed | Promise<Replayed> {
 		return this.editor.redo();
 	}
 

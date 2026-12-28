@@ -2984,7 +2984,8 @@ body {
    D9): the ceiling's own mark, a 2px dotted rule in `--text-muted` under the
    chosen option, and never the underline, since the menu's press edits — the
    Pool temp pill's ruling. Drawn wherever a Sets line is listed, applied or
-   refused, so it does not come and go with a tie, and kept while the menu is
+   refused, so it does not come and go with a tie, and not for one its own
+   condition stopped, which chose nothing; kept while the menu is
    focused, since the door is still what explains it. The negative margin hands
    back the rule's 2px, so a card is the same height with a form on as off. A
    border's style and width survive forced colors. At (0,3,0), past the
@@ -8077,18 +8078,22 @@ body {
    reserve is symmetric so the label stays centred over the number, and that
    costs the glyph's width twice; at 520 a card is 116px and the label read
    "ARMOUR…" and "PASSIVE…". Below the breakpoint the start-side reserve goes
-   and the label wraps rather than truncating, keeping the end-side reserve so
-   no line runs under the corner mark. It may then sit off centre, which is the
-   trade (`docs/features/modifier-notes.md`). **200px, from measurement**: the
-   longest sample label, "Passive perception", is 143px at the card's own
-   tracking, and with both 19.2px reserves needs 181.4px — which a 200px card's
-   184px of content holds and anything narrower does not. */
+   and the label wraps rather than truncating, keeping an end-side reserve so no
+   line runs under the corner mark. **A word longer than the line breaks onto a
+   second one** ("CONSTITUTION" on a phone's three across), since a finger has no
+   hover to reveal a cut one, and the reserve is the glyph's box alone, without
+   the step, which is what fits "DEXTERITY" whole there under touch. It may then
+   sit off centre, which is the trade (`docs/features/modifier-notes.md`).
+   **200px, from measurement**: the longest sample label, "Passive perception",
+   is 143px at the card's own tracking, and with both 19.2px reserves needs
+   181.4px — which a 200px card's 184px of content holds and anything narrower
+   does not. */
 @container (max-width: 200px) {
 	.sheetsmith-card-has-note > .sheetsmith-card-label,
 	.sheetsmith-pool-has-door > .sheetsmith-pool-label {
-		padding-inline-start: 0;
+		padding-inline: 0 var(--sheetsmith-inline-control, 1.6em);
 		white-space: normal;
-		text-overflow: clip;
+		overflow-wrap: anywhere;
 	}
 }
 

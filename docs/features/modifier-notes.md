@@ -387,7 +387,8 @@ order:
   in a Chrome that has `cap` and cannot render a WebKit that lacks it.
 - **On a card narrower than 200px the label drops its start-side reserve and
   wraps** (J2), so "Armour class" and "Passive perception" show whole at 520 at
-  the cost of the label's centre. 200px is measured: the longest sample label
+  the cost of the label's centre. That is without touch: on touch the mark's reserve
+  is wider, and "Passive perception" breaks inside a word there. 200px is measured: the longest sample label
   needs 143px plus both reserves, 181.4px, which a 200px card's content holds.
   **Accepted as built at the land stop**: under the query every noted card's
   label sits off centre, Initiative's included, though its label would have fit.

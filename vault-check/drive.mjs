@@ -177,13 +177,28 @@ const EDITOR_HANDLE = 'window.__sheetsmithVaultCheckEditor';
 /** An expression yielding the opened layout editor's root element. */
 export const EDITOR_ROOT = `${EDITOR_HANDLE}.leaf.view.containerEl`;
 
-/** Open a layout file in a tab of its own, in the layout editor, and wait for its tree. */
-export async function openEditor(ctx, path) {
-	await ctx.command('open', { path, newtab: true });
+/**
+ * Open a layout file in the layout editor and wait for its tree: in a tab of its
+ * own, or with `beside` in a split next to the runner's sheet, for a check that
+ * reads both while it changes one.
+ */
+export async function openEditor(ctx, path, { beside = false } = {}) {
+	if (beside) {
+		const opened = await ctx.evaluate(`(async () => {
+			const file = app.vault.getFileByPath(${JSON.stringify(path)});
+			const sheet = ${HANDLE}?.leaf;
+			if (file === null || sheet === undefined) return false;
+			const leaf = app.workspace.createLeafBySplit(sheet, 'vertical');
+			${EDITOR_HANDLE} = { leaf };
+			await leaf.openFile(file);
+			return true;
+		})()`);
+		if (!opened) throw new Error(`${path} or the runner's sheet is missing.`);
+	} else await ctx.command('open', { path, newtab: true });
 	await until(
 		() =>
 			ctx.evaluate(`(() => {
-				const leaf = app.workspace.getMostRecentLeaf();
+				const leaf = ${beside ? `${EDITOR_HANDLE}.leaf` : 'app.workspace.getMostRecentLeaf()'};
 				if (leaf?.view?.file?.path !== ${JSON.stringify(path)}) return null;
 				if (leaf.view.getViewType() !== 'sheetsmith-layout-editor') return null;
 				${EDITOR_HANDLE} = { leaf };
@@ -192,6 +207,12 @@ export async function openEditor(ctx, path) {
 		OPEN_BOUND_MS,
 		`${path} did not open in the layout editor.`,
 	);
+}
+
+/** Run a command of the layout editor's, with the opened editor's leaf active. */
+export async function editorCommand(ctx, id) {
+	await ctx.evaluate(`(() => { app.workspace.setActiveLeaf(${EDITOR_HANDLE}.leaf, { focus: true }); return true; })()`);
+	await ctx.command('command', { id });
 }
 
 /** Close the leaf `openEditor` opened, if it is still open. */
@@ -462,14 +483,15 @@ const SHIFT = 8;
  * Press and release one key: Enter, Escape, Tab, Space, an arrow, or a letter a chord
  * needs. `mod` holds the app's Mod down with it, for a chord such as Mod+P, and
  * `shift` holds Shift, for Shift+Tab; without either the events are exactly the
- * bare key's.
+ * bare key's. `text` is the character the key types: `'\r'` for an Enter that
+ * presses a focused button, which the browser does only for a key carrying it.
  */
-export async function press(ctx, name, { mod = false, shift = false } = {}) {
+export async function press(ctx, name, { mod = false, shift = false, text } = {}) {
 	const bare = KEYS[name];
 	if (bare === undefined) throw new Error(`No key "${name}"; want one of ${Object.keys(KEYS).join(', ')}.`);
 	const modifiers = (mod ? MOD : 0) | (shift ? SHIFT : 0);
 	const key = modifiers === 0 ? bare : { ...bare, modifiers };
-	await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+	await ctx.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, ...(text === undefined ? {} : { text }) });
 	await ctx.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
 }
 

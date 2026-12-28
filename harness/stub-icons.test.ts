@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { accountGlyph } from '../src/components/modifier-breakdown';
 import { setIcon } from '../src/test/obsidian-stub';
 
 /*
@@ -87,7 +88,8 @@ describe('the stub can draw every icon the plugin asks for', () => {
 	});
 
 	it('draws each one as an svg rather than as its own name', () => {
-		const painted = requested().map((icon) => {
+		// The account doors choose theirs through a function, which no scan reads.
+		const painted = [...requested(), accountGlyph(0), accountGlyph(1)].map((icon) => {
 			const el = createDiv();
 			setIcon(el, icon);
 			return { icon, drew: el.querySelector('svg') !== null };

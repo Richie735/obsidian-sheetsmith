@@ -653,13 +653,16 @@ export interface ConfigFieldSpec<
 	 */
 	addressesHeading?: 'record';
 	/**
-	 * For a `'zones'` field only: the sibling config keys that each hold one of
-	 * this list's zone keys — a Stat block's `briefZone`
-	 * (`docs/features/stat-block-brief-zone.md`). A key commit carries the new
-	 * key into each one naming the old, and removing a zone clears each one
-	 * naming it, in the same write and so the same undo step: the id rename's
-	 * precedent (`editor/id-rename.ts`), one list over. The field asks the
-	 * *field* where its keys are read, so the editor learns nothing about briefs.
+	 * For a `'zones'` or a `'columns'` field: the sibling config keys that each
+	 * hold one of this list's keys — a Stat block's `briefZone` and `exclusive`, a
+	 * Record set's `groupBy` (`docs/features/stat-block-brief-zone.md`,
+	 * `docs/features/field-change-conditions.md`). A key commit carries the new
+	 * key into each one naming the old, in the same write and so the same undo
+	 * step: the id rename's precedent (`editor/id-rename.ts`), one list over.
+	 * Removing a zone also clears each one naming it; removing a field does not,
+	 * since the component already says the key names nothing. The field asks the
+	 * *field* where its keys are read, so the editor learns nothing about briefs
+	 * or groups.
 	 */
 	keyReferences?: readonly TSiblingKey[];
 }
@@ -1379,6 +1382,16 @@ export interface RowValues {
 	 * number SPEC §5 refuses everywhere else.
 	 */
 	values: Readonly<Record<string, FieldValue>>;
+	/**
+	 * The names this row declares and gives no value, and why, where a modifier's
+	 * condition has to tell them from a name nothing has
+	 * (`docs/features/field-change-conditions.md`, 2).
+	 *
+	 * A sentence's tail where no condition can ever read the field: "a text field,
+	 * and no condition can read text". Null where it has a formula that came to
+	 * nothing on this row, which is a mistake or a blank somewhere else.
+	 */
+	unread?: Readonly<Record<string, string | null>>;
 }
 
 /**
@@ -2145,6 +2158,39 @@ export interface ModifierNote {
 }
 
 /**
+ * One modifier whose condition is at fault, so it is listed and not applied
+ * (`docs/features/field-change-conditions.md`, 3).
+ *
+ * **Its own type and not a suppressed `ModifierLine`**, on `ModifierNote`'s
+ * reason: it contests with nothing, a total never counts it, and its amount may
+ * be one nobody could work out. The one line covers a note the same change
+ * carries, so one modifier is one line.
+ */
+export interface StoppedModifier {
+	/** The row as a reader sees it, `ModifierLine.label`'s rule. */
+	label: string;
+	/** The component the row lives on, for wherever the row alone is ambiguous. */
+	source: string;
+	/** The layout's name for it, or absent for one typed on the row. */
+	definition?: string;
+	/** The groups that reached this value, as `ModifierLine.via`. */
+	via?: readonly ModifierGroup[];
+	operator: ModifierOperator;
+	type: string | null;
+	applies: ModifierPhase;
+	/** What it would come to, a position at a level or flag, or null where it would not resolve. */
+	amount: number | null;
+	/** The option it would choose, where it chooses one. */
+	option?: string;
+	/** The words it would show. */
+	note?: string;
+	/** Set where the words are all it does. */
+	noteOnly?: true;
+	/** Why, as a clause: `its condition reads "Active", and nothing on this sheet is called that`. */
+	reason: string;
+}
+
+/**
  * What applies at one name, and what it comes to.
  *
  * The total travels with the lines rather than being re-added by whoever draws
@@ -2199,6 +2245,11 @@ export interface ModifierBreakdown {
 	 * at least one, and only at a name whose component draws notes.
 	 */
 	notes?: readonly ModifierNote[];
+	/**
+	 * The modifiers stopped by their own condition, in walk order. Optional and
+	 * absent means none, on `notes`' rule. They are in no total above.
+	 */
+	stopped?: readonly StoppedModifier[];
 }
 
 /**
@@ -2563,6 +2614,13 @@ export interface ModifierContext {
 	 */
 	faultIn?(effect: TypedEffect, own: ReadonlySet<string>): string | null;
 	/**
+	 * What a modifier's condition comes to on one row, read as the sheet reads it
+	 * (`formula/condition.ts`): `no` is off, and `Active && (…)` holds for a
+	 * number. A formula field's own reader is stricter, so a component asks this
+	 * and never that one. Optional on `notable`'s terms.
+	 */
+	condition?(when: string, row: RowValues): { holds: boolean } | { reason: string };
+	/**
 	 * Add one definition to the layout under `name`, then answer whether it landed
 	 * (SPEC §7).
 	 *
@@ -2618,6 +2676,8 @@ export interface StateAccount {
 	lines: readonly ModifierLine[];
 	/** The refusal, where one change could not be read; null where none was. */
 	error: string | null;
+	/** Every modifier stopped here by its own condition (`ModifierBreakdown.stopped`). */
+	stopped?: readonly StoppedModifier[];
 }
 
 /**
@@ -2673,6 +2733,8 @@ export interface ChoiceAccount {
 	lines: readonly ChoiceLine[];
 	/** The refusal, where a change could not be read or two disagree; null where none. */
 	error: string | null;
+	/** Every modifier stopped here by its own condition (`ModifierBreakdown.stopped`). */
+	stopped?: readonly StoppedModifier[];
 }
 
 /**
@@ -2754,6 +2816,8 @@ export interface BufferAccount {
 	leftovers: readonly { key: string; spent: number; recordRefused?: string }[];
 	/** The refusal, where a grant's amount could not be read (D11); null where none was. */
 	error: string | null;
+	/** Every modifier stopped here by its own condition (`ModifierBreakdown.stopped`). */
+	stopped?: readonly StoppedModifier[];
 }
 
 /**

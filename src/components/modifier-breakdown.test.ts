@@ -78,7 +78,7 @@ const said = (
 	 * it owes the underline exactly where there is text to owe it for.
 	 */
 	const account = modifierAccount({ lines, total, override }, shown, inRows);
-	expect(account).toEqual({ text, arithmetic: text !== null, notes: 0 });
+	expect(account).toEqual({ text, arithmetic: text !== null, notes: 0, stopped: 0 });
 	return text;
 };
 
@@ -871,6 +871,7 @@ describe('a value\'s notes (docs/features/modifier-notes.md)', () => {
 			text: 'Cloak of Warding — "Resistance to cold"',
 			arithmetic: false,
 			notes: 1,
+			stopped: 0,
 		});
 	});
 

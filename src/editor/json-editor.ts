@@ -26,14 +26,16 @@ import { forceLinting } from '@codemirror/lint';
 import { openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { App, ButtonComponent, Notice, Platform, TFile } from 'obsidian';
-import { carryRenames } from '../component-rename-migration';
+import { carryRenames, FieldCarry, FieldMemory, isFieldIntent, RenameIntent, takenBack } from '../component-rename-migration';
 import { TEXT } from '../en';
 import { isResolvedLayout } from '../layouts';
 import { lineAt } from '../parse/json-position';
 import { countAdoptions } from '../section-adoption';
-import { ApplyPlan, DanglingRead, planApply, validateLayoutText } from './json-apply';
+import { ApplyPlan, DanglingRead, planApply, StaleRead, validateLayoutText } from './json-apply';
+import { fieldChangeSaid } from './field-change';
 import { createJsonEditor, followAppTheme, JsonProblem } from './json-codemirror';
 import { messageOf } from '../error-message';
+import { UNDO_TIMEOUT } from '../ui/undo-notice';
 
 /** What the draft asks of the view it sits in. */
 export interface JsonEditorHost {
@@ -53,6 +55,52 @@ export interface JsonEditorHost {
 	flushSheets(): Promise<void>;
 	/** Every open sheet re-reads its file, after notes were rewritten. */
 	reloadSheets(): Promise<void>;
+}
+
+/** What the last Apply carried, kept while going back to `before` would undo it. */
+interface LastApply {
+	/** The text the file held before it. */
+	before: string;
+	fields: { list: string; from: string; to: string; field: FieldCarry; memory: FieldMemory }[];
+}
+
+/**
+ * The plan of an Apply that puts back the text held before the last one: each field
+ * it renames back is the last Apply's rename in reverse, with what that remembered
+ * (`docs/features/field-change-conditions.md`, 7). Everything else in it is an edit
+ * like any other.
+ *
+ * **Last first.** Each rename built on the one before it, so its cells and what it
+ * remembered are only true of the notes once every later one is taken back.
+ */
+function goingBack(plan: ApplyPlan, last: LastApply): ApplyPlan {
+	const back = last.fields
+		.flatMap(({ list, from, to, field, memory }) => {
+			const intent = plan.intents.find(
+				(one) => one.kind === 'key' && one.list === list && one.from === to && one.to === from,
+			);
+			return intent?.kind !== 'key' ? [] : [{ intent, field: takenBack(field, memory) }];
+		})
+		.reverse();
+	const replaced = new Set<RenameIntent>(back.map(({ intent }) => intent));
+	const intents = [
+		...plan.intents.filter((intent) => !replaced.has(intent)),
+		...back.map(({ intent, field }): RenameIntent => ({ ...intent, field })),
+	];
+	// What the text said before the rename is not something the rename left behind.
+	return { ...plan, intents, stale: [] };
+}
+
+/** Each field an applied plan renamed, with what its notes held before. */
+function carriedFields(
+	plan: ApplyPlan,
+	memories: readonly (FieldMemory | null)[],
+): LastApply['fields'] {
+	return plan.intents.flatMap((intent, at) => {
+		const memory = memories[at] ?? null;
+		if (intent.kind !== 'key' || intent.field === undefined || intent.list === undefined || memory === null) return [];
+		return [{ list: intent.list, from: intent.from, to: intent.to, field: intent.field, memory }];
+	});
 }
 
 /** Where the text stops being a layout, as the message line words it. */
@@ -102,6 +150,10 @@ export class JsonEditor {
 	private refusal: string | null = null;
 	/** Formulas the last Apply left reading removed ids. */
 	private dangling: DanglingRead[] = [];
+	/** Places the last Apply left reading a field by its old name. */
+	private stale: StaleRead[] = [];
+	/** What the last Apply carried, or null once anything else has written the file. */
+	private last: LastApply | null = null;
 	private readonly view: EditorView;
 	private readonly status: HTMLElement;
 	private readonly discardButton: ButtonComponent;
@@ -204,6 +256,8 @@ export class JsonEditor {
 		this.applied = false;
 		this.refusal = null;
 		this.dangling = [];
+		this.stale = [];
+		this.last = null;
 		this.replace(text);
 		return dropped;
 	}
@@ -245,11 +299,13 @@ export class JsonEditor {
 		if (!this.dirty) return;
 		const text = this.text;
 		const base = this.base;
-		const plan = planApply(text, base);
-		if (!plan.ok) {
-			this.refuse(plan.message, plan.offset, text);
+		const planned = planApply(text, base);
+		if (!planned.ok) {
+			this.refuse(planned.message, planned.offset, text);
 			return;
 		}
+		const back = this.last !== null && this.last.before === text ? this.last : null;
+		const plan = back === null ? planned : goingBack(planned, back);
 		const { app, file } = this.host;
 		this.inFlight.push(text);
 		let landed = false;
@@ -279,8 +335,12 @@ export class JsonEditor {
 		this.applied = true;
 		this.refusal = null;
 		this.dangling = plan.dangling;
+		this.stale = plan.stale;
+		this.last = null;
 		this.paint();
-		await this.carry(plan);
+		const memories = await this.carry(plan);
+		// Another write since has made this one's text no longer the way back.
+		if (back === null && this.base === text) this.last = { before: base, fields: carriedFields(plan, memories) };
 	}
 
 	/** Say why an Apply was refused, and put the caret on the place. */
@@ -310,7 +370,7 @@ export class JsonEditor {
 	 * reorder still says its sentence there, with no notes counted, as the
 	 * visual editor's does.
 	 */
-	private async carry(plan: ApplyPlan): Promise<void> {
+	private async carry(plan: ApplyPlan): Promise<readonly (FieldMemory | null)[]> {
 		const host = this.host;
 		const { app, file } = host;
 		const name = file.basename;
@@ -319,30 +379,42 @@ export class JsonEditor {
 			plan.intents.length > 0 ||
 			plan.reorders.length > 0 ||
 			plan.newLabels.length > 0 ||
-			plan.switches.length > 0;
+			plan.switches.length > 0 ||
+			plan.fields.length > 0;
 		if (!touches) {
 			host.refreshSheets();
-			return;
+			return [];
 		}
 		const sentences: string[] = [...plan.switches];
+		// What a changed field does to the modifiers stays as long as the visual
+		// editor's notice does, whose Undo it lacks. Any other keeps the app's time.
+		const timeout =
+			plan.switches.length > 0 || plan.fields.length > 0 || plan.intents.some(isFieldIntent)
+				? UNDO_TIMEOUT
+				: undefined;
 		if (!resolved) {
 			for (const reorder of plan.reorders) {
 				const said = reorder.sentence(0);
 				if (said !== null) sentences.push(said);
 			}
-			if (sentences.length > 0) new Notice(sentences.join(' '));
+			if (sentences.length > 0) new Notice(sentences.join(' '), timeout);
 			host.refreshSheets();
-			return;
+			return [];
 		}
 		// The bracket the visual pane's rename runs too (`carryRenames`). A
 		// reorder is said after the migration, so a list on a component this
 		// Apply also relabelled is counted under the label its notes now hold.
-		await carryRenames(app, name, host, {
+		const { memories } = await carryRenames(app, name, host, {
 			intents: plan.intents,
 			arrivals: plan.newLabels,
 			subject: plan.newLabels.length === 1 ? 'component' : 'pasted',
+			timeout,
 			after: async () => {
 				const said: string[] = [...plan.switches];
+				for (const change of plan.fields) {
+					const sentence = await fieldChangeSaid(app, name, plan.layout, change);
+					if (sentence !== null) said.push(sentence);
+				}
 				for (const reorder of plan.reorders) {
 					const { notes } = await countAdoptions(app, name, [reorder.label]);
 					const sentence = reorder.sentence(notes);
@@ -351,6 +423,7 @@ export class JsonEditor {
 				return said;
 			},
 		});
+		return memories;
 	}
 
 	/** The linter's source: the problem at rest, which also drives the status. */
@@ -404,16 +477,21 @@ export class JsonEditor {
 		this.repairEl.hidden = this.baseParses;
 
 		this.reportEl.empty();
-		this.reportEl.hidden = this.dangling.length === 0;
-		if (this.dangling.length > 0) {
-			this.reportEl.createDiv({
-				cls: 'sheetsmith-json-report-heading',
-				text: 'Applied. These formulas read ids this layout no longer has:',
-			});
-			const list = this.reportEl.createEl('ul');
-			for (const read of this.dangling) {
-				list.createEl('li', { text: `${read.site} reads "${read.id}"` });
-			}
+		this.reportEl.hidden = this.dangling.length === 0 && this.stale.length === 0;
+		this.report(
+			'Applied. These formulas read ids this layout no longer has:',
+			this.dangling.map(({ site, id }) => ({ place: site, name: id })),
+		);
+		this.report('Applied. These still read a field by its old name:', this.stale);
+	}
+
+	/** One heading and the places under it, or nothing where there are none. */
+	private report(heading: string, places: readonly StaleRead[]): void {
+		if (places.length === 0) return;
+		this.reportEl.createDiv({ cls: 'sheetsmith-json-report-heading', text: heading });
+		const list = this.reportEl.createEl('ul');
+		for (const { place, name } of places) {
+			list.createEl('li', { text: `${place} reads "${name}"` });
 		}
 	}
 }

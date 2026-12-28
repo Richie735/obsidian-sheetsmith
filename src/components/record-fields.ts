@@ -39,6 +39,7 @@ import { displayText } from '../parse/wikilink';
 import { countOf, nounInSentence } from '../ui/noun-in-sentence';
 import { ColumnType, HOLDER_MAX_SOURCE, MaxSource, Placement } from './column-types';
 import { boundedText, TypedField, typedValue, typeOf } from './typed-value';
+import { computedUnread, TEXT_UNREAD, unreadNames } from './unread-names';
 import { flagText } from './stored-flag';
 import {
 	ExpressionExplainer,
@@ -529,7 +530,11 @@ export function recordValues(
 		// expression reading it fails and the aggregate says which record.
 		if (value !== null) values[field.key] = value;
 	});
-	return { label: recordLabel(record.name, noun), values };
+	const declared = (fields ?? []).map((field) => {
+		const text = fieldType(field) === 'text';
+		return [field.key, text ? TEXT_UNREAD : computedUnread(field.formula, 'field')] as const;
+	});
+	return { label: recordLabel(record.name, noun), values, ...unreadNames(values, declared) };
 }
 
 /**

@@ -2,6 +2,7 @@ import { MarkdownView, Notice } from 'obsidian';
 import type SheetsmithPlugin from './main';
 import { chooseLayoutForNewCharacter } from './characters';
 import { convertJsonCompendiums } from './compendium-conversion';
+import type { Replayed } from './editor/layout-editor';
 import { TEXT } from './en';
 import { convertJsonLayouts } from './layout-conversion';
 import { chooseStarterLayout } from './starters/picker';
@@ -35,13 +36,14 @@ const UNDO_NOTICE_DURATION = 1500;
  * Say `sentence` once an undo or a redo has actually happened, and nothing
  * otherwise. The outcome is a promise where the action waited for a write in
  * flight, and may then be skipped or dropped, so the notice follows it rather
- * than the press (`docs/features/unsaveable-layout.md` §3).
+ * than the press (`docs/features/unsaveable-layout.md` §3). Silent too where the
+ * editor has already said what it did (`Replayed`).
  */
-function announce(outcome: boolean | Promise<boolean>, sentence: string): void {
+function announce(outcome: Replayed | Promise<Replayed>, sentence: string): void {
 	if (outcome === true) new Notice(sentence, UNDO_NOTICE_DURATION);
-	else if (outcome !== false) {
+	else if (typeof outcome === 'object') {
 		void outcome.then((done) => {
-			if (done) new Notice(sentence, UNDO_NOTICE_DURATION);
+			if (done === true) new Notice(sentence, UNDO_NOTICE_DURATION);
 		});
 	}
 }

@@ -13,7 +13,7 @@
 
 import { setIcon } from 'obsidian';
 import { showPopover } from '../ui/popover';
-import { ACCOUNT_GLYPH } from './modifier-breakdown';
+import { accountGlyph } from './modifier-breakdown';
 
 /** Ids for the twins, unique across every sheet this window draws. */
 let twins = 0;
@@ -27,10 +27,11 @@ export interface AccountDoor {
 
 /**
  * Draw a glyph-only door onto a value's read-only account into `parent`: the
- * `info` button, then its `.sheetsmith-sr-only` twin holding the account, which
- * the button's `aria-describedby` points at, so the popover and what a screen
- * reader is told are one string from one builder. A press is the door's, never
- * the card's or the cell's that holds it, and re-reads the account first.
+ * `info` button (`alert-triangle` where a modifier is stopped), then its
+ * `.sheetsmith-sr-only` twin holding the account, which the button's
+ * `aria-describedby` points at, so the popover and what a screen reader is told
+ * are one string from one builder. A press is the door's, never the card's or the
+ * cell's that holds it, and re-reads the account first.
  *
  * **The shared door for three of them**, on `PATTERNS.md` §1's third consumer:
  * the note mark (`note-mark.ts`), a ring's state door (`state-ring.ts`) and a
@@ -46,6 +47,8 @@ export function renderAccountDoor(
 		cls: string;
 		/** The whole of what a listener hears on the glyph (`docs/UI.md` §6). */
 		name: string;
+		/** How many modifiers it lists as stopped, which changes the glyph (`accountGlyph`). */
+		stopped?: number;
 		/** The account as it reads now. */
 		text: () => string;
 		/** The button's description as it reads now, or null for none. */
@@ -63,7 +66,7 @@ export function renderAccountDoor(
 	 * ring it follows. The button's `aria-label` names it, so the SVG needs no
 	 * `aria-hidden` of its own.
 	 */
-	setIcon(button, ACCOUNT_GLYPH);
+	setIcon(button, accountGlyph(door.stopped ?? 0));
 	const twin = parent.createSpan({ cls: 'sheetsmith-sr-only' });
 	twin.id = `sheetsmith-account-${++twins}`;
 	// The shared popover points the button at itself while it is open and puts

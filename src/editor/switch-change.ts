@@ -1,12 +1,12 @@
 /*
  * What changing the field that turns picked modifiers on does to the records
  * already picked, said before it happens or after
- * (`docs/features/compendium.md`, **Changing the switch field**).
+ * (`docs/features/field-change-conditions.md`, **Exact texts** C).
  *
- * A picked "while on" modifier is stored in the note as `when Active`, and no
- * layout edit rewrites that text. Renaming the field, removing it or changing
- * what it holds therefore changes every value those records reach, in some cases
- * to a wrong number that nothing on the sheet reports.
+ * A picked "while on" modifier is stored in the note as `when Active`. A rename
+ * carries into that text; removing the field or changing what it holds cannot, so
+ * either changes what those records do, in some cases with nothing on the sheet to
+ * say so.
  *
  * **One set of sentences for two callers.** The columns editor asks before each
  * gesture (`list-fields.ts`), and the JSON view, which has no gesture to
@@ -19,45 +19,74 @@
  * nothing.
  */
 
-import { getComponent } from '../components';
-import { ColumnType, fallbackColumnType } from '../components/column-types';
+import { ColumnType } from '../components/column-types';
+import { readableName } from '../formula/rename-names';
+import { FieldEdit } from './field-list';
 
 /** What was done, or is about to be, to the field keyed `key`. */
 export type SwitchChange =
 	| { kind: 'rename'; key: string; to: string }
 	| { kind: 'remove'; key: string }
-	| { kind: 'type'; key: string; to: ColumnType };
+	/** `formula`: whether the field already holds one, which a computed field then uses. */
+	| { kind: 'type'; key: string; to: ColumnType; formula?: boolean };
 
-/** What a rename and a removal both do: every reader's target fails. */
-const BREAKS =
-	'Every value they change will show ? instead of its number, even where';
+/** What stopping every picked modifier looks like on the sheet. */
+const MARKED = 'Each value they change shows its own number and a mark saying why.';
 
 /** The change's cost and its fix, which the question and the notice both end on. */
-function cost(change: SwitchChange): string {
+function cost(change: SwitchChange, answered: boolean): string {
 	const { key } = change;
+	const opens = 'It turns picked modifiers on';
+	const sheet = `The sheet also has a value called "${key}", so`;
+	const unsaid = 'and nothing on the sheet will say so.';
+	const stops = `Modifiers already picked stop applying, even where ${key} is on. ${MARKED}`;
+	const follows = `${sheet} modifiers already picked will follow that value instead, ${unsaid}`;
+	const back = 'Making it a toggle again fixes them.';
 	if (change.kind === 'rename') {
-		return `It turns picked modifiers on, and records already picked look for it by this name. ${BREAKS} ${key} is off. Naming it "${key}" again fixes them.`;
+		const named = `Naming it "${key}" again fixes them.`;
+		return answered
+			? `${opens}, and no modifier can read a name like that. ${follows} ${named}`
+			: `${opens}, and no modifier can read a name like that. Modifiers already picked stop applying, even where it is on. ${MARKED} ${named}`;
 	}
 	if (change.kind === 'remove') {
-		return `It turns picked modifiers on, and records already picked look for it. ${BREAKS} ${key} is off. Adding a toggle keyed "${key}" fixes them.`;
+		const picked = `${opens}, and records already picked look for it.`;
+		const again = `Adding a toggle keyed "${key}" fixes them.`;
+		return answered
+			? `${picked} ${sheet} those modifiers will follow that value instead, ${unsaid} ${again}`
+			: `${picked} Those modifiers stop applying, even where ${key} is on. ${MARKED} ${again}`;
 	}
-	const back = 'Making it a toggle again fixes them.';
 	switch (change.to) {
 		case 'text':
-			return `It turns picked modifiers on, and no condition can read text. Every value that records already picked change will show ? instead of its number, even where ${key} is off. ${back}`;
-		case 'computed':
-			return 'It turns picked modifiers on. Until it has a formula, every value that records already picked change will show ? instead of its number. After that the formula decides for every record, not the player.';
+			return `${opens}, and no condition can read text. ${answered ? follows : stops} ${back}`;
+		case 'computed': {
+			if (change.formula === true) {
+				return `${opens}. Its formula will decide for every record, not the player. ${back}`;
+			}
+			const then = 'After that the formula decides for every record, not the player.';
+			return answered
+				? `${opens}. ${sheet} until this field has a formula, modifiers already picked will follow that value instead, ${unsaid} ${then}`
+				: `${opens}. Until it has a formula, modifiers already picked stop applying, and each value they change shows its own number and a mark saying why. ${then}`;
+		}
 		case 'level':
-			return `It turns picked modifiers on. Records where ${key} is on will count as off, and nothing on the sheet will say so. ${back}`;
+			return `${opens}. Records where ${key} is on count as off until a level is chosen, ${unsaid} ${back}`;
+		case 'number':
+			return `${opens}. Records already picked keep working: no, 0 and blank count as off, and anything else counts as on.`;
 		default:
-			return `It turns picked modifiers on. Records where a player turned ${key} off will count as on, and nothing on the sheet will say so. ${back}`;
+			return `${opens}. Records already picked keep working: no and blank count as off, and anything else counts as on.`;
 	}
 }
 
-/** The question asked before the change, and the button that makes it. */
-export function switchQuestion(change: SwitchChange): { message: string; cta: string } {
+/**
+ * The question asked before the change, and the button that makes it. `answered` is
+ * whether something else on the sheet has a value by the field's name, which its
+ * modifiers would then follow with nothing to say so.
+ */
+export function switchQuestion(
+	change: SwitchChange,
+	answered = false,
+): { message: string; cta: string } {
 	const { key } = change;
-	const ask = (question: string, cta: string) => ({ message: `${question} ${cost(change)}`, cta });
+	const ask = (question: string, cta: string) => ({ message: `${question} ${cost(change, answered)}`, cta });
 	switch (change.kind) {
 		case 'rename':
 			return ask(`Rename "${key}" to "${change.to}"?`, 'Rename');
@@ -69,7 +98,7 @@ export function switchQuestion(change: SwitchChange): { message: string; cta: st
 }
 
 /** The same said of a change already made, for a surface with nothing to ask. */
-export function switchNotice(change: SwitchChange): string {
+export function switchNotice(change: SwitchChange, answered = false): string {
 	const { key } = change;
 	const done =
 		change.kind === 'rename'
@@ -77,60 +106,29 @@ export function switchNotice(change: SwitchChange): string {
 			: change.kind === 'remove'
 				? `The field "${key}" was removed.`
 				: `"${key}" was made a ${change.to} field.`;
-	return `${done} ${cost(change)}`;
-}
-
-/** One entry of a list, as far as this module looks at it. */
-interface Entry {
-	key?: unknown;
-	type?: unknown;
-	whileOn?: unknown;
-}
-
-/** The entries of `record`'s list `key`, or none where it holds no list. */
-function entriesOf(record: Record<string, unknown>, key: string): Entry[] {
-	const value = record[key];
-	if (!Array.isArray(value)) return [];
-	return value.filter((entry): entry is Entry => typeof entry === 'object' && entry !== null);
+	return `${done} ${cost(change, answered)}`;
 }
 
 /**
- * What an edit from `before` to `after`, two configs of one component, did to
- * each field ticked as the switch in `before`.
- *
- * **A rename is read as the migration reads one** (`json-apply.ts`): a new key at
- * the same place that the old list did not hold. Anything else that lost the key
- * is a removal. The two break the same records in the same way, so a guess wrong
- * between them names the wrong gesture and nothing worse.
+ * What an edit did to the fields ticked as the switch, where it costs records already
+ * picked anything. A new name that a modifier can read is carried into them, and a
+ * toggle again is the fix, so neither is one.
  */
-export function switchChanges(
-	before: Record<string, unknown>,
-	after: Record<string, unknown>,
-): SwitchChange[] {
-	const definition = typeof after.type === 'string' ? getComponent(after.type) : undefined;
-	const changes: SwitchChange[] = [];
-	for (const field of definition?.configFields ?? []) {
-		if (field.kind !== 'columns' || field.columnOptions?.compendium !== true) continue;
-		const fallback = fallbackColumnType(field.columnOptions.types);
-		const typeOf = (entry: Entry): string =>
-			typeof entry.type === 'string' ? entry.type : fallback;
-		const old = entriesOf(before, field.key);
-		const now = entriesOf(after, field.key);
-		old.forEach((entry, index) => {
-			const { key } = entry;
-			if (entry.whileOn !== true || typeof key !== 'string') return;
-			const kept = now.find((other) => other.key === key);
-			if (kept !== undefined) {
-				const to = typeOf(kept);
-				if (to !== typeOf(entry) && to !== 'toggle') {
-					changes.push({ kind: 'type', key, to: to as ColumnType });
-				}
-				return;
+export function switchChanges(edits: readonly FieldEdit[]): SwitchChange[] {
+	return edits
+		.filter(({ was }) => was.whileOn)
+		.flatMap((edit): SwitchChange[] => {
+			const { key } = edit.was;
+			switch (edit.kind) {
+				case 'rename':
+					return readableName(edit.to) ? [] : [{ kind: 'rename', key, to: edit.to }];
+				case 'remove':
+					return [{ kind: 'remove', key }];
+				case 'type':
+					// Under a name no modifier reads, what it holds decides nothing.
+					return edit.to === 'toggle' || !readableName(key)
+						? []
+						: [{ kind: 'type', key, to: edit.to as ColumnType, formula: edit.formula }];
 			}
-			const there = now[index]?.key;
-			const renamed = typeof there === 'string' && !old.some((other) => other.key === there);
-			changes.push(renamed ? { kind: 'rename', key, to: there } : { kind: 'remove', key });
 		});
-	}
-	return changes;
 }

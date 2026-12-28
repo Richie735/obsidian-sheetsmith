@@ -76,7 +76,8 @@ import { TEXT } from '../en';
 import { flagText, isFlagSet, isFlagSpelling } from './stored-flag';
 import { fencedLinkRefusal } from './fenced-link';
 import {
-	ACCOUNT_GLYPH,
+	accountGlyph,
+	stoppedIn,
 	modifierBreakdown,
 	modifiersOnName,
 	stampStateHost,
@@ -1799,11 +1800,12 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 		 * Row sets get none by the same absence everything else here turns on:
 		 * `countName` is undefined, so there is no name to break down.
 		 */
+		const cardBreakdown = countName === undefined ? undefined : context.modifiers?.breakdown(countName);
 		const cardPushed =
 			countName === undefined
 				? null
 				: modifierBreakdown(
-						context.modifiers?.breakdown(countName),
+						cardBreakdown,
 						ownCount.live,
 						undefined,
 						{ noun: 'run', amount: ownCount.moved },
@@ -1909,8 +1911,9 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			const button = heading.createEl('button');
 			button.type = 'button';
 			button.classList.add('sheetsmith-track-modifier-button');
-			setIcon(button, ACCOUNT_GLYPH);
-			button.setAttribute('aria-label', modifiersOnName(config.label));
+			const stopped = stoppedIn(cardBreakdown);
+			setIcon(button, accountGlyph(stopped));
+			button.setAttribute('aria-label', modifiersOnName(config.label, stopped));
 			button.addEventListener('click', () => {
 				showPopover(button, doorText ?? cardPushed);
 			});

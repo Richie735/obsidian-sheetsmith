@@ -342,10 +342,16 @@ src/
                    gesture that opens it
   component-rename-migration.ts
                    carrying a component rename across every note on the layout
+  field-rename-notice.ts
+                   what a field rename says once the notes are done, and
+                   what its Undo says
   layout-note-parts.ts
                    the modifier parts each note on a layout holds, and how
-                   many of those notes would not read: the walk the two
+                   many of those notes would not read: the walk the three
                    report-only readers below share
+  field-readers.ts
+                   the modifiers in the notes on a layout that read one
+                   field of a list
   id-rename-report.ts
                    naming the notes whose modifier cells still read a renamed
                    component id, and the sentence that names them
@@ -1336,7 +1342,10 @@ decided.
   `components/column-types.ts` and `components/stored-flag.ts` are the second,
   and they hold nothing but the policy §1's one-step tier extracted: which column
   types exist, which is the default, which can be totalled and which published;
-  which spellings of a flag a note may hold, and what one is written as.
+  what a stored flag means, and what one is written as. The spellings themselves are
+  `parse/flag-spelling.ts`'s, since a modifier's condition reads them too and
+  `formula/` imports nothing from `components/`; its own file asserts the one thing a
+  consumer cannot, that no second list exists.
   A file of its own could assert little past a
   constant equalling itself, which is §1's own reason the copies were merged —
   the only thing such a test could check is that they still agree, and that is

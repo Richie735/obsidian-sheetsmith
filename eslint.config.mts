@@ -573,6 +573,16 @@ export default defineConfig(
 								 * `setIcon` from `obsidian`.
 								 */
 								'!./sort-control',
+								/*
+								 * **The names a row declares and gives no value, and why**,
+								 * shared by the four components with rows
+								 * (`docs/features/field-change-conditions.md`, 2). A policy
+								 * on `stored-flag.ts`'s terms: two copies would let a list
+								 * and a table give one fault two reasons. Pure: in no
+								 * registry, declaring no `ComponentDefinition`, importing
+								 * only types.
+								 */
+								'!./unread-names',
 								'!../components/column-types',
 								'!../components/level-ring',
 								'!../components/card-face',
@@ -604,6 +614,7 @@ export default defineConfig(
 								'!../components/compare-whole',
 								'!../components/sort-reading',
 								'!../components/sort-control',
+								'!../components/unread-names',
 							],
 							message:
 								'A component must not import another component. Move the shared behaviour into a module named for what it does — a sibling painter, or src/interaction/ — and import that from both.',

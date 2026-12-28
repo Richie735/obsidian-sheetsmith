@@ -45,6 +45,7 @@ import {
 	StateReader,
 	StateTarget,
 	TypedEffect,
+	StoppedModifier,
 	BufferAccount,
 	BufferTarget,
 	ChoiceAccount,
@@ -53,7 +54,9 @@ import {
 	NameLabel,
 } from '../types';
 import {
+	EMPTY_SCOPE,
 	FormulaError,
+	FunctionEnv,
 	FunctionLibrary,
 	NO_FUNCTIONS,
 	Scope,
@@ -88,6 +91,7 @@ import {
 	called,
 	definitionTable,
 	Enrolment,
+	partCondition,
 	resolveEnrolments,
 	typedNoteTarget,
 } from './modifier-definitions';
@@ -99,6 +103,9 @@ import {
 	stateVerdict,
 } from './modifier-states';
 import { suppressionWording } from './suppression-wording';
+import { mayBeAtFault, readCondition, rowScope } from './condition';
+import { Declarations, misconfigured, sheetDeclarations } from './declared';
+import { withStopped } from './stopped';
 import { faultInAnyBranch } from './every-branch';
 import { nameText, withColumn } from './name-label';
 import {
@@ -282,9 +289,12 @@ export function buildSheetEnv(
 	 * sheet's own `ModifierContext` cannot disagree about either.
 	 */
 	modifiers: SheetModifiers = NO_SHEET_MODIFIERS,
+	/** What the layout declares beside what is published, given whether a name is. */
+	declares?: (has: (name: string) => boolean) => Declarations,
 ): FormulaEnv {
 	const env: FormulaEnv = {
 		library,
+		...(declares === undefined ? {} : { declares: declares((name) => names.has(name)) }),
 		sheet: (name) => names(name),
 		has: (name) => names.has(name),
 		rows: (id, caller) => rows(id, caller),
@@ -570,6 +580,8 @@ export function noteCandidates(
 	 * Absent is none.
 	 */
 	groups: GroupIndex = NO_GROUPS,
+	/** The sheet's calls, for whether a condition could be at fault. Absent finds none that is. */
+	calls: FunctionEnv = {},
 ): ReadonlySet<string> {
 	const found = new Set<string>();
 	const add = (target: string): void => {
@@ -589,13 +601,31 @@ export function noteCandidates(
 	// A resolver that resolves nothing: the scan reads text and must not reach
 	// the name table, the row table or the walk.
 	const inert: FieldResolver = () => null;
+	const table = definitionTable(definitions);
 	for (const component of components) {
 		for (const push of component.modifiers?.(inert) ?? []) {
 			const target = typedNoteTarget(push.part);
 			if (target !== null) add(target);
+			// A modifier its own condition stops is listed where a note is, so a
+			// value one could be aimed at may look too.
+			const { when, targets } = partCondition(table, push.part);
+			if (when !== null && mayBeAtFault(when, push.row, calls)) targets.forEach(add);
 		}
 	}
 	return found;
+}
+
+/**
+ * A stopped modifier as one name lists it, or nothing: its number where the name
+ * takes one, and its words where the name draws notes. Where it takes no number,
+ * the words are all the reader would have seen here.
+ */
+function listedStopped(one: StoppedModifier, accepts: boolean, notesHere: boolean): StoppedModifier[] {
+	const words = one.note !== undefined && notesHere;
+	if (one.noteOnly === true || !accepts) return words ? [{ ...one, noteOnly: true }] : [];
+	if (words || one.note === undefined) return [one];
+	const { note: _unseen, ...rest } = one;
+	return [rest];
 }
 
 /**
@@ -706,14 +736,27 @@ export function buildSheet(
 		accepting: new Set([...input.accepting, ...members]),
 		notable: new Set([...(input.notable ?? []), ...notableMembers]),
 	};
-	const env = buildSheetEnv(published, library, grouped);
+	// A component with no section in the note read nothing, so its error is still to ask for.
+	const troubled = (id: string): boolean =>
+		prepared.some(
+			({ config, component, error }) => config.id === id && (error !== null || misconfigured(component, config)),
+		);
+	const env = buildSheetEnv(published, library, grouped, (has) =>
+		sheetDeclarations(
+			sources,
+			troubled,
+			layout.functions ?? [],
+			library,
+			has,
+		),
+	);
 	/** Memoised, and taken only when a breakdown first needs it. */
 	let candidates: ReadonlySet<string> | null = null;
 	const modifiers = sheetModifiers(
 		grouped,
 		env,
 		promote,
-		() => (candidates ??= noteCandidates(published, input.definitions, grouped.groupIndex)),
+		() => (candidates ??= noteCandidates(published, input.definitions, grouped.groupIndex, callsFrom(env))),
 	);
 	return {
 		env,
@@ -871,7 +914,9 @@ export function sheetModifiers(
 		const { fields } = found;
 		// The walk's own verdict, through the one function both read.
 		const verdict = stateVerdict(shapes, found, label);
-		if (verdict.kind === 'number' || verdict.kind === 'quiet') return null;
+		if (verdict.kind === 'number' || (verdict.kind === 'quiet' && found.kind !== 'stopped')) {
+			return null;
+		}
 		const named = {
 			definition: found.definition,
 			change: found.change,
@@ -893,6 +938,10 @@ export function sheetModifiers(
 			condition: null,
 			suppressed,
 		});
+		if (found.kind === 'stopped') {
+			return refused(found.reason, found.amount === null ? null : Number(found.amount));
+		}
+		if (verdict.kind === 'quiet') return null;
 		if (verdict.kind !== 'set') return refused(verdict.reason);
 		if (found.kind !== 'applies') return null;
 		const result = pushed ? lookup(fields.target, fields.column) : null;
@@ -958,6 +1007,7 @@ export function sheetModifiers(
 			suppressed,
 		});
 		if (verdict.kind === 'stray' || verdict.kind === 'refused') return refused(verdict.reason);
+		if (found.kind === 'stopped') return refused(found.reason);
 		if (verdict.kind === 'quiet') {
 			// A false condition still says what the row would choose, as an
 			// inactive number says what it would add.
@@ -1011,7 +1061,7 @@ export function sheetModifiers(
 		// knows falls through to the row's own unreadable line, as it refuses the
 		// buffer (D11).
 		const asked = grantAsked(found);
-		if (asked === null) return null;
+		if (asked === null && found.kind !== 'stopped') return null;
 		const named = {
 			definition: found.definition,
 			change: found.change,
@@ -1028,6 +1078,10 @@ export function sheetModifiers(
 			condition: null,
 			suppressed,
 		});
+		if (found.kind === 'stopped') {
+			return refused(found.reason, typeof found.amount === 'number' ? found.amount : null);
+		}
+		if (asked === null) return null;
 		// The walk's own verdict, through the one function both read.
 		const verdict = grantVerdict(
 			fields.operator,
@@ -1220,6 +1274,16 @@ export function sheetModifiers(
 		if (aim.kind === 'mixed') return refused(mixedGroupList(aim.name));
 		// `@` alone names no group yet, said as the definitions list says it (D1).
 		if (aim.kind === 'none') return refused(namesNoGroup('This modifier'));
+		// The condition is one for every member, so the whole part says it once.
+		if (found.kind === 'stopped') {
+			return {
+				...base,
+				applies: false,
+				amount: typeof found.amount === 'number' ? found.amount : null,
+				condition: null,
+				suppressed: found.reason,
+			};
+		}
 		/*
 		 * **Every group with nothing to reach is said, whatever else the part
 		 * reaches** (D7): one nothing declares, and one declared but holding no
@@ -1306,7 +1370,9 @@ export function sheetModifiers(
 			const result = lookup(name, column);
 			if (result === null) return null;
 			const account = foldState(result, stored);
-			return account.error === null && account.lines.length === 0 ? null : account;
+			return account.error === null && account.lines.length === 0 && account.stopped === undefined
+				? null
+				: account;
 		},
 		choices: modifiers.choices ?? [],
 		groups: declaredGroups,
@@ -1314,7 +1380,9 @@ export function sheetModifiers(
 			const result = chosen(name);
 			if (result === null) return null;
 			const account = foldChoice(result, stored);
-			return account.error === null && account.lines.length === 0 ? null : account;
+			return account.error === null && account.lines.length === 0 && account.stopped === undefined
+				? null
+				: account;
 		},
 		buffers: modifiers.buffers ?? [],
 		buffer: (name, stored, spent): BufferAccount | null => {
@@ -1326,7 +1394,7 @@ export function sheetModifiers(
 				spent,
 				result,
 			);
-			return account.error === null && account.grants.length === 0 && account.leftovers.length === 0
+			return account.error === null && account.grants.length === 0 && account.leftovers.length === 0 && account.stopped === undefined
 				? null
 				: account;
 		},
@@ -1407,8 +1475,11 @@ export function sheetModifiers(
 				notesHere && result.notes !== undefined && result.notes.length > 0
 					? { notes: result.notes }
 					: {};
+			const stopped = withStopped(
+				(result.stopped ?? []).flatMap((one) => listedStopped(one, accepts, notesHere)),
+			);
 			return 'error' in result || !accepts
-				? { lines: [], override: null, total: 0, resultTotal: 0, ...notes }
+				? { lines: [], override: null, total: 0, resultTotal: 0, ...notes, ...stopped }
 				: {
 						lines: result.lines,
 						override: result.override,
@@ -1416,9 +1487,14 @@ export function sheetModifiers(
 						total: result.total,
 						resultTotal: result.resultTotal,
 						...notes,
+						...stopped,
 					};
 		},
 		notable: (name) => notable.has(name) && candidates().has(name),
+		condition: (when, row) => {
+			const read = readCondition(when, row, rowScope(row, calls.base ?? EMPTY_SCOPE), calls);
+			return 'reason' in read ? { reason: read.reason } : { holds: read.kind === 'holds' };
+		},
 		/*
 		 * **Refused rather than absent where the host has no writer**, so the form
 		 * is one surface however it was drawn: a member that came and went would

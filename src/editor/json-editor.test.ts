@@ -208,9 +208,9 @@ describe('the JSON draft', () => {
 			parent,
 			list('Active'),
 		);
-		type(editor, list('Lit'));
+		type(editor, list('Is lit'));
 		await editor.apply();
 		expect(Notice.messages).toHaveLength(1);
-		expect(Notice.messages[0]).toContain('"Active" was renamed to "Lit". It turns picked modifiers on');
+		expect(Notice.messages[0]).toContain('"Active" was renamed to "Is lit". It turns picked modifiers on');
 	});
 });

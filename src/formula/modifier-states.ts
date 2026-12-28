@@ -30,10 +30,12 @@ import {
 	StateReader,
 	StateShape,
 	StateTarget,
+	StoppedModifier,
 } from '../types';
 import { OPERATOR_LABELS, TEXT } from '../en';
 import { FormulaError } from './expression';
 import { isNoteOnly } from '../parse/modifier-cell';
+import { withStopped } from './stopped';
 import { suppressionWording } from './suppression-wording';
 import { called, Enrolment } from './modifier-definitions';
 
@@ -168,7 +170,12 @@ export function stateVerdict(
 			: { kind: 'number' };
 	}
 	const { key, shape } = address;
-	if (found.kind === 'noted' || found.kind === 'inactive' || found.kind === 'unfinished') {
+	if (
+		found.kind === 'noted' ||
+		found.kind === 'inactive' ||
+		found.kind === 'unfinished' ||
+		found.kind === 'stopped'
+	) {
 		return { kind: 'quiet', key, shape };
 	}
 	if (found.kind === 'unreadable' && isNoteOnly(fields)) return { kind: 'quiet', key, shape };
@@ -287,8 +294,8 @@ export function positionValue(shape: StateShape, position: number): FieldValue {
 
 /** What the walk found at one address, before the note's own value is known. */
 export type StateResult =
-	| { shape: StateShape; lines: readonly ModifierLine[] }
-	| { shape: StateShape; error: string };
+	| { shape: StateShape; lines: readonly ModifierLine[]; stopped?: readonly StoppedModifier[] }
+	| { shape: StateShape; error: string; stopped?: readonly StoppedModifier[] };
 
 /**
  * What the walk found at one address, or null where nothing is declared there.
@@ -314,9 +321,9 @@ export function foldState(
 	const { shape } = result;
 	const own = storedPosition(shape, stored);
 	if ('error' in result) {
-		return { shape, stored: own, drawn: own, lines: [], error: result.error };
+		return { shape, stored: own, drawn: own, lines: [], error: result.error, ...withStopped(result.stopped) };
 	}
-	return foldLines(shape, result.lines, own);
+	return { ...foldLines(shape, result.lines, own), ...withStopped(result.stopped) };
 }
 
 /**
@@ -326,7 +333,7 @@ export function foldState(
  */
 export function refold(account: StateAccount, stored: number): StateAccount {
 	if (account.error !== null) return { ...account, stored, drawn: stored };
-	return foldLines(account.shape, account.lines, stored);
+	return { ...foldLines(account.shape, account.lines, stored), ...withStopped(account.stopped) };
 }
 
 function foldLines(

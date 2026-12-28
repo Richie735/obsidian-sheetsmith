@@ -69,7 +69,7 @@ describe('migrateComponentRename', () => {
 			to: 'Ability scores',
 		};
 		const summary = await migrateComponentRename(vault(), LAYOUT, intent);
-		expect(summary).toEqual({ renamed: 2, collided: 0, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 2, collided: 0, partlyKept: 0, unreadable: 0, unsaved: 0 });
 
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(
 			note(LAYOUT, '\n## Ability scores\n```sheet\nDEX: 16\n```\n'),
@@ -86,7 +86,7 @@ describe('migrateComponentRename', () => {
 			from: 'Abilities',
 			to: 'Ability scores',
 		});
-		expect(summary).toEqual({ renamed: 0, collided: 0, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 0, collided: 0, partlyKept: 0, unreadable: 0, unsaved: 0 });
 	});
 
 	it('refuses and counts a note whose target label already has a section', async () => {
@@ -100,7 +100,7 @@ describe('migrateComponentRename', () => {
 			from: 'Abilities',
 			to: 'Ability scores',
 		});
-		expect(summary).toEqual({ renamed: 0, collided: 1, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 0, collided: 1, partlyKept: 0, unreadable: 0, unsaved: 0 });
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(source);
 	});
 
@@ -132,6 +132,7 @@ describe('migrateComponentRename', () => {
 			collided: 0,
 			partlyKept: 0,
 			unreadable: 0,
+			unsaved: 0,
 		});
 		expect(writes).not.toHaveBeenCalled();
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(
@@ -161,6 +162,7 @@ describe('migrateComponentRename', () => {
 			collided: 0,
 			partlyKept: 0,
 			unreadable: 0,
+			unsaved: 0,
 		});
 		expect(writes).not.toHaveBeenCalled();
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(
@@ -193,7 +195,7 @@ describe('migrateComponentRename', () => {
 			to: 'Dexterity',
 			perRecord: false,
 		});
-		expect(summary).toEqual({ renamed: 1, collided: 0, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 1, collided: 0, partlyKept: 0, unreadable: 0, unsaved: 0 });
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(
 			note(LAYOUT, '\n## Abilities\n```sheet\nDexterity: 16\n```\n'),
 		);
@@ -212,7 +214,7 @@ describe('migrateComponentRename', () => {
 			to: 'Dexterity',
 			perRecord: false,
 		});
-		expect(summary).toEqual({ renamed: 0, collided: 1, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 0, collided: 1, partlyKept: 0, unreadable: 0, unsaved: 0 });
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(source);
 	});
 
@@ -225,7 +227,7 @@ describe('migrateComponentRename', () => {
 			to: 'Constitution',
 			perRecord: false,
 		});
-		expect(summary).toEqual({ renamed: 0, collided: 0, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 0, collided: 0, partlyKept: 0, unreadable: 0, unsaved: 0 });
 	});
 
 	it('renames a key once per Record set record, skipping only the record that collides', async () => {
@@ -262,6 +264,7 @@ describe('migrateComponentRename', () => {
 			collided: 0,
 			partlyKept: 1,
 			unreadable: 0,
+			unsaved: 0,
 		});
 		const text = await app.vault.read(app.vault.getFileByPath('Aramil.md')!);
 		// Fireball's record renamed...
@@ -294,7 +297,7 @@ describe('migrateComponentRename', () => {
 			to: 'Spell level',
 			perRecord: true,
 		});
-		expect(summary).toEqual({ renamed: 0, collided: 1, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 0, collided: 1, partlyKept: 0, unreadable: 0, unsaved: 0 });
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(source);
 	});
 
@@ -323,6 +326,7 @@ describe('migrateComponentRename', () => {
 			collided: 0,
 			partlyKept: 0,
 			unreadable: 1,
+			unsaved: 0,
 		});
 		expect(migrationMessage(intent, summary)).toBe(
 			'Renamed "Abilities" to "Ability scores" in 1 character note; 1 character note could not be read and was left alone.',
@@ -419,6 +423,7 @@ describe('migrateComponentRename', () => {
 			collided: 0,
 			partlyKept: 0,
 			unreadable: 0,
+			unsaved: 0,
 		});
 	});
 
@@ -439,6 +444,7 @@ describe('migrateComponentRename', () => {
 			collided: 0,
 			partlyKept: 0,
 			unreadable: 0,
+			unsaved: 0,
 		});
 		expect(spy).not.toHaveBeenCalled();
 		expect(await app.vault.read(app.vault.getFileByPath('Aramil.md')!)).toBe(other);
@@ -467,7 +473,7 @@ describe('migrateComponentRename', () => {
 			from: 'Abilities',
 			to: 'Ability scores',
 		});
-		expect(summary).toEqual({ renamed: 3, collided: 0, partlyKept: 0, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 3, collided: 0, partlyKept: 0, unreadable: 0, unsaved: 0 });
 		for (const path of [
 			'Characters/Aramil.md',
 			'Characters/new/Fresh.md',
@@ -496,6 +502,7 @@ describe('migrationMessage', () => {
 		collided: 0,
 		partlyKept: 0,
 		unreadable: 0,
+		unsaved: 0,
 		...over,
 	});
 
@@ -594,8 +601,8 @@ const NO_SHEETS = {
 };
 
 /** Carry one rename through the shared bracket, with nothing arriving. */
-function reportComponentRename(_app: unknown, layout: string, intent: RenameIntent): Promise<void> {
-	return carryRenames(vault(), layout, NO_SHEETS, { intents: [intent], arrivals: [], subject: 'component' });
+async function reportComponentRename(_app: unknown, layout: string, intent: RenameIntent): Promise<void> {
+	await carryRenames(vault(), layout, NO_SHEETS, { intents: [intent], arrivals: [], subject: 'component' });
 }
 
 describe('carryRenames', () => {
@@ -630,7 +637,7 @@ describe('a zone heading rename', () => {
 		await app.vault.create('Druid.md', forms('\n#### Traits\n\nSmell.\n', '\n#### traits:\n\nPack.\n\n#### Features\n\nx\n'));
 		await app.vault.create('Legacy.md', forms('\nKeen smell.\n', '\n'));
 		const summary = await migrateComponentRename(vault(), LAYOUT, intent);
-		expect(summary).toEqual({ renamed: 1, collided: 0, partlyKept: 1, unreadable: 0 });
+		expect(summary).toEqual({ renamed: 1, collided: 0, partlyKept: 1, unreadable: 0, unsaved: 0 });
 		expect(await app.vault.read(app.vault.getFileByPath('Druid.md')!)).toBe(
 			forms('\n#### Features\n\nSmell.\n', '\n#### traits:\n\nPack.\n\n#### Features\n\nx\n'),
 		);
@@ -647,6 +654,6 @@ describe('a zone heading rename', () => {
 	});
 
 	it('names a heading, not an entry, when a note keeps the old one', () => {
-		expect(migrationMessage(intent, { renamed: 0, collided: 1, partlyKept: 0, unreadable: 0 })).toContain('a heading called "Features"');
+		expect(migrationMessage(intent, { renamed: 0, collided: 1, partlyKept: 0, unreadable: 0, unsaved: 0 })).toContain('a heading called "Features"');
 	});
 });

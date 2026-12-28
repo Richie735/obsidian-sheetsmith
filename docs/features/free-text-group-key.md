@@ -508,8 +508,8 @@ changes another field leaves the odd line's bytes.
   of a text field turns the field into the configuration error and blanks the
   component until the author fixes it, and no note is touched by that.
   Renaming the field's key in the editor migrates the entries (the existing rename
-  migration; a fence entry is a fence entry) and does not rewrite `groupBy`, the
-  existing rule.
+  migration; a fence entry is a fence entry), and rewrites `groupBy` with it since
+  `docs/features/field-change-conditions.md`.
 - **The layout** gains no key. A text field is an ordinary `fields[]` entry with
   `type` absent, or `"text"` if hand-written.
 - **Collapse state** stays in neither file.
@@ -703,7 +703,8 @@ implementation and every round of findings.
   group-level figures. The header is the first-seen spelling of what was typed.
 - **A formula that reads a text field**, `count` by group, and anything that
   needs strings in the expression language. §5 stands.
-- **A key rename carried into `groupBy`** and a dynamic field picker for it, on
-  `record-set-groups.md`'s own trigger (a second config key naming a field).
+- **A dynamic field picker for `groupBy`.** A key rename carried into it was declined
+  here too, on `record-set-groups.md`'s trigger (a second config key naming a field),
+  and `docs/features/field-change-conditions.md` built it once `exclusive` met that.
 - **Every item `record-set-groups.md` lists as not doing**, unchanged: expand all and
   collapse all, sticky headers, persisted collapse, hand order.

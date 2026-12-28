@@ -134,7 +134,7 @@ describe('planApply: renames', () => {
 		};
 		const renamed = { ...spells, fields: [{ key: 'Charges', type: 'number' }, { key: 'Notes' }] };
 		expect(plan(layout([renamed]), layout([spells])).intents).toEqual([
-			{ kind: 'key', label: 'Spells', from: 'Uses', to: 'Charges', perRecord: true },
+			expect.objectContaining({ kind: 'key', label: 'Spells', from: 'Uses', to: 'Charges', perRecord: true }),
 		]);
 	});
 
@@ -270,7 +270,11 @@ describe('planApply: the field that turns picked modifiers on', () => {
 	const before = layout([list([{ key: 'Level', type: 'number' }, active])]);
 
 	it.each<[string, Record<string, unknown>[], string]>([
-		['renamed', [{ key: 'Level', type: 'number' }, { ...active, key: 'Lit' }], '"Active" was renamed to "Lit". It turns'],
+		[
+			'renamed to a name no modifier can read',
+			[{ key: 'Level', type: 'number' }, { ...active, key: 'Is lit' }],
+			'"Active" was renamed to "Is lit". It turns',
+		],
 		['removed', [{ key: 'Level', type: 'number' }], 'The field "Active" was removed. It turns'],
 		[
 			'made a number',
@@ -287,6 +291,7 @@ describe('planApply: the field that turns picked modifiers on', () => {
 		for (const fields of [
 			[{ key: 'Level', type: 'number' }, { ...active, whileOn: undefined }],
 			[{ key: 'Rank', type: 'number' }, active],
+			[{ key: 'Level', type: 'number' }, { ...active, key: 'Lit' }],
 			[active, { key: 'Level', type: 'text' }],
 		]) {
 			expect(plan(layout([list(fields)]), before).switches).toEqual([]);

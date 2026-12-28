@@ -28,7 +28,7 @@
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */
 
-import { AGGREGATE_NAMES, LITERAL_NAMES, nameSpans, SELF_KEYWORD } from './expression';
+import { AGGREGATE_NAMES, LITERAL_NAMES, NameSpan, nameSpans, SELF_KEYWORD } from './expression';
 import { MODIFIER_NAMESPACE } from './modifiers';
 
 /** One place in an expression where a component id sits. */
@@ -86,6 +86,83 @@ function closingBracket(source: string, open: number): number {
 }
 
 /**
+ * The rows the aggregate at `spans[index]` walks, or null where its first
+ * argument is not a table: the next name, when nothing but a bracket and
+ * whitespace sits between, `sum( inventory, …)`. Anything else there (a number,
+ * a nested call) is refused by the evaluator, so there is nothing to rename.
+ */
+function rowRegion(source: string, spans: readonly NameSpan[], index: number): RowRegion | null {
+	const span = spans[index] as NameSpan;
+	const opening = /^\s*\(\s*/.exec(source.slice(span.end));
+	const next = spans[index + 1];
+	if (opening === null || next === undefined || next.call) return null;
+	if (next.start !== span.end + opening[0].length) return null;
+	return {
+		start: next.end,
+		end: closingBracket(source, span.end + opening[0].indexOf('(')),
+		id: next.text.split('.')[0] as string,
+		call: span.text,
+	};
+}
+
+/** The per-row regions holding `at`, the innermost first. */
+function regionsAt(regions: readonly RowRegion[], at: number): RowRegion[] {
+	return regions
+		.filter(({ start, end }) => at >= start && at < end)
+		.sort((a, b) => b.start - a.start);
+}
+
+/** One bare read of a name, and what is walked where it sits. */
+export interface BareRead {
+	start: number;
+	end: number;
+	/** The ids of the tables whose rows it is read over, the innermost first. */
+	walked: readonly string[];
+	/** The calls whose brackets it sits in, in no order: `if`, `sum`, `half`. */
+	calls: readonly string[];
+}
+
+/**
+ * Every bare read of `name` in `source`, or `null` where the text does not
+ * tokenize (`docs/features/field-change-conditions.md`, 4).
+ *
+ * **The whole name and nothing else**: not `name.value`, `mod.name` or a call,
+ * and not an aggregate's first argument, which is a table. A row's own field is
+ * read under exactly its key, which is why this is not `componentReferences`.
+ */
+export function bareReads(source: string, name: string): BareRead[] | null {
+	const spans = nameSpans(source);
+	if (spans === null) return null;
+	const regions: RowRegion[] = [];
+	const tables = new Set<number>();
+	const reads: BareRead[] = [];
+	const calls: { start: number; end: number; name: string }[] = [];
+	spans.forEach((span, index) => {
+		if (span.call) {
+			calls.push({ start: span.end, end: closingBracket(source, span.end), name: span.text });
+			const region = AGGREGATE_NAMES.includes(span.text) ? rowRegion(source, spans, index) : null;
+			if (region === null) return;
+			regions.push(region);
+			tables.add(index + 1);
+			return;
+		}
+		if (span.text !== name || tables.has(index) || LITERAL_NAMES.includes(name)) return;
+		reads.push({
+			start: span.start,
+			end: span.end,
+			walked: regionsAt(regions, span.start).map(({ id }) => id),
+			calls: calls.filter(({ end }) => span.start < end).map(({ name: call }) => call),
+		});
+	});
+	return reads;
+}
+
+/** Whether a formula can read a field keyed `name` at all, as one bare name. */
+export function readableName(name: string): boolean {
+	return bareReads(name, name)?.length === 1;
+}
+
+/**
  * Every place in `source` where a component id sits, in order, or `null` where
  * the text does not tokenize.
  *
@@ -112,11 +189,7 @@ export function componentReferences(
 	const regions: RowRegion[] = [];
 	/** The innermost per-row region holding `at`. */
 	const rowsAt = (at: number): ComponentReference['rows'] => {
-		let found: RowRegion | undefined;
-		for (const region of regions) {
-			if (at < region.start || at >= region.end) continue;
-			if (found === undefined || region.start > found.start) found = region;
-		}
+		const found = regionsAt(regions, at)[0];
 		return found === undefined ? undefined : { id: found.id, call: found.call };
 	};
 	const push = (id: string, start: number, slot = false): void => {
@@ -132,22 +205,12 @@ export function componentReferences(
 	spans.forEach((span, index) => {
 		if (span.call) {
 			if (!AGGREGATE_NAMES.includes(span.text)) return;
-			// The first argument is the next name, when nothing but a bracket and
-			// whitespace sits between: `sum( inventory, …)`. Anything else there —
-			// a number, a nested call — is not a table reference and the
-			// evaluator refuses it; there is nothing to rename.
-			const opening = /^\s*\(\s*/.exec(source.slice(span.end));
-			const next = spans[index + 1];
-			if (opening === null || next === undefined || next.call) return;
-			if (next.start !== span.end + opening[0].length) return;
+			const region = rowRegion(source, spans, index);
+			if (region === null) return;
 			tables.add(index + 1);
-			const id = next.text.split('.')[0] as string;
-			regions.push({
-				start: next.end,
-				end: closingBracket(source, span.end + opening[0].indexOf('(')),
-				id,
-				call: span.text,
-			});
+			regions.push(region);
+			const { id } = region;
+			const next = spans[index + 1] as NameSpan;
 			if (id === SELF_KEYWORD) return;
 			found.push({ id, start: next.start, end: next.start + id.length, walkedBy: span.text });
 			return;

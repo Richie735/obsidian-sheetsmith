@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type SheetsmithPlugin from './main';
 import { parseLayout, serialiseLayout } from './parse/layout';
+import { BRAN, layoutOf as fieldLayout } from './test/field-change-sample';
 import { App, Notice } from './test/obsidian-stub';
 import { LAYOUT_FOLDER } from './test/plugin';
 import { loadPlugin, pressCommand } from './test/plugin-shell';
@@ -128,6 +129,24 @@ describe('the undo and redo commands', () => {
 		expect(pane.file?.path).toBe(OTHER);
 		expect(await maxOnDisk()).toBe('20');
 		expect(Notice.messages).not.toContain('Undone.');
+	});
+
+	it('leaves a renamed field\'s undo to the notice that says what it did in the notes', async () => {
+		const layout = fieldLayout();
+		const path = `${LAYOUT_FOLDER}/${layout.name}.sheetsmith`;
+		await app.vault.create(path, serialiseLayout(layout));
+		await app.vault.create('Bran.md', BRAN);
+		await showFile(pane, path);
+		const within = { container: pane.contentEl };
+		control(within, 'edit-spells').click();
+		await settle(pane);
+		const list = layout.components.find(({ id }) => id === 'spells') as unknown as { fields: { key: string }[] };
+		type(control<HTMLInputElement>(within, `spells-col-${list.fields.findIndex(({ key }) => key === 'Active')}-key`), 'Raised');
+		for (let turn = 0; turn < 5; turn++) await settle(pane);
+		Notice.messages = [];
+		run('layout-editor-undo');
+		for (let turn = 0; turn < 5; turn++) await settle(pane);
+		expect(Notice.messages).toEqual(['Undone. "Raised" is "Active" again in 1 character note, and 1 modifier reads "Active" again.']);
 	});
 
 	it('undoes the step before a commit that changed nothing, and says so', async () => {

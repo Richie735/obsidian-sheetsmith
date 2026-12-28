@@ -4429,6 +4429,57 @@ export const DEFAULTS = [
 		size: '620,3200',
 	},
 	{
+		// A modifier whose condition is at fault, on every surface that marks one
+		// (`docs/features/field-change-conditions.md`): the triangle, and
+		// no mark under any value but Initiative's, where a ring does apply.
+		name: 'sheet-stopped',
+		query: 'surface=sheet&theme=light&state=stopped&bar=off',
+		size: '1400,950',
+	},
+	{
+		// The same sheet at a phone's width, in a true viewport.
+		name: 'sheet-stopped-phone',
+		query: 'surface=sheet&theme=light&state=stopped&bar=off',
+		size: '390,1700',
+	},
+	{
+		// Under touch the mark is larger, so a name has less of its card's line:
+		// "Constitution" breaks onto a second one and "Dexterity" just fits.
+		name: 'sheet-stopped-phone-touch',
+		query: 'surface=sheet&theme=light&state=stopped&bar=off',
+		size: '390,1800',
+		platform: 'phone',
+	},
+	{
+		name: 'sheet-stopped-dark',
+		query: 'surface=sheet&theme=dark&state=stopped&bar=off',
+		size: '1400,950',
+	},
+	{
+		name: 'sheet-stopped-phone-dark',
+		query: 'surface=sheet&theme=dark&state=stopped&bar=off',
+		size: '390,1700',
+	},
+	{
+		// What the mark opens where an applied line and a note are listed too.
+		name: 'sheet-stopped-account',
+		query: 'surface=sheet&theme=light&state=stopped&bar=off&press=[data-sheetsmith-component="initiative"] .sheetsmith-note-mark',
+		size: '1400,950',
+	},
+	{
+		// The same at a phone's width, where the account wraps.
+		name: 'sheet-stopped-account-phone',
+		query: 'surface=sheet&theme=dark&state=stopped&bar=off&press=[data-sheetsmith-component="initiative"] .sheetsmith-note-mark',
+		size: '390,1700',
+	},
+	{
+		// The glyph is a shape, so this mode keeps it apart from a note's.
+		name: 'sheet-stopped-forced-colors',
+		query: 'surface=sheet&theme=light&state=stopped&bar=off',
+		size: '1400,950',
+		flags: ['--force-high-contrast'],
+	},
+	{
 		// The editor opening on note-bearing changes: the **Note** field on a
 		// change line's second row, beside a blank **Amount** on the two
 		// note-only definitions and a filled one on Ring of Warmth. The editor

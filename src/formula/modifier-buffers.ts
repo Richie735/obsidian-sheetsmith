@@ -32,10 +32,12 @@ import {
 	ModifierContext,
 	ScopeEntry,
 	ScopeValues,
+	StoppedModifier,
 	TintColour,
 } from '../types';
 import { OPERATOR_LABELS, TEXT } from '../en';
 import { fencedKeyProblem } from '../parse/fenced';
+import { withStopped } from './stopped';
 import { ALREADY_HIGHER, suppressionWording } from './suppression-wording';
 import type { Value } from './expression';
 import type { Enrolment } from './modifier-definitions';
@@ -199,8 +201,9 @@ export type BufferResult =
 			lines: readonly FoundGrant[];
 			stored?: string;
 			spent?: Readonly<Record<string, string>>;
+			stopped?: readonly StoppedModifier[];
 	  }
-	| { error: string };
+	| { error: string; stopped?: readonly StoppedModifier[] };
 
 /**
  * What the walk found at one buffer, or null where nothing is declared there.
@@ -231,7 +234,7 @@ export function foldBuffer(
 ): BufferAccount {
 	const own = wholePoints(stored) ?? 0;
 	if ('error' in result) {
-		return { label, stored: own, effective: own, inEffect: null, grants: [], leftovers: [], error: result.error };
+		return { label, stored: own, effective: own, inEffect: null, grants: [], leftovers: [], error: result.error, ...withStopped(result.stopped) };
 	}
 	const listed = result.lines.map((found): GrantLine => {
 		const text = found.key === null ? undefined : spent[found.key];
@@ -288,6 +291,7 @@ export function foldBuffer(
 		grants,
 		leftovers,
 		error: null,
+		...withStopped(result.stopped),
 	};
 }
 
@@ -317,7 +321,7 @@ export function refoldBuffer(
 		...(line.inPlay === true ? { inPlay: true } : {}),
 		...(line.tint === undefined ? {} : { tint: line.tint }),
 	}));
-	return foldBuffer(account.label, stored, spent, { lines: found });
+	return foldBuffer(account.label, stored, spent, { lines: found, ...withStopped(account.stopped) });
 }
 
 /** Whether an account lists a grant that is raising, or could raise, the buffer. */
