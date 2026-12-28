@@ -577,8 +577,7 @@ stays as it is.
   apply in their order. A render never rewrites the entry. The reader's next
   change writes only valid keys.
 - **A component id rename is not followed**, and neither is a layout rename or a
-  column key rename (the `groupBy` precedent: a config key is not rewritten for a
-  sibling). The reason is in the §13 entry: the entry lives on each device
+  column key rename. The reason is in the §13 entry: the entry lives on each device
   separately, so following a rename on the device that made it leaves every other
   device on the old id. A `label` rename keeps the sort, since nothing is keyed on
   the label.

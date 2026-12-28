@@ -71,7 +71,7 @@ Try it in a new vault first. The plugin rewrites note bodies, and the parser has
 
 A layout is a `.sheetsmith` file in the layout folder (**Sheetsmith layouts** by default). It is plain JSON, and selecting it opens the layout editor. Layouts from earlier versions end in `.json`. Sheetsmith offers to convert them, so update the plugin on every device before converting.
 
-To edit a layout as JSON in Obsidian, select **Edit as JSON** in the layout editor's header, or run **Toggle JSON editing**, edit the text, and select **Apply**. Nothing is saved until you apply, and a renamed label is carried into your character notes as the layout editor carries it. Or edit the file in any text editor; the layout editor reloads when it changes.
+To edit a layout as JSON in Obsidian, select **Edit as JSON** in the layout editor's header, or run **Toggle JSON editing**, edit the text, and select **Apply**. Nothing is saved until you apply, and a renamed label or field is carried into your character notes as the layout editor carries it. Or edit the file in any text editor; the layout editor reloads when it changes.
 
 Without the plugin, layout files stay hidden unless **Settings → Files and links → Show all file types** is on. Older versions of Obsidian call it **Detect all file extensions**.
 

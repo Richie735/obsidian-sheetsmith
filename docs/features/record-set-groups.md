@@ -621,11 +621,13 @@ non-blank. A layout without it parses, draws and serialises byte-identically to
 today. A hand-written `groupBy` the editor would not write (case, padding) is
 carried untouched. **Constraint 2** is not in play, since nothing is stored.
 **Constraint 4:** a layout edit that clears or changes `groupBy` deletes nothing,
-and a field key renamed in the editor **does not rewrite `groupBy`**: it is a
-config key and not a formula, and teaching the list field about a sibling key is
-code outside the component knowing it exists. A renamed key therefore leaves
-`groupBy` naming a field that is gone, and the list shows the first line above
-until the author fixes it, which is loud and loses no data.
+and a field key renamed in the editor **rewrites `groupBy`** in the same layout
+write. This feature first declined that, until a second config key named a field.
+A Stat block's `exclusive` is that second key, and the component declares both
+itself (`keyReferences`), so nothing outside it learns what a group is
+(`docs/features/field-change-conditions.md`, section 5). JSON mode writes the text
+as typed, so there a renamed key leaves `groupBy` naming a field that is gone, and
+the list shows the first line above until the author fixes it.
 
 ## Acceptance criteria
 
@@ -826,8 +828,9 @@ implementation and every round of findings.
   header is a tab stop, on Tab set's argument that a control whose job is hiding
   things must not hide the fourth one behind a key nobody was told about.
 - **Persisting collapse state**, in the note, the layout or plugin data.
-- **Carrying a key rename into `groupBy`**, and a dynamic field picker or an inline
-  validation hook for it. Both are triggered by a second config key naming a field.
+- **A dynamic field picker or an inline validation hook for `groupBy`.** Carrying a
+  key rename into it was declined here too, and `docs/features/field-change-conditions.md`
+  has since built that.
 - **Preserving a Record set list's scroll position across a rebuild.** Checked, and
   filed if it reproduces on an ungrouped list.
 - **Prefilling `groupBy` in the Spellbook or Features palette entry.** Which key

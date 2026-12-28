@@ -129,7 +129,8 @@ Track's door, ported (`docs/UI.md` §9, "A door onto a breakdown"):
 
 | Ceiling | What is drawn | Why |
 | --- | --- | --- |
-| Derived (`maxSource: calculated`, `max` set), something pushed | Dotted rule under the numeral, `info` door in the corner | The numeral is a formula result the push moved |
+| Derived (`maxSource: calculated`, `max` set), moved by a modifier | Dotted rule under the numeral, `info` door in the corner | The numeral is a formula result the push moved |
+| Derived, something pushed and nothing moved: an at least it was already past, or a modifier its own condition stopped (`docs/features/field-change-conditions.md`) | No rule; the door in the corner, a triangle where one is stopped | The rule says the number moved |
 | Derived, nothing pushed | Today's card, byte for byte in the DOM | No breakdown text, so no class, no door and no twin |
 | Derived, `?` | `?` unmarked; door only if the breakdown has lines, leading with the `?` sentence | `?` is a status |
 | Stored (`maxSource: character`, the input form) | Today's card, always, whatever is pushed at `<id>.max` | No formula, so nothing a modifier does can move the typed number. A mark on an input the reader types would claim the typed value is not the value |

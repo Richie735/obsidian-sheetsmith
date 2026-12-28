@@ -162,6 +162,9 @@ any is open, and this paragraph goes with the release:
 - [ ] **A copied game folder under another name.** One called "Backup" or "Copy of Emberfall" must not
       open instead of the original or take its edits (`docs/SPEC.md` §13, **Which of two folders of one
       game opens**).
+- [x] **Changing a field that modifiers read.** Renaming one must carry into the modifiers that read it,
+      and removing or retyping one must not turn the values they change into `?`
+      (`docs/features/field-change-conditions.md`).
 
 ## Commits
 

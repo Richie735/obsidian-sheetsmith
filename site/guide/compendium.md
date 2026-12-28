@@ -196,7 +196,7 @@ armor = armor_class
 might = abilities.MIG
 ```
 
-**Keep the field that turns picked modifiers on once characters use it.** Records already picked look for it by its key. Renaming it, removing it or changing what it holds breaks the values they change, and the layout editor asks before it does.
+**You can rename the field that turns picked modifiers on.** Use only letters, digits and underscores, and the new name is carried into the modifiers of every character on the layout. Removing the field, or making it text, stops those modifiers. Each value they changed then shows its own number and a mark that says why. Some other changes of type alter what counts as on. The layout editor asks before it removes this field or changes its type.
 
 ## Write the files by hand
 

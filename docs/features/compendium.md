@@ -738,7 +738,8 @@ The reason appears in the preview before the pick, and in the notice after it.
   value between: `armor += speed`, where Speed reads the armor class, "would leave Armor
   class and Speed with no value".
 - **It is left out exactly when the same modifier typed into the record would put a new `?`
-  on the sheet.** The check draws a copy of the sheet nobody sees, with the record on it,
+  on the sheet, or could never apply because its condition is at fault**
+  (`docs/features/field-change-conditions.md`, section 2). The check draws a copy of the sheet nobody sees, with the record on it,
   and compares it with a copy without the change. It draws and does not only work values
   out, because whether a value works can depend on which is asked for first, and the order
   a sheet asks in is the order it draws in. The sheet on screen is never asked, so opening
@@ -859,54 +860,12 @@ compendium file. The Record set's own keys may still be there:
 
 #### Changing the switch field
 
-A picked "while on" modifier is stored in the note as `when Active`. No layout edit
-rewrites that text, so changing the switch can break records already picked. This was run
-on the example sheet with the repo's real functions. Armor class should read 12 with
-Active on, and 10 with it off or never set.
-
-| Change | Active on | Turned off (`no`) | Never set |
-| --- | --- | --- | --- |
-| None, or unticking **Turns picked modifiers on** | 12 | 10 | 10 |
-| Rename | Error | Error | Error |
-| Remove | Error | Error | Error |
-| To text | Error | Error | Error |
-| To computed, with no formula yet | Error | Error | Error |
-| To computed, with a formula | The formula decides | The formula decides | The formula decides |
-| To number | 12 | **12** | 10 |
-| To modifier | 12 | **12** | 10 |
-| To level | **10** | 10 | 10 |
-
-The error is `Row "Lantern ward": unknown name "Active".`, and the target shows `?`. One
-record is enough, whether its switch is on or off. The changes to number, modifier and
-level are worse in one way: the number is wrong and nothing says so.
-
-**All three gestures ask first**, through the confirmation the editor already uses for a
-removal that costs something (`context.confirm`). A notice afterwards would come once the
-sheets had changed, and words on the checkbox are far from the key, the bin and the type
-menu. It asks whenever the field is ticked, without searching the notes, since a search
-that missed one would read as an all-clear.
-
-| Gesture | When it asks | Button | The text |
-| --- | --- | --- | --- |
-| Rename | The new key commits, after its own checks pass | Rename | Rename "Active" to "Raised"? It turns picked modifiers on, and records already picked look for it by this name. Every value they change will show ? instead of its number, even where Active is off. Naming it "Active" again fixes them. |
-| Remove | The bin is pressed | Remove | Remove the field "Active"? It turns picked modifiers on, and records already picked look for it. Every value they change will show ? instead of its number, even where Active is off. Adding a toggle keyed "Active" fixes them. |
-| Type to text | The menu changes | Change type | Make "Active" a text field? It turns picked modifiers on, and no condition can read text. Every value that records already picked change will show ? instead of its number, even where Active is off. Making it a toggle again fixes them. |
-| Type to computed | The menu changes | Change type | Make "Active" a computed field? It turns picked modifiers on. Until it has a formula, every value that records already picked change will show ? instead of its number. After that the formula decides for every record, not the player. |
-| Type to number or modifier | The menu changes | Change type | Make "Active" a number field? It turns picked modifiers on. Records where a player turned Active off will count as on, and nothing on the sheet will say so. Making it a toggle again fixes them. |
-| Type to level | The menu changes | Change type | Make "Active" a level field? It turns picked modifiers on. Records where Active is on will count as off, and nothing on the sheet will say so. Making it a toggle again fixes them. |
-
-- **Cancel changes nothing.** The key or the menu goes back to what the layout holds before
-  the question opens, as a refused rename does.
-- **Changing it back to a toggle does not ask**, since that is the fix.
-- **Unticking the box, or ticking another field, does not ask.** Existing records keep
-  working. **One gap follows:** a field that used to be the switch is no longer ticked, so
-  changing it later gives no warning. The separate run covers it.
-- **JSON mode has no gesture to interrupt**, so **Apply** says it afterwards in a notice, as
-  it does for reordered levels: the same text, with its question replaced by what was done,
-  such as `"Active" was renamed to "Raised".`
-- **Undo** in the layout editor takes each of them back, as it does today.
-
-The texts live in one module, `src/editor/switch-change.ts`, which both callers use.
+A picked "while on" modifier is stored in the note as `when Active`. When this shipped, no
+layout edit rewrote that text, and the editor only warned. **What a change to the switch does,
+what the editor asks and says, and the texts are now
+`docs/features/field-change-conditions.md`'s**: a rename carries into the modifiers, and a
+removal or a change to text stops them and marks the values they change. The rows measured
+here and the first texts are in this file's history.
 
 ### The picker
 
@@ -1086,7 +1045,7 @@ Nothing outside Record set learns that it exists, and Record set never sees a fi
 | `src/compendiums.ts` | Find, read, cache and invalidate. The only module that touches the vault. |
 | `src/components/picked-record.ts` | Convert an entry for a list of record fields (Q3, Q7). |
 | `src/compendium-picker.ts` | The modal. |
-| `src/editor/switch-change.ts` | What a change to the switch field does to records already picked, in words. Pure. |
+| `src/editor/switch-change.ts` | What a change to the switch field does to records already picked, in words. Pure. Its texts are `docs/features/field-change-conditions.md`'s now. |
 | `src/editor/compendium-field.ts` | The Layout panel's section, the kind menu and the reports. |
 
 Field ids and names from a file are held in a `Map` or read by own property, so a
@@ -1297,7 +1256,8 @@ In the settings tab, a row after **Character folder**:
       while `compendiumKind` is set, and allowed once it is cleared. `compendium-field.test.ts`:
       the fields and their report are drawn, and clearing works.
 - [x] `switch-change.test.ts` runs every row of the switch table through the real sheet, on,
-      off and never set, so the warnings cannot drift from what happens.
+      off and never set, so the warnings cannot drift from what happens. *The table has moved to
+      `docs/features/field-change-conditions.md`, with new results.*
 - [x] `list-fields.test.ts`: renaming, removing and each type change of a ticked field asks
       with its exact text before anything is written. Cancel leaves the layout and the
       control as they were. An unticked field, and a change back to toggle, never ask.
@@ -1487,9 +1447,6 @@ an SRD compendium with starters that use one (run 4).
 typed record as an entry, entries that bring other entries, questions while picking,
 Tables and Stat blocks, notes as a second source, limiting a character to certain books,
 and formulas inside the mapping.
-
-**In a separate run before this ships:** the fix for changing the switch field, covering
-typed conditions too. This run warns.
 
 **Not in this run:** the `sheet` code block typed into a record's text, which the sheet
 accepts today and which then stops that record from being read.
