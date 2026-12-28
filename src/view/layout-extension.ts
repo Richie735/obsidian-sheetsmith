@@ -30,7 +30,7 @@ interface ViewRegistryReader {
 }
 
 /** Which view type the app opens this extension in, where it will say. */
-function ownerOf(app: App, extension: string): string | null {
+export function ownerOf(app: App, extension: string): string | null {
 	const registry = (app as unknown as { viewRegistry?: ViewRegistryReader })
 		.viewRegistry;
 	if (typeof registry?.getTypeByExtension !== 'function') return null;

@@ -9,8 +9,9 @@
 
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../src/test/compendium-example';
 import { EditorTab, openEditorTab } from '../src/test/compendium-editor-tab';
-import { settled } from '../src/test/emberfall-vault';
+import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../src/test/emberfall-vault';
 import { STRAY_TEXT } from '../src/test/entry-text-forms';
+import { showFile } from '../src/test/workspace';
 import { COMPENDIUM_IMPORT_STATES, importSpells, isImportState, mustShow, showImport, withoutGame } from './compendium-import-states';
 
 /**
@@ -25,7 +26,11 @@ import { COMPENDIUM_IMPORT_STATES, importSpells, isImportState, mustShow, showIm
  * (one of somebody else's game that the user's book adds to, with a field removed),
  * `kind-add` (the same kind with a first field being added, which may still go into
  * another book, or into the game once it is marked), `kind-mine` (one of the user's
- * own game, with a type changed and a field added), `new-game`, and those of an import
+ * own game, with a type changed and a field added), `new-game`, three of a file
+ * selected in the file explorer, `file-broken`, `file-outside` (in no game's folder)
+ * and `book` (the list on the one it holds), two of one that is not used,
+ * `file-left-out` (another has its name) and `file-copy`, `copies` (the problems
+ * list open on a copied book and a copy of the game), and those of an import
  * (`compendium-import-states.ts`).
  */
 export const COMPENDIUM_EDITOR_STATES = [
@@ -48,6 +53,12 @@ export const COMPENDIUM_EDITOR_STATES = [
 	'kind-add',
 	'kind-mine',
 	'new-game',
+	'file-broken',
+	'file-outside',
+	'book',
+	'file-left-out',
+	'file-copy',
+	'copies',
 	...COMPENDIUM_IMPORT_STATES,
 ] as const;
 export type CompendiumEditorState = (typeof COMPENDIUM_EDITOR_STATES)[number];
@@ -110,6 +121,12 @@ function filesOf(state: CompendiumEditorState): Readonly<Record<string, unknown>
 			'homebrew/my-table.json': { ...book, kinds: [{ id: 'spell', fields: [field('mishap', 'Mishap', 'prose'), field('mood', 'Mood', 'text')] }] },
 		};
 	}
+	if (state === 'file-broken') {
+		return { ...EMBERFALL_FILES, 'homebrew/night-book.sheetbook': '{\n\t"book": { "id": "night-book", "name": "Night book" },\n\t"entries": [\n\t\t{ "id": "fog-walk", "kind": "spell" "name": "Fog walk" }\n\t]\n}\n' };
+	}
+	if (state === 'file-left-out') return { ...EMBERFALL_FILES, 'homebrew/my-table.sheetbook': MY_TABLE };
+	if (state === 'file-copy') return { ...EMBERFALL_FILES, 'homebrew 1/my-table.json': MY_TABLE };
+	if (state === 'copies') return { ...EMBERFALL_FILES, 'homebrew/my-table 1.json': MY_TABLE };
 	return EMBERFALL_FILES;
 }
 
@@ -228,6 +245,32 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 		case 'new-game':
 			await tab.press('New game');
 			tab.type('name', 'Lantern court');
+			break;
+		case 'file-broken':
+			await showFile(tab.view, `${EMBERFALL_PATH}/homebrew/night-book.sheetbook`);
+			break;
+		case 'file-outside':
+			await app.vault.create(`${COMPENDIUM_FOLDER}/night-book.sheetbook`, JSON.stringify(MY_TABLE));
+			await showFile(tab.view, `${COMPENDIUM_FOLDER}/night-book.sheetbook`);
+			break;
+		case 'book':
+			await showFile(tab.view, `${EMBERFALL_PATH}/homebrew/my-table.json`);
+			break;
+		case 'file-left-out':
+			await showFile(tab.view, `${EMBERFALL_PATH}/homebrew/my-table.json`);
+			mustShow('has the same name and is used instead');
+			break;
+		case 'file-copy':
+			await showFile(tab.view, `${EMBERFALL_PATH}/homebrew 1/my-table.json`);
+			mustShow('It looks like a copy of homebrew/my-table.json');
+			break;
+		case 'copies': {
+			await app.vault.createFolder(`${COMPENDIUM_FOLDER}/Emberfall 1`);
+			await app.vault.create(`${COMPENDIUM_FOLDER}/Emberfall 1/system.json`, JSON.stringify(EMBERFALL_SYSTEM));
+			await settled();
+			mustShow('so the folder Emberfall 1 is left out');
+			tab.el.querySelector<HTMLElement>('[data-key="problems"]')?.click();
+		}
 	}
 	await settled();
 }

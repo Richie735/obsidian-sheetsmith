@@ -397,6 +397,13 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	{ view: 'kind-add', desktop: '1200,1300', phone: '380,1700' },
 	{ view: 'kind-mine', desktop: '1200,1700', phone: '380,2700' },
 	{ view: 'new-game', desktop: '1200,600', phone: '380,700' },
+	// A file selected in the file explorer (`docs/features/compendium-file-type.md`, **Q2**).
+	{ view: 'file-broken', desktop: '1200,700', phone: '380,700' },
+	{ view: 'file-outside', desktop: '1200,700', phone: '380,700' },
+	{ view: 'book', desktop: '1200,600', phone: '380,700' },
+	{ view: 'file-left-out', desktop: '1200,700', phone: '380,700' },
+	{ view: 'file-copy', desktop: '1200,700', phone: '380,700' },
+	{ view: 'copies', desktop: '1200,800', phone: '380,1000' },
 	// An import (`docs/features/compendium-import.md`), named for itself.
 	{ view: 'import-start', desktop: '1200,600', phone: '380,600' },
 	{ view: 'import-new', desktop: '1200,1500', phone: '380,2100' },

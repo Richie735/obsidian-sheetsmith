@@ -34,6 +34,8 @@ export type Shown =
 	| { page: 'kind'; id: string }
 	/** A file being imported, which the tab holds while it is open. */
 	| { page: 'import' }
+	/** A file selected in Obsidian that is not used as it is, by its path in the vault. */
+	| { page: 'file'; path: string }
 	/** Something with no place in a file yet, by its draft's tag. */
 	| { page: 'draft'; tag: string };
 

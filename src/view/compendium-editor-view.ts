@@ -3,6 +3,8 @@
  *
  * A tab and not a modal, since Escape, a press outside and a phone's swipe all
  * close one, and this holds long text. And no file's view: a game is many files.
+ * A file of one can be selected all the same, and its path then comes in the tab's
+ * state (`docs/features/compendium-file-type.md`, **Q2**).
  *
  * What this owns is the frame: what the tab remembers between starts, Mod+S, when
  * unsaved text has to reach the device at once, and the way back to the sheet a
@@ -31,10 +33,11 @@ export interface BackTo {
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 function shownFrom(value: unknown): Shown {
-	const { page, tie, tag, id } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+	const { page, tie, tag, id, path } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 	if (page === 'game' || page === 'import') return { page };
 	if (page === 'entry' && typeof tie === 'string') return { page, tie };
 	if (page === 'kind' && typeof id === 'string') return { page, id };
+	if (page === 'file' && typeof path === 'string') return { page, path };
 	return page === 'draft' && typeof tag === 'string' ? { page, tag } : { page: 'none' };
 }
 
@@ -47,6 +50,13 @@ export class CompendiumEditorView extends ItemView {
 	private editor: CompendiumEditor | null = null;
 	private backTo: BackTo | null = null;
 	private backRow: HTMLElement | null = null;
+	/** A file was selected, and whoever did has not been taken to it yet. */
+	private selected = false;
+	/**
+	 * Whether another file may open in this tab, and Back come back to what it
+	 * showed. Off while it holds an import, whose file and **Undo** would be gone.
+	 */
+	navigation = true;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -77,6 +87,7 @@ export class CompendiumEditorView extends ItemView {
 		});
 		this.registerEvent(
 			this.app.vault.on('rename', (file, from) => {
+				this.editor?.fileMoved(from, file.path);
 				if (this.backTo === null || this.backTo.note !== from) return;
 				this.backTo = { ...this.backTo, note: file.path };
 				this.drawBack();
@@ -85,6 +96,7 @@ export class CompendiumEditorView extends ItemView {
 		);
 		this.registerEvent(
 			this.app.vault.on('delete', (file) => {
+				this.editor?.fileMoved(file.path, file.path);
 				if (this.backTo?.note !== file.path) return;
 				this.backTo = null;
 				this.drawBack();
@@ -107,6 +119,7 @@ export class CompendiumEditorView extends ItemView {
 				own: plugin.ownBooks,
 				owner: this,
 				changed: () => this.keep(),
+				holds: (importing) => (this.navigation = !importing),
 			},
 			contentEl,
 		);
@@ -128,27 +141,46 @@ export class CompendiumEditorView extends ItemView {
 	}
 
 	getState(): Record<string, unknown> {
-		const { game, shown } = this.editor?.state ?? { game: null, shown: { page: 'none' } };
+		const state = this.editor?.state ?? { game: null, shown: { page: 'none' } };
 		const { backTo } = this;
 		return {
 			...super.getState(),
-			game,
-			shown,
+			...state,
 			...(backTo === null ? {} : { back: { note: backTo.note, component: backTo.component } }),
 		};
 	}
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		await super.setState(state, result);
-		const { game, shown, back } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
+		const { game, shown, back, kind, book, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
 		if (typeof back === 'object' && back !== null) {
 			const { note, component } = back as Record<string, unknown>;
 			if (typeof note === 'string' && typeof component === 'string') this.backTo = { note, component };
 			this.drawBack();
 		}
+		if (typeof file === 'string') {
+			// Obsidian is to keep what the tab showed, for Back.
+			result.history = true;
+			this.selected = true;
+			await this.editor?.openFile(file);
+			return;
+		}
 		if (game === undefined) return;
-		const restored: EditorState = { game: text(game), shown: shownFrom(shown) };
+		const restored: EditorState = {
+			game: text(game),
+			shown: shownFrom(shown),
+			...(typeof kind === 'string' ? { kind } : {}),
+			...(typeof book === 'string' ? { book } : {}),
+		};
 		await this.editor?.restore(restored);
+	}
+
+	/** Obsidian asks for focus only of whoever is to be taken to the file they selected. */
+	setEphemeralState(state: unknown): void {
+		super.setEphemeralState(state);
+		if (!this.selected || typeof state !== 'object' || state === null || (state as Record<string, unknown>).focus !== true) return;
+		this.selected = false;
+		this.editor?.focus();
 	}
 
 	/** Open what a picker or a command asks for. A way back is replaced only by another one. */

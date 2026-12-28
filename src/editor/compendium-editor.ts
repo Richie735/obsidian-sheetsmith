@@ -18,6 +18,7 @@
 
 import { Notice, setIcon } from 'obsidian';
 import { Deleted, Draft, EntryDraft, entryTag, isSaved, KindDraft, kindTag, newTag, versionTag } from '../compendium-drafts';
+import { FilePlace, placeOfFile } from '../compendium-file-place';
 import type { OpenSystem, SystemList } from '../compendiums';
 import { messageOf } from '../error-message';
 import { TEXT } from '../en';
@@ -29,6 +30,7 @@ import { EntryForm } from './compendium-entry-form';
 import { EntryList, ListSettings } from './compendium-entry-list';
 import { EntryPage, ReadEntry, versionOf } from './compendium-entry-page';
 import type { EntryStanding } from './compendium-entry-session';
+import { FilePage } from './compendium-file-page';
 import { GamePage } from './compendium-game-form';
 import { KindForm } from './compendium-kind-form';
 import { ImportPage } from './compendium-import-page';
@@ -43,6 +45,9 @@ import { putBackDeleted } from './compendium-put-back';
 export interface EditorState {
 	game: string | null;
 	shown: Shown;
+	/** What the list is set to: a kind, and a book by its id folded. Absent where that is all of them. */
+	kind?: string;
+	book?: string;
 }
 
 /** What somebody outside asks the editor to open. */
@@ -62,6 +67,8 @@ export interface EditorTarget {
 export interface EditorHost extends EditorServices {
 	/** The state changed, and is to be kept with the workspace. */
 	changed: () => void;
+	/** Whether the tab holds an import now, which nothing else may take the place of. */
+	holds: (importing: boolean) => void;
 }
 
 const NOTHING: Shown = { page: 'none' };
@@ -170,7 +177,8 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	get state(): EditorState {
-		return { game: this.game, shown: this.showing };
+		const { kind, book } = this.settings;
+		return { game: this.game, shown: this.showing, ...(kind === null ? {} : { kind }), ...(book === '' ? {} : { book }) };
 	}
 
 	destroy(): void {
@@ -182,8 +190,9 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	/** Show what the tab showed when Obsidian last had it. */
-	async restore({ game, shown }: EditorState): Promise<void> {
+	async restore({ game, shown, kind, book = '' }: EditorState): Promise<void> {
 		this.game = game;
+		Object.assign(this.settings, { kind: kind ?? null, book });
 		this.showing = shown.page === 'import' && this.importing === null ? NOTHING : shown;
 		await this.refresh();
 	}
@@ -209,6 +218,29 @@ export class CompendiumEditor implements PageHost {
 			this.drawList();
 			this.page.focus();
 		} else this.page.focus();
+	}
+
+	/**
+	 * Show what a file selected in Obsidian is. What was being typed is kept, and
+	 * focus stays where it is: whoever walks the file explorer goes on walking it.
+	 */
+	async openFile(path: string): Promise<void> {
+		this.showing = { page: 'file', path };
+		await this.refresh();
+	}
+
+	/** A file has another path, or is gone from the one it had. */
+	fileMoved(from: string, to: string): void {
+		if (this.showing.page !== 'file' || this.showing.path !== from) return;
+		this.showing = { page: 'file', path: to };
+		this.host.changed();
+		void this.refresh();
+	}
+
+	/** Move focus to what is shown: a page, or the entries where only the list is. */
+	focus(): void {
+		if (this.showing.page === 'none') this.list.focusFirst();
+		else this.page.focus();
 	}
 
 	async save(): Promise<void> {
@@ -260,21 +292,31 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	startImport(start: ImportStart = {}): void {
-		if (this.importing?.startsFrom(start) !== true) this.importing = new ImportSession(this, start, this.opened?.system.id ?? null);
+		if (this.importing?.startsFrom(start) !== true) this.hold(new ImportSession(this, start, this.opened?.system.id ?? null));
 		this.show({ page: 'import' });
 	}
 
 	dropImport(): void {
-		this.importing = null;
+		this.hold(null);
 		this.leave();
 	}
 
+	private hold(session: ImportSession | null): void {
+		this.importing = session;
+		this.host.holds(session !== null);
+	}
+
 	showEntries(game: string, kind: string, book: string): void {
+		this.toEntries(game, kind, book);
+		this.host.changed();
+		void this.refresh().then(() => this.list.focusFirst());
+	}
+
+	/** Set the list to the entries of one kind in one book, with no page beside it. */
+	private toEntries(game: string, kind: string, book: string): void {
 		this.switchTo(game);
 		Object.assign(this.settings, { search: '', kind, book: tieKey(book), pages: 1 });
 		this.showing = NOTHING;
-		this.host.changed();
-		void this.refresh().then(() => this.list.focusFirst());
 	}
 
 	putBack(gone: Deleted, undoing = false): void {
@@ -301,7 +343,14 @@ export class CompendiumEditor implements PageHost {
 		const stale = (): boolean => turn !== this.turn || this.closed;
 		let games: SystemList;
 		let opened: OpenSystem | null = null;
+		let place: FilePlace | null = null;
 		try {
+			const { showing } = this;
+			if (showing.page === 'file') {
+				place = await placeOfFile(this.app, this.compendiums, showing.path);
+				if (stale()) return;
+				this.goTo(place, showing);
+			}
 			games = await this.compendiums.list();
 			const only = games.systems.length === 1 ? games.systems[0]?.id : undefined;
 			const game = this.game ?? only ?? games.systems[0]?.id ?? null;
@@ -322,7 +371,7 @@ export class CompendiumEditor implements PageHost {
 			void this.refresh();
 			return;
 		}
-		const fresh = this.newGameShown() ?? this.importShown();
+		const fresh = this.newGameShown() ?? this.importShown() ?? this.fileShown(place);
 		const page = fresh ?? (opened === null ? null : await this.route(opened, this.showing, stale));
 		if (stale()) return;
 		page?.();
@@ -375,6 +424,31 @@ export class CompendiumEditor implements PageHost {
 		return () => (page instanceof ImportPage && page.session === importing ? page.refresh() : this.mount(() => new ImportPage(this, this.beside, importing)));
 	}
 
+	/** Show what a selected file is: a game, a book in the list, or the file itself where it is not used, over its game's list where it is in one's folder. */
+	private goTo(place: FilePlace, file: Shown): void {
+		if (place.is === 'unused') {
+			this.switchTo(place.game ?? '');
+			this.showing = file;
+			return;
+		}
+		if (place.is === 'book') this.toEntries(place.game, place.kind, place.book);
+		else {
+			this.switchTo(place.game);
+			this.showing = { page: 'game' };
+		}
+		this.host.changed();
+	}
+
+	/** The page of a file that is not used, which may be in no game. */
+	private fileShown(place: FilePlace | null): (() => void) | null {
+		const { showing, page } = this;
+		if (showing.page !== 'file' || place?.is !== 'unused') return null;
+		const { shown, said } = place;
+		return () => {
+			if (!(page instanceof FilePage) || !page.says(showing.path, shown, said)) this.mount(() => new FilePage(this.beside, showing, shown, said));
+		};
+	}
+
 	/** Something new by its draft's tag, whether or not anything is typed in it yet. */
 	private draftBy(tag: string): Draft | null {
 		return this.drafts.get<Draft>(tag) ?? (this.fresh?.tag === tag ? this.fresh : null);
@@ -396,7 +470,7 @@ export class CompendiumEditor implements PageHost {
 			if (draft?.what === 'kind') return this.kindForm(opened, draft);
 			return this.form(draft?.what === undefined ? draft : null, { opened, place: null, problem: null }, shown);
 		}
-		if (shown.page === 'none' || shown.page === 'import') return () => this.mount(() => new MessagePage(this.beside, shown, IDLE));
+		if (shown.page === 'none' || shown.page === 'import' || shown.page === 'file') return () => this.mount(() => new MessagePage(this.beside, shown, IDLE));
 
 		const { system } = opened;
 		const place = system.places.get(tieKey(shown.tie)) ?? null;
@@ -477,7 +551,7 @@ export class CompendiumEditor implements PageHost {
 		const { page } = this;
 		page.destroy();
 		// What it came to was read, and its Undo goes with it.
-		if (page instanceof ImportPage && page.session === this.importing && page.session.finished !== null) this.importing = null;
+		if (page instanceof ImportPage && page.session === this.importing && page.session.finished !== null) this.hold(null);
 		this.covered.watch(this.scroller, null);
 		this.page = draw();
 		const taken = had && this.page.shown.page !== 'none';
