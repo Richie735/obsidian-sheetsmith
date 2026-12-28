@@ -31,7 +31,7 @@ import { TEXT } from '../en';
 import { isResolvedLayout } from '../layouts';
 import { lineAt } from '../parse/json-position';
 import { countAdoptions } from '../section-adoption';
-import { ApplyPlan, DanglingRead, planApply, validateLayoutText } from './json-apply';
+import { ApplyPlan, DanglingRead, planApply, StaleRead, validateLayoutText } from './json-apply';
 import { createJsonEditor, followAppTheme, JsonProblem } from './json-codemirror';
 import { messageOf } from '../error-message';
 import { UNDO_TIMEOUT } from '../ui/undo-notice';
@@ -86,7 +86,8 @@ function goingBack(plan: ApplyPlan, last: LastApply): ApplyPlan {
 		...plan.intents.filter((intent) => !replaced.has(intent)),
 		...back.map(({ intent, field }): RenameIntent => ({ ...intent, field })),
 	];
-	return { ...plan, intents };
+	// What the text said before the rename is not something the rename left behind.
+	return { ...plan, intents, stale: [] };
 }
 
 /** Each field an applied plan renamed, with what its notes held before. */
@@ -148,6 +149,8 @@ export class JsonEditor {
 	private refusal: string | null = null;
 	/** Formulas the last Apply left reading removed ids. */
 	private dangling: DanglingRead[] = [];
+	/** Places the last Apply left reading a field by its old name. */
+	private stale: StaleRead[] = [];
 	/** What the last Apply carried, or null once anything else has written the file. */
 	private last: LastApply | null = null;
 	private readonly view: EditorView;
@@ -252,6 +255,7 @@ export class JsonEditor {
 		this.applied = false;
 		this.refusal = null;
 		this.dangling = [];
+		this.stale = [];
 		this.last = null;
 		this.replace(text);
 		return dropped;
@@ -330,6 +334,7 @@ export class JsonEditor {
 		this.applied = true;
 		this.refusal = null;
 		this.dangling = plan.dangling;
+		this.stale = plan.stale;
 		this.last = null;
 		this.paint();
 		const memories = await this.carry(plan);
@@ -464,16 +469,21 @@ export class JsonEditor {
 		this.repairEl.hidden = this.baseParses;
 
 		this.reportEl.empty();
-		this.reportEl.hidden = this.dangling.length === 0;
-		if (this.dangling.length > 0) {
-			this.reportEl.createDiv({
-				cls: 'sheetsmith-json-report-heading',
-				text: 'Applied. These formulas read ids this layout no longer has:',
-			});
-			const list = this.reportEl.createEl('ul');
-			for (const read of this.dangling) {
-				list.createEl('li', { text: `${read.site} reads "${read.id}"` });
-			}
+		this.reportEl.hidden = this.dangling.length === 0 && this.stale.length === 0;
+		this.report(
+			'Applied. These formulas read ids this layout no longer has:',
+			this.dangling.map(({ site, id }) => ({ place: site, name: id })),
+		);
+		this.report('Applied. These still read a field by its old name:', this.stale);
+	}
+
+	/** One heading and the places under it, or nothing where there are none. */
+	private report(heading: string, places: readonly StaleRead[]): void {
+		if (places.length === 0) return;
+		this.reportEl.createDiv({ cls: 'sheetsmith-json-report-heading', text: heading });
+		const list = this.reportEl.createEl('ul');
+		for (const { place, name } of places) {
+			list.createEl('li', { text: `${place} reads "${name}"` });
 		}
 	}
 }

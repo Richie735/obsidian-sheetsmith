@@ -17,6 +17,7 @@ import {
 import { getComponent } from '../components';
 import { TEXT } from '../en';
 import { fieldRenameOf } from './field-carry';
+import { renameFieldPlaces } from './field-places';
 import { Canvas } from './canvas';
 import { ComponentPicker } from './component-picker';
 import { ConfigPanel, PANEL_BACK_TOKEN, PANEL_TITLE_ROW_CLASS, PANEL_TITLE_TOKEN } from './config-panel';
@@ -2370,7 +2371,8 @@ export class LayoutEditorSection {
 	}
 
 	/**
-	 * A field's rename with what it carries into the notes; any other rename unchanged.
+	 * A field's rename with what it carries into the notes, having carried it into the
+	 * layout's own places in the same edit; any other rename unchanged.
 	 */
 	private carried(rename: RenameIntent | undefined): RenameIntent | undefined {
 		if (rename?.kind !== 'key' || rename.list === undefined || this.layout === null) return rename;
@@ -2380,7 +2382,7 @@ export class LayoutEditorSection {
 			to: rename.to,
 		});
 		if (field === null) return rename;
-		return { ...rename, field: { rename: field } };
+		return { ...rename, field: { rename: field, places: renameFieldPlaces(this.layout, field) } };
 	}
 
 	/**

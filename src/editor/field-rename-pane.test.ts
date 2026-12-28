@@ -10,7 +10,7 @@ import { SheetView } from '../view/sheet-view';
 
 /*
  * A field renamed in the layout editor, and undone, over real notes with a sheet
- * open beside the pane (`docs/features/field-change-conditions.md`, 4 and 6).
+ * open beside the pane (`docs/features/field-change-conditions.md`, 4 to 6).
  *
  * What one section's text does is `formula/field-rename.test.ts`'s, and each
  * sentence is `field-rename-notice.test.ts`'s. What is held here is what only the
@@ -122,6 +122,53 @@ describe('a rename in the editor, and its undo', () => {
 		expect(await read(PATHS.bran)).toBe(BRAN_RAISED);
 	});
 
+	it('takes every place a Record set\'s field is named back in the same step', async () => {
+		await opened({ [PATHS.bran]: BRAN }, layoutOf((spells, layout) => {
+			spells.groupBy = 'Active';
+			spells.fields.push({ key: 'Cost', type: 'computed', formula: 'if(Active, 1, 0)' });
+			for (const field of spells.fields) if (field.key === 'Range') field.visibleWhen = 'Active';
+			spells.reset = [{ trigger: 'Rest', column: 'Active', where: 'Active', action: 'empty' }];
+			layout.triggers = ['Rest'];
+			layout.modifiers = [{ name: 'Bless', changes: [{ target: 'armor_class', amount: 'if(Active, 2, 1)' }], when: 'Active' }];
+		}));
+		const layout = await harness.raw();
+		await rename('Active', 'Raised');
+		expect(await harness.raw()).not.toMatch(/\bActive\b/);
+		expect(await read(PATHS.bran)).toBe(BRAN_RAISED);
+		await undo(harness);
+		await landed();
+		expect(await harness.raw()).toBe(layout);
+		expect(await read(PATHS.bran)).toBe(BRAN);
+		expect(await undo(harness)).toBe(false);
+	});
+
+	it('takes a Stat block\'s one-at-a-time field back in the same step', async () => {
+		await opened({}, layoutOf((_spells, layout) => {
+			const forms = { id: 'forms', type: 'stat-block', label: 'Forms', position: { col: 1, row: 30, width: 6, height: 2 } };
+			layout.components.push({ ...forms, exclusive: 'Worn', fields: [{ key: 'Worn', type: 'toggle' }] } as never);
+		}));
+		const layout = await harness.raw();
+		control(harness, 'edit-forms').click();
+		await settle(harness.pane);
+		type(control<HTMLInputElement>(harness, 'forms-col-0-key'), 'Donned');
+		await landed();
+		expect(await harness.raw()).toContain('"exclusive": "Donned"');
+		await undo(harness);
+		await landed();
+		expect(await harness.raw()).toBe(layout);
+	});
+
+	it('takes a change of layout places back in the same step', async () => {
+		await opened({ [PATHS.bran]: BRAN });
+		const layout = await harness.raw();
+		await rename('Level', 'Rank');
+		expect(((await harness.stored()).components.find(({ id }) => id === 'spells') as unknown as Loose).groupBy).toBe('Rank');
+		expect(said()).toBe('Renamed "Level" to "Rank". Updated the place in this layout that read it. Undo');
+		await undo(harness);
+		await landed();
+		expect(await harness.raw()).toBe(layout);
+	});
+
 	it('redoes as a new rename, whose undo puts every byte back again', async () => {
 		await opened({ [PATHS.mira]: MIRA, [PATHS.bran]: BRAN });
 		await rename('Active', 'Raised');
@@ -166,6 +213,29 @@ describe('a rename in the editor, and its undo', () => {
 		await rename('Is raised', 'Active');
 		expect(await read(PATHS.bran)).toBe(BRAN);
 		expect(said()).toBe('Renamed "Is raised" to "Active" in 1 character note. Undo');
+	});
+
+	it('names the layout\'s places a name no formula reads has stopped, where no note changed', async () => {
+		await opened({}, layoutOf((spells) => {
+			for (const field of spells.fields) delete field.whileOn;
+			spells.groupBy = 'Active';
+			spells.fields.push({ key: 'Cost', type: 'computed', formula: 'if(Active, 1, 0)' });
+		}));
+		const layout = await harness.raw();
+		const STOPPED =
+			'Renamed "Active" to "Is raised". Updated the place in this layout that read it. Spells (Cost) still reads "Active", because no formula can read a field called "Is raised". It no longer works. Undo';
+		await rename('Active', 'Is raised');
+		expect(said()).toBe(STOPPED);
+		await undo(harness);
+		await landed();
+		expect(await harness.raw()).toBe(layout);
+		expect(said()).toBe(STOPPED);
+		await redo(harness);
+		await landed();
+		expect(Notice.instances).toHaveLength(2);
+		expect(said()).toBe(STOPPED);
+		await rename('Is raised', 'Active');
+		expect(said()).toBe('Renamed "Is raised" to "Active". Updated the place in this layout that read it. Undo');
 	});
 
 	it('keeps every notice up as long as the rename\'s', async () => {

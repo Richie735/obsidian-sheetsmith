@@ -7,6 +7,7 @@ import {
 	MigrationSummary,
 	RenameIntent,
 } from './component-rename-migration';
+import { LayoutPlaces, NO_PLACES } from './field-rename-notice';
 import { FieldRename } from './formula/field-rename';
 
 /*
@@ -36,6 +37,7 @@ type Counts = Partial<Omit<MigrationSummary, 'field'>>;
 function said(
 	counts: Counts,
 	over: Partial<FieldTally> = {},
+	places: Partial<LayoutPlaces> = {},
 	{ from = 'Active', to = 'Raised', answeredBefore = false, undo = false } = {},
 ): string | null {
 	const rename: FieldRename = {
@@ -55,7 +57,7 @@ function said(
 		to,
 		perRecord: true,
 		list: 'spells',
-		field: { rename, ...(undo ? { undo: NO_MEMORY } : {}) },
+		field: { rename, places: { ...NO_PLACES, ...places }, ...(undo ? { undo: NO_MEMORY } : {}) },
 	};
 	return migrationMessage(intent, {
 		renamed: 0,
@@ -82,61 +84,103 @@ const SEVEN = [
 ];
 
 describe('A: the first sentence after a rename', () => {
-	it.each<[string, Counts, string | null]>([
-		['one note', { renamed: 1 }, 'Renamed "Active" to "Raised" in 1 character note.'],
-		['several', { renamed: 3 }, 'Renamed "Active" to "Raised" in 3 character notes.'],
+	const inLayout = { rewritten: 1 };
+	const PLACE = ' Updated the place in this layout that read it.';
+	it.each<[string, Counts, Partial<LayoutPlaces>, string | null]>([
+		['one note', { renamed: 1 }, {}, 'Renamed "Active" to "Raised" in 1 character note.'],
+		['several', { renamed: 3 }, {}, 'Renamed "Active" to "Raised" in 3 character notes.'],
 		[
 			'one held both',
 			{ renamed: 3, collided: 1 },
+			{},
 			'Renamed "Active" to "Raised" in 3 character notes; 1 left as "Active" because it already has an entry called "Raised", so move it by hand.',
 		],
 		[
 			'several held both',
 			{ renamed: 3, collided: 2 },
+			{},
 			'Renamed "Active" to "Raised" in 3 character notes; 2 left as "Active" because they already have an entry called "Raised", so move those by hand.',
 		],
 		[
 			'one partly renamed',
 			{ renamed: 3, partlyKept: 1 },
+			{},
 			'Renamed "Active" to "Raised" in 3 character notes; 1 note has a record still under "Active".',
 		],
 		[
 			'several partly renamed',
 			{ renamed: 3, partlyKept: 2 },
+			{},
 			'Renamed "Active" to "Raised" in 3 character notes; 2 notes have a record still under "Active".',
 		],
 		[
 			'one unreadable',
 			{ renamed: 3, unreadable: 1 },
+			{},
 			'Renamed "Active" to "Raised" in 3 character notes; 1 character note could not be read and was left alone.',
 		],
 		[
 			'several unreadable',
 			{ renamed: 3, unreadable: 2 },
+			{},
 			'Renamed "Active" to "Raised" in 3 character notes; 2 character notes could not be read and were left alone.',
 		],
 		[
 			'every note held both',
 			{ collided: 1 },
+			{},
 			'Nothing was renamed: 1 character note already has an entry called "Raised", so it keeps "Active" and needs moving by hand.',
 		],
 		[
 			'every note held both, several',
 			{ collided: 2 },
+			{},
 			'Nothing was renamed: 2 character notes already have an entry called "Raised", so each keeps "Active" and needs moving by hand.',
+		],
+		[
+			'every note held both, with a layout place',
+			{ collided: 1 },
+			inLayout,
+			`Renamed "Active" to "Raised" in this layout only: 1 character note already has an entry called "Raised", so it keeps "Active" and needs moving by hand.${PLACE}`,
+		],
+		[
+			'every note held both, several, with a layout place',
+			{ collided: 2 },
+			inLayout,
+			`Renamed "Active" to "Raised" in this layout only: 2 character notes already have an entry called "Raised", so each keeps "Active" and needs moving by hand.${PLACE}`,
 		],
 		[
 			'only unreadable',
 			{ unreadable: 1 },
+			{},
 			'Nothing was renamed; 1 character note could not be read and was left alone.',
 		],
-		['nothing at all', {}, null],
-	])('%s', (_what, counts, text) => {
-		expect(said(counts)).toBe(text);
+		[
+			'only unreadable, with a layout place',
+			{ unreadable: 1 },
+			inLayout,
+			`Renamed "Active" to "Raised" in this layout only; 1 character note could not be read and was left alone.${PLACE}`,
+		],
+		['no note changed, with a layout place', {}, inLayout, `Renamed "Active" to "Raised".${PLACE}`],
+		[
+			'no note changed, with a place that stopped',
+			{},
+			{ stuck: ['Spells (Cost)'] },
+			'Renamed "Active" to "Raised". Spells (Cost) still reads "Active", because no formula can read a field called "Raised". It no longer works.',
+		],
+		[
+			'only unreadable, with a place that stopped',
+			{ unreadable: 1 },
+			{ stuck: ['Spells (Cost)'] },
+			'Renamed "Active" to "Raised" in this layout only; 1 character note could not be read and was left alone. Spells (Cost) still reads "Active", because no formula can read a field called "Raised". It no longer works.',
+		],
+		['nothing at all', {}, {}, null],
+	])('%s', (_what, counts, places, text) => {
+		expect(said(counts, {}, places)).toBe(text);
 	});
 
 	it('says nothing of modifiers that work again after a name no formula reads', () => {
-		expect(said({ renamed: 3 }, {}, { from: 'Is raised', to: 'Active' })).toBe(
+		expect(said({ renamed: 3 }, {}, {}, { from: 'Is raised', to: 'Active' })).toBe(
 			'Renamed "Is raised" to "Active" in 3 character notes.',
 		);
 	});
@@ -144,43 +188,86 @@ describe('A: the first sentence after a rename', () => {
 
 describe('A: what follows it', () => {
 	/** What is said after the clean first sentence. */
-	const after = (over: Partial<FieldTally>, names = {}): string => {
-		const text = said({ renamed: 3 }, over, names) ?? '';
+	const after = (over: Partial<FieldTally>, places: Partial<LayoutPlaces> = {}, names = {}): string => {
+		const text = said({ renamed: 3 }, over, places, names) ?? '';
 		return text.slice(text.indexOf('character notes. ') + 'character notes. '.length);
 	};
 
-	it.each<[string, Partial<FieldTally>, string]>([
-		['one rewritten', { rewritten: 1 }, '1 modifier that read it now reads "Raised".'],
-		['several rewritten', { rewritten: 4 }, '4 modifiers that read it now read "Raised".'],
+	it.each<[string, Partial<FieldTally>, Partial<LayoutPlaces>, string]>([
+		['one rewritten', { rewritten: 1 }, {}, '1 modifier that read it now reads "Raised".'],
+		['several rewritten', { rewritten: 4 }, {}, '4 modifiers that read it now read "Raised".'],
+		['one place', {}, { rewritten: 1 }, 'Updated the place in this layout that read it.'],
+		['several places', {}, { rewritten: 3 }, 'Updated the 3 places in this layout that read it.'],
 		[
 			'one kept',
 			{ kept: 1 },
+			{},
 			'1 modifier still reads "Active", because its record already has an entry called "Raised". Change it by hand.',
 		],
 		[
 			'several kept',
 			{ kept: 2 },
+			{},
 			'2 modifiers still read "Active", because their records already have an entry called "Raised". Change those by hand.',
 		],
 		[
 			'one named',
 			{ named: NAMED.slice(0, 1) },
+			{},
 			'1 modifier was left alone because it already reads "Raised": Haste in Mira. Check it by hand.',
 		],
 		[
 			'two named',
 			{ named: NAMED },
+			{},
 			'2 modifiers were left alone because they already read "Raised": Haste in Mira, Shield in Bran. Check those by hand.',
 		],
 		[
 			'more than five named',
 			{ named: SEVEN },
+			{},
 			'7 modifiers were left alone because they already read "Raised", among them Haste in Mira, Shield in Bran, Bless in Bran, Light in Mira and Ward in Mira. Check those by hand.',
 		],
-		['one unread', { unread: 1 }, '1 modifier that mentions "Active" could not be read and was left alone.'],
-		['several unread', { unread: 2 }, '2 modifiers that mention "Active" could not be read and were left alone.'],
-	])('%s', (_what, over, text) => {
-		expect(after(over)).toBe(text);
+		['one unread', { unread: 1 }, {}, '1 modifier that mentions "Active" could not be read and was left alone.'],
+		['several unread', { unread: 2 }, {}, '2 modifiers that mention "Active" could not be read and were left alone.'],
+		[
+			'one definition, another list has the field',
+			{},
+			{ shared: { definitions: ['Bless'], lists: ['Gear'] } },
+			'The modifier "Bless" still reads "Active", because Gear also has a field called that. Change it by hand.',
+		],
+		[
+			'several definitions, several lists',
+			{},
+			{ shared: { definitions: ['Bless', 'Guard'], lists: ['Gear', 'Knacks'] } },
+			'The modifiers "Bless" and "Guard" still read "Active", because Gear and Knacks also have a field called that. Change them by hand.',
+		],
+		[
+			'one definition, the sheet has the name',
+			{},
+			{ onSheet: ['Bless'] },
+			'The modifier "Bless" still reads "Active", because the sheet also has a value called that. Change it by hand.',
+		],
+		[
+			'several definitions, the sheet has the name',
+			{},
+			{ onSheet: ['Bless', 'Guard'] },
+			'The modifiers "Bless" and "Guard" still read "Active", because the sheet also has a value called that. Change them by hand.',
+		],
+		[
+			'one place that reads the new name',
+			{},
+			{ already: ['Spells (Cost)'] },
+			'Spells (Cost) was left alone because it already reads "Raised". Check it by hand.',
+		],
+		[
+			'several places that do',
+			{},
+			{ already: ['Spells (Cost)', 'the modifier "Bless"'] },
+			'Spells (Cost) and the modifier "Bless" were left alone because they already read "Raised". Check them by hand.',
+		],
+	])('%s', (_what, over, places, text) => {
+		expect(after(over, places)).toBe(text);
 	});
 
 	it.each<[string, FieldTally['stuck'], boolean, string]>([
@@ -221,7 +308,56 @@ describe('A: what follows it', () => {
 			'2 modifiers still read "Active", because no modifier can read a field called "Is raised". The sheet also has a value called "Active", so they now follow that value.',
 		],
 	])('a name no formula can read: %s', (_what, stuck, answeredBefore, text) => {
-		expect(after({ stuck }, { to: 'Is raised', answeredBefore })).toBe(text);
+		expect(after({ stuck }, {}, { to: 'Is raised', answeredBefore })).toBe(text);
+	});
+
+	const COST = 'Spells (Cost)';
+	const BLESS = 'the modifier "Bless"';
+	const WHY = 'because no formula can read a field called "Is raised"';
+	const SIX = [COST, 'Spells (Extra)', 'Spells (Range)', 'Spells (Reset)', BLESS, 'the modifier "Guard"'];
+	it.each<[string, readonly string[], boolean, string]>([
+		['one', [COST], false, `Spells (Cost) still reads "Active", ${WHY}. It no longer works.`],
+		['one definition', [BLESS], false, `The modifier "Bless" still reads "Active", ${WHY}. It no longer works.`],
+		[
+			'several',
+			[COST, 'Spells (Extra)', BLESS],
+			false,
+			`Spells (Cost), Spells (Extra) and the modifier "Bless" still read "Active", ${WHY}. They no longer work.`,
+		],
+		[
+			'five, still named',
+			SIX.slice(0, 5),
+			false,
+			`Spells (Cost), Spells (Extra), Spells (Range), Spells (Reset) and the modifier "Bless" still read "Active", ${WHY}. They no longer work.`,
+		],
+		[
+			'more than five',
+			SIX,
+			false,
+			`6 places in this layout still read "Active", ${WHY}, among them Spells (Cost), Spells (Extra), Spells (Range), Spells (Reset) and the modifier "Bless". They no longer work.`,
+		],
+		[
+			'one, where the sheet has the old name',
+			[COST],
+			true,
+			`Spells (Cost) still reads "Active", ${WHY}. The sheet also has a value called "Active", so it now follows that value.`,
+		],
+		[
+			'several, where the sheet has the old name',
+			[COST, BLESS],
+			true,
+			`Spells (Cost) and the modifier "Bless" still read "Active", ${WHY}. The sheet also has a value called "Active", so they now follow that value.`,
+		],
+	])('a place no formula can move: %s', (_what, stuck, answeredBefore, text) => {
+		expect(after({}, { stuck }, { to: 'Is raised', answeredBefore })).toBe(text);
+	});
+
+	it('says the places straight after the modifiers', () => {
+		expect(
+			after({ stuck: { condition: 1, amount: 0 } }, { stuck: [COST], already: [BLESS] }, { to: 'Is raised' }),
+		).toBe(
+			`1 modifier still reads "Active", because no modifier can read a field called "Is raised". It no longer applies. Spells (Cost) still reads "Active", ${WHY}. It no longer works. The modifier "Bless" was left alone because it already reads "Is raised". Check it by hand.`,
+		);
 	});
 
 	it.each<[number, string]>([
@@ -235,15 +371,21 @@ describe('A: what follows it', () => {
 	});
 
 	it('puts them together in the spec\'s order', () => {
-		expect(said({ renamed: 3, collided: 1 }, { rewritten: 4, named: NAMED.slice(0, 1) })).toBe(
-			'Renamed "Active" to "Raised" in 3 character notes; 1 left as "Active" because it already has an entry called "Raised", so move it by hand. 4 modifiers that read it now read "Raised". 1 modifier was left alone because it already reads "Raised": Haste in Mira. Check it by hand.',
+		expect(said({ renamed: 3, collided: 1 }, { rewritten: 4, named: NAMED.slice(0, 1) }, { rewritten: 2 })).toBe(
+			'Renamed "Active" to "Raised" in 3 character notes; 1 left as "Active" because it already has an entry called "Raised", so move it by hand. 4 modifiers that read it now read "Raised". Updated the 2 places in this layout that read it. 1 modifier was left alone because it already reads "Raised": Haste in Mira. Check it by hand.',
 		);
 	});
 });
 
 describe('B: after an Undo', () => {
+	it('says nothing of the places', () => {
+		expect(said({ renamed: 1 }, { notes: 1 }, { stuck: ['Spells (Cost)'] }, { from: 'Is raised', to: 'Active', undo: true })).toBe(
+			'Undone. "Is raised" is "Active" again in 1 character note.',
+		);
+	});
+
 	const back = (over: Partial<FieldTally>, counts: Counts = {}) =>
-		said(counts, over, { from: 'Raised', to: 'Active', undo: true });
+		said(counts, over, {}, { from: 'Raised', to: 'Active', undo: true });
 
 	it.each<[number, number, string]>([
 		[1, 0, 'Undone. "Raised" is "Active" again in 1 character note.'],

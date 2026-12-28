@@ -31,7 +31,7 @@
 
 import { App, Notice, TFile } from 'obsidian';
 import { FieldRename, FieldRenamed, renameField, Remembered, reversed } from './formula/field-rename';
-import { fieldRenameSentences, fieldUndoMessage } from './field-rename-notice';
+import { fieldRenameSentences, fieldUndoMessage, LayoutPlaces, NO_PLACES } from './field-rename-notice';
 import { layoutCandidates } from './layout-notes';
 import { AdoptionSubject, adoptionReport } from './section-adoption';
 import { EntryAddress } from './types';
@@ -91,6 +91,8 @@ export type RenameIntent =
  */
 export interface FieldCarry {
 	rename: FieldRename;
+	/** What the same layout write did to the places in the layout that name it. */
+	places: LayoutPlaces;
 	/** Present on an Undo, which is this rename in reverse: what held the name first. */
 	undo?: FieldMemory;
 	/** The modifiers left on the old name are said already, by the question's own text. */
@@ -123,7 +125,7 @@ export interface FieldMemory {
  * run this.
  */
 export function takenBack({ rename }: FieldCarry, memory: FieldMemory): FieldCarry {
-	return { rename: reversed(rename), undo: memory };
+	return { rename: reversed(rename), places: NO_PLACES, undo: memory };
 }
 
 /** What a field rename did beside its key lines, over every note. */
@@ -574,11 +576,16 @@ export function migrationMessage(
 					carry.stuckSaid === true
 						? { ...summary.field, stuck: { condition: 0, amount: 0 } }
 						: summary.field,
+					carry.places,
 				)),
 	];
 	if (renamed === 0 && collided === 0 && unreadable === 0) {
 		return after.length === 0 ? null : [`Renamed "${from}" to "${to}".`, ...after].join(' ');
 	}
+	/** The layout was renamed whatever the notes held, where one of its places was, or stopped for it. */
+	const inLayout = (carry?.places.rewritten ?? 0) > 0 || (carry?.places.stuck.length ?? 0) > 0;
+	const nothing = inLayout ? `Renamed "${from}" to "${to}" in this layout only` : 'Nothing was renamed';
+
 	const target =
 		intent.kind === 'label' ? 'a section' : intent.kind === 'heading' ? 'a heading' : 'an entry';
 	const notes = (count: number): string =>
@@ -611,14 +618,14 @@ export function migrationMessage(
 		// string where its two siblings open on a verb. It carries the same
 		// route as the clause above, in the shape its own sentence wants.
 		parts.push(
-			`Nothing was renamed: ${notes(collided)} ${
+			`${nothing}: ${notes(collided)} ${
 				collided === 1 ? 'already has' : 'already have'
 			} ${target} called "${to}", so ${
 				collided === 1 ? 'it keeps' : 'each keeps'
 			} "${from}" and needs moving by hand`,
 		);
 	} else {
-		parts.push('Nothing was renamed');
+		parts.push(nothing);
 	}
 	if (partlyKept > 0) {
 		parts.push(

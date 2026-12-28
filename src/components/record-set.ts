@@ -824,6 +824,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			// assumed by the editor (`types.ts`, `EntryAddress`;
 			// `docs/features/component-rename-migration.md`).
 			addressesEntry: { fence: 'record' },
+			keyReferences: ['groupBy'],
 			description:
 				'The typed values every record holds, each beside a closed record\'s name unless ticked "Inside the opened record". A "Number" with a "Maximum" counts uses, and only a reset set to "Restore to full" refills it. A "Text" field is a short phrase that no formula, condition or reset can read.',
 		},

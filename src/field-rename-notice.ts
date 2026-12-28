@@ -4,12 +4,34 @@
  * (`docs/features/field-change-conditions.md`, **Exact texts** A and B).
  *
  * Sentences only. The counting is `component-rename-migration.ts`'s, whose own
- * message opens A.
+ * message opens A, and the layout's places are `editor/field-places.ts`'s.
  */
 
 import type { FieldTally } from './component-rename-migration';
 import type { FieldRename } from './formula/field-rename';
-import { namedOrCounted, unreadableClause } from './parse/spelled';
+import { namedOrCounted, series, spelled, tooManyToName, unreadableClause } from './parse/spelled';
+
+/** What one layout write did to the places in the layout that name a field. */
+export interface LayoutPlaces {
+	/** How many were given the new name. */
+	rewritten: number;
+	/** Modifier definitions left because another list has a field of the old name. */
+	shared: { definitions: readonly string[]; lists: readonly string[] };
+	/** Modifier definitions left because the sheet has a value of the old name. */
+	onSheet: readonly string[];
+	/** Places left reading the old name because no formula can read the new one, and so stopped. */
+	stuck: readonly string[];
+	/** Places left because they read the new name already, as a sentence names one. */
+	already: readonly string[];
+}
+
+export const NO_PLACES: LayoutPlaces = {
+	rewritten: 0,
+	shared: { definitions: [], lists: [] },
+	onSheet: [],
+	stuck: [],
+	already: [],
+};
 
 /** One form of a sentence for one, another for several. */
 function counted(count: number, one: string, several: string): string {
@@ -62,14 +84,55 @@ function stuckSentences(rename: FieldRename, stuck: FieldTally['stuck']): string
 	];
 }
 
+/** The layout's places left on the old name for the same reason, named or counted. */
+function stuckPlacesSentences(rename: FieldRename, stuck: readonly string[]): string[] {
+	if (stuck.length === 0) return [];
+	const { from, to } = rename;
+	const still = (reads: string): string =>
+		`still ${reads} "${from}", because no formula can read a field called "${to}"`;
+	return [
+		tooManyToName(stuck)
+			? `${namedOrCounted(`${stuck.length} places in this layout ${still('read')}`, stuck)}.`
+			: `${opening(stuck)} ${still(counted(stuck.length, 'reads', 'read'))}.`,
+		rename.answeredBefore
+			? follows(from, counted(stuck.length, 'it now follows', 'they now follow'))
+			: counted(stuck.length, 'It no longer works.', 'They no longer work.'),
+	];
+}
+
+/** Places as a series that opens a sentence. */
+function opening(places: readonly string[]): string {
+	const said = series(places);
+	return `${said.charAt(0).toUpperCase()}${said.slice(1)}`;
+}
+
+/** The definitions left on the old name, with why. */
+function definitionSentence(names: readonly string[], from: string, because: string): string[] {
+	if (names.length === 0) return [];
+	const one = names.length === 1;
+	return [
+		`The ${one ? 'modifier' : 'modifiers'} ${spelled(names)} still ${one ? 'reads' : 'read'} "${from}", because ${because} called that. Change ${one ? 'it' : 'them'} by hand.`,
+	];
+}
+
 /** Every sentence of A after the first, in its order. */
-export function fieldRenameSentences(rename: FieldRename, tally: FieldTally): string[] {
+export function fieldRenameSentences(
+	rename: FieldRename,
+	tally: FieldTally,
+	places: LayoutPlaces,
+): string[] {
 	const { from, to } = rename;
 	const { rewritten, kept } = tally;
+	const { shared, onSheet, already } = places;
 	const sentences: string[] = [];
 	if (rewritten > 0) {
 		sentences.push(
 			`${rewritten} ${counted(rewritten, 'modifier that read it now reads', 'modifiers that read it now read')} "${to}".`,
+		);
+	}
+	if (places.rewritten > 0) {
+		sentences.push(
+			`Updated the ${counted(places.rewritten, 'place', `${places.rewritten} places`)} in this layout that read it.`,
 		);
 	}
 	if (kept > 0) {
@@ -85,7 +148,23 @@ export function fieldRenameSentences(rename: FieldRename, tally: FieldTally): st
 		...namedSentence(tally.named, to),
 		...unreadSentence(tally.unread, from),
 		...stuckSentences(rename, tally.stuck),
+		...stuckPlacesSentences(rename, places.stuck),
+		...definitionSentence(
+			shared.definitions,
+			from,
+			`${series(shared.lists)} also ${counted(shared.lists.length, 'has', 'have')} a field`,
+		),
+		...definitionSentence(onSheet, from, 'the sheet also has a value'),
 	);
+	if (already.length > 0) {
+		sentences.push(
+			`${opening(already)} ${counted(already.length, 'was', 'were')} left alone because ${counted(
+				already.length,
+				'it already reads',
+				'they already read',
+			)} "${to}". Check ${counted(already.length, 'it', 'them')} by hand.`,
+		);
+	}
 	return sentences;
 }
 

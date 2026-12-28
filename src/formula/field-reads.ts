@@ -2,8 +2,8 @@
  * What a modifier typed on a record reads of one field of its list, by name
  * (`docs/features/field-change-conditions.md`, 4).
  *
- * One reader for a rename, which rewrites those reads, and its Undo: both have to
- * mean the same thing by "reads it".
+ * One reader for a rename, which rewrites those reads, its Undo, and the layout's
+ * own places that name the field: each has to mean the same thing by "reads it".
  *
  * **The record's field wins over the sheet**, and inside `sum()` and `count()` the
  * walked row's field wins over the record's. So a read there belongs to this list

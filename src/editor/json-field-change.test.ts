@@ -9,7 +9,8 @@ import { UNDO_TIMEOUT } from '../ui/undo-notice';
 import { JsonEditor } from './json-editor';
 
 /*
- * A field renamed in the JSON view (`docs/features/field-change-conditions.md`, 7). The notes
+ * A field renamed in the JSON view
+ * (`docs/features/field-change-conditions.md`, 7 and **Exact texts** E). The notes
  * are held to the bytes the pane leaves them with (`field-rename-pane.test.ts`).
  */
 
@@ -75,6 +76,11 @@ const keyed = (text: string, from: string, to: string): string => {
 	return after;
 };
 
+const report = (): string[] =>
+	Array.from(parent.querySelectorAll('.sheetsmith-json-report-heading, .sheetsmith-json-report li')).map(
+		(el) => el.textContent ?? '',
+	);
+
 const RENAMED =
 	'Renamed "Active" to "Raised" in 2 character notes; 1 note has a record still under "Active". 3 modifiers that read it now read "Raised". 1 modifier still reads "Active", because its record already has an entry called "Raised". Change it by hand. 1 modifier was left alone because it already reads "Raised": Haste in Mira. Check it by hand.';
 
@@ -88,6 +94,7 @@ describe('a field renamed in the text', () => {
 		expect(await app.vault.read(app.vault.getFileByPath(LAYOUT_PATH)!)).toBe(text);
 		expect(Notice.messages).toEqual([RENAMED]);
 		expect(Notice.instances.map(({ timeout }) => timeout)).toEqual([UNDO_TIMEOUT]);
+		expect(report()).toEqual([]);
 	});
 
 	it('keeps the app\'s own time for a label renamed alone', async () => {
@@ -128,6 +135,29 @@ describe('a field renamed in the text', () => {
 		expect(await read('Bran')).toBe(BRAN_RAISED.replace('Modifiers:', 'Effects:'));
 	});
 
+	it('lists the places that still read the old name, and none the author moved', async () => {
+		const layout = layoutOf((spells, whole) => {
+			spells.groupBy = 'Active';
+			spells.fields.push({ key: 'Cost', type: 'computed', formula: 'if(Active, 1, 0)' });
+			whole.modifiers = [{ name: 'Bless', target: 'armor_class', amount: '1', when: 'Active' }];
+		});
+		const start = serialiseLayout(layout);
+		const draft = await drafted({ Bran: BRAN }, start);
+		await apply(draft, keyed(start, 'Active', 'Raised'));
+		expect(report()).toEqual([
+			'Applied. These still read a field by its old name:',
+			'Spells (Group by) reads "Active"',
+			'Spells (Cost) reads "Active"',
+			'the modifier "Bless" reads "Active"',
+		]);
+		expect(Notice.messages).toEqual([
+			'Renamed "Active" to "Raised" in 1 character note. 1 modifier that read it now reads "Raised".',
+		]);
+
+		await apply(draft, keyed(start, 'Active', 'Lit').replace('"groupBy": "Active"', '"groupBy": "Lit"'));
+		expect(report().filter((line) => line.includes('Group by'))).toEqual([]);
+	});
+
 	it('counts a note it could not save, and reaches the others', async () => {
 		const draft = await drafted({ Bran: BRAN, Mira: MIRA, Una: BRAN });
 		const process = app.vault.process.bind(app.vault);
@@ -140,6 +170,60 @@ describe('a field renamed in the text', () => {
 		expect([await read('Bran'), await read('Mira'), await read('Una')]).toEqual([BRAN_RAISED, MIRA, BRAN_RAISED]);
 		expect(Notice.messages).toEqual([
 			'Renamed "Active" to "Raised" in 2 character notes. 1 character note could not be saved and was left alone. 2 modifiers that read it now read "Raised".',
+		]);
+	});
+
+	it('lists every place still on the old name where no formula can read the new one', async () => {
+		const start = serialiseLayout(
+			layoutOf((spells, whole) => {
+				spells.groupBy = 'Active';
+				spells.fields.push({ key: 'Cost', type: 'computed', formula: 'if(Active, 1, 0)' });
+				whole.modifiers = [{ name: 'Bless', target: 'armor_class', amount: '1', when: 'Active' }];
+			}),
+		);
+		const draft = await drafted({ Bran: BRAN }, start);
+		await apply(draft, keyed(start, 'Active', 'Is raised'));
+		expect(report()).toEqual([
+			'Applied. These still read a field by its old name:',
+			'Spells (Group by) reads "Active"',
+			'Spells (Cost) reads "Active"',
+			'the modifier "Bless" reads "Active"',
+		]);
+		// The list says it, so the notice does not.
+		expect(Notice.messages.join(' ')).not.toContain('no formula can read');
+	});
+
+	it('lists a reset whose amount reads the field, worked out on each record', async () => {
+		const start = serialiseLayout(
+			layoutOf((spells, whole) => {
+				spells.fields.push({ key: 'Charges', type: 'number' });
+				spells.reset = [{ trigger: 'Rest', column: 'Charges', action: 'formula', to: 'if(Active, 2, 0)' }];
+				whole.triggers = ['Rest'];
+			}),
+		);
+		const draft = await drafted({}, start);
+		await apply(draft, keyed(start, 'Active', 'Raised'));
+		expect(report()).toEqual([
+			'Applied. These still read a field by its old name:',
+			'Spells (Reset) reads "Active"',
+		]);
+	});
+
+	it('names a place that read the new name before, and none the author has just moved', async () => {
+		const start = serialiseLayout(
+			layoutOf((spells, whole) => {
+				spells.fields.push({ key: 'Cost', type: 'computed', formula: 'if(Raised, 1, 0)' });
+				spells.fields.push({ key: 'Price', type: 'computed', formula: 'if(Active, 2, 0)' });
+				whole.modifiers = [{ name: 'Bless', target: 'armor_class', amount: '1', when: 'Raised' }];
+				const card = whole.components.find(({ id }) => id === 'armor_class');
+				whole.components.push({ ...card, id: 'Raised', label: 'Raised', derived: '1 == 1' } as never);
+			}),
+		);
+		const draft = await drafted({}, start);
+		await apply(draft, keyed(start, 'Active', 'Raised').replace('if(Active, 2, 0)', 'if(Raised, 2, 0)'));
+		expect(report()).toEqual([]);
+		expect(Notice.messages).toEqual([
+			'Renamed "Active" to "Raised". Spells (Cost) and the modifier "Bless" were left alone because they already read "Raised". Check them by hand.',
 		]);
 	});
 
@@ -166,6 +250,7 @@ describe('going back to the text before the last Apply', () => {
 			'Undone. "Raised" is "Active" again in 2 character notes, and 3 modifiers read "Active" again.',
 		);
 		expect(Notice.instances.at(-1)?.timeout).toBe(UNDO_TIMEOUT);
+		expect(report()).toEqual([]);
 	});
 
 	/*
@@ -215,6 +300,17 @@ describe('going back to the text before the last Apply', () => {
 			await apply(draft, renames.reduce((text, [from, to]) => keyed(text, from, to), start));
 			expect(await read('Bran')).toBe(note(renamed));
 		});
+	});
+
+	it('lists nothing the text itself read before the rename', async () => {
+		const start = serialiseLayout(
+			layoutOf((spells) => spells.fields.push({ key: 'Cost', type: 'computed', formula: 'if(Raised, 1, 0)' })),
+		);
+		const draft = await drafted({ Bran: BRAN }, start);
+		await apply(draft, keyed(start, 'Active', 'Raised'));
+		await apply(draft, start);
+		expect(Notice.messages.at(-1)).toContain('Undone.');
+		expect(report()).toEqual([]);
 	});
 
 	it.each(['after the Apply', 'while its notes are being written'])('is an ordinary rename once the file changed %s', async (when) => {

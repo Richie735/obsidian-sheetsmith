@@ -867,6 +867,7 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 				heading: 'Name',
 			},
 			addressesEntry: { fence: 'record' },
+			keyReferences: ['exclusive'],
 			description:
 				'The typed values every record holds, each stored in that record\'s block in the note: "Number", "Yes or no", "Text" or "Modifier". Removing one leaves its value in every note, and a "Text" field refuses a wikilink, since Obsidian does not see links stored there.',
 		},
