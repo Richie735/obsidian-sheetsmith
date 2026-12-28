@@ -429,7 +429,9 @@ The rules of the format:
   allowed). `filter: true` offers the field as a filter in the picker.
 - **A book may span files.** Each names the book's `id`. `name` and `updates` may be
   in any one of them. Where two disagree the first by path is used, and it is
-  reported.
+  reported. **By path** is folder by folder, without the ending and in any letter case, but
+  the file named for the book's id is the first of that book's, and one with a space and a number after that id
+  the last (`docs/features/compendium-file-type.md`, **Q7**).
 - **A book may declare kinds too**, under `kinds` beside `entries` and spelled as in
   `system.json`. A kind whose id the game has adds its fields after the game's. Any other id is
   a new kind. `system.json` is read first, then books by path. Where two declare one field, the
@@ -618,6 +620,10 @@ sees is what is stored.
   `Ember lash: 0 becomes Spark.`
 
 ### Q4. Which file extension, and does it sync
+
+**Superseded by `docs/features/compendium-file-type.md`.** A file now ends in `.sheetbook`, which Obsidian lists and
+opens in the compendium editor. `.json` is still read and saved in place. What follows is why it was `.json` while no
+editor existed. What it says about syncing still holds.
 
 **`.json`.**
 

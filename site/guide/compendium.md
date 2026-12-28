@@ -10,7 +10,7 @@ Sheetsmith ships no compendium. You write the entries yourself, or use files you
 
 Run **Open compendium editor** from the command palette. It opens in a tab of its own, on a phone too.
 
-1. Select **New game** and give it a name. Under the name is the file it will be saved in, such as `Emberfall/system.json`. Select **Save**.
+1. Select **New game** and give it a name. Under the name is the file it will be saved in, such as `Emberfall/system.sheetbook`. Select **Save**.
 2. Select **Add kind**. A kind is one sort of thing the game has, such as a spell or an item. Give it a name.
 3. Select **Add field** for each thing an entry of that kind says, such as its level or its range. The name is always there, so it needs no field.
 4. Select **Save**, then add the next kind.
@@ -43,7 +43,7 @@ If somebody has already typed up the spells or monsters of your game as a JSON f
 4. Look at the example. Each row shows one thing the file says and what will be written of it, and its menu says where that goes: one of the kind's fields, a new field, or **Leave out**. **Next** shows another entry.
 5. Select **Import**, which counts the entries, such as **Import 319 entries**.
 
-The page after it says what was left out and why. In a game of your own the new kind and its fields go into `system.json`. In any other they go into the imported book.
+The page after it says what was left out and why. In a game of your own the new kind and its fields go into the game's own file, `system.sheetbook`. In any other they go into the imported book.
 
 ### Change an imported entry
 
@@ -70,18 +70,18 @@ Two editions of the same rules are two books, and an entry in both would show tw
 
 ### Take an import back
 
-Sheetsmith never deletes a file, so the page after an import names what to delete: the book's file, such as `imported/emberfall-spells.json`, or the game's folder where the import made it. If only the match was wrong, delete nothing. Update the book from the same file and correct the rows.
+Sheetsmith never deletes a file, so the page after an import names what to delete in the file explorer: the book's file, such as `imported/emberfall-spells.sheetbook`, or the game's folder where the import made it. If only the match was wrong, delete nothing. Update the book from the same file and correct the rows.
 
 ### Send it to a friend
 
-The book alone is enough where the game is not yours. In a game of your own, the kinds and fields are in `system.json`, so send that too, or the whole folder. Without it your friend sees no entries, or entries with fields missing.
+The book alone is enough where the game is not yours. In a game of your own, the kinds and fields are in `system.sheetbook`, so send that too, or the whole folder. Without it your friend sees no entries, or entries with fields missing.
 
 ## Write an entry
 
 1. In the compendium editor, choose the game under **Game**, and the kind under **Kind**, such as Spell.
 2. Select **New spell**. The button is named for the kind.
 3. Fill in the name and whatever fields you want. Only the name is required. A **List** field takes one item a line.
-4. Select **Save**. The line under the title says where the entry went, such as `Saved in homebrew/homebrew.json`. Until then, the line under **Book** says where it will go: `Will be saved in homebrew/homebrew.json`.
+4. Select **Save**. The line under the title says where the entry went, such as `Saved in homebrew/homebrew.sheetbook`. Until then, the line under **Book** says where it will go: `Will be saved in homebrew/homebrew.sheetbook`.
 
 The first entry you save makes a book for it, called **Homebrew** unless you name it otherwise. From then on, **Book** offers the books that are yours.
 
@@ -100,15 +100,15 @@ Where your version differs from the original, the form says what the original sa
 
 ## Add to a game that is not yours
 
-A game you were given works the same way. Its `system.json` is never changed, so a newer copy can replace it, and what you add goes into a book of your own instead.
+A game you were given works the same way. Its `system.sheetbook` is never changed, so a newer copy can replace it, and what you add goes into a book of your own instead.
 
-Open the kind, select **Add field**, and choose the book under **Add to**. **Add kind** does the same for a whole new kind. The line below says where it will go: `Will be saved in homebrew/homebrew.json`. You cannot rename, change or remove what came with the game.
+Open the kind, select **Add field**, and choose the book under **Add to**. **Add kind** does the same for a whole new kind. The line below says where it will go: `Will be saved in homebrew/homebrew.sheetbook`. You cannot rename, change or remove what came with the game.
 
 **Someone you send a book to needs what it uses.** If an entry uses a kind or a field from another book of yours, the form says so: `Vessel is declared in My table. Anyone you send Homebrew to needs My table too.`
 
 ## Say a book or a game is yours
 
-A game you made in the editor is already yours. For one whose `system.json` you wrote by hand, select **This game is mine**, under **Add to** on any of its kinds, or turn on **Mine** beside **This game** on the game's own page. Its name, kinds and fields are then saved in its `system.json`.
+A game you made in the editor is already yours. For one whose `system.sheetbook` you wrote by hand, select **This game is mine**, under **Add to** on any of its kinds, or turn on **Mine** beside **This game** on the game's own page. Its name, kinds and fields are then saved in its `system.sheetbook`.
 
 A book the editor made for you is already yours. One whose file you wrote by hand is not marked until you say so:
 
@@ -139,7 +139,19 @@ A line under the row shows the modifier as the file holds it, such as `armor += 
 
 Later, select the row named for the game. **Deleted lately** holds the last 20 things you deleted on this device, each with **Put back**. A character who picked an entry keeps it either way.
 
-To delete a whole book or game, delete its file or folder.
+To delete a whole book or game, find its file or folder in Obsidian's file explorer, open its menu and select **Delete**. A character who picked from it keeps every record.
+
+## Keep a backup
+
+Before a big change, copy the book's file, or the game's whole folder, in the file explorer: open its menu and select **Make a copy**, or **Duplicate** on a Mac.
+
+**The copy is not used while the original is there.** Everything you change or add goes into the original, and the copy stays as it was. The list of problems in the compendium editor names it, so you know it is there.
+
+To go back to the copy, delete the original. The copy is used from then on. Obsidian names a copy by adding a number, such as `my-table 1.sheetbook`, and Sheetsmith recognizes it by that, so keep that name and leave it in the same folder. Once the copy is the one you use, take the number off its name, so that it is not taken for a copy of your next backup.
+
+For the same reason, a second part of a book cannot have a name that ends in a space and a number. `my-table 2.sheetbook` is taken for a copy of `my-table.sheetbook` and left out. Call it `my-table-2.sheetbook`, and both are read.
+
+Keep the original's name too while the copy is there. Under another name, its copy is told only by the entries the two still share. In a small book, or after you delete many entries, that may not be enough, and an entry you deleted can come back from the copy.
 
 ## Leave without saving
 
@@ -197,19 +209,23 @@ Each game is one folder inside `Sheetsmith compendiums`. To keep them somewhere 
 ```
 Sheetsmith compendiums/
   Emberfall/
-    system.json
-    core-rules.json
+    system.sheetbook
+    core-rules.sheetbook
     homebrew/
-      my-table.json
+      my-table.sheetbook
 ```
 
-`system.json` describes the game. Every other `.json` file under the folder, at any depth, holds entries of one book. The files are plain text, so write them in any text or code editor.
+`system.sheetbook` describes the game. Every other `.sheetbook` file under the folder, at any depth, holds entries of one book. The files are plain text and hold JSON, so write them in any text or code editor. A code editor may not treat `.sheetbook` as JSON until you tell it to. Set that in the editor, or write the file as `.json` and run **Convert JSON compendium files** afterwards.
 
-**Obsidian hides these files.** To see them in the file explorer, turn on **Settings → Files and links → Show all file types**. Older versions of Obsidian call it **Detect all file extensions**. Sheetsmith reads the files either way.
+**A file may end in `.json` instead**, `system.json` included. Sheetsmith reads both endings, in one game too, and saves each file under the ending it has.
+
+**Files ending in `.sheetbook` show in the file explorer.** Select one to open it in the compendium editor. A `.json` file is read the same, but it stays hidden, and you open it from the compendium editor. Run **Convert JSON compendium files** to rename yours. To only see them in the file explorer, turn on **Settings → Files and links → Show all file types**. Older versions of Obsidian call it **Detect all file extensions**.
+
+**Two files with one name are never mixed.** If `core-rules.json` and `core-rules.sheetbook` are in the same folder, the `.sheetbook` file is used and the other is left out, whichever is newer. The list of problems names the one left out. Delete the one you do not want, or rename it if it is a different book.
 
 ### Describe the game
 
-`system.json` names the game and the kinds of thing it has. Each kind lists the fields its entries fill.
+`system.sheetbook` names the game and the kinds of thing it has. Each kind lists the fields its entries fill.
 
 ```json
 {
@@ -320,7 +336,7 @@ Homebrew is a book like any other. Give it a file of its own, so it stays apart 
 
 **`replaces` puts your entry in place of another**, named by its book's id and its own. The picker then offers yours, and **Show replaced entries** brings the old one back. Leave the line out to offer both.
 
-**`kinds` adds to the game.** It sits beside `entries` and is spelled as in `system.json`. A kind the game already has gains the fields you list, so here every spell can have a **Mishap**. Any other is a new kind, such as **Vessel**. Leave `kinds` out if your book adds none.
+**`kinds` adds to the game.** It sits beside `entries` and is spelled as in `system.sheetbook`. A kind the game already has gains the fields you list, so here every spell can have a **Mishap**. Any other is a new kind, such as **Vessel**. Leave `kinds` out if your book adds none.
 
 Where two files list the same field, the game's own is used, or else the one in the first file by path.
 
@@ -330,4 +346,4 @@ A character who already has the old entry keeps it as it is. The picker marks th
 
 ## Sync it to your other devices
 
-Obsidian Sync leaves `.json` files behind until you say otherwise. Turn on **Settings → Sync → Sync all other types** on every device. Without the files, a character still opens and keeps everything it picked. Only **From compendium** has nothing to offer.
+Obsidian Sync may leave compendium files behind until you say otherwise. Turn on **Settings → Sync → Sync all other types** on every device. Without the files, a character still opens and keeps everything it picked. Only **From compendium** has nothing to offer.

@@ -296,8 +296,10 @@ src/
                    by two callers in two folders
   compendiums.ts   the compendium folder: which systems it holds, each read when
                    asked for, kept while it is current and re-read as its
-                   files change. The only module that reads one of its files,
-                   but for the writer below
+                   files change. It is the resolver: which file a name means,
+                   whether one may be written still and whether a name is taken
+                   are asked here by every read and write. Two others read a
+                   file themselves, the writer and the conversion below
   compendium-list.ts
                    the rule a search of entries follows, shared by the picker
                    and the compendium editor
@@ -307,6 +309,13 @@ src/
                    by the same two
   compendium-picker.ts
                    the modal a player picks compendium entries from
+  compendium-file-place.ts
+                   what a compendium file somebody selects comes to: a game,
+                   a book of one, or why it is neither
+  compendium-conversion.ts
+                   the .json → .sheetbook conversion, run by its command
+                   alone, and the sentences about it. The one place that
+                   renames a compendium file
   compendium-own.ts
                    which books and games the user said are theirs, and which
                    button leads where a book is not
@@ -358,18 +367,28 @@ src/
                    opened and deleted from
   snapshot-time.ts a snapshot's time as a reader sees it
   parse/           note and layout parsing, and the ordered walk over a parsed
-                   layout. Imports nothing from obsidian [checked]
+                   layout. Imports nothing from obsidian [checked]. What a
+                   compendium's files are called is compendium-file.ts:
+                   the two endings, which file a name means, the order they
+                   are read in and what a copy is, by its name or by what it
+                   holds. compendium-unread.ts is
+                   what a file that cannot be read still says, and tie-key.ts
+                   what two spellings of one name share
   formula/         expression parsing and evaluation. Same rule [checked]
   interaction/     gesture vocabulary shared by every control, and the words a
                    gesture says where the words are the only channel it has
   components/      one file per component, plus the painters they share. No
                    component imports a sibling component [checked]
   editor/          the layout editor and its field widgets. Knows nothing
-                   about a leaf: it renders into an element it is handed
+                   about a leaf: it renders into an element it is handed.
+                   So does the compendium editor, whose page for a selected
+                   file that is not used is compendium-file-page.ts
   styles/          the stylesheet, split by area; styles.css is assembled
                    from these at build time and is not edited directly
   view/            sheet view, layout editor pane, auto-open, reset flow,
-                   and what a layout file's registration and file events do.
+                   and what a layout file's registration and file events do,
+                   and a compendium file's registration
+                   (compendium-extension.ts).
                    Its passes over a drawn sheet — focus, scroll, posture,
                    decorations, the headline fit — are DOM over a root that
                    import nothing from obsidian and know no view, which is
