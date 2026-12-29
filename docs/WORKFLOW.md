@@ -165,6 +165,8 @@ any is open, and this paragraph goes with the release:
 - [x] **Changing a field that modifiers read.** Renaming one must carry into the modifiers that read it,
       and removing or retyping one must not turn the values they change into `?`
       (`docs/features/field-change-conditions.md`).
+- [ ] **Filling a list's fields when its kind is chosen.** Landing 2 of
+      `docs/features/compendium-editor-layout.md` must have landed.
 
 ## Commits
 

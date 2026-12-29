@@ -303,6 +303,9 @@ src/
   compendium-list.ts
                    the rule a search of entries follows, shared by the picker
                    and the compendium editor
+  compendium-values.ts
+                   what an entry's filter fields say, for a row, a menu and a
+                   sort, shared by the same two
   compendium-prose.ts
                    an entry's text drawn by the app, from text made safe and
                    with its links inert, and what was changed in it said, shared
@@ -512,7 +515,9 @@ ahead of evidence §1 refuses. The scan names the files rather than being
 dropped, so each further import is still a decision made there. The second is
 `view/trigger-menu.ts`, the sheet's **Reset triggers** menu, on the tree's
 argument: a list of trigger names, each a title and a click, with nothing to
-fill in.
+fill in. The third is `editor/compendium-game-bar.ts`, the menu beside the
+compendium editor's games, on the same one: **New game**, **Import** and **Game
+settings** are commands, and none asks for anything before it is pressed.
 
 The allowlist has since gained no name. The sibling list is recorded in
 `eslint.config.mts`, each entry beside its argument, and driven through
@@ -969,12 +974,12 @@ targets, and neither learns the other exists. A third watcher needs its own
 argument of this kind, not this one's.
 
 **The compendium editor's tab owns one**, `editor/covered-top.ts` [checked:
-`covered-top.test.ts`]. Its two halves scroll, and what sticks to the top of
+`covered-top.test.ts`]. Its table and its pages scroll, and what sticks to the top of
 each hides a control focused behind it unless the scroller is told how much is
 covered. **No fixed number is right**: the entry form's head takes a line more
 while a question waits and is twice as tall at a large text size, and a font or
 a width change moves it with nothing drawn. It is the editor's and not the
-view's because the editor is what draws both halves and closes them, as
+view's because the editor is what draws both and closes them, as
 `layout-editor.ts` is to its own pane. **One for both rows**: they ask one question,
 so whoever draws a row names it and gets no observer of its own. The callback
 writes one custom property that only scroll margin and padding read, which

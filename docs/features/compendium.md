@@ -1308,7 +1308,7 @@ Each in light and dark, and at phone width (380, `platform: 'phone'`):
       before them are unchanged.
 - [x] Turn on Active on the picked Lantern ward. Armor class rises by 3. Turn it off, and
       it returns.
-- [x] In the layout editor, rename Active on Spells. The question appears. Cancel, and the
+- [x] In the layout editor, rename Active on Spells to "Is raised". The question appears. Cancel, and the
       layout file is byte-identical.
 - [x] Pick Ward training three times and edit one. The other two keep their bytes.
 - [x] Pick an entry, open the picker and tick it again: the words, the icon and the bar

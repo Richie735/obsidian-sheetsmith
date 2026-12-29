@@ -68,6 +68,10 @@ at its old name with the new ending: `homebrew/my-table.json` comes back as `hom
 
 ### Q2. Selecting a file
 
+**The first two rows of the table below are replaced** by `docs/features/compendium-editor-layout.md` (**Ways in,
+and what each lands on**): the game's own file shows its first kind, and a book with no entries shows that too, with
+**Book** set.
+
 **How Obsidian does it**, read in the code of 1.16.2 (`openFile` and `recordHistory` are the same in 1.15.0; 1.9.0,
 our minimum, was not read):
 
@@ -293,9 +297,10 @@ does not, and will. All of them move to the one rule.
 | `parse/compendium-id.ts`: `isFileOf` | Either ending |
 | **For Q7:** `byPath` (now `inPathOrder`, and `inBookOrder` over it), `files`, `fileFor`, `find` (entry and kind writers), `assembleSystem`, `declared` | The one order, the first file with the kind, copies left out. `homesOf`, `decideUpdate` and `mergeKinds` then need no change, since a copy is not among the book's files |
 | `editor/`: `compendium-editor`, `-game-form`, `-game-session` (a literal), `-kind-session`, `-kind-form`, `-entry-list`, `-page` (a literal), `-import-said` | The real file's name |
-| `editor/compendium-new-game-form.ts` | `Will be saved in Emberfall/system.sheetbook` |
+| `editor/compendium-new-game-form.ts` | `Saves to Emberfall (Emberfall/system.sheetbook)` |
 | `test/compendium-example.ts`, harness panes, vault fixtures | **Stay `.json`**, to prove it is still read. One game with both endings is added beside them |
 | `vault-check/`: the files the checks make (`MADE`), and what they expect to read of them | `.sheetbook` |
+| `vault-check/`: a recipe's file, where the vault's owner ran the convert command | Read at whichever ending the vault has (`inVault`). The recipe stays `.json` |
 
 **Docs, at landing:**
 

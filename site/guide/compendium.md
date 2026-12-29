@@ -8,20 +8,31 @@ Sheetsmith ships no compendium. You write the entries yourself, or use files you
 
 ## Start a game
 
-Run **Open compendium editor** from the command palette. It opens in a tab of its own, on a phone too.
+Run **Open compendium editor** from the command palette. It opens in a tab of its own, on a phone too. Once you have several games, it opens the one you used last.
 
 1. Select **New game** and give it a name. Under the name is the file it will be saved in, such as `Emberfall/system.sheetbook`. Select **Save**.
-2. Select **Add kind**. A kind is one sort of thing the game has, such as a spell or an item. Give it a name.
+2. Select **Add kind**. A kind is one sort of thing the game has, such as a spell or an item. Name it for one of them: Spell, not Spells.
 3. Select **Add field** for each thing an entry of that kind says, such as its level or its range. The name is always there, so it needs no field.
-4. Select **Save**, then add the next kind.
+4. Select **Save**. Then select **Write the first spell**, or add the next kind.
+
+Once you have a game, **New game** and **Import** are under the three dots beside the game's name.
 
 Each field has three parts:
 
 - **Field name** is what a reader sees.
 - **Holds** is **Text**, **Number**, **Yes or no**, **List** (several short texts) or **Long text** (markdown of any length, links included).
-- **Offer as a filter** gives the field a menu when someone picks from the compendium.
+- **Offer as a filter** gives the field a menu when someone picks from the compendium, and a column in the editor's table of entries.
 
-To come back to a game, select the row named for it above the search, such as **Emberfall: kinds and books**. It holds the game's name, its kinds and its books.
+### Find your way around
+
+The game is at the top, and its **Kinds** are listed under it, each with how many entries it has. **Add kind** is always below them. Select a kind to see its entries in a table. On a narrow screen the kinds and the table take turns, and the arrow beside the search leads back.
+
+- **Select a heading** to sort by it, and again to turn it round. **Filter** holds a menu for the book, one for each filter field, and **Sort by**. On a narrow screen, the line above the table says what it is sorted by, such as `400 creatures, by Level`.
+- **Search** and the menus stay as you set them while you go through the kinds. Selecting the game's or a book's file in the file explorer clears them.
+- **Edit fields**, above the table, opens the kind itself: its name and its fields.
+- **Replaced entries are hidden and counted**, such as `4 spells · 3 replaced hidden`. Select **Show** to see them.
+- **Books** lists the game's books, on the page **Game settings**. The three dots beside the game's name open it too. The game's name is there, and what you deleted lately.
+- **Unsaved** and **Problems** are there only when there is something to list. Select one to open it.
 
 **From the layout editor**, **New game** is beside the **Compendium** menu when you have no game yet, and **Edit compendium** once you have one. **Edit this kind** is beside **Pick from compendium**, on a Record set that names a kind.
 
@@ -43,7 +54,7 @@ If somebody has already typed up the spells or monsters of your game as a JSON f
 4. Look at the example. Each row shows one thing the file says and what will be written of it, and its menu says where that goes: one of the kind's fields, a new field, or **Leave out**. **Next** shows another entry.
 5. Select **Import**, which counts the entries, such as **Import 319 entries**.
 
-The page after it says what was left out and why. In a game of your own the new kind and its fields go into the game's own file, `system.sheetbook`. In any other they go into the imported book.
+The page after it says what was left out and why, and beside it are the kinds of the game the entries went into. In a game of your own the new kind and its fields go into the game's own file, `system.sheetbook`. In any other they go into the imported book.
 
 ### Change an imported entry
 
@@ -51,11 +62,11 @@ An imported book is read-only, since a newer copy of the file replaces what it h
 
 ### Update it later
 
-When a newer copy of the file comes out, select the row named for the game, and then **Update from a file** on the book. It uses the same match as last time, and says first how many entries are new, changed and not in the file.
+When a newer copy of the file comes out, select **Books**, and then **Update from a file** on the book. It uses the same match as last time, and says first how many entries are new, changed and not in the file.
 
 - **What you added to an entry stays**, such as its modifiers. Names, and the fields the import fills, are replaced.
 - **Entries the new file does not have are kept**, unless you turn on the switch above their names, such as **Remove the 2 entries that are not in this file**.
-- **If the book was changed since the last import**, or is marked as yours, it asks first.
+- **If the book was changed since the last import**, or you allowed editing it, it asks first.
 - **Undo**, on the page after it, puts the book back as it was. It lasts until you leave that page.
 - **A field the file has gained** is named and left out. Choose where it goes in its row.
 
@@ -78,47 +89,48 @@ The book alone is enough where the game is not yours. In a game of your own, the
 
 ## Write an entry
 
-1. In the compendium editor, choose the game under **Game**, and the kind under **Kind**, such as Spell.
+1. In the compendium editor, choose the game at the top, and select the kind, such as Spells.
 2. Select **New spell**. The button is named for the kind.
 3. Fill in the name and whatever fields you want. Only the name is required. A **List** field takes one item a line.
-4. Select **Save**. The line under the title says where the entry went, such as `Saved in homebrew/homebrew.sheetbook`. Until then, the line under **Book** says where it will go: `Will be saved in homebrew/homebrew.sheetbook`.
+4. Read where it will go at the end of the form, such as `Saves to a new book, Homebrew (homebrew/homebrew.sheetbook)`. **Change** offers your other books, or a name for the new one.
+5. Select **Save**. The line under the title then says where the entry went, such as `Saved in homebrew/homebrew.sheetbook`.
 
-The first entry you save makes a book for it, called **Homebrew** unless you name it otherwise. From then on, **Book** offers the books that are yours.
+The first entry you save makes a book for it, called **Homebrew** unless you name it otherwise. Later entries go into the book you used last.
 
 **From a sheet**, open **From compendium** and select **Write a new spell** under the list. **Open in compendium editor**, in an entry's preview, opens that entry. The sheet's tab stays as it was, and a **Back to** button at the top of the editor, named for the character, returns to it.
 
 **Nothing is written until you save.** Saving changes that one thing in its file and leaves the rest of the file exactly as it was. No save or delete in the editor changes a character or a layout.
 
-## Change an entry that is not yours
+## Change an entry that is read-only
 
-A book you were given is read and never changed, so a newer copy of its file can replace it without losing anything of yours. Open one of its entries and choose:
+A book you were given is read and never changed, so a newer copy of its file can replace it without losing anything of yours. Its entries say **Read-only**. For a book in a folder called `homebrew`, which may be your own, the page asks you to allow editing if it is. Open one and choose:
 
-- **Make my version** copies the entry into a book of your own, for you to change. The picker then offers yours in place of the original, and **Show replaced entries** brings the original back.
-- **This book is mine** says the book is yours to change. [Say a book or a game is yours](#say-a-book-or-a-game-is-yours) says when.
+- **Edit a copy** copies the entry into a book of your own, for you to change. The picker then offers yours in place of the original, and **Show replaced entries** brings the original back.
+- **Allow editing** lets you change the book itself. [Allow editing a book or a game](#allow-editing-a-book-or-a-game) says when.
 
-Where your version differs from the original, the form says what the original says now, such as `Core rules says 10 paces`, with **Use this** to take it. So when a book is corrected, open your version to see what changed.
+Where your copy differs from the original, the form says what the original says now, such as `Core rules says 10 paces`, with **Use this** to take it. So when a book is corrected, open your copy to see what changed.
 
-## Add to a game that is not yours
+## Add to a game that is read-only
 
 A game you were given works the same way. Its `system.sheetbook` is never changed, so a newer copy can replace it, and what you add goes into a book of your own instead.
 
-Open the kind, select **Add field**, and choose the book under **Add to**. **Add kind** does the same for a whole new kind. The line below says where it will go: `Will be saved in homebrew/homebrew.sheetbook`. You cannot rename, change or remove what came with the game.
+Its kinds say **Fields are read-only**, since you can still add entries to them. Select the kind, then **Edit fields**, then **Add field**. **Add kind** does the same for a whole new kind. The end of the page says where it will go, such as `Saves to a new book, Homebrew (homebrew/homebrew.sheetbook)`, and **Change** offers another book. You cannot rename, change or remove what came with the game.
 
 **Someone you send a book to needs what it uses.** If an entry uses a kind or a field from another book of yours, the form says so: `Vessel is declared in My table. Anyone you send Homebrew to needs My table too.`
 
-## Say a book or a game is yours
+## Allow editing a book or a game
 
-A game you made in the editor is already yours. For one whose `system.sheetbook` you wrote by hand, select **This game is mine**, under **Add to** on any of its kinds, or turn on **Mine** beside **This game** on the game's own page. Its name, kinds and fields are then saved in its `system.sheetbook`.
+You can always edit a game you made in the editor. One whose `system.sheetbook` you wrote by hand is read-only until you select **Allow editing** on any of its kinds, or in **Game settings**. Its name, kinds and fields are then saved in its `system.sheetbook`.
 
-A book the editor made for you is already yours. One whose file you wrote by hand is not marked until you say so:
+You can always edit a book the editor made for you, too. For one whose file you wrote by hand:
 
-- open one of its entries and select **This book is mine**,
-- choose **This book is mine** under **Book** when you write a new entry, which offers it for a book in a folder called `homebrew`, or
-- select the row named for the game, above the search, and turn on **Mine** beside the book.
+- open one of its entries and select **Allow editing**,
+- choose **Allow editing** and the book's name under **Change** when you write a new entry, which offers it for a book in a folder called `homebrew`, or
+- select **Books**, and turn on **Allow editing** beside the book.
 
-**Mark only what you write.** Saving in a marked book or game changes its file, and if someone sends you a newer copy of that file, replacing it loses what you changed.
+**Allow it only for what you write.** Saving then changes the file, and if someone sends you a newer copy of that file, replacing it loses what you changed.
 
-The mark is one of Sheetsmith's settings, not part of the file. A friend you send the file to is offered a version of their own. Another device of yours has the mark only if both share Sheetsmith's settings. Where it does not, mark the book or the game again there.
+This is one of Sheetsmith's settings, not part of the file. For a friend you send the file to, it is read-only. Another device of yours can edit it only if both share Sheetsmith's settings. Where they do not, allow it again there.
 
 ## Write a modifier
 
@@ -137,7 +149,7 @@ A line under the row shows the modifier as the file holds it, such as `armor += 
 
 **Deleting a kind keeps its entries.** They stay in their files and are no longer listed. The line beside **Delete** counts them.
 
-Later, select the row named for the game. **Deleted lately** holds the last 20 things you deleted on this device, each with **Put back**. A character who picked an entry keeps it either way.
+Later, select the three dots beside the game's name, and then **Deleted lately**. It holds the last 20 things you deleted on this device, each with **Put back**. A character who picked an entry keeps it either way.
 
 To delete a whole book or game, find its file or folder in Obsidian's file explorer, open its menu and select **Delete**. A character who picked from it keeps every record.
 
@@ -145,7 +157,7 @@ To delete a whole book or game, find its file or folder in Obsidian's file explo
 
 Before a big change, copy the book's file, or the game's whole folder, in the file explorer: open its menu and select **Make a copy**, or **Duplicate** on a Mac.
 
-**The copy is not used while the original is there.** Everything you change or add goes into the original, and the copy stays as it was. The list of problems in the compendium editor names it, so you know it is there.
+**The copy is not used while the original is there.** Everything you change or add goes into the original, and the copy stays as it was. **Problems** in the compendium editor names it, so you know it is there.
 
 To go back to the copy, delete the original. The copy is used from then on. Obsidian names a copy by adding a number, such as `my-table 1.sheetbook`, and Sheetsmith recognizes it by that, so keep that name and leave it in the same folder. Once the copy is the one you use, take the number off its name, so that it is not taken for a copy of your next backup.
 
@@ -155,13 +167,15 @@ Keep the original's name too while the copy is there. Under another name, its co
 
 ## Leave without saving
 
-What you typed is kept when you open something else, close the tab or close Obsidian. The list shows it under **Not saved**. Select it to go on, then **Save**, or select **Discard** to drop it.
+What you typed is kept when you open something else, close the tab or close Obsidian. It is listed under **Unsaved**, below the kinds, whichever kind you are looking at. Select it to go on, then **Save**, or select **Discard** to drop it. A new game that is not saved is in the menu of games.
 
 Unsaved text and what you deleted stay on this device. They are never synced, and clearing Obsidian's data removes them.
 
 If the same entry or kind changed in its file while you had unsaved text in it, the form shows what the file says now and asks which to keep. **Save my changes** writes what you typed and keeps the rest as the file has it. **Discard my changes** drops what you typed, and **Undo** in the notice brings it back.
 
 ## Use it in a layout
+
+A new kind's page has a button for this, **Use it in a layout**. It opens the layout editor and changes nothing.
 
 In the layout editor, open the layout's own settings, the top row of the tree, and choose the game under **Compendium**. Then select a Record set and fill in three things:
 
@@ -248,7 +262,7 @@ Sheetsmith compendiums/
 
 - **`id`** is the name the files and the layout use for it. Choose it once and keep it: the ids are what a character remembers. **`name`** is what a reader sees, and you can change it whenever you like.
 - **`type`** is one of `text`, `number`, `toggle` (`true` or `false`), `list` (several short texts) and `prose` (markdown of any length, links included).
-- **`"filter": true`** gives the field a menu in the picker.
+- **`"filter": true`** gives the field a menu in the picker, and a column in the editor's table.
 
 ### A book and its entries
 
@@ -303,7 +317,7 @@ Leave out any field an entry has nothing for. A book may be split over several f
 
 ### Homebrew
 
-Homebrew is a book like any other. Give it a file of its own, so it stays apart from the books you were given. In a folder called `homebrew`, the editor suggests **This book is mine** first.
+Homebrew is a book like any other. Give it a file of its own, so it stays apart from the books you were given. In a folder called `homebrew`, the editor suggests **Allow editing** first.
 
 ```json
 {
