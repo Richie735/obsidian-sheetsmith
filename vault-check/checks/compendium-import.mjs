@@ -91,7 +91,7 @@ async function importFirst(ctx) {
 /** Press **Update from a file** on the book, and hand it one. */
 async function updateFrom(ctx, path) {
 	await openGame(ctx, MADE.name);
-	await openGamePage(ctx, MADE.name);
+	await openGamePage(ctx);
 	await clickAt(ctx, button('Update from a file'), 'Update from a file');
 	await handFrom(ctx, path);
 }
@@ -190,7 +190,7 @@ const steps = [
 			const { modifiers } = entryOf(ctx, 'lantern-ward');
 			ctx.log(JSON.stringify(modifiers));
 			await updateFrom(ctx, NEXT);
-			await pressUpdate(ctx, 'It is marked as yours.');
+			await pressUpdate(ctx, 'You allowed editing it.');
 			ctx.expect(entryOf(ctx, 'lantern-ward').modifiers, modifiers, 'the modifier is there');
 		},
 	},

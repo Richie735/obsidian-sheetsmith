@@ -1,6 +1,7 @@
 /*
  * Writing compendium entries, checked in the real app
- * (`docs/features/compendium-entry-editor.md`, **Held by `npm run vault:check`**).
+ * (`docs/features/compendium-entry-editor.md` and
+ * `docs/features/compendium-editor-layout.md`, **Held by `npm run vault:check`**).
  *
  * The fixture is not in a clone's vault until it is built, which
  *
@@ -23,28 +24,37 @@ import {
 	addField,
 	boxIn,
 	button,
-	choose,
+	chooseBook,
 	EDITOR,
 	entryRow,
 	fill,
 	found,
+	keyed,
+	kindRow,
+	makeNewGame,
 	marks,
-	menu,
 	messages,
+	namesListed,
+	newEntry,
 	openEntry,
 	openGame,
 	openGamePage,
+	openKind,
+	openKindPage,
 	outside,
+	problemsListed,
 	reloadPlugin,
 	save,
-	savedIn,
 	saveNew,
+	savesTo,
 	staged,
 	stateLine,
 	titleIs,
 } from '../compendium-editor-drive.mjs';
 import { ADD, boxOf, component, onPhone, openPicker, PICKER, pickButton, recordAt, row, shut, tabUntil } from '../compendium-drive.mjs';
-import { BROKEN, CORE_RULES, fixtureFiles, LATIN, LAYOUT, MADE, MARKED, MORE, MY_TABLE, NO_LIST, NOTE, OWN, SYSTEM, SYSTEM_JSON } from '../compendium-editor-fixture.mjs';
+import * as fixture from '../compendium-editor-fixture.mjs';
+import { fixtureFiles, FOLDER, LAYOUT, MADE, NOTE, OWN, SYSTEM } from '../compendium-editor-fixture.mjs';
+import { inVault } from '../compendium-fixture.mjs';
 import {
 	clickAt,
 	noteBytes,
@@ -68,7 +78,13 @@ import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 export const note = NOTE;
 
 /** Every fixture file as the recipe builds it, as bytes, by its vault path. */
-const BUILT = Object.fromEntries(Object.entries(fixtureFiles()).map(([path, held]) => [path, Buffer.from(held)]));
+const BUILT = Object.fromEntries(Object.entries(fixtureFiles()).map(([path, held]) => [inVault(path), Buffer.from(held)]));
+
+const { BROKEN, CORE_RULES, LATIN, MARKED, MORE, MY_TABLE, NO_LIST, SYSTEM_JSON } = Object.fromEntries(
+	Object.entries(fixture).flatMap(([name, path]) => (typeof path === 'string' ? [[name, inVault(path)]] : [])),
+);
+/** A file as the editor names it, from the game's folder. */
+const fileOf = (path) => path.slice(FOLDER.length + 1);
 
 /** The vault files these checks may change, as vault paths. */
 export const fixtures = Object.keys(BUILT);
@@ -104,6 +120,8 @@ const bytesApart = (one, other) => (one.length !== other.length ? -1 : one.reduc
 
 /* --- The editor ------------------------------------------------------------- */
 
+const ENTRIES = '.sheetsmith-compendium-editor-entries';
+const focusOn = (expr) => `document.activeElement === ${expr}`;
 
 const says = (ctx, words) => until(async () => (await messages(ctx)).includes(words), OPEN_BOUND_MS, `The form did not say "${words}".`);
 
@@ -265,11 +283,9 @@ async function leaveWithAChoice(ctx, by, slug) {
 /** Add a knack by whatever `by` presses with, and hold the file to one entry more. */
 async function addKnack(ctx, by, name) {
 	const before = noteBytes(ctx, MY_TABLE).toString('utf8');
-	await choose(ctx, menu('Kind'), 'Knack');
-	await by(ctx, button('New knack'), 'New knack');
-	await until(() => ctx.evaluate(titleIs('New knack')), OPEN_BOUND_MS, 'The form of a new knack did not open.');
+	await newEntry(ctx, 'Knack', by);
 	await fill(ctx, 'name', name, by);
-	await choose(ctx, boxIn('book', 'select'), 'My table');
+	await chooseBook(ctx, 'My table', by);
 	await fill(ctx, 'field-rank', '3', by);
 	expectAdded(ctx, before, (await save(ctx, MY_TABLE, by)).toString('utf8'), name);
 }
@@ -379,26 +395,36 @@ const steps = [
 		},
 	},
 	{
-		name: 'my version of an entry leaves its book alone and is offered in its place',
+		name: 'a copy of an entry leaves its book alone and is offered in its place',
 		async run(ctx) {
 			const core = noteBytes(ctx, CORE_RULES);
 			await openEditor(ctx);
-			await choose(ctx, menu('Kind'), 'Spell');
-			await clickAt(ctx, `${found('.sheetsmith-compendium-editor-switch')}.find((el) => el.textContent === 'Show replaced entries')?.querySelector('input')`, 'Show replaced entries');
+			await openKind(ctx, 'Spell');
+			const line = () => ctx.evaluate(`${EDITOR}.querySelector('.sheetsmith-compendium-editor-shows').textContent`);
+			ctx.log(await line());
+			ctx.expect((await line()).includes('replaced hidden'), true, 'the table counts what is replaced and hidden');
+			await clickAt(ctx, keyed('show-replaced'), 'Show');
 			await openEntry(ctx, 'Spell', 'Ember lash', { book: 'Core rules' });
-			await clickAt(ctx, button('Make my version'), 'Make my version');
-			await until(() => ctx.evaluate(`${boxIn('book', 'select')} != null`), OPEN_BOUND_MS, 'The form of the version did not open.');
-			await choose(ctx, boxIn('book', 'select'), 'My table');
+			await clickAt(ctx, button('Edit a copy'), 'Edit a copy');
+			await until(() => ctx.evaluate(`${boxIn('field-range')} != null`), OPEN_BOUND_MS, 'The form of the copy did not open.');
+			await chooseBook(ctx, 'My table');
 			await fill(ctx, 'field-range', 'Far');
 			const after = JSON.parse((await save(ctx, MY_TABLE)).toString('utf8'));
-			const mine = after.entries.at(-1);
-			ctx.log(JSON.stringify(mine));
-			ctx.expect([mine.replaces, mine.fields.range, mine.fields.casting], ['core-rules/ember-lash', 'Far', '1 action'], 'the version is a copy that names what it replaces');
-			expectBytes(noteBytes(ctx, CORE_RULES), core, 'core-rules.json is byte-identical');
+			const copy = after.entries.at(-1);
+			ctx.log(JSON.stringify(copy));
+			ctx.expect([copy.replaces, copy.fields.range, copy.fields.casting], ['core-rules/ember-lash', 'Far', '1 action'], 'the copy names what it replaces');
+			expectBytes(noteBytes(ctx, CORE_RULES), core, `${fileOf(CORE_RULES)} is byte-identical`);
+
+			await openKind(ctx, 'Spell');
+			const both = { copy: entryRow('Ember lash', 'My table'), replaced: entryRow('Ember lash', 'Core rules') };
+			const inTable = () => ctx.evaluate(`({ copy: ${both.copy} !== undefined, replaced: ${both.replaced} !== undefined })`);
+			ctx.expect(await inTable(), { copy: true, replaced: true }, 'with Show, the table has both');
+			await clickAt(ctx, keyed('show-replaced'), 'Hide replaced');
+			ctx.expect(await inTable(), { copy: true, replaced: false }, 'and without it, the copy alone');
 
 			await ctx.evaluate('(() => { app.workspace.setActiveLeaf(window.__sheetsmithVaultCheck.leaf, { focus: true }); return true; })()');
 			await openPicker(ctx, SPELLS);
-			ctx.expect(await ctx.evaluate(`${row('Ember lash', 'My table')} !== undefined`), true, 'the picker offers the version');
+			ctx.expect(await ctx.evaluate(`${row('Ember lash', 'My table')} !== undefined`), true, 'the picker offers the copy');
 			ctx.expect(await ctx.evaluate(`${row('Ember lash', 'Core rules')} === undefined`), true, 'and not the one it replaces');
 			await press(ctx, 'Escape');
 			await shut(ctx);
@@ -435,7 +461,7 @@ const steps = [
 			await waitForWrite(ctx, MY_TABLE, before);
 			await reloadPlugin(ctx);
 			await openEditor(ctx);
-			await clickAt(ctx, `${found('.sheetsmith-compendium-editor-row')}.find((el) => el.textContent.startsWith('Emberfall workshop: '))`, "the game's own row");
+			await openGamePage(ctx);
 			const back = `${found('button')}.find((el) => el.offsetParent !== null && el.textContent === 'Put back')`;
 			await until(() => ctx.evaluate(`${back} !== undefined`), OPEN_BOUND_MS, 'Deleted lately does not offer the entry.');
 			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'game')}`);
@@ -538,40 +564,42 @@ const steps = [
 		name: 'focus and the results are never behind what stays at the top',
 		async run(ctx) {
 			await openEditor(ctx);
-			// An entry waiting, so there is a list over the search to lose.
-			await openEntry(ctx, 'Spell', 'Tide step, the long way');
-			await fill(ctx, 'field-casting', '2 actions');
-			await openEntry(ctx, 'Knack', 'Salt oath');
-			await choose(ctx, menu('Kind'), 'Spell');
-			const search = `${EDITOR}.querySelector('input[type="search"]')`;
-			const scroller = '.sheetsmith-compendium-editor-scroller';
-			const scrolled = () => ctx.evaluate(`Math.round(${EDITOR}.querySelector('${scroller}').scrollTop)`);
+			await openKind(ctx, 'Spell');
+			const search = keyed('search');
+			const scrolled = () => ctx.evaluate(`Math.round(${EDITOR}.querySelector('${ENTRIES}').scrollTop)`);
 			await clickAt(ctx, search, 'Search');
 			await type(ctx, 'o');
 			ctx.expect(await scrolled(), 0, 'a letter typed on a desktop moves nothing while a result is in sight');
 			await press(ctx, 'Backspace');
 
-			// As much of the list as a keyboard leaves.
-			await ctx.evaluate(`((el) => { el.style.flex = '0 0 260px'; return true; })(${EDITOR}.querySelector('${scroller}'))`);
-			await ctx.evaluate(`(() => { ${search}.scrollIntoView({ block: 'center' }); return true; })()`);
+			// As much of the table as a keyboard leaves, with the menus open over it.
+			await clickAt(ctx, keyed('filter'), 'Filter');
+			await clickAt(ctx, search, 'Search');
+			await ctx.evaluate(`((el) => { el.style.maxHeight = '200px'; el.scrollTop = 10; return true; })(${EDITOR}.querySelector('${ENTRIES}'))`);
 			const rest = await scrolled();
 			await type(ctx, 'o');
 			ctx.expect((await scrolled()) > rest, true, 'the results come up where none would be in sight');
-			await tabUntil(ctx, `document.activeElement === ${button('New spell')}`, 'New spell');
-			for (let back = 0; back < 4; back++) {
+			// Down to the last row, and back up past every heading and menu.
+			await tabUntil(ctx, focusOn(`${found('.sheetsmith-compendium-editor-entry')}.at(-1)`), 'the last row');
+			const passed = [];
+			for (let back = 0; back < 40; back++) {
 				await press(ctx, 'Tab', { shift: true });
-				const at = await ctx.evaluate(clearOfTop(scroller, '.sheetsmith-compendium-editor-search'));
-				if (at.on === 'search') break;
-				ctx.log(JSON.stringify(at));
-				ctx.expect(at.clear ? [] : [at], [], `${at.on} is not behind the search`);
+				const at = await ctx.evaluate(clearOfTop(ENTRIES, '.sheetsmith-compendium-editor-search'));
+				// It stands in the row that stays.
+				if (at.on === 'filter') break;
+				passed.push(at);
 			}
+			ctx.log(passed.map(({ on }) => on).join(', '));
+			ctx.expect([passed.length > 5, passed.filter(({ clear }) => !clear)], [true, []], 'nothing reached on the way back is behind the search');
 			await clickAt(ctx, search, 'Search');
 			await selectAll(ctx);
 			await press(ctx, 'Backspace');
-			ctx.expect(await scrolled(), rest, 'clearing the search puts the list back');
+			ctx.expect(await scrolled(), rest, 'clearing the search puts the table back');
+			await ctx.evaluate(`((el) => { el.style.maxHeight = ''; return true; })(${EDITOR}.querySelector('${ENTRIES}'))`);
 
 			// The form, with its head as tall as a question makes it.
 			await openEntry(ctx, 'Spell', 'Tide step, the long way');
+			await fill(ctx, 'field-casting', '2 actions');
 			await outside(ctx, MY_TABLE, swapped(noteBytes(ctx, MY_TABLE), '"40 paces"', '"50 paces"'));
 			await says(ctx, 'changed in');
 			// Long enough that boxes of every kind are scrolled to from below.
@@ -618,7 +646,8 @@ const steps = [
 			await wait(800);
 			await reloadPlugin(ctx);
 			await openEditor(ctx);
-			ctx.expect(await ctx.evaluate(`${entryRow('Tide step, the long way')}?.textContent.includes('Not saved')`), true, 'the row says it is not saved');
+			await openKind(ctx, 'Spell');
+			ctx.expect(await ctx.evaluate(`${entryRow('Tide step, the long way')}?.getAttribute('aria-label')`), 'Tide step, the long way, Not saved', 'the row says it is not saved');
 			await openEntry(ctx, 'Spell', 'Tide step, the long way');
 			ctx.expect(await ctx.evaluate(`${boxIn('field-text')}.value`), 'Unsaved words.', 'the text is back');
 			expectBytes(noteBytes(ctx, MY_TABLE), before, 'the file is byte-identical');
@@ -629,18 +658,16 @@ const steps = [
 		async run(ctx) {
 			await openEditor(ctx);
 			for (const [book, path, words] of [['Latin', LATIN, 'UTF-8'], ['No list', NO_LIST, 'list']]) {
-				await choose(ctx, menu('Kind'), 'Spell');
-				await clickAt(ctx, button('New spell'), 'New spell');
-				await until(() => ctx.evaluate(titleIs('New spell')), OPEN_BOUND_MS, 'The form of a new spell did not open.');
+				await newEntry(ctx, 'Spell');
 				await fill(ctx, 'name', `Into ${book}`);
-				await choose(ctx, boxIn('book', 'select'), book);
+				await chooseBook(ctx, book);
 				await saveRefused(ctx, path, words);
 				ctx.expect(await ctx.evaluate(`${boxIn('name')}.value`), `Into ${book}`, 'nothing typed is lost');
 			}
 			await openEntry(ctx, 'Spell', '\uFFFDclat');
 			const said = await ctx.evaluate(`${EDITOR}.querySelector('.sheetsmith-compendium-editor-message')?.textContent ?? ''`);
 			ctx.log(said);
-			ctx.expect([said.includes('latin.json'), /line \d+/.test(said), await ctx.evaluate(`${boxIn('name')} == null`)], [true, true, true], 'an entry of that file is a page to read, naming the line');
+			ctx.expect([said.includes(fileOf(LATIN)), /line \d+/.test(said), await ctx.evaluate(`${boxIn('name')} == null`)], [true, true, true], 'an entry of that file is a page to read, naming the line');
 		},
 	},
 	{
@@ -650,7 +677,7 @@ const steps = [
 			await openEntry(ctx, 'Knack', 'Glass oath');
 			await fill(ctx, 'field-rank', '4');
 			await outside(ctx, MORE, BUILT[BROKEN]);
-			await saveRefused(ctx, MORE, 'my-table-more.json');
+			await saveRefused(ctx, MORE, fileOf(MORE));
 			expectBytes(noteBytes(ctx, MORE), BUILT[BROKEN], 'the swapped bytes stay');
 			ctx.expect(await ctx.evaluate(`${boxIn('field-rank')}.value`), '4', 'what was typed stays in the form');
 		},
@@ -662,21 +689,61 @@ const steps = [
 		async run(ctx) {
 			const before = noteBytes(ctx, MY_TABLE).toString('utf8');
 			await openEditor(ctx);
-			await choose(ctx, menu('Kind'), 'Knack');
-			const on = (expr) => `document.activeElement === ${expr}`;
-			await tabUntil(ctx, on(`${EDITOR}?.querySelector('input[type="search"]')`), 'Search');
-			await tabUntil(ctx, on(button('New knack')), 'New knack');
+			await ctx.evaluate(`(() => { ${keyed('games')}.focus(); return true; })()`);
+			await tabUntil(ctx, focusOn(kindRow('Knack')), 'the row of Knack');
+			await press(ctx, 'Space');
+			await tabUntil(ctx, focusOn(keyed('new')), 'New knack');
 			await press(ctx, 'Space');
 			await until(() => ctx.evaluate(titleIs('New knack')), OPEN_BOUND_MS, 'Space did not open the form of a new knack.');
-			await tabUntil(ctx, on(boxIn('name')), 'Name');
+			await tabUntil(ctx, focusOn(boxIn('name')), 'Name');
 			await type(ctx, 'Keyed oath');
-			await tabUntil(ctx, on(boxIn('field-rank')), 'Rank');
+			await tabUntil(ctx, focusOn(boxIn('field-rank')), 'Rank');
 			await type(ctx, '3');
-			ctx.log(await ctx.evaluate(`${EDITOR}.querySelector('[data-field="book"]').textContent`));
-			await tabUntil(ctx, on(button('Save')), 'Save', { shift: true });
+			ctx.log(await savesTo(ctx));
+			await tabUntil(ctx, focusOn(button('Save')), 'Save', { shift: true });
 			const held = noteBytes(ctx, MY_TABLE);
 			await press(ctx, 'Space');
 			expectAdded(ctx, before, (await writtenOnce(ctx, MY_TABLE, held)).toString('utf8'), 'Keyed oath');
+		},
+	},
+	{
+		name: 'a kind chosen, sorted and read by keyboard alone, and back on the same row',
+		async run(ctx) {
+			await openEditor(ctx);
+			await openKind(ctx, 'Knack');
+			await ctx.evaluate(`(() => { ${keyed('games')}.focus(); return true; })()`);
+			await tabUntil(ctx, focusOn(kindRow('Spell')), 'the row of Spell');
+			await press(ctx, 'Space');
+			await until(() => ctx.evaluate(`${keyed('sort level')} !== undefined`), OPEN_BOUND_MS, 'Space did not show the spells.');
+			ctx.expect(await ctx.evaluate(focusOn(kindRow('Spell'))), true, 'focus stays on the row of the kind');
+			const byName = await namesListed(ctx);
+			await tabUntil(ctx, focusOn(keyed('sort level')), 'the heading Level');
+			await press(ctx, 'Space');
+			const byLevel = await namesListed(ctx);
+			ctx.log(`by name: ${byName.join(', ')}. By level: ${byLevel.join(', ')}`);
+			ctx.expect(await ctx.evaluate(`${keyed('sort level')}.closest('th').getAttribute('aria-sort')`), 'ascending', 'the heading says how it is sorted');
+			const second = `${found('.sheetsmith-compendium-editor-entry')}[1]`;
+			await tabUntil(ctx, focusOn(second), 'the second row');
+			await press(ctx, 'Enter', { text: '\r' });
+			await until(() => ctx.evaluate(titleIs(byLevel[1])), OPEN_BOUND_MS, `Enter did not open ${byLevel[1]}.`);
+			await tabUntil(ctx, focusOn(keyed('back')), 'Back', { shift: true });
+			await press(ctx, 'Space');
+			await until(() => ctx.evaluate(focusOn(second)), OPEN_BOUND_MS, 'Going back did not return to the row.');
+			ctx.expect(await namesListed(ctx), byLevel, 'and the table is still sorted');
+		},
+	},
+	{
+		name: 'the first entry is near the top, with one text not saved',
+		async run(ctx) {
+			await openEditor(ctx);
+			await openEntry(ctx, 'Spell', 'Tide step, the long way');
+			await fill(ctx, 'field-casting', '2 actions');
+			await openKind(ctx, 'Spell');
+			ctx.expect(await ctx.evaluate(`${keyed('unsaved')}?.getAttribute('aria-label')`), 'Unsaved, 1', 'one text is not saved');
+			const down = await ctx.evaluate(`Math.round(${found('.sheetsmith-compendium-editor-entry')}[0].getBoundingClientRect().top - ${EDITOR}.querySelector('.sheetsmith-compendium-editor').getBoundingClientRect().top)`);
+			ctx.log(`the first entry starts ${down}px down the editor`);
+			ctx.expect(down <= 200, true, 'the first entry starts within 200px of the top of the editor');
+			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'unsaved')}`);
 		},
 	},
 	{
@@ -686,21 +753,29 @@ const steps = [
 				await openEditor(ctx);
 				const small = async (where) =>
 					ctx.expect(
-						await ctx.evaluate(`${found('button, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
+						// A row of the table is pressed anywhere, so the row is measured and not the button that names it.
+						await ctx.evaluate(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
 							.filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
 						[],
 						`every control of ${where} is at least 44px tall under a finger`,
 					);
 				const fits = async (where) =>
 					ctx.expect(await ctx.evaluate(`((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)(${EDITOR})`), true, `nothing of ${where} scrolls sideways`);
-				await small('the list');
-				await fits('the list');
-				ctx.log(`shot: ${await ctx.shotOf('document.body', 'list')}`);
+				await small('the kinds');
+				await fits('the kinds');
+				ctx.log(`shot: ${await ctx.shotOf('document.body', 'kinds')}`);
+				await openKind(ctx, 'Spell', tapAt);
+				await small('the entries');
+				await fits('the entries');
+				ctx.log(`shot: ${await ctx.shotOf('document.body', 'entries')}`);
 				await addKnack(ctx, tapAt, 'Tapped oath');
 				await small('a form');
 				await fits('a form');
 				ctx.log(`shot: ${await ctx.shotOf('document.body', 'form')}`);
-				const toList = () => tapAt(ctx, button('Back to the list'), 'Back to the list');
+				const toEntries = async () => {
+					await tapAt(ctx, keyed('back'), 'the way back');
+					await until(() => ctx.evaluate(`${keyed('search')} !== undefined`), OPEN_BOUND_MS, 'The way back did not lead to the entries.');
+				};
 				// The foot of a page clears the phone's own bar once it is scrolled to.
 				const foot = await ctx.evaluate(`(() => {
 					const page = ${EDITOR}.querySelector('.sheetsmith-compendium-editor-page');
@@ -712,11 +787,12 @@ const steps = [
 				})()`);
 				ctx.log(`the last button of a page, and the phone's bar: ${JSON.stringify(foot)}`);
 				ctx.expect(foot.onTop, true, "the page's last button is not under the phone's bar");
-				await toList();
-				// As much of the list as a keyboard leaves: what a search finds comes up under the search, which stays.
+				await toEntries();
+				await tapAt(ctx, keyed('filter'), 'Filter');
+				// As much of the entries as a keyboard leaves, under open menus: what a search finds comes up under the search, which stays.
 				const over = await ctx.evaluate(`(() => {
-					const scroller = ${EDITOR}.querySelector('.sheetsmith-compendium-editor-scroller');
-					scroller.style.flex = '0 0 260px';
+					const scroller = ${EDITOR}.querySelector('${ENTRIES}');
+					scroller.style.maxHeight = '260px';
 					scroller.scrollTop = 0;
 					const search = scroller.querySelector('input[type="search"]');
 					const read = (words) => {
@@ -724,12 +800,12 @@ const steps = [
 						search.dispatchEvent(new Event('input', { bubbles: true }));
 						const box = scroller.getBoundingClientRect();
 						const row = scroller.querySelector('.sheetsmith-compendium-editor-found').getBoundingClientRect();
-						const bar = search.getBoundingClientRect();
-						return { search: Math.round(bar.top - box.top), results: Math.round(row.top - box.top), under: row.top >= bar.bottom, room: box.height };
+						const bar = search.closest('.sheetsmith-compendium-editor-search').getBoundingClientRect();
+						return { search: Math.round(bar.top - box.top), results: Math.round(row.top - box.top), under: row.top >= bar.bottom - 1, room: box.height };
 					};
 					const said = [read('o'), read('oa')];
 					read('');
-					scroller.style.flex = '';
+					scroller.style.maxHeight = '';
 					scroller.scrollTop = 0;
 					return said;
 				})()`);
@@ -737,7 +813,7 @@ const steps = [
 				ctx.expect(over.every((one) => one.search >= 0 && one.search <= 10 && one.under && one.results < one.room / 2), true, 'the results come up under the search, and stay there at the next key');
 				for (const change of [CHANGE_CRLF, CHANGE_MARKED]) {
 					await changeField(ctx, { ...change, by: tapAt });
-					await toList();
+					await toEntries();
 				}
 				ctx.expect(allWindows(noteBytes(ctx, MORE)), true, 'every line still ends as Windows ends one');
 				ctx.expect(noteBytes(ctx, MARKED).subarray(0, 3).toString('hex'), 'efbbbf', 'the file starts with the mark');
@@ -794,15 +870,11 @@ const steps = [
 		async run(ctx) {
 			try {
 				await openEditor(ctx);
-				await clickAt(ctx, button('New game'), 'New game');
-				await until(() => ctx.evaluate(titleIs('New game')), OPEN_BOUND_MS, 'The form of a new game did not open.');
-				await fill(ctx, 'name', MADE.name);
-				ctx.expect(existsSync(join(ctx.vault, MADE.folder)), false, 'nothing is made before Save');
-				await saveNew(ctx, MADE.system, 'system.sheetbook');
+				await makeNewGame(ctx, MADE.name, MADE.system);
 				ctx.expect(madeJson(ctx, MADE.system).system, { id: MADE.id, name: MADE.name }, 'the game is what was typed');
 				ctx.expect((await marks(ctx)).games, [MADE.id], "and is marked as the user's");
 
-				await clickAt(ctx, button('Add kind'), 'Add kind');
+				await clickAt(ctx, keyed('add-kind'), 'Add kind');
 				await until(() => ctx.evaluate(titleIs('New kind')), OPEN_BOUND_MS, 'The form of a new kind did not open.');
 				await fill(ctx, 'name', 'Spell');
 				await addField(ctx, 'Range');
@@ -810,10 +882,11 @@ const steps = [
 				const bare = noteBytes(ctx, MADE.system);
 				await clickAt(ctx, button('Save'), 'Save');
 				await writtenOnce(ctx, MADE.system, bare);
-				await savedIn(ctx, 'system.sheetbook');
+				await until(async () => (await stateLine(ctx)) === 'Saved in system.sheetbook', OPEN_BOUND_MS, 'The form did not say it was saved in system.sheetbook.');
 				ctx.expect(madeJson(ctx, MADE.system).kinds, [{ id: 'spell', name: 'Spell', fields: [{ id: 'range', name: 'Range', type: 'text' }] }], 'the kind is what was typed');
 
-				await clickAt(ctx, button('New spell'), 'New spell');
+				ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'saved-kind')}`);
+				await clickAt(ctx, button('Write the first spell'), 'Write the first spell');
 				await until(() => ctx.evaluate(titleIs('New spell')), OPEN_BOUND_MS, 'The form of a new spell did not open.');
 				await fill(ctx, 'name', 'Paper lantern');
 				await fill(ctx, 'field-range', '30 paces');
@@ -840,24 +913,24 @@ const steps = [
 		},
 	},
 	{
-		name: "a field added to a kind of somebody else's game goes into my book",
+		name: "a field added to a kind of somebody else's game goes into a book of the user's",
 		async run(ctx) {
 			const system = noteBytes(ctx, SYSTEM_JSON);
 			const more = noteBytes(ctx, MORE);
 			await openEditor(ctx);
-			await openGamePage(ctx, 'Emberfall workshop');
-			const kind = `${found('.sheetsmith-compendium-editor-page button.sheetsmith-compendium-editor-row')}.find((el) => el.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent === 'Spell')`;
-			await clickAt(ctx, kind, 'the row of Spell');
-			await until(() => ctx.evaluate(titleIs('Spell')), OPEN_BOUND_MS, 'The page of Spell did not open.');
-			await choose(ctx, boxIn('book', 'select'), 'My table');
-			const said = await ctx.evaluate(`${EDITOR}.querySelector('[data-field="book"]').textContent`);
-			ctx.log(said);
-			ctx.expect(
-				[said.includes('Will be saved in homebrew/my-table.json'), said.includes('is not marked as yours'), await ctx.evaluate(`${button('This game is mine')} !== undefined`)],
-				[true, true, true],
-				'before Save it says which file, and offers the mark',
-			);
+			await openKindPage(ctx, 'Spell');
+			const goes = await savesTo(ctx);
+			ctx.log(goes);
+			ctx.expect([goes.startsWith('Saves to '), goes.includes(fileOf(SYSTEM_JSON))], [true, false], "what is added has a book of the user's to go into, before anything is typed");
 			await addField(ctx, 'Mishap');
+			await chooseBook(ctx, 'My table');
+			const kept = await ctx.evaluate(`${EDITOR}.querySelector('.sheetsmith-compendium-editor-read-only').textContent`);
+			ctx.log(kept);
+			ctx.expect(
+				[await savesTo(ctx), kept.includes('cannot be changed here'), await ctx.evaluate(`${button('Allow editing')} !== undefined`)],
+				[`Saves to My table (${fileOf(MY_TABLE)})`, true, true],
+				'before Save it says which file, and offers to allow editing',
+			);
 			ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'kind')}`);
 			const after = await save(ctx, MY_TABLE);
 			const [added] = JSON.parse(after.toString('utf8')).kinds;
@@ -868,20 +941,25 @@ const steps = [
 			while (start < old.length && old[start] === after[start]) start++;
 			expectBytes(after.subarray(after.length - (old.length - start)), old.subarray(start), 'every byte around the new part is as it was');
 			ctx.expect(after.includes('\r'), false, 'every line ends as the file ends one');
-			expectBytes(noteBytes(ctx, SYSTEM_JSON), system, 'system.json is byte-identical');
+			expectBytes(noteBytes(ctx, SYSTEM_JSON), system, `${fileOf(SYSTEM_JSON)} is byte-identical`);
 			expectBytes(noteBytes(ctx, MORE), more, "and so is the book's other file");
 			await openEntry(ctx, 'Spell', 'Tide step, the long way');
 			ctx.expect(await ctx.evaluate(`${boxIn('field-mishap')} != null`), true, 'an entry of the kind has the field');
 		},
 	},
 	{
-		name: 'an entry and the list in the four themes',
+		name: 'the table, an entry and a kind in the four themes',
 		async run(ctx) {
 			await openEditor(ctx);
-			ctx.log(await ctx.evaluate(`${found('.sheetsmith-compendium-editor-problems li')}.map((el) => el.textContent).join(' | ')`));
+			ctx.log(await problemsListed(ctx));
+			const inThemes = (what, also = async () => undefined) =>
+				withThemeMatrix(ctx, async (combo) => {
+					await also(combo);
+					ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName(what, combo))}`);
+				});
 			await openEntry(ctx, 'Spell', 'Tide step, the long way');
 			await fill(ctx, 'field-range', '45 paces');
-			await withThemeMatrix(ctx, async (combo) => {
+			await inThemes('editor', async (combo) => {
 				const chip = await ctx.evaluate(`(() => {
 					${PAGE_HELPERS}
 					const el = ${EDITOR}.querySelector('.sheetsmith-copyable');
@@ -889,8 +967,13 @@ const steps = [
 				})()`);
 				ctx.log(`the id chip in ${combo.name}: ${chip}:1`);
 				ctx.expect(chip >= MIN_RATIO, true, `the id chip reads at least ${MIN_RATIO}:1 in ${combo.name}`);
-				ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('editor', combo))}`);
 			});
+			// With the one entry that is not saved, and the menus open.
+			await openKind(ctx, 'Spell');
+			await clickAt(ctx, keyed('filter'), 'Filter');
+			await inThemes('table');
+			await openKindPage(ctx, 'Spell');
+			await inThemes('kind-page');
 		},
 	},
 ];

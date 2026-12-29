@@ -6,16 +6,14 @@
  * open, and the setting that lists every file. The sidebar's width and whether it
  * is shown are the runner's (`paneState`).
  *
- * **Its menu is the app's own, drawn in the page.** On a Mac the app hands menus to
- * the system, which nothing here can press. So the app is told for as long as this
- * takes that it does not, in memory, and what the vault's settings say is not
- * changed. What the menu holds and what its items do are the same either way.
+ * **Its menu is the app's own, drawn in the page** (`page-menus.mjs`).
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { clickAt, OPEN_BOUND_MS, press, SETTLE_MS, until, wait } from './drive.mjs';
+import { pressItem, withPageMenus } from './page-menus.mjs';
 
 const LEAF = "app.workspace.getLeavesOfType('file-explorer')[0]";
 const HIDES = 'showUnsupportedFiles';
@@ -46,26 +44,18 @@ export async function withExplorer(ctx, body) {
 		await app.workspace.revealLeaf(leaf);
 		app.workspace.setActiveLeaf(was, { focus: true });
 		const open = Object.entries(leaf.view.fileItems).filter(([, item]) => item.collapsed === false).map(([path]) => path);
-		const { vault } = app;
-		// On the object, over the prototype's own, which is all there is again after.
-		vault.getConfig = function (key) {
-			return key === 'nativeMenus' ? false : Object.getPrototypeOf(vault).getConfig.call(vault, key);
-		};
-		app.updateUseNativeMenu();
 		return { tab, open };
 	})()`);
 	if (found === null) throw new Error('The file explorer is not open in the sidebar. Turn the core plugin Files on.');
 	let failure = null;
 	try {
 		if (every) await listEvery(ctx, false);
-		await body();
+		await withPageMenus(ctx, body);
 	} catch (thrown) {
 		failure = thrown;
 	}
 	try {
 		await ctx.evaluate(`(async () => {
-			delete app.vault.getConfig;
-			app.updateUseNativeMenu();
 			const leaf = ${LEAF};
 			const open = new Set(${JSON.stringify(found.open)});
 			for (const [path, item] of Object.entries(leaf.view.fileItems)) {
@@ -108,9 +98,7 @@ export async function selectInExplorer(ctx, path, { mod = false } = {}) {
 export async function copyInExplorer(ctx, path, copy) {
 	await showInExplorer(ctx, path);
 	await clickAt(ctx, explorerRow(path), `${path} in the file explorer`, { button: 'right' });
-	const item = "[...document.querySelectorAll('.menu .menu-item')].find((el) => ['Duplicate', 'Make a copy'].includes(el.querySelector('.menu-item-title')?.textContent))";
-	await until(() => ctx.evaluate(`${item} !== undefined`), OPEN_BOUND_MS, 'The menu has neither Duplicate nor Make a copy. Obsidian has to be in English for this check.');
-	await clickAt(ctx, item, 'Duplicate');
+	await pressItem(ctx, ['Duplicate', 'Make a copy']);
 	await until(() => ctx.evaluate(`app.vault.getAbstractFileByPath(${JSON.stringify(copy)}) !== null`), OPEN_BOUND_MS, `${copy} was not made.`);
 	// A copied folder is then renamed in the explorer. It keeps the name it was given.
 	const naming = "document.querySelector('.is-being-renamed') !== null";

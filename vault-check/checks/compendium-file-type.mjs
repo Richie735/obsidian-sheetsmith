@@ -32,6 +32,10 @@ import {
 	found,
 	hand,
 	inApp,
+	keyed,
+	makeNewGame,
+	namesListed,
+	newEntry,
 	openEntry,
 	openGame,
 	openGamePage,
@@ -39,6 +43,7 @@ import {
 	outside,
 	pageSays,
 	pageText,
+	problemsListed,
 	save,
 	savedSettings,
 	saveNew,
@@ -85,17 +90,16 @@ const rangeIn = (ctx, path) => json(ctx, path).entries.find(({ name }) => name =
 
 /* --- What a tab shows ---------------------------------------------------------- */
 
-/** The tab a reader is in: which it is, and which page and list of the editor it has. */
+/** The tab a reader is in: which it is, and which page and table of the editor it has. */
 const shown = (ctx) =>
 	ctx.evaluate(`((leaf) => {
 		const root = leaf?.view.containerEl;
-		const chosen = (label) => root?.querySelector('select[data-key="' + label + '"]')?.selectedOptions[0]?.textContent ?? null;
 		return {
 			tab: leaf?.id ?? null,
 			type: leaf?.view.getViewType() ?? null,
 			title: root?.querySelector('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-title')?.textContent ?? null,
-			kind: chosen('Kind'),
-			book: chosen('Book'),
+			kind: root?.querySelector('[data-key^="kind "][aria-current]')?.firstElementChild.textContent ?? null,
+			book: root?.querySelector('[data-key="menu book"]')?.selectedOptions[0]?.textContent ?? null,
 		};
 	})(${ACTIVE})`);
 
@@ -112,32 +116,28 @@ async function shows(ctx, wanted, how) {
 	);
 	return last;
 }
-const showsGame = (ctx, how) => shows(ctx, { title: MADE.name }, how);
-const showsBook = (ctx, how) => shows(ctx, { title: null, kind: 'Spell', book: 'Homebrew' }, how);
+const showsGame = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', book: 'All' }, how);
+const showsBook = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', book: 'Homebrew' }, how);
 
 const editors = (ctx) => ctx.evaluate(`app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).length`);
 const closeEditors = (ctx) => ctx.evaluate(`(() => { app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).forEach((leaf) => leaf.detach()); return true; })()`);
 const sheetTab = (ctx) => ctx.evaluate('window.__sheetsmithVaultCheck.leaf.id');
 const sheetFile = (ctx) => ctx.evaluate('window.__sheetsmithVaultCheck.leaf.getViewState().state?.file ?? null');
 const typedRange = (ctx) => ctx.evaluate(`${boxIn('field-range')}?.value ?? null`);
-const unsaved = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row-name')}.map((el) => el.textContent)`);
+const unsaved = (ctx) => ctx.evaluate(`${found('[data-key^="unsaved "] .sheetsmith-compendium-editor-row-name')}.map((el) => el.textContent)`);
 
 /* --- Files --------------------------------------------------------------------- */
 
 /** Make the game in the editor: its name, a kind with one field, and an entry. */
 async function makeGame(ctx) {
 	await ctx.command('command', { id: 'sheetsmith:open-compendium-editor' });
-	await until(() => ctx.evaluate(`${button('New game')} !== undefined`), OPEN_BOUND_MS, 'The compendium editor did not open.');
-	await clickAt(ctx, button('New game'), 'New game');
-	await opened(ctx, 'New game');
-	await fill(ctx, 'name', MADE.name);
-	await saveNew(ctx, MADE.system, 'system.sheetbook');
-	await clickAt(ctx, button('Add kind'), 'Add kind');
+	await makeNewGame(ctx, MADE.name, MADE.system);
+	await clickAt(ctx, keyed('add-kind'), 'Add kind');
 	await opened(ctx, 'New kind');
 	await fill(ctx, 'name', 'Spell');
 	await addField(ctx, 'Range');
 	await save(ctx, MADE.system);
-	await clickAt(ctx, button('New spell'), 'New spell');
+	await clickAt(ctx, button('Write the first spell'), 'Write the first spell');
 	await opened(ctx, 'New spell');
 	await fill(ctx, 'name', ENTRY);
 	await fill(ctx, 'field-range', '30 paces');
@@ -202,7 +202,7 @@ async function importAndUpdate(ctx) {
 	await opened(ctx, 'Imported 3 entries');
 	const before = await settle(ctx, MADE.imported);
 	await openGame(ctx, MADE.name);
-	await openGamePage(ctx, MADE.name);
+	await openGamePage(ctx);
 	await clickAt(ctx, button('Update from a file'), 'Update from a file');
 	await hand(ctx, IMPORTED, NEXT);
 	await clickAt(ctx, button('Update'), 'Update');
@@ -213,7 +213,7 @@ async function importAndUpdate(ctx) {
 
 const steps = [
 	{
-		name: 'explorer: a game made here is listed, and each of its files opens its page',
+		name: 'explorer: a game made here is listed, and each of its files opens its entries',
 		async run(ctx) {
 			await makeGame(ctx);
 			await withExplorer(ctx, async () => {
@@ -227,8 +227,7 @@ const steps = [
 				await showsGame(ctx, "The game's own file");
 				await selectInExplorer(ctx, MADE.book);
 				await showsBook(ctx, "The book's file");
-				const listed = await ctx.evaluate(`${found('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row-name')}.map((el) => el.textContent)`);
-				ctx.expect(listed, [ENTRY], 'the list is of that book alone');
+				ctx.expect(await namesListed(ctx), [ENTRY], 'the table is of that book alone');
 				ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'book')}`);
 			});
 		},
@@ -253,8 +252,9 @@ const steps = [
 				const bytes = noteBytes(ctx, MADE.book);
 				await selectInExplorer(ctx, MADE.system);
 				ctx.expect((await showsGame(ctx, 'In the editor')).tab, tab, 'it opens in the editor there is');
-				ctx.expect([await editors(ctx), await unsaved(ctx)], [1, [ENTRY]], 'and what was typed is under Not saved');
-				await clickAt(ctx, `${found('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row')}[0]`, 'the unsaved entry');
+				ctx.expect([await editors(ctx), await unsaved(ctx)], [1, [ENTRY]], 'and what was typed is under Unsaved');
+				await clickAt(ctx, keyed('unsaved'), 'Unsaved');
+				await clickAt(ctx, `${found('[data-key^="unsaved "]')}[0]`, 'the unsaved entry');
 				await opened(ctx, ENTRY);
 				ctx.expect(await typedRange(ctx), '99 paces', 'as it was typed');
 				expectBytes(await settle(ctx, MADE.book), bytes, 'and nothing is written');
@@ -347,27 +347,24 @@ const steps = [
 			await typeRange(ctx, '35 paces');
 			await save(ctx, MADE.book);
 			ctx.expect(rangeIn(ctx, MADE.book), '35 paces', 'an edit goes to the original');
-			await clickAt(ctx, button('New spell'), 'New spell');
-			await opened(ctx, 'New spell');
+			await newEntry(ctx, 'Spell');
 			await fill(ctx, 'name', 'Reed kite');
 			await save(ctx, MADE.book);
 			ctx.expect(namesIn(ctx, MADE.book).includes('Reed kite'), true, 'and so does a new entry');
-			await openGamePage(ctx, MADE.name);
-			await clickAt(ctx, button('Add kind'), 'Add kind');
+			await clickAt(ctx, keyed('add-kind'), 'Add kind');
 			await opened(ctx, 'New kind');
 			await fill(ctx, 'name', 'Knack');
 			await addField(ctx, 'Rank');
 			await save(ctx, MADE.system);
 			ctx.expect(json(ctx, MADE.system).kinds.map(({ name }) => name), ['Spell', 'Knack'], 'and a kind');
 			copiesAsMade('after all three');
-			ctx.log(await ctx.evaluate(`${found('.sheetsmith-compendium-editor-problems li')}.map((el) => el.textContent).join(' | ')`));
+			ctx.log(await problemsListed(ctx));
 
 			// The original renamed while its copy is there, which then has the book's name with a number.
 			await typeRange(ctx, '45 paces');
 			await rename(ctx, MADE.book, MADE.bookRenamed);
 			await savesIn(ctx, MADE.bookRenamed, '45 paces', 'a rename');
-			await clickAt(ctx, button('New spell'), 'New spell');
-			await opened(ctx, 'New spell');
+			await newEntry(ctx, 'Spell');
 			await fill(ctx, 'name', 'Wool drum');
 			await save(ctx, MADE.bookRenamed);
 			ctx.expect(namesIn(ctx, MADE.bookRenamed).includes('Wool drum'), true, 'after a rename, a new entry goes to the original');
@@ -376,7 +373,7 @@ const steps = [
 			await clickAt(ctx, button('Delete'), 'Delete');
 			await writtenOnce(ctx, MADE.bookRenamed, withBell);
 			await wait(1000);
-			const left = await ctx.evaluate(`${found('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row-name')}.map((el) => el.textContent)`);
+			const left = await namesListed(ctx);
 			ctx.expect([left.includes('Moth lamp'), left.includes('Tin bell')], [true, false], 'and one deleted from it does not come back from the copy');
 			copiesAsMade('after the rename');
 			await withExplorer(ctx, () => selectInExplorer(ctx, MADE.bookCopy));
