@@ -32,7 +32,6 @@ import {
 	keyed,
 	kindRow,
 	makeNewGame,
-	marks,
 	messages,
 	namesListed,
 	newEntry,
@@ -43,14 +42,13 @@ import {
 	openKindPage,
 	outside,
 	problemsListed,
-	reloadPlugin,
 	save,
 	saveNew,
 	savesTo,
-	staged,
 	stateLine,
 	titleIs,
 } from '../compendium-editor-drive.mjs';
+import { marks, staged } from '../compendium-editor-state.mjs';
 import { ADD, boxOf, component, onPhone, openPicker, PICKER, pickButton, recordAt, row, shut, tabUntil } from '../compendium-drive.mjs';
 import * as fixture from '../compendium-editor-fixture.mjs';
 import { fixtureFiles, FOLDER, LAYOUT, MADE, NOTE, OWN, SYSTEM } from '../compendium-editor-fixture.mjs';
@@ -60,6 +58,7 @@ import {
 	noteBytes,
 	OPEN_BOUND_MS,
 	press,
+	reloadPlugin,
 	ROOT,
 	selectAll,
 	settle,

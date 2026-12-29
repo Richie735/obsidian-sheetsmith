@@ -27,9 +27,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-import { EDITOR, found, openEntry, openGame, outside, PLUGIN, pressToOpen, staged } from '../compendium-editor-drive.mjs';
+import { EDITOR, found, openEntry, openGame, outside, pressToOpen } from '../compendium-editor-drive.mjs';
+import { staged } from '../compendium-editor-state.mjs';
 import { ADD, boxOf, openPicker, PICKER, recordAt, row, shut } from '../compendium-drive.mjs';
-import { clickAt, noteBytes, OPEN_BOUND_MS, ROOT, settle, until, wait, writtenOnce } from '../drive.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, PLUGIN, ROOT, settle, until, wait, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
 import { inVault } from '../compendium-fixture.mjs';
 import * as fixture from '../safe-entry-text-fixture.mjs';

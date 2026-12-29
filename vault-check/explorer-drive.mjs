@@ -9,14 +9,11 @@
  * **Its menu is the app's own, drawn in the page** (`page-menus.mjs`).
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-import { clickAt, OPEN_BOUND_MS, press, SETTLE_MS, until, wait } from './drive.mjs';
+import { withAppSetting } from './app-settings.mjs';
+import { clickAt, OPEN_BOUND_MS, press, thenAlways, until, wait } from './drive.mjs';
 import { pressItem, withPageMenus } from './page-menus.mjs';
 
 const LEAF = "app.workspace.getLeavesOfType('file-explorer')[0]";
-const HIDES = 'showUnsupportedFiles';
 
 /** The tab a reader was last in, in the main area. */
 export const ACTIVE = 'app.workspace.getMostRecentLeaf()';
@@ -25,17 +22,8 @@ export const ACTIVE = 'app.workspace.getMostRecentLeaf()';
 export const explorerRow = (path) =>
 	`[...(${LEAF}?.view.containerEl.querySelectorAll('.nav-file-title, .nav-folder-title') ?? [])].find((el) => el.dataset.path === ${JSON.stringify(path)} && el.offsetParent !== null)`;
 
-/** Set whether every file is listed, and wait until the app has written it. */
-async function listEvery(ctx, on) {
-	await ctx.evaluate(`(() => { app.vault.setConfig(${JSON.stringify(HIDES)}, ${on}); return true; })()`);
-	await wait(SETTLE_MS);
-}
-
 /** Run `body` with the file explorer shown and only the files Obsidian opens listed, and put it back whatever came of it. */
 export async function withExplorer(ctx, body) {
-	const settings = join(ctx.vault, '.obsidian/app.json');
-	const bytes = existsSync(settings) ? readFileSync(settings) : null;
-	const every = await ctx.evaluate(`app.vault.getConfig(${JSON.stringify(HIDES)}) === true`);
 	const found = await ctx.evaluate(`(async () => {
 		const leaf = ${LEAF};
 		if (leaf === undefined) return null;
@@ -47,15 +35,9 @@ export async function withExplorer(ctx, body) {
 		return { tab, open };
 	})()`);
 	if (found === null) throw new Error('The file explorer is not open in the sidebar. Turn the core plugin Files on.');
-	let failure = null;
-	try {
-		if (every) await listEvery(ctx, false);
-		await withPageMenus(ctx, body);
-	} catch (thrown) {
-		failure = thrown;
-	}
-	try {
-		await ctx.evaluate(`(async () => {
+	await thenAlways(
+		() => withAppSetting(ctx, 'showUnsupportedFiles', false, () => withPageMenus(ctx, body)),
+		() => ctx.evaluate(`(async () => {
 			const leaf = ${LEAF};
 			const open = new Set(${JSON.stringify(found.open)});
 			for (const [path, item] of Object.entries(leaf.view.fileItems)) {
@@ -63,16 +45,8 @@ export async function withExplorer(ctx, body) {
 			}
 			if (${found.tab} !== null) leaf.parent.selectTabIndex(${found.tab});
 			return true;
-		})()`);
-		if (every) {
-			await listEvery(ctx, true);
-			if (bytes !== null && !readFileSync(settings).equals(bytes)) writeFileSync(settings, bytes);
-		}
-	} catch (thrown) {
-		if (failure === null) throw thrown;
-		ctx.log(`and putting the file explorer back failed too: ${thrown.message}`);
-	}
-	if (failure !== null) throw failure;
+		})()`),
+	);
 }
 
 /** Open the folders a file is in, and leave the reader's own tab the active one. */

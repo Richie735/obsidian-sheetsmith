@@ -1,91 +1,15 @@
 /*
- * The compendium editor as a check drives it, and what the plugin keeps outside
- * the vault put back around a check: what the checks of
- * entries, of an import, of the file type and of safe text need, held once so they
- * agree about where a row and its page are.
+ * The compendium editor as a check drives it: what the checks of entries, of an
+ * import, of the file type and of safe text need, held once so they agree about
+ * where a row and its page are.
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { clickAt, noteBytes, OPEN_BOUND_MS, RELOAD_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
+import { TAB } from './compendium-editor-state.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
 import { pressItem, withPageMenus } from './page-menus.mjs';
-
-export const PLUGIN = 'app.plugins.plugins.sheetsmith';
-/** Every key the editor may use on the device (`compendium-drafts.ts`). */
-const KEYS = ['sheetsmith-compendium-deleted', 'sheetsmith-compendium-last-book', 'sheetsmith-compendium-last-game', ...Array.from({ length: 100 }, (_, at) => `sheetsmith-compendium-draft-${at}`)];
-export const TAB = 'sheetsmith-compendium-editor';
-
-/** What the device holds for the editor, by key, only where it holds something. */
-const kept = (ctx) =>
-	ctx.evaluate(`Object.fromEntries(${JSON.stringify(KEYS)}.map((key) => [key, app.loadLocalStorage(key)]).filter(([, value]) => value != null))`);
-
-export async function reloadPlugin(ctx) {
-	await ctx.command('plugin:reload', { id: 'sheetsmith' });
-	await until(() => ctx.evaluate(`${PLUGIN}?._loaded === true`), RELOAD_BOUND_MS, 'The plugin did not load again after a reload.');
-	await wait(1000);
-}
-
-/** Reload with these marks and these keys, and nothing of the editor open. */
-async function setKept(ctx, { own, games }, keys) {
-	await ctx.close();
-	await ctx.evaluate(`(async () => {
-		const plugin = ${PLUGIN};
-		plugin.settings.ownBooks = ${JSON.stringify(own)};
-		plugin.settings.ownGames = ${JSON.stringify(games)};
-		await plugin.saveData(plugin.settings);
-		// Before the keys: a tab stores what is typed in it as it closes.
-		app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).forEach((leaf) => leaf.detach());
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		const keys = ${JSON.stringify(keys)};
-		for (const key of ${JSON.stringify(KEYS)}) app.saveLocalStorage(key, keys[key] ?? null);
-		return true;
-	})()`);
-	await reloadPlugin(ctx);
-}
-
-/**
- * What the run found: read before the first check changes it and never again, so
- * a check that could not put it back is not what the next one puts back to.
- */
-let asFound = null;
-
-/** The plugin's saved settings: where they are, and their bytes, or null where none were ever saved. */
-export function savedSettings(ctx) {
-	const path = join(ctx.vault, '.obsidian/plugins/sheetsmith/data.json');
-	return { path, bytes: existsSync(path) ? readFileSync(path) : null };
-}
-
-/** What is marked as the user's now, in both settings. */
-export const marks = (ctx) => ctx.evaluate(`(({ ownBooks, ownGames }) => ({ own: [...(ownBooks ?? [])], games: [...(ownGames ?? [])] }))(${PLUGIN}.settings)`);
-
-/** Run `body` with these books, each as `<system>/<book>`, marked and nothing kept, and put both back after it. */
-export async function staged(ctx, own, body) {
-	asFound ??= {
-		saved: savedSettings(ctx),
-		marked: await marks(ctx),
-		keys: await kept(ctx),
-	};
-	const { saved, marked, keys } = asFound;
-	await setKept(ctx, { own, games: [] }, {});
-	let failure = null;
-	try {
-		await ctx.open();
-		await body();
-	} catch (thrown) {
-		failure = thrown;
-	}
-	try {
-		await setKept(ctx, marked, keys);
-		if (saved.bytes !== null) writeFileSync(saved.path, saved.bytes);
-		ctx.expect(await marks(ctx), marked, 'the marks are put back as the run found them');
-		ctx.expect(await kept(ctx), keys, 'the device keeps what it did before');
-	} catch (thrown) {
-		if (failure === null) throw thrown;
-		ctx.log(`and putting back the marks and the drafts failed too: ${thrown.message}`);
-	}
-	if (failure !== null) throw failure;
-}
 
 /** Write a file as something other than Obsidian does, and wait until the app has seen it. */
 export async function outside(ctx, path, bytes) {

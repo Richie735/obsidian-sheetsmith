@@ -32,8 +32,7 @@
  * it set to: with it off the app deletes on the press and draws no
  * confirmation, so there is none to select. `withDeletionPrompt` turns it on
  * for the press and the confirmation alone, and leaves `.obsidian/app.json`
- * byte-identical, pass or fail. A run interrupted inside that span can leave
- * it on, and the runner's verify names the file (`docs/BACKLOG.md` § Patterns).
+ * byte-identical, pass, fail or interrupted (`app-settings.mjs`).
  *
  * The fixture, so a clone can rebuild it:
  *
@@ -66,9 +65,10 @@
  * `[[../Sunblade|relative]]` respelled `[[Sunblade|relative]]`.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { clickAt, noteBytes, setMobileEmulation, settle, SETTLE_MS, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { withAppSetting } from '../app-settings.mjs';
+import { clickAt, noteBytes, setMobileEmulation, settle, thenAlways, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note the runner opens, as a vault path. */
@@ -400,26 +400,6 @@ async function closeModal(ctx) {
 }
 
 /**
- * Run `body`, then `after`, without letting a failure in `after` hide the one
- * in `body`: the first failure is the diagnosis, the second is appended.
- */
-async function thenAlways(body, after) {
-	let failure = null;
-	try {
-		await body();
-	} catch (error) {
-		failure = error;
-	}
-	try {
-		await after();
-	} catch (error) {
-		if (failure === null) throw error;
-		failure.message += ` (Then, closing: ${error.message})`;
-	}
-	if (failure !== null) throw failure;
-}
-
-/**
  * Photograph the open modal in every combination of the theme matrix,
  * `modal-default-light` to `modal-its-dark`, and leave the window as the owner
  * set it (`theme-matrix.mjs`, which applies a theme without writing
@@ -503,36 +483,11 @@ async function confirmDeletion(ctx) {
 	await clickAt(ctx, confirm, 'the confirmation');
 }
 
-/** Set whether the app asks before it deletes a file, and wait until it has written it. */
-async function promptDelete(ctx, on) {
-	await ctx.evaluate(`(() => { app.vault.setConfig('promptDelete', ${on}); return true; })()`);
-	await wait(SETTLE_MS);
-}
-
 /**
- * Run `body` with **Confirm file deletion** on, and put it back whether `body`
- * passed or threw, as `withExplorer` does its own setting (`explorer-drive.mjs`).
- *
- * **Only an explicit `false` is written over.** Unset is the app's default,
- * which is on, so it is left unset rather than put back as a value the owner
- * never chose.
+ * Run `body` with **Confirm file deletion** on. Unset is the app's default, which is
+ * on, so it is then left unset rather than written as a value the owner never chose.
  */
-async function withDeletionPrompt(ctx, body) {
-	const settings = join(ctx.vault, '.obsidian/app.json');
-	const bytes = existsSync(settings) ? readFileSync(settings) : null;
-	const off = await ctx.evaluate(`app.vault.getConfig('promptDelete') === false`);
-	if (!off) {
-		await body();
-		return;
-	}
-	await thenAlways(async () => {
-		await promptDelete(ctx, true);
-		await body();
-	}, async () => {
-		await promptDelete(ctx, false);
-		if (bytes !== null && !readFileSync(settings).equals(bytes)) writeFileSync(settings, bytes);
-	});
-}
+const withDeletionPrompt = (ctx, body) => withAppSetting(ctx, 'promptDelete', true, body);
 
 /** Every link and embed in a file, resolved from that file: the paths they name. */
 const resolvedLinks = (ctx, path) =>

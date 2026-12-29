@@ -69,6 +69,12 @@ vault-check/
   run.mjs            the entry point: refuse, guard, build, reload, run, restore
   obsidian-cli.mjs   the CLI transport: spawn, parse the output, fail on "Error:"
   vault-guard.mjs    the vault identity check, the backup, and the hash manifest
+  app-state.mjs      what a run holds of the app until it is back, on disk, and
+                     what is put back over what somebody did since
+  app-settings.mjs   the one way a check changes a setting of Obsidian's own
+  compendium-editor-state.mjs
+                     the compendium editor's unsaved text, marks and tabs, set
+                     aside for a check and put back
   drive.mjs          real input, finding a control, polling the note, pane width,
                      screenshots, clearing the screen after a failed check
   expectation.mjs    what a check read against what it expected, by value
@@ -205,7 +211,11 @@ can run while the owner works.
    - `app.vault.adapter.basePath` does not realpath to the variable;
    - `.obsidian/plugins/sheetsmith` in that vault is not a symlink resolving to
      this repository;
-   - `vault-check/out/` holds a backup from a run that never restored;
+   - another vault check is still going;
+   - the compendium editor holds unsaved text the device had no room for
+     (§ An interrupted run);
+   - `vault-check/out/` holds a backup from a run that never restored, and the
+     vault's files are not as that run found them (§ An interrupted run);
    - the app's window is not shown within 120s (`focus-wait.mjs`). Once the
      vault is known to be the test vault, the runner reads `document.hidden`
      and `document.hasFocus()` through `dev:cdp` every 2s and prints each
@@ -229,7 +239,7 @@ can run while the owner works.
    first, and names the vault only once it has matched, so whether `vault=<name>`
    opens a closed vault is never relied on. A refusal after the first `dev:cdp`
    call detaches the debugger again where the run found it detached, so a refused
-   run touches nothing.
+   run touches nothing, but for putting back what a killed run left of the app.
 2. **Guard the fixtures.**
    - Write a sha256 manifest of every file in the vault. It excludes
      `.obsidian/workspace.json`, `.obsidian/workspace-mobile.json`, and the
@@ -281,7 +291,10 @@ can run while the owner works.
      component.
    - The total time.
 6. **Restore and verify, always.**
-   - This happens in a `finally`, and on `SIGINT` and `SIGTERM`.
+   - This happens in a `finally`, and on `SIGINT` and `SIGTERM`, once every call
+     already on its way to the app is over.
+   - Put back what the run changed of the app, after the files and before the
+     hashes (§ An interrupted run).
    - Undo any emulation the run set, close any modal it left open, and restore
      the pane width.
    - Close any tab the run opened, the sweep included, so a run stopped midway
@@ -296,7 +309,64 @@ can run while the owner works.
      kept and not deleted.
 
    Exit codes: 0 when everything passed, 1 when a check failed, 2 when the run was
-   refused, 3 when the vault was not restored.
+   refused, 3 when the vault or the app was not restored.
+
+### An interrupted run
+
+A check may change what no file of the vault holds: a setting of Obsidian's own
+(`withAppSetting`), and what the compendium editor keeps, which is its unsaved
+text on the device, the marks in the plugin's `data.json` and its open tabs
+(`staged`). `vault-check/out/app-state.json` holds what was there, whole, from
+before the first change until it was read back from the app. It is written under
+another name and renamed, so a kill while writing leaves the last whole one.
+
+- **The run puts it back however it ends**, on Ctrl-C too. The CLI runs in a
+  process group of its own, since a CLI that Ctrl-C stopped says nothing of the
+  call the app is still making. npm sends its child the Ctrl-C the terminal sent
+  it already, so the same signal within a second is not a second press. A second
+  press stops at once, and the next run puts back the rest.
+- **The next run puts it back where this one was killed**, of any feature that has
+  checks, once the vault is known to be the test vault and before anything else. It
+  refuses while the other run is still going.
+- **A setting is back once the app has it in memory and in `app.json`**, read off
+  the app's own table and not `getConfig`, so an unset one is unset again. The
+  file's bytes come back unless another setting in it changed.
+- **The editor's tabs are closed, then its keys written, then the plugin loaded
+  again, then the tabs opened**, since a tab stores its text as it closes. The text
+  is read back before the tabs are opened, since the editor lets go of a draft whose
+  file says the same already. The tabs open in their group and place, or among the
+  tabs in use where their split closed with them, and without their history. Between
+  two checks they stay closed.
+- **Nothing somebody did after a kill is lost.** The file's time is when the run
+  was last alive, and while the text is set aside the app notes what is written
+  over it, and when. So the run's own text goes, and any other is kept beside what
+  is put back, under a free number. The run then stops and names it, with exit 3.
+  Where it is newer text of the same thing, or no number is free, all the rest is
+  put back, and that one saved text stays in the file. Every run stops with exit 3
+  and names it until there is a place for it. A setting that is neither what it was
+  nor what the run set is left, and named once.
+- **Text the device had no room for is never lost to a reload.** It is only in the
+  plugin's memory, so a run is refused while there is any, before it builds.
+- **The files a killed run left are not put back by the next one.** A note says
+  nothing of who wrote it last, so one that differs may hold what the owner did
+  since. The app does not wait for that: it is put back first, and then the run is
+  refused as before, naming every file that differs. Where none does, the backup
+  is of nothing: it is dropped and the run goes on. Only files are compared, so an
+  empty folder a check made is not seen, and that check then refuses to begin.
+
+After a kill the app may have been reloaded, by a check or by the owner, and its
+notes are then incomplete. Text they do not account for reads as somebody's, and is
+kept, and so does a tab with no time of use.
+
+**What is not put back:**
+
+- An import open in the editor: its tab opens again, and the file chosen in it is
+  gone, as with any reload of the plugin, which every run makes.
+- After Ctrl-C and after a kill: the sidebar tab and the folders `withExplorer`
+  opened, the page menus of `withPageMenus` until the app is loaded again, and the
+  sorts `keepingSorts` in `checks/sorted-entries.mjs` holds in memory.
+- After a kill alone: the sheet's tab, an open modal, the sidebar's width, and an
+  emulated phone where nothing else was held.
 
 ### Driving the sheet (`drive.mjs`)
 
@@ -398,14 +468,16 @@ Untrained.
 ### Error states
 
 - When the run is refused, nothing has been touched, the debugger's attached
-  state included. The run prints a sentence naming the failed condition and exits
-  2.
+  state included, but for what a killed run left of the app, which is put back
+  first. The run prints a sentence naming the failed condition and exits 2.
 - When the build fails, the runner restores (nothing was changed yet), prints the
   build's own output and exits 1.
 - When the CLI returns `Error:` mid-check, that check fails with the CLI line, and
   the run goes on to the next check and then to the restore.
-- When the restore fails, the run exits 3. The backup stays in
+- When the restore of the files fails, the run exits 3. The backup stays in
   `vault-check/out/backup/` and the next run is refused until it is dealt with.
+  When that of the app does, `vault-check/out/app-state.json` stays, and the next
+  run tries again. One that cannot be read stops every run with exit 3, naming it.
   This is the one state that needs the owner, and the message says so.
 
 ## The theme matrix

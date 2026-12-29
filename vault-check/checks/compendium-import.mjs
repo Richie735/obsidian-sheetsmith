@@ -34,15 +34,13 @@ import {
 	opened,
 	pageSays,
 	pageText,
-	PLUGIN,
-	reloadPlugin,
-	staged,
 	stateLine,
 	toSheet,
 } from '../compendium-editor-drive.mjs';
+import { staged } from '../compendium-editor-state.mjs';
 import { ADD, boxOf, listed, openPicker, PICKER, row, shut } from '../compendium-drive.mjs';
 import { EDITION, FIRST, fixtureFiles, LAYOUT, MADE, NEXT, NOTE, TREE } from '../compendium-import-fixture.mjs';
-import { clickAt, noteBytes, OPEN_BOUND_MS, press, settle, until, wait, waitForWrite, writtenOnce } from '../drive.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, PLUGIN, press, reloadPlugin, settle, until, wait, waitForWrite, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
 
 /** The note every check opens, as a vault path. */

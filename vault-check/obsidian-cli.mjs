@@ -102,7 +102,9 @@ export function runCli(args, { vault = null, timeout = CALL_TIMEOUT_MS } = {}) {
 	const isCdp = argv.includes('dev:cdp');
 	const name = argv[vault === null ? 0 : 1] ?? '';
 	return new Promise((resolve, reject) => {
-		const child = spawn('obsidian', argv, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+		// In a group of its own, which Ctrl-C does not reach: the app goes on with a call
+		// whose CLI was stopped, so the runner has to hear when that is over.
+		const child = spawn('obsidian', argv, { stdio: ['ignore', 'pipe', 'pipe'], shell: false, detached: true });
 		let stdout = '';
 		let settled = false;
 		let quiet = null;

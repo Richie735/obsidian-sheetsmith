@@ -28,6 +28,7 @@ import {
 	noteHash,
 	openSheet,
 	press,
+	reloadPlugin,
 	ROOT,
 	selectAll,
 	settle,
@@ -67,7 +68,6 @@ const BY_WEIGHT = [
 
 const PANEL = "document.querySelector('.sheetsmith-panel')";
 const OPEN_BOUND_MS = 10000;
-const RELOAD_BOUND_MS = 45000;
 
 /** An expression yielding a component's element on the opened sheet, by its label. */
 const component = (label) =>
@@ -121,13 +121,6 @@ const stored = (ctx, key) => ctx.evaluate(`(() => { const v = app.loadLocalStora
 /** Write one entry, `null` deleting it. */
 const plant = (ctx, key, value) =>
 	ctx.evaluate(`(() => { app.saveLocalStorage(${JSON.stringify(key)}, ${value === null ? 'null' : value}); return true; })()`);
-
-/** Reload the plugin and wait until it has loaded again, so the store reads `localStorage` afresh. */
-async function reloadPlugin(ctx) {
-	await ctx.command('plugin:reload', { id: 'sheetsmith' });
-	await until(() => ctx.evaluate('app.plugins.plugins.sheetsmith?._loaded === true'), RELOAD_BOUND_MS, 'The plugin did not load again after a reload.');
-	await wait(1000);
-}
 
 /**
  * Run `body` from no sort on either fixture layout, and put both entries back
