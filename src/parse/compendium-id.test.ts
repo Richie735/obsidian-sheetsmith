@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isCompendiumId } from './compendium';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from '../test/compendium-example';
-import { freeId, idFromName, sameByName, takenIds, unreadInTheWay } from './compendium-id';
+import { beforeFreed, freeId, idFromName, sameByName, takenIds, unreadInTheWay } from './compendium-id';
 
 describe('an id from a name', () => {
 	it.each([
@@ -37,6 +37,15 @@ describe('two names that are one', () => {
 });
 
 describe('an id nothing has', () => {
+	it('is told from the one that was taken', () => {
+		const taken = ['tide-step'];
+		while (taken.length < 120) taken.push(freeId('tide-step', taken));
+		expect(taken.at(-1)).toBe('tide-step-120');
+		for (const id of taken) expect(beforeFreed(id), id).toBe('tide-step');
+		expect(beforeFreed(freeId('ward-2', ['ward-2']))).toBe('ward-2');
+		for (const id of ['ward-1', 'ward-0', 'ward-02', 'ward2']) expect(beforeFreed(id)).toBe(id);
+	});
+
 	it('counts up from 2, whatever the case', () => {
 		expect(freeId('tide-step', [])).toBe('tide-step');
 		expect(freeId('tide-step', ['Tide-Step'])).toBe('tide-step-2');

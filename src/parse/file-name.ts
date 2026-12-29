@@ -1,9 +1,13 @@
 /*
  * A name a user typed, as part of a file's or a folder's name on any platform.
  *
- * Two consumers: a snapshot's label (`snapshot-name.ts`) and a new game's folder
- * (`compendium-kind-writer.ts`). Shared because which characters Obsidian and the
- * platforms refuse is one fact.
+ * Three consumers: a snapshot's label (`snapshot-name.ts`), a new game's folder
+ * (`compendium-kind-writer.ts`), and which folder of a game is the original
+ * (`compendium-folder.ts`). Shared because which characters Obsidian and the platforms
+ * refuse is one fact.
+ *
+ * **The last one matches folders that exist already.** One made under an older rule here
+ * would no longer be known by its game's name, so a copy of it could open instead.
  *
  * Pure, and imports nothing from `obsidian` (Constraint 5).
  */

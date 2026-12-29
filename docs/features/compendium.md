@@ -484,7 +484,7 @@ the fix:
 | Prose opens a code block and never closes it | Nothing. A pick closes it, and it is reported |
 | A value does not match its field's type | That value |
 | A modifier cannot be read, or has no `applies` | That modifier |
-| Two systems with one id | The second, by path |
+| Two systems with one id | All but one. The folder named for the game is used, or the first by path where the names tell nothing (`docs/features/compendium-file-type.md`, **Q7**) |
 
 ### The layout
 

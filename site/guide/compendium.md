@@ -165,6 +165,8 @@ For the same reason, a second part of a book cannot have a name that ends in a s
 
 Keep the original's name too while the copy is there. Under another name, its copy is told only by the entries the two still share. In a small book, or after you delete many entries, that may not be enough, and an entry you deleted can come back from the copy.
 
+For a game's folder, Sheetsmith takes the one named for the game as the original, such as `Emberfall`. It gives a new game's folder that name, and the copy can have any other, such as `Backup`. If you made the original's folder yourself, or renamed the folder or the game, the copy may be used instead. Then move the copy out of the compendium folder. **Problems** says which folder is used and which is left out. When you go back to a copy, give its folder the original's name.
+
 ## Leave without saving
 
 What you typed is kept when you open something else, close the tab or close Obsidian. It is listed under **Unsaved**, below the kinds, whichever kind you are looking at. Select it to go on, then **Save**, or select **Discard** to drop it. A new game that is not saved is in the menu of games.

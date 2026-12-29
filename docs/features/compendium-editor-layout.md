@@ -275,8 +275,8 @@ all of them on every other way in but an entry's, which clears them for its row.
 **The game used last** is kept on the device, by its id. It is the one something was last done in: a kind, an entry or
 a page opened, a file selected, a game chosen, made or imported into. A tab that only comes back after a restart
 counts for nothing until then. A tab with a game of its own opens that one, and so does a way in that names one. Where
-the kept one is gone, or none was kept, the first is opened. A game that is not saved is never kept. Which of two
-folders with one id opens is as open as for the tab's own state (`docs/SPEC.md` §13).
+the kept one is gone, or none was kept, the first is opened. A game that is not saved is never kept. Of two folders
+with one id, the original opens, as for the tab's own state (`docs/features/compendium-file-type.md`, **Q7**).
 
 **Back to Aramil** stays above everything while the tab was opened from a sheet. Selecting a file in the
 explorer still leaves focus there.
@@ -767,7 +767,7 @@ Landing 2:
 
 ## Deliberately not doing
 
-- **Which of two folders of one game opens** (`docs/SPEC.md` §13). Separate, and still open.
+- **Which of two folders of one game opens** (`docs/SPEC.md` §13). Separate, and settled since.
 - **A sort by several fields, or one kept after a restart.** The sheet's sort has both. Finding an entry to edit
   needs neither.
 - **Choosing or resizing columns.** The kind's fields decide them.

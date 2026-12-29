@@ -212,8 +212,28 @@ book's own file, and **Undo** refuses to write there.
 | The original is renamed while its numbered copy is there | The original is read first and written, and the copy is left out by what it holds. An original with too little left in common is only first, see below |
 | The original is deleted or moved out | The copy is the book from then on, and is written. This is how a backup is restored. Of two numbered copies, the first by path is the book |
 | The original cannot be read | Its copy is left out too, in either case above, if the original's text names its book. Its entries are the ids that follow an `id` key in that text, those of its kinds and their fields aside. Otherwise edits would go to the copy and vanish once the original was fixed |
-| A copied game's folder, `Emberfall 1` | `Emberfall` opens. The copy is left out for its id, as today, with a line that names both folders, which the editor lists among `Emberfall`'s own problems. The layout editor's **Compendium** section does not show it, since a backup is no fault in a layout. A folder that is not named as a copy it still names. It is also left out while `Emberfall`'s own file cannot be read, if that text has its id |
+| A copied game's folder, `Emberfall 1` or `Backup` | `Emberfall` opens. The copy is left out for its id, as today, with a line that names both folders, which the editor lists among `Emberfall`'s own problems. The layout editor's **Compendium** section does not show a numbered one, since a backup is no fault in a layout. A folder that is not named as a copy it still names. The copy is also left out while `Emberfall`'s own file cannot be read, if that text gives its id |
 | `system 1.sheetbook` | Never used. It gets a line of its own, not "It names no book", and is not in `unread`, where its text could block or renumber ids |
+
+**A game's folder is told by its name.** The plugin names a game's folder for the game, and makes its id from the same
+name. The id never changes after that, while the game's name can. So of the folders that share an id, the one named for it
+is the original and opens, whatever the others are called: `Emberfall` before `Backup` and `Copy of Emberfall`. In order:
+
+1. The folder is named for both the id and the game's name.
+2. It is named for the id. An id that had a number added because it was taken, `emberfall-2`, counts for `Emberfall` too.
+3. It is named for the game's name, or for the id with a sign in front. `_Emberfall` may be a backup of `Emberfall`, and
+   `🔥 Emberfall` may be the folder that the id was made from.
+4. It is named for neither.
+
+The game's name counts only where every folder of the game says the same one, since a copy can be given another name in its
+file as well. **Where that name makes the id, it settles what the folder was called**, so nothing else that makes the id
+counts: with the name "Emberfall", neither the sign of `⭐ Emberfall` nor, for the id `emberfall-2`, the number of
+`Emberfall 2` does. Letter case does not count. **Folders of one place stay by path**, as before, since nothing says which came
+first. The others are left out for their id, each with its line. The rule is `src/parse/compendium-folder.ts`.
+
+**A folder is held back while the original's own file cannot be read.** That is where the broken one comes before it in this
+order and its text gives the same id as the game's, or where this one has its name with a number added and that text has
+the id anywhere. Another game that only has the id as its name holds nothing back.
 
 **What is not recognized.** Both files are then read, and the first is used and written. An entry deleted from the first
 comes back from the second, and is saved there from then on.
@@ -231,9 +251,27 @@ comes back from the second, and is saved there from then on.
 - Two numbered copies whose original is gone. Neither is left out.
 - A file deleted by another program in the middle of a save, among three or more related files. The edit can be left in a
   copy.
-- **A fault, to be fixed before 0.15.0 is released, and not a limit** (SPEC §13): a copied game's folder that was given
-  another name. One of the two is left out for its id, but the first by path is the one that opens, so a copy called
-  "Backup" or "Copy of Emberfall" opens instead of "Emberfall" and takes its edits.
+
+**Which folder of a game is the original cannot always be told.** One of them opens, the others are left out, and the
+problems list names them. The first by path opens, which may be the copy:
+
+- Where none is named for the id or for the game's name: `Backup` before `Zephyr`, `Backup` before a hand-made `DnD` whose
+  name is "Dungeons and Dragons" and whose id is `5e`, and `Backup` before an original whose folder was renamed,
+  `Old Emberfall`.
+- **Numbered or not.** A number that is not the id's own says nothing, since `Emberfall 1` can be a copy, or a backup that
+  was gone back to and is the game now. So `Emberfall 1` opens before `Safe`, and also before `Old Emberfall`,
+  the original renamed while its copy was there.
+- Where two are named equally well: `The Old Sea` before `The-Old-Sea`, and `Emberfall` before `Emberfall 2` for the id
+  `emberfall-2`, once the game has another name.
+- Where the folders say different names for the game, and none is named for the id.
+- Where a broken original is named for neither, or its text does not give its id. The copy then opens, unless it has the
+  original's name with a number.
+
+A folder can also come first by its name and still be the copy, beside an original that is named for less:
+
+- The game was given another name, or its folders say different ones. The id is then all there is to go by, and a copy can
+  make it by chance: `Emberfall 2` for `emberfall-2`, or `⭐ Emberfall` for `emberfall`.
+- The original's folder was renamed or made by hand, and the copy was given the game's name or the original's old one.
 
 **One case is told the wrong way round.** A backup that was gone back to and still has its number, `my-table 1`, is the
 book. A copy of it that is then given a name of another kind, `old`, is taken for the original, and `my-table 1` is left out
@@ -356,9 +394,10 @@ does not, and will. All of them move to the one rule.
 - [x] **A copy under another name** that sorts first, of a book of 40 entries and of one: edits, new entries and kinds go to
       the original. **A real split book** that shares no id, under each kind of name: the numbered part is left out with its
       line, and the others are read and written.
-- [x] **A copied game folder**, in `compendiums.test.ts`, for both endings: the original opens, every write lands in it, the
-      copy is byte-identical, and one line names both folders. The editor lists it under its game and no other, and
-      the layout editor does not. `system 1` is one line and blocks no id.
+- [x] **A copied game folder**, in `compendiums.test.ts`, for both endings, called `Emberfall 1`, `Backup` and `Copy of
+      Emberfall`: the original opens, every write lands in it, the copy is byte-identical, and one line names both folders.
+      The editor lists it under its game and no other, and the layout editor does not list the numbered one. `system 1` is
+      one line and blocks no id. No other game or problem moves. Which folder is the original, in `parse/compendium-folder.test.ts`.
 - [x] The four tests that expect the old order (`compendium-kind-writer`, `compendium-writer`, `compendium-game-form`,
       `compendium-kind-form`) change only where the order is what changed.
 - [x] `compendiums.test.ts`: a game with both endings reads whole. A left-out book and a left-out game file are each
@@ -466,6 +505,6 @@ vault.
 - **Sending a selected file to an editor in another tab** (**Q2**).
 - **Marking the open file in the explorer.** Obsidian does that only for a `FileView`, and the editor is not one.
 - **Recognizing every copy of a book's file that was moved or given another name** (**Q7**, **What is not recognized**).
-  What the two files share is reported, not guessed at. A copied game's folder is not part of this: that one is to be fixed.
+  What the two files share is reported, not guessed at.
 - **Making a backup for the user**, or a command to restore one.
 - **Editing a compendium file as text in Obsidian**, a load notice, and any sync claim for the new ending.
