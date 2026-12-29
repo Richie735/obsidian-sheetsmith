@@ -22,6 +22,9 @@ export const TYPE_SAID: Readonly<Record<KindFieldType, string>> = {
 	prose: 'text',
 };
 
+/** The same where a long text is to be told from a short one. */
+export const typeSaid = (type: KindFieldType): string => (type === 'prose' ? 'long text' : TYPE_SAID[type]);
+
 /** A name with the article a sentence needs before it. */
 const one = (name: string): string => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 

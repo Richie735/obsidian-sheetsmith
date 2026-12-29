@@ -39,8 +39,10 @@ import { LayoutEditorView } from '../src/view/layout-editor-view';
  *
  * The layout editor: `layout` and `layout-problems` (the **Compendium** section
  * as it should be, and with each report), `list`, `list-problems`, `list-kind`
- * and `list-no-system` (a Record set's fields), and `switch` (the question a
- * rename asks).
+ * and `list-no-system` (a Record set's fields), `list-fill` (a kind just chosen,
+ * with a field nothing matches and one whose type does not fit), `list-added` (one
+ * the kind could fill, added since), and `switch` (the question a rename asks).
+ * `list` is a finished one, with nothing under its menu.
  */
 export const COMPENDIUM_STATES = [
 	'picker',
@@ -61,6 +63,8 @@ export const COMPENDIUM_STATES = [
 	'list-problems',
 	'list-kind',
 	'list-no-system',
+	'list-fill',
+	'list-added',
 	'switch',
 ] as const;
 export type CompendiumState = (typeof COMPENDIUM_STATES)[number];
@@ -268,6 +272,15 @@ async function stageEditor(into: HTMLElement, state: CompendiumState): Promise<v
 		}
 		if (state === 'list-kind') list.compendiumKind = 'charm';
 		if (state === 'list-no-system') delete whole.compendium;
+		if (state === 'list-fill') {
+			delete list.compendiumKind;
+			for (const one of list.fields) delete one.from;
+			field(list, 'Range').type = 'number';
+			list.fields.push({ key: 'Prepared', type: 'toggle' });
+			// Without the paths, which are left over only while the text does not name them.
+			list.compendiumBody = '{text}\n\n**Stronger casts.** {stronger}';
+		}
+		if (state === 'list-added') list.fields.push({ key: 'Paths', type: 'text' });
 	});
 	const app = new App();
 	const path = `${LAYOUT_FOLDER}/Emberfall.sheetsmith`;
@@ -287,10 +300,16 @@ async function stageEditor(into: HTMLElement, state: CompendiumState): Promise<v
 	if (state === 'layout' || state === 'layout-problems') return;
 	control('edit-spells')?.click();
 	await settled();
+	if (state === 'list-fill') {
+		const menu = control<HTMLSelectElement>('cfg-spells-compendiumKind');
+		if (menu) menu.value = 'spell';
+		menu?.dispatchEvent(new Event('change'));
+		await settled();
+	}
 	if (state.startsWith('list')) {
 		// The list scrolls in its own box, so it is moved to what the state is about,
 		// once the page has drawn the pane it is in: a detached box has no scroll.
-		const key = control(state === 'list' ? 'spells-col-3-key' : 'spells-col-1-key');
+		const key = control(state === 'list' ? 'spells-col-3-key' : state === 'list-added' ? 'spells-col-5-key' : 'spells-col-1-key');
 		window.requestAnimationFrame(() =>
 			window.requestAnimationFrame(() => {
 				const row = key?.closest<HTMLElement>('.sheetsmith-list-entry');

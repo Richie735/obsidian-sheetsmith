@@ -6,7 +6,7 @@ import {
 	EMBERFALL_SYSTEM,
 } from '../test/compendium-example';
 import { COMPENDIUM_FOLDER, countReads, EMBERFALL_PATH, settled, writeCompendium } from '../test/emberfall-vault';
-import { choose, control, fixture, Harness, has, open, settle } from '../test/layout-editor-pane';
+import { choose, control, fixture, Harness, has, open, settle, undo } from '../test/layout-editor-pane';
 import { Layout, parseLayout } from '../parse/layout';
 
 /*
@@ -304,6 +304,216 @@ describe('a list that picks', () => {
 		area().dispatchEvent(new Event('change'));
 		await settle(harness.pane);
 		expect(await body()).toBeUndefined();
+	});
+});
+
+/*
+ * What choosing a kind fills (`docs/features/compendium-editor-layout.md`, **The
+ * layout: choosing a kind fills the fields**). Which field takes which is
+ * `compendium-match.test.ts`'s.
+ */
+describe('choosing a kind', () => {
+	const KIND = 'cfg-spells-compendiumKind';
+
+	/** Spells with these fields, and no kind or what is given. */
+	const listing = (fields: Loose[], compendiumKind?: string): Layout =>
+		emberfall((_layout, spells) => {
+			delete spells.compendiumBody;
+			if (compendiumKind === undefined) delete spells.compendiumKind;
+			else spells.compendiumKind = compendiumKind;
+			spells.fields = fields;
+		});
+	const stored = async (): Promise<Loose & { fields: Loose[] }> =>
+		(await harness.stored()).components.find(({ id }) => id === 'spells') as unknown as Loose & { fields: Loose[] };
+	const pick = async (kind: string): Promise<void> => {
+		choose(control(harness, KIND), kind);
+		await settle(harness.pane);
+		await settled();
+	};
+	/** The report under the menu, a line each. */
+	const unmatched = (): string[] => {
+		const report = control(harness, KIND).closest('.setting-item')?.nextElementSibling;
+		expect(report?.getAttribute('role')).toBe('status');
+		return Array.from(report?.children ?? []).map((line) => line.textContent ?? '');
+	};
+
+	it('fills the fields that match in the write that stores it, and one undo takes all of it back', async () => {
+		await opened(listing([{ key: 'Level', type: 'level' }, { key: 'Range', type: 'text' }]), EMBERFALL_FILES, 'spells');
+		const before = await harness.raw();
+		await pick('spell');
+		expect(await stored()).toMatchObject({
+			compendiumKind: 'spell',
+			fields: [{ key: 'Level', type: 'level', from: 'level' }, { key: 'Range', type: 'text', from: 'range' }],
+		});
+		expect(control<HTMLSelectElement>(harness, 'spells-col-Range-from').value).toBe('range');
+		await undo(harness);
+		expect(await harness.raw()).toBe(before);
+	});
+
+	it('never changes what is set: on a kind, on another, and on None', async () => {
+		await opened(listing([{ key: 'Level', type: 'number', from: 'gone' }, { key: 'Rank', type: 'number' }]), EMBERFALL_FILES, 'spells');
+		await pick('spell');
+		expect((await stored()).fields).toEqual([{ key: 'Level', type: 'number', from: 'gone' }, { key: 'Rank', type: 'number' }]);
+		expect(text()).toContain('Spell has no field called "gone", so Level stays blank.');
+		await pick('knack');
+		const filled = [{ key: 'Level', type: 'number', from: 'gone' }, { key: 'Rank', type: 'number', from: 'rank' }];
+		expect((await stored()).fields).toEqual(filled);
+		await pick('spell');
+		expect((await stored()).fields).toEqual(filled);
+		await pick('');
+		expect(await stored()).not.toHaveProperty('compendiumKind');
+		expect((await stored()).fields).toEqual(filled);
+	});
+
+	it('says what was not matched, until it is filled by hand', async () => {
+		await opened(
+			listing([
+				{ key: 'Level', type: 'level' },
+				{ key: 'Casting time', type: 'text' },
+				{ key: 'Range', type: 'number' },
+				{ key: 'Prepared', type: 'toggle' },
+				{ key: 'Notes', type: 'text' },
+			]),
+			EMBERFALL_FILES,
+			'spells',
+		);
+		expect(unmatched()).toEqual([]);
+		await pick('spell');
+		const range = 'Range is not filled, since Spell holds text there and this field is a number.';
+		expect(unmatched()).toEqual(['Not filled: Prepared and Notes. Spell also has Paths, which no field here takes.', range]);
+		expect(harness.container.querySelectorAll('.sheetsmith-field-problem')).toHaveLength(0);
+
+		choose(control(harness, 'spells-col-Notes-from'), 'paths');
+		await settle(harness.pane);
+		await settled();
+		expect(unmatched()).toEqual(['Not filled: Prepared.', range]);
+		choose(control(harness, 'spells-col-Range-from'), 'range');
+		await settle(harness.pane);
+		await settled();
+		expect(unmatched()).toEqual(['Not filled: Prepared.']);
+		await pick('');
+		expect(unmatched()).toEqual([]);
+	});
+
+	it('calls a field by its new name as soon as it has one', async () => {
+		await opened(listing([{ key: 'Prepared', type: 'toggle' }], 'knack'), EMBERFALL_FILES, 'spells');
+		expect(unmatched()).toEqual(['Not filled: Prepared. Knack also has Rank, which no field here takes.']);
+		const name = control<HTMLInputElement>(harness, 'spells-col-Prepared-name');
+		name.value = 'Ready';
+		name.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(unmatched()).toEqual(['Not filled: Ready. Knack also has Rank, which no field here takes.']);
+	});
+
+	/** The sentences the menu is described by, or null where it is by none. */
+	const described = (): string | null => {
+		const id = control(harness, KIND).getAttribute('aria-describedby');
+		if (id === null) return null;
+		const report = harness.container.querySelector(`#${id}`);
+		if (report === null) throw new Error(`the menu names "${id}", which is not there`);
+		return report.textContent;
+	};
+
+	it('is heard with the menu, which has the focus again, while there is something to say', async () => {
+		await opened(listing([{ key: 'Rank', type: 'number' }, { key: 'Prepared', type: 'toggle' }]), EMBERFALL_FILES, 'spells');
+		expect(described()).toBeNull();
+		control(harness, KIND).focus();
+		await pick('knack');
+		expect(document.activeElement).toBe(control(harness, KIND));
+		expect(described()).toBe('Not filled: Prepared.');
+
+		// The kind goes from the file under the open form: an error, and nothing to compare.
+		const file = harness.app.vault.getFileByPath(`${EMBERFALL_PATH}/system.json`);
+		if (file === null) throw new Error('no system');
+		const whole = await harness.app.vault.read(file);
+		const write = async (value: string): Promise<void> => {
+			await harness.app.vault.modify(file, value);
+			harness.plugin.compendiums.changed(`${EMBERFALL_PATH}/system.json`);
+			await settled();
+		};
+		const spellOnly = { ...EMBERFALL_SYSTEM, kinds: EMBERFALL_SYSTEM.kinds.filter(({ id }) => id !== 'knack') };
+		await write(JSON.stringify(spellOnly));
+		expect(text()).toContain('Emberfall has no kind called "knack". Choose one it has.');
+		expect(described()).toBeNull();
+		await write(whole);
+		expect(text()).not.toContain('has no kind called');
+		expect(described()).toBe('Not filled: Prepared.');
+	});
+
+	it('is described by nothing once all of it is matched', async () => {
+		await opened(listing([{ key: 'Rank', type: 'number' }]), EMBERFALL_FILES, 'spells');
+		await pick('knack');
+		expect(unmatched()).toEqual([]);
+		expect(described()).toBeNull();
+	});
+
+	it('is nothing at all over the example, which is a finished list', async () => {
+		await opened(emberfall(), EMBERFALL_FILES, 'spells');
+		expect(options(KIND)).toContain('Spell');
+		expect(unmatched()).toEqual([]);
+		expect(described()).toBeNull();
+	});
+
+	it('follows the text of a picked record, however it is read back', async () => {
+		await opened(emberfall(), EMBERFALL_FILES, 'spells');
+		const area = control<HTMLTextAreaElement>(harness, 'cfg-spells-compendiumBody');
+		const paths = 'Spell also has Paths, which no field here takes.';
+		area.value = '{text}';
+		area.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(unmatched()).toEqual([paths]);
+		expect(described()).toBe(paths);
+		area.value = '{text} {paths}';
+		area.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(unmatched()).toEqual([]);
+		expect(described()).toBeNull();
+		// Read back by the pane, with no event from the field and no rebuild.
+		area.value = '';
+		harness.pane.flush();
+		expect(control(harness, 'cfg-spells-compendiumBody')).toBe(area);
+		expect(unmatched()).toEqual([paths]);
+		expect(described()).toBe(paths);
+	});
+
+	it('says where to fill a field added later, until it is filled there', async () => {
+		await opened(emberfall((_layout, spells) => spells.fields.push({ key: 'Paths', type: 'text' })), EMBERFALL_FILES, 'spells');
+		expect(unmatched()).toEqual(['Paths can be filled from Spell, under "Filled from".']);
+		choose(control(harness, 'spells-col-Paths-from'), 'paths');
+		await settle(harness.pane);
+		await settled();
+		expect(unmatched()).toEqual([]);
+	});
+
+	it('is left alone by an edit that changes none of it', async () => {
+		await opened(listing([{ key: 'Prepared', type: 'toggle' }, { key: 'Uses', type: 'number' }], 'knack'), EMBERFALL_FILES, 'spells');
+		const report = control(harness, KIND).closest('.setting-item')?.nextElementSibling;
+		if (report == null) throw new Error('no report');
+		const lines = Array.from(report.children);
+		expect(lines).not.toHaveLength(0);
+		for (const [token, value] of [['cfg-spells-recordName', 'Charm'], ['cfg-spells-compendiumBody', '{text}'], ['spells-col-Uses-min', '1']] as const) {
+			const field = control<HTMLInputElement>(harness, token);
+			field.value = value;
+			field.dispatchEvent(new Event('change', { bubbles: true }));
+			// The same elements, so a live region has nothing to say.
+			expect(report.isConnected, token).toBe(true);
+			expect(Array.from(report.children), token).toEqual(lines);
+			expect(report.firstElementChild, token).toBe(lines[0]);
+		}
+		await settle(harness.pane);
+		expect(await stored()).toMatchObject({ recordName: 'Charm', compendiumBody: '{text}' });
+	});
+
+	it('is what fills: opening a layout with fields that would match writes nothing', async () => {
+		const layout = listing([{ key: 'Level', type: 'level' }, { key: 'Range', type: 'text' }], 'spell');
+		await opened(layout, EMBERFALL_FILES, 'spells');
+		const before = await harness.raw();
+		expect(unmatched()).toEqual([
+			'Level and Range can be filled from Spell, under "Filled from".',
+			'Spell also has Casting time and Paths, which no field here takes.',
+		]);
+		await harness.redraw();
+		await settle(harness.pane);
+		await settled();
+		expect(await harness.raw()).toBe(before);
+		await unchanged(layout);
 	});
 });
 
