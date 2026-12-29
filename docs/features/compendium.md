@@ -1078,7 +1078,7 @@ drawn all the same, so it can be cleared.
 
 | Key | Kind | Label | Description |
 | --- | --- | --- | --- |
-| `compendiumKind` | `compendium-kind` (new) | Pick from compendium | What this list's "From compendium" button offers, such as spells. Leave this blank for a list that is only typed by hand. |
+| `compendiumKind` | `compendium-kind` (new) | Pick from compendium | What this list's "From compendium" button offers, such as spells. Leave this blank for a list that is only typed by hand. Choosing one also fills each empty "Filled from" whose name and type match. |
 | `compendiumBody` | `template` (new) | Text of a picked record | Markdown written under a picked record's fields. A name in braces, such as {text}, is replaced by the entry's value, and a line whose value is missing is left out. Changing this changes no record already picked. |
 
 On each field, through `columnOptions.compendium` (new). The *field* declares it, so

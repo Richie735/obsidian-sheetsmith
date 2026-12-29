@@ -12,6 +12,10 @@
  * holding five spells: one typed by hand, and four tied to entries, one of
  * which no longer exists and one of which sits above its record's last field.
  *
+ * The layout editor's half, what choosing a kind fills, is
+ * `docs/features/compendium-editor-layout.md`'s, on that layout with **Loose
+ * spells** naming no kind yet.
+ *
  * Each check starts from the fixture as built, whatever has been tried on the
  * vault's copy since, and stages what it needs by picking, as a reader would.
  * The runner puts the vault's own copy back after each.
@@ -21,8 +25,9 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ADD, boxOf, component, lastRecord, listed, onPhone, openPicker, PICKER, pickButton, recordAt, row, SEARCH, shut, sourceOf, tabUntil } from '../compendium-drive.mjs';
+import { choose as chooseIn } from '../compendium-editor-drive.mjs';
 import * as fixture from '../compendium-fixture.mjs';
-import { fixtureFiles, inVault, LAYOUT, NOTE, TWO_PICKS } from '../compendium-fixture.mjs';
+import { fixtureFiles, inVault, LAYOUT, NOTE, record, TWO_PICKS } from '../compendium-fixture.mjs';
 import {
 	choose,
 	clickAt,
@@ -203,6 +208,19 @@ async function tickedWarns(ctx, by, names, shot) {
 	}
 }
 
+/** The fixture's layout with **Loose spells** naming no kind, and two fields a spell has and one it has not. */
+function withoutKind() {
+	const layout = JSON.parse(BUILT[LAYOUT]);
+	const list = layout.components.find(({ label }) => label === LOOSE);
+	delete list.compendiumKind;
+	list.fields = [
+		{ key: 'Level', type: 'level', levels: ['Spark', 'First', 'Second'] },
+		{ key: 'casting_time', type: 'text' },
+		{ key: 'Prepared', type: 'toggle' },
+	];
+	return `${JSON.stringify(layout, null, '\t')}\n`;
+}
+
 const steps = [
 	{
 		name: 'two entries picked by searching land as exactly two records',
@@ -263,6 +281,47 @@ const steps = [
 			} finally {
 				await closeEditor(ctx);
 			}
+		},
+	},
+	{
+		name: 'choosing a kind fills the fields that match, and a pick writes both',
+		async run(ctx) {
+			await installFixture(ctx, LAYOUT, withoutKind());
+			const before = noteBytes(ctx, LAYOUT);
+			await openEditor(ctx, LAYOUT);
+			try {
+				await choose(ctx, LOOSE);
+				const menu = `${EDITOR_ROOT}.querySelector('[data-sheetsmith-focus="cfg-loose_spells-compendiumKind"]')`;
+				await until(() => ctx.evaluate(`[...(${menu}?.options ?? [])].some((el) => el.textContent === 'Spell')`), OPEN_BOUND_MS, 'The menu did not offer Spell.');
+				ctx.expect((await settle(ctx, LAYOUT)).equals(before), true, 'opening the layout wrote nothing');
+				await chooseIn(ctx, menu, 'Spell');
+				const list = JSON.parse((await writtenOnce(ctx, LAYOUT, before)).toString('utf8')).components.find(({ label }) => label === LOOSE);
+				ctx.expect(list.compendiumKind, 'spell', 'the list names the kind');
+				ctx.expect(list.fields.map(({ from }) => from ?? null), ['level', 'casting', null], 'the same write filled the two that match');
+				const report = `${menu}?.closest('.setting-item')?.nextElementSibling`;
+				ctx.expect(
+					await until(() => ctx.evaluate(`${report}?.textContent || null`), OPEN_BOUND_MS, 'Nothing said what was not matched.'),
+					'Not filled: Prepared. Spell also has Range and Paths, which no field here takes.',
+					'the line under the menu says what was not matched',
+				);
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot: ${await ctx.shotOf(`${report}`, shotName('kind-filled', combo), { scroll: true })}`);
+				});
+			} finally {
+				await closeEditor(ctx);
+			}
+			const held = noteBytes(ctx, note);
+			const after = await pick(ctx, LOOSE, 'Lantern ward');
+			ctx.expect(after.subarray(0, held.length).equals(held), true, 'the bytes before the new record are unchanged');
+			ctx.expect(
+				after.subarray(held.length).toString('utf8'),
+				`\n## ${LOOSE}\n\n${record(
+					'Lantern ward',
+					['Level: 1', 'casting_time: 1 reaction', 'Compendium entry: core-revised/lantern-ward'],
+					'Warm light flares as a blow lands.',
+				)}`,
+				'the note gained the record, with both values',
+			);
 		},
 	},
 	{

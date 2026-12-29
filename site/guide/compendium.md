@@ -179,8 +179,8 @@ A new kind's page has a button for this, **Use it in a layout**. It opens the la
 
 In the layout editor, open the layout's own settings, the top row of the tree, and choose the game under **Compendium**. Then select a Record set and fill in three things:
 
-1. **Pick from compendium**: the kind this list offers, such as Spell. The list gains a **From compendium** button.
-2. **Filled from**, on each field: which of the entry's fields fills it. A line under it shows a real entry where its value reads differently, such as `Ember lash: 0 becomes Spark.` Check that line on a **Level** field, since a list of names that starts one too high or too low puts every spell on the wrong level.
+1. **Pick from compendium**: the kind this list offers, such as Spell. The list gains a **From compendium** button. Choosing a kind also fills each empty **Filled from** where the kind has a field of the same name that fits, and never changes one that is set. A line under the menu lists what was not matched, such as `Not filled: Prepared. Spell also has Paths, which no field here takes.` There is no line once nothing is left over. An entry's value that **Text of a picked record** names is not left over.
+2. **Filled from**, on each field: which of the entry's fields fills it. Set the ones that were not matched, or leave them blank. A field you add later is not filled by itself, and the line under the menu says when it can be. A line under this menu shows a real entry where its value reads differently, such as `Ember lash: 0 becomes Spark.` Check that line on a **Level** field, since a list of names that starts one too high or too low puts every spell on the wrong level.
 3. **Text of a picked record**: the markdown under the fields. A name in braces is replaced by the entry's value, so `{text}` is the entry's text. A line whose value is missing is left out.
 
 ## Pick

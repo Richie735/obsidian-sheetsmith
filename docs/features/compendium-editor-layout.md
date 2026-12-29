@@ -1,7 +1,7 @@
 # Compendium editor layout
 
-Status: landing 1 (the editor) shipped on `release/0.15.0`, 2026-12-29; landing 2 (filling a layout's fields) not
-built yet
+Status: shipped on `release/0.15.0`, 2026-12-29, in two landings: the editor, then filling a layout's fields. The
+owner's own checks are open (**Checked by the owner**)
 Brief: rework the compendium editor's layout and wording before 0.15.0 ships and anyone learns the
 current names. The owner tried it and could not tell which entries exist, or find where to add a kind
 such as Species or Feats. This revises an approved spec, `docs/features/compendium-entry-editor.md`,
@@ -424,14 +424,27 @@ filled where a field of the kind has the same name and a type that fits.
   sentence, `Spell has no field called "x", so …`. Choosing **None** keeps every **Filled from** too.
 - **It is one change.** The kind and what it filled are written together, so one **Undo layout edit** takes both
   back.
-- **Only choosing a kind does it.** A field added later is not filled by itself. For a layout that names its
-  kind already, choose **None** and then the kind again.
+- **Only choosing a kind does it.** A field added later is not filled by itself, and the line under the menu says
+  that it can be. For a layout that names its kind already, choose **None** and then the kind again.
 
 **What was not matched is listed under the menu**, worked out from the layout as it is, so it stays until it is
 no longer true: `Not filled: Prepared. Spell also has Paths, which no field here takes.` A name that matched
 with a type that does not adds its reason: `Range is not filled, since Spell holds text there and this field is
 a number.` It is muted text and not an error, since a list may leave fields out on purpose, and is a
-`role="status"` line like the reports beside it. With all matched it is absent.
+`role="status"` line like the reports beside it. The menu is described by it, so it is heard with the menu.
+
+**A finished list shows no line at all**, which the owner decided on 2026-12-29 after seeing it built. So three
+things are not left over:
+
+- **The toggle with "Turns picked modifiers on" ticked** is not named as not filled, since the player turns it on.
+  Any other empty toggle is. Where the kind has a field of its name it is filled like any other, or its reason is
+  given where the type does not fit.
+- **A field of the kind that "Text of a picked record" names** is not in "also has". The line follows that text as it
+  is edited. A list field whose type does not fit is still explained, even where the text names `{range}`.
+- **A field that choosing the kind again would fill**, such as one added later, has a sentence of its own: `Level can
+  be filled from Spell, under "Filled from".` It is on neither side of the other line.
+
+A kind chosen by mistake keeps what it filled, and nothing is said where every field matched.
 
 ## What this replaces
 
@@ -608,16 +621,20 @@ landing 1.
 
 ### Landing 2, held by tests
 
-- [ ] A Record set with Level and Range, given a kind with Level and Range that fit, gets `from` on both in one
+- [x] A Record set with Level and Range, given a kind with Level and Range that fit, gets `from` on both in one
       write. One undo takes back the kind and both.
-- [ ] Each cell of the table of types, by name shown, by key, and with a name in other case and punctuation.
-- [ ] A `from` already set is never changed: on choosing, on choosing another kind, and on **None**.
-- [ ] What is unmatched is listed, with its reason where the type does not fit, and goes when it is filled by hand.
-- [ ] Opening a layout writes nothing.
+- [x] Each cell of the table of types, by name shown, by key, and with a name in other case and punctuation.
+- [x] A `from` already set is never changed: on choosing, on choosing another kind, and on **None**.
+- [x] What is unmatched is listed, with its reason where the type does not fit, and goes when it is filled by hand.
+- [x] The documented Emberfall list is finished, and shows no line. Its ticked toggle and what its text names are not
+      left over. Another empty toggle, and a type that does not fit, are still said.
+- [x] Editing "Text of a picked record" changes the line at once.
+- [x] A field added later is said to be one that can be filled, in one sentence, and is not named in the other line.
+- [x] Opening a layout writes nothing.
 
 ### Landing 2, held by `npm run vault:check -- compendium`
 
-- [ ] Choose a kind on a list with matching fields, pick an entry, and the note holds both values.
+- [x] Choose a kind on a list with matching fields, pick an entry, and the note holds both values.
 
 Both landings: `npm test`, `npm run lint`, `npm run build` and `npm run docs:build` pass.
 
