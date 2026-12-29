@@ -6,7 +6,7 @@
  *
  * **A count is of the saved entries nothing replaces, in the whole game.** No
  * search, filter or **Show** changes it, so it says what is there and not what the
- * list happens to show.
+ * table happens to show.
  *
  * **Only the kinds scroll**, so that **Add kind** and the lines under it stay in
  * sight under any number of them. The stylesheet does that, from how many there are.
@@ -28,7 +28,7 @@ export interface KindsHost {
 	addKind: () => void;
 	books: () => void;
 	open: (shown: Shown) => void;
-	/** The kind whose list, entry or page is shown, by its id. */
+	/** The kind whose table, entry or page is shown, by its id. */
 	kind: () => string | null;
 	shown: () => Shown;
 }
@@ -36,7 +36,7 @@ export interface KindsHost {
 /** What is drawn of a game, or of one that is not there. */
 export interface KindsSays {
 	opened: OpenSystem | null;
-	/** Why there is no game, and what is wrong with the files. The list says both on a wide tab. */
+	/** Why there is no game, and what is wrong with the files. The table says both on a wide tab. */
 	gone: string | null;
 	wrong: readonly string[];
 	/** What is not saved of the game. */

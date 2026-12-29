@@ -28,7 +28,7 @@ export interface EditorServices {
 	owner: Component;
 }
 
-/** What is beside the kinds: a page, or none, which is the list of a kind's entries. */
+/** What is beside the kinds: a page, or none, which is the table of a kind's entries. */
 export type Shown =
 	| { page: 'none' }
 	/** **Game settings**, and the heading of it to go to. */
@@ -113,6 +113,8 @@ export interface PageHost extends EditorServices {
 	startImport: (start?: ImportStart) => void;
 	/** Give up what is being imported. */
 	dropImport: () => void;
+	/** An import finished, and the page of what it came to is shown: the kinds beside it are those of the game it went into. */
+	importedInto: (game: string) => void;
 	/** Show the entries of one kind in one book of a game. */
 	showEntries: (game: string, kind: string, book: string) => void;
 	/** What stays at the top of the page while it scrolls, just drawn, or nothing. */
@@ -185,7 +187,7 @@ export function saidModifiers(modifiers: readonly unknown[]): string | null {
 	return modifiers.length === 0 ? null : modifiers.map(modifierSays).join('\n');
 }
 
-/** A title of a page or of the list, which takes focus as it opens. */
+/** A title of a page or of the table, which takes focus as it opens. */
 export function drawTitle(into: HTMLElement, text: string): HTMLElement {
 	return into.createEl('h3', { cls: 'sheetsmith-compendium-editor-title', text, attr: { tabindex: '-1' } });
 }

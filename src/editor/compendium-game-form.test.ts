@@ -232,7 +232,7 @@ describe('a new game', () => {
 		tab.type('name', 'Spell');
 		await tab.press('Save');
 		await tab.press('Back to spells');
-		await tab.press('New spell');
+		await tab.press('Write the first spell');
 		tab.type('name', 'Fog walk');
 		await tab.press('Save');
 		expect(JSON.parse(tab.app.vault.rawContent(`${FOLDER}/Cinderfall/system.sheetbook`) ?? '')).toEqual({

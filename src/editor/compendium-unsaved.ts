@@ -48,7 +48,7 @@ export function drawUnsaved(into: HTMLElement, drafts: readonly Draft[], opened:
 		const shown = shownOf(draft);
 		const said = saidOf(draft, opened);
 		const row = list.createEl('li').createEl('button', { cls: 'sheetsmith-compendium-editor-row', attr: { type: 'button' } });
-		// Its entry has a row of its own in the list.
+		// Its entry has a row of its own in the table.
 		row.dataset.key = `unsaved ${keyOf(shown)}`;
 		row.createSpan({ cls: 'sheetsmith-compendium-editor-row-name', text: said.name });
 		row.createSpan({ cls: 'sheetsmith-compendium-editor-row-detail', text: said.detail });

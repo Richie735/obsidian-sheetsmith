@@ -1059,9 +1059,10 @@ describe('the tab over it', () => {
 		const writes = countWrites(tab.app);
 		await tab.open({ entry: 'core-rules/tide-step' });
 		enter(tab.el.querySelector<HTMLInputElement>('[type="search"]')!, 'tide');
-		await tab.press('Knacks, 3 entries');
-		await tab.press('Spells, 4 entries');
-		enter(tab.el.querySelector<HTMLSelectElement>('[data-key="menu book"]')!, 'my-table');
+		const [, kind, from] = Array.from(tab.el.querySelectorAll('select'));
+		enter(kind!, 'knack');
+		enter(kind!, 'spell');
+		enter(from!, 'my-table');
 		await tab.open({ entry: LONG });
 		await tab.press('Allow editing');
 		await answer('Allow editing');

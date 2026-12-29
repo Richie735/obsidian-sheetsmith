@@ -127,7 +127,7 @@ describe('the first import', () => {
 		expect(tab.has('Undo')).toBe(false);
 
 		await tab.press('Show the entries');
-		expect(tab.el.querySelector('.sheetsmith-compendium-editor-foot')?.textContent).toBe('12 spells');
+		expect(tab.el.querySelector('.sheetsmith-compendium-editor-shows')?.textContent).toContain('12 of 12 spells match');
 	});
 
 	it('names the two files of a game made in a folder that was there', async () => {
@@ -155,6 +155,69 @@ describe('the first import', () => {
 		const system = await tab.plugin.compendiums.open('lantern-court');
 		expect(system?.problems).toEqual([]);
 		expect(system?.books.map(({ id }) => id).sort()).toEqual(['emberfall-spells', 'emberfall-spells-2']);
+	});
+
+	it('is beside the kinds and counts of the game it made, with its page still open, and moves nothing until it has', async () => {
+		const tab = await openEditorTab();
+		const kinds = (): (string | null)[] => Array.from(tab.el.querySelectorAll('[data-key^="kind "]')).map((one) => one.getAttribute('aria-label'));
+		const was = kinds();
+		await tab.choose('Import');
+		await choose(tab, SPELLS);
+		await set(tab, 'game', '');
+		await set(tab, 'gameName', 'Lantern court');
+		const { vault } = tab.app;
+		const create = vault.create.bind(vault);
+		vault.create = () => Promise.reject(new Error('EACCES'));
+		await tab.press('Import 12 entries');
+		expect(tab.page().textContent).toContain('EACCES');
+		expect(kinds()).toEqual(was);
+		vault.create = create;
+		await tab.press('Import 12 entries');
+		expect(title(tab)).toBe('Imported 12 entries');
+		expect(kinds()).toEqual(['Spells, 12 entries']);
+		expect(tab.el.querySelector<HTMLSelectElement>('[data-key="games"]')?.selectedOptions[0]?.text).toBe('Lantern court');
+		expect(document.activeElement).toBe(tab.page().querySelector('h3'));
+		expect(tab.view.getState()).toMatchObject({ game: 'lantern-court', shown: { page: 'import' } });
+	});
+
+	it('is beside the kinds and counts of another game it went into, new or updated, and moves nothing until it has', async () => {
+		const tab = await openEditorTab();
+		const { vault } = tab.app;
+		await vault.createFolder(`${COMPENDIUM_FOLDER}/Lantern court`);
+		await vault.create(`${COMPENDIUM_FOLDER}/Lantern court/system.json`, JSON.stringify({ system: { id: 'lantern-court', name: 'Lantern court' }, kinds: [] }));
+		await settled();
+		const beside = (): unknown[] => [tab.el.querySelector<HTMLSelectElement>('[data-key="games"]')?.value, Array.from(tab.el.querySelectorAll('[data-key^="kind "]')).map((one) => one.getAttribute('aria-label'))];
+		const was = beside();
+		expect(was[0]).toBe('emberfall');
+		await tab.choose('Import');
+		await choose(tab, SPELLS);
+		await set(tab, 'game', 'lantern-court');
+		const create = vault.create.bind(vault);
+		vault.create = () => Promise.reject(new Error('EACCES'));
+		await tab.press('Import 12 entries');
+		expect([tab.page().textContent?.includes('EACCES'), beside()]).toEqual([true, was]);
+		vault.create = create;
+		await tab.press('Cancel');
+		expect(beside()).toEqual(was);
+		await tab.choose('Import');
+		await choose(tab, SPELLS);
+		await set(tab, 'game', 'lantern-court');
+		expect(beside()).toEqual(was);
+		await tab.press('Import 12 entries');
+		expect([title(tab), beside()]).toEqual(['Imported 12 entries', ['lantern-court', ['Spells, 12 entries']]]);
+		expect(document.activeElement).toBe(tab.page().querySelector('h3'));
+		expect(tab.view.getState()).toMatchObject({ game: 'lantern-court', shown: { page: 'import' } });
+
+		enter(tab.el.querySelector<HTMLSelectElement>('[data-key="games"]')!, 'emberfall');
+		await settled();
+		await tab.choose('Import');
+		await choose(tab, SPELLS_NEXT, 'emberfall-spells-2.json');
+		await set(tab, 'game', 'lantern-court');
+		await tab.press('Update');
+		expect(beside()[0]).toBe('lantern-court');
+		await tab.press('Undo');
+		expect(title(tab)).toBe('Emberfall spells is as it was');
+		expect(beside()).toEqual(['lantern-court', ['Spells, 12 entries']]);
 	});
 
 	it('is not the user\'s, though a book of its id was once', async () => {

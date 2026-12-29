@@ -217,7 +217,7 @@ describe('opened by its command', () => {
 		const el = await run();
 		const game = (): HTMLSelectElement => el.querySelector<HTMLSelectElement>('.sheetsmith-compendium-editor-game select')!;
 		const search = (): HTMLInputElement => el.querySelector<HTMLInputElement>('[data-key="search"]')!;
-		const rows = (): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row'));
+		const rows = (): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>('.sheetsmith-compendium-editor-entry'));
 		expect(game().selectedOptions[0]?.textContent).toBe('Ashfall');
 		enter(game(), 'emberfall');
 		await settled();
@@ -227,13 +227,13 @@ describe('opened by its command', () => {
 		enter(search(), 'salt');
 		await settled();
 		const [box, found] = [search(), rows()];
-		expect(found.map((one) => one.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent)).toEqual(['Salt oath']);
+		expect(found.map((one) => one.textContent)).toEqual(['Salt oath']);
 		expect(every).toBeGreaterThan(1);
 
 		expect(await run()).toBe(el);
 		expect(game().selectedOptions[0]?.textContent).toBe('Emberfall');
 		expect(el.querySelector('[data-key^="kind "][aria-current]')?.getAttribute('data-key')).toBe('kind knack');
-		// The very elements: a list drawn again has others.
+		// The very elements: a table drawn again has others.
 		expect(search()).toBe(box);
 		expect(box.value).toBe('salt');
 		expect(rows()).toEqual(found);

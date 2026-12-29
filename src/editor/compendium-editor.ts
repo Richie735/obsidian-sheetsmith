@@ -4,7 +4,7 @@
  *
  * What this owns is which game, which kind, which page, where the way back leads,
  * and when any of it is drawn again. The left side is `compendium-game-bar.ts`'s and
- * `compendium-kinds.ts`'s, the entries are `compendium-entry-list.ts`'s, and each
+ * `compendium-kinds.ts`'s, the entries are `compendium-entry-table.ts`'s, and each
  * page is a module of its own.
  *
  * **One thing decides what a page is**: `route`, from what the files and the
@@ -30,7 +30,7 @@ import { pluralInSentence } from '../ui/noun-in-sentence';
 import { EntryForm } from './compendium-entry-form';
 import { EntryPage, ReadEntry, versionOf } from './compendium-entry-page';
 import type { EntryStanding } from './compendium-entry-session';
-import { EntryList, kindShown, ListSettings } from './compendium-entry-list';
+import { EntryTable, kindShown, TableSettings } from './compendium-entry-table';
 import { FilePage } from './compendium-file-page';
 import { GameBar } from './compendium-game-bar';
 import { GamePage } from './compendium-game-form';
@@ -50,7 +50,7 @@ import { putBackDeleted } from './compendium-put-back';
 export interface EditorState {
 	game: string | null;
 	shown: Shown;
-	/** What the list is set to: a kind, and a book by its id folded. Absent where that is the first, and all of them. */
+	/** What the table is set to: a kind, and a book by its id folded. Absent where that is the first, and all of them. */
 	kind?: string;
 	book?: string;
 	/** That a narrow tab with no page showed the entries, and not the kinds. */
@@ -104,6 +104,8 @@ export class CompendiumEditor implements PageHost {
 	private fresh: Draft | null = null;
 	/** The import being made, which stays while the tab is open: its file cannot be read again without being chosen. */
 	private importing: ImportSession | null = null;
+	/** Something was done here since the game was last kept as the one used last. */
+	private using = false;
 	/** Moves with every read, so one overtaken by the next draws nothing. */
 	private turn = 0;
 	private closed = false;
@@ -115,14 +117,14 @@ export class CompendiumEditor implements PageHost {
 	private readonly side: HTMLElement;
 	private readonly kinds: Kinds;
 	private readonly entries: HTMLElement;
-	private readonly list: EntryList;
+	private readonly table: EntryTable;
 	private readonly beside: HTMLElement;
 	private readonly scroller: HTMLElement;
 	private readonly live: HTMLElement;
 	/** What is about to be said, which something said after it takes the place of. */
 	private saying = 0;
 	private readonly covered: CoveredTop;
-	private readonly settings = new ListSettings();
+	private readonly settings = new TableSettings();
 	private readonly stops: (() => void)[];
 
 	constructor(
@@ -142,7 +144,7 @@ export class CompendiumEditor implements PageHost {
 			{
 				choose: (game) => {
 					this.toGame(game);
-					this.host.changed();
+					this.changed();
 					void this.refresh();
 				},
 				openNew: (tag) => this.show({ page: 'draft', tag }),
@@ -165,12 +167,13 @@ export class CompendiumEditor implements PageHost {
 			this.side.createDiv('sheetsmith-compendium-editor-scroller'),
 		);
 		this.entries = this.root.createDiv('sheetsmith-compendium-editor-entries');
-		this.list = new EntryList(
+		this.table = new EntryTable(
 			{
 				drafts: this.drafts,
 				own: this.own,
 				settings: this.settings,
 				shown: () => this.showing,
+				say: (sentence) => this.say(sentence),
 				open: (shown) => this.show(shown),
 				write: (kind, name) => this.write(kind, name),
 				addKind: () => this.addKind(),
@@ -231,16 +234,17 @@ export class CompendiumEditor implements PageHost {
 			this.newGame();
 			return;
 		}
-		this.leaveList();
+		this.leaveTable();
 		this.switchTo(game);
 		if (entry !== undefined) {
-			// Nothing that was set for something else may keep its row out of the list.
+			// Nothing that was set for something else may keep its row out of the table.
 			this.settings.clear();
 			this.showing = { page: 'entry', tie: entry };
 		} else if (kind !== undefined) this.showing = { page: 'kind', id: kind };
 		else if (write === undefined) {
 			this.toFirst();
 		}
+		this.using = true;
 		await this.refresh();
 		const { opened } = this;
 		if (write !== undefined) {
@@ -249,9 +253,9 @@ export class CompendiumEditor implements PageHost {
 		}
 		if (entry !== undefined && opened !== null && isReplaced(opened.system, entry)) {
 			this.settings.replaced = true;
-			this.drawList();
+			this.drawTable();
 		}
-		if (this.page === NO_PAGE) this.list.settle();
+		if (this.page === NO_PAGE) this.table.settle();
 		this.focus();
 	}
 
@@ -260,10 +264,10 @@ export class CompendiumEditor implements PageHost {
 	 * focus stays where it is: whoever walks the file explorer goes on walking it.
 	 */
 	async openFile(path: string): Promise<void> {
-		this.leaveList();
+		this.leaveTable();
 		this.showing = { page: 'file', path };
 		await this.refresh();
-		if (this.page === NO_PAGE) this.list.settle();
+		if (this.page === NO_PAGE) this.table.settle();
 	}
 
 	/** A file has another path, or is gone from the one it had. */
@@ -278,7 +282,7 @@ export class CompendiumEditor implements PageHost {
 	focus(): void {
 		if (this.showing.page !== 'none') this.page.focus(this.showing.page === 'game' ? this.showing.at : undefined);
 		else if (this.narrow && !this.showsEntries) this.kinds.focus(this.kindOpen);
-		else this.list.focusFirst();
+		else this.table.focusFirst();
 	}
 
 	async save(): Promise<void> {
@@ -292,12 +296,12 @@ export class CompendiumEditor implements PageHost {
 	/* --- What a page asks ---------------------------------------------------- */
 
 	show(shown: Shown, game = ''): void {
-		this.leaveList();
+		this.leaveTable();
 		this.switchTo(game);
 		this.showing = shown;
 		this.follow();
 		const { showing } = this;
-		this.host.changed();
+		this.changed();
 		void this.refresh().then(() => {
 			if (this.showing !== showing || this.closed) return;
 			this.scroller.scrollTop = 0;
@@ -312,7 +316,7 @@ export class CompendiumEditor implements PageHost {
 			return;
 		}
 		this.showing = shown;
-		this.host.changed();
+		this.changed();
 		void this.refresh();
 	}
 
@@ -322,7 +326,7 @@ export class CompendiumEditor implements PageHost {
 		const typed = this.drafts.get(gameTag(game)) !== null;
 		this.showing = typed ? { page: 'game' } : NOTHING;
 		this.onEntries = false;
-		this.host.changed();
+		this.changed();
 		void this.refresh().then(() => {
 			if (had && !typed && !this.closed && this.showing === NOTHING) this.focusKey('add-kind');
 		});
@@ -342,7 +346,7 @@ export class CompendiumEditor implements PageHost {
 			return;
 		}
 		this.mount(() => new MessagePage(this, this.beside, this.showing, said));
-		this.host.changed();
+		this.changed();
 		void this.refresh();
 		this.page.focus();
 	}
@@ -351,8 +355,8 @@ export class CompendiumEditor implements PageHost {
 
 	/**
 	 * Go back by place, and not by what was seen before: an entry and a kind's page
-	 * lead to the kind's list, and anything else to the kinds, which a wide tab has
-	 * in sight beside the list.
+	 * lead to the kind's table, and anything else to the kinds, which a wide tab has
+	 * in sight beside the table.
 	 */
 	goBack(): void {
 		const { showing: was, page, from } = this;
@@ -360,16 +364,16 @@ export class CompendiumEditor implements PageHost {
 		const isEntry = page instanceof EntryForm || was.page === 'entry';
 		this.onEntries = this.leadsToEntries;
 		this.showing = NOTHING;
-		this.host.changed();
+		this.changed();
 		this.drawHalves();
 		const focus = (): void => {
-			this.list.settle();
-			if (was.page === 'entry' && this.showsRows) this.list.returnTo(was.tie);
+			this.table.settle();
+			if (was.page === 'entry' && this.showsRows) this.table.returnTo(was.tie);
 			else if (from !== null && this.focusKey(from)) return;
 			else if (isEntry && this.focusKey('new')) return;
 			else if (isKind && was.page === 'draft' && this.focusKey('add-kind')) return;
 			else if (this.narrow && !this.showsEntries) this.kinds.focus(this.kindOpen);
-			else this.list.focusTitle();
+			else this.table.focusTitle();
 		};
 		this.from = null;
 		focus();
@@ -377,9 +381,9 @@ export class CompendiumEditor implements PageHost {
 		void this.refresh().then(() => {
 			if (this.showing !== showing || this.closed) return;
 			if (was.page === 'kind' && this.opened !== null && kindIn(this.opened.system, was.id) === null) {
-				// It was deleted, so its list is another kind's.
+				// It was deleted, so its table is another kind's.
 				this.onEntries = false;
-				this.host.changed();
+				this.changed();
 				this.drawHalves();
 				this.kinds.focus(this.kindOpen);
 				return;
@@ -403,45 +407,45 @@ export class CompendiumEditor implements PageHost {
 		const { system } = opened;
 		const kind = kindShown(system, this.settings);
 		if (kind === null) return { wide: `Back to ${system.name}`, narrow: `Back to ${system.name}` };
-		const list = `Back to ${pluralInSentence(kind.name)}`;
-		return { wide: list, narrow: this.leadsToEntries ? list : 'Back to kinds' };
+		const table = `Back to ${pluralInSentence(kind.name)}`;
+		return { wide: table, narrow: this.leadsToEntries ? table : 'Back to kinds' };
 	}
 
 	/** Show the kinds, from a narrow tab's entries, on the row of the one that was open. */
 	private toKinds(): void {
-		this.leaveList();
+		this.leaveTable();
 		this.onEntries = false;
-		this.host.changed();
+		this.changed();
 		this.drawHalves();
 		this.kinds.focus(this.kindOpen);
 	}
 
 	/** Show the entries of a kind. */
 	private openKind(id: string): void {
-		this.leaveList();
+		this.leaveTable();
 		this.settings.toKind(id);
 		this.showing = NOTHING;
 		this.fresh = null;
 		this.onEntries = true;
-		this.host.changed();
+		this.changed();
 		void this.refresh().then(() => {
 			if (this.closed || this.showing !== NOTHING) return;
-			this.list.settle();
+			this.table.settle();
 			// Beside its row on a wide tab, so the kinds can be walked with the keys.
-			if (this.narrow) this.list.focusTitle();
+			if (this.narrow) this.table.focusTitle();
 		});
 	}
 
-	/** Keep where the list stands, where it is in sight, and which control was pressed, before a page takes its place. */
-	private leaveList(): void {
-		if (this.showing.page === 'none' && (!this.narrow || this.showsEntries)) this.list.rest();
+	/** Keep where the table stands, where it is in sight, and which control was pressed, before a page takes its place. */
+	private leaveTable(): void {
+		if (this.showing.page === 'none' && (!this.narrow || this.showsEntries)) this.table.rest();
 		this.from = focusedKey(this.side) ?? focusedKey(this.entries) ?? (this.showing.page === 'none' ? null : this.from);
 	}
 
 	/** Focus a control beside the page by its key, where it is in sight. */
 	private focusKey(key: string): boolean {
 		const { narrow, showsEntries } = this;
-		return ((!narrow || showsEntries) && this.list.focusKey(key)) || ((!narrow || !showsEntries) && this.kinds.focusKey(key)) || this.bar.focusKey(key);
+		return ((!narrow || showsEntries) && this.table.focusKey(key)) || ((!narrow || !showsEntries) && this.kinds.focusKey(key)) || this.bar.focusKey(key);
 	}
 
 	startImport(start: ImportStart = {}): void {
@@ -459,19 +463,24 @@ export class CompendiumEditor implements PageHost {
 		this.host.holds(session !== null);
 	}
 
-	showEntries(game: string, kind: string, book: string): void {
-		this.toEntries(game, kind, book);
-		this.host.changed();
-		void this.refresh().then(() => this.list.focusFirst());
+	importedInto(game: string): void {
+		if (this.game === null || tieKey(this.game) !== tieKey(game)) this.moved(this.showing, game);
 	}
 
-	/** Show the entries of one kind in one book. */
+	showEntries(game: string, kind: string, book: string): void {
+		this.toEntries(game, kind, book);
+		this.changed();
+		void this.refresh().then(() => this.table.focusFirst());
+	}
+
+	/** Show the entries of one kind in one book, with the menu that says so in sight. */
 	private toEntries(game: string, kind: string, book: string): void {
 		this.switchTo(game);
 		const { settings } = this;
 		settings.toKind(kind);
 		settings.clear();
 		settings.book = tieKey(book);
+		settings.filtering = true;
 		this.onEntries = true;
 		this.showing = NOTHING;
 	}
@@ -518,7 +527,7 @@ export class CompendiumEditor implements PageHost {
 				this.goTo(place, showing);
 			}
 			games = await this.compendiums.list();
-			const game = this.game ?? games.systems[0]?.id ?? null;
+			const game = this.game ?? this.startsOn(games);
 			if (game !== null) opened = await this.compendiums.openAt(game);
 			if (stale()) return;
 			this.game = game;
@@ -526,12 +535,13 @@ export class CompendiumEditor implements PageHost {
 			if (stale()) return;
 			this.games = null;
 			this.opened = null;
-			this.list.drawNone({ gone: `The compendium could not be read: ${messageOf(error)}`, wrong: [], alone: null });
+			this.table.drawNone({ gone: `The compendium could not be read: ${messageOf(error)}`, wrong: [], alone: null });
 			this.drawHalves();
 			return;
 		}
 		this.games = games;
 		this.opened = opened;
+		this.keepUsed();
 		if (opened !== null) this.dropSaved(opened);
 		if (this.follow()) {
 			// It became something of another game, which is to be read first.
@@ -548,13 +558,37 @@ export class CompendiumEditor implements PageHost {
 		}
 		if (opened !== null) this.followKind(opened);
 		this.drawSide();
-		this.drawList();
+		this.drawTable();
 		this.drawHalves();
 		const back = this.beside.querySelector<HTMLElement>('.sheetsmith-compendium-editor-back');
 		if (back !== null) sayBack(back, this.backWords());
 	}
 
-	/** The list behind a page is of the kind that page is of, since that is where the way back leads. */
+	/** The game a tab with none of its own starts on: the one used last, or the first where that is gone or none was. */
+	private startsOn({ systems }: SystemList): string | null {
+		const last = this.drafts.lastGame();
+		return (systems.find(({ id }) => last !== null && tieKey(id) === tieKey(last)) ?? systems[0])?.id ?? null;
+	}
+
+	/** What the tab shows changed by what was done in it, so the workspace is to keep it, and the game is the one used last. */
+	private changed(): void {
+		this.host.changed();
+		this.using = true;
+		this.keepUsed();
+	}
+
+	/**
+	 * Keep the game as the one used last, once it was read: not one that is gone or
+	 * not saved yet, nor that of a tab that is only restored or read again.
+	 */
+	private keepUsed(): void {
+		const { using, opened, game } = this;
+		if (!using || opened === null || game === null || tieKey(opened.system.id) !== tieKey(game)) return;
+		this.using = false;
+		this.drafts.used(opened.system.id);
+	}
+
+	/** The table behind a page is of the kind that page is of, since that is where the way back leads. */
 	private followKind({ system }: OpenSystem): void {
 		const { showing, page } = this;
 		if (showing.page === 'kind') this.settings.toKind(kindIn(system, showing.id)?.id ?? this.settings.kind);
@@ -621,7 +655,7 @@ export class CompendiumEditor implements PageHost {
 			this.switchTo(place.game);
 			this.toFirst();
 		}
-		this.host.changed();
+		this.changed();
 	}
 
 	/** The page of a file that is not used, which may be in no game. */
@@ -822,10 +856,10 @@ export class CompendiumEditor implements PageHost {
 		else this.kinds.draw({ opened: this.opened, gone: this.gone, wrong: this.wrong, drafts: this.unsaved });
 	}
 
-	private drawList(): void {
+	private drawTable(): void {
 		const { opened, wrong, gone } = this;
-		if (gone === null && opened !== null) this.list.draw(opened);
-		else this.list.drawNone({ gone: gone ?? '', wrong, alone: this.hasSide ? null : [...this.unsaved, ...this.drafts.every('')] });
+		if (gone === null && opened !== null) this.table.draw(opened, wrong);
+		else this.table.drawNone({ gone: gone ?? '', wrong, alone: this.hasSide ? null : [...this.unsaved, ...this.drafts.every('')] });
 	}
 
 	/** Whether there is a game to choose, without which there is no left side. */
@@ -843,7 +877,7 @@ export class CompendiumEditor implements PageHost {
 		return !this.hasSide || (this.onEntries && this.showsRows);
 	}
 
-	/** Whether there is a list of entries to go back to. */
+	/** Whether there is a table of entries to go back to. */
 	private get showsRows(): boolean {
 		return this.opened !== null && this.opened.system.kinds.length > 0;
 	}
@@ -866,8 +900,8 @@ export class CompendiumEditor implements PageHost {
 		if (this.page instanceof GamePage) this.page.paintLists();
 		this.drawBar();
 		if (this.saysGame) this.kinds.repaint(this.unsaved);
-		if (this.opened === null && !this.hasSide) this.drawList();
-		else this.list.repaint();
+		if (this.opened === null && !this.hasSide) this.drawTable();
+		else this.table.repaint();
 	}
 
 	/* --- Starting something new -------------------------------------------------- */

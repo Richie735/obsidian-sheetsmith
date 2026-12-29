@@ -120,6 +120,7 @@ export class KindForm implements Page, KindView {
 			this.drawHome();
 			const section = into.createDiv('sheetsmith-compendium-editor-section');
 			section.createEl('h4', { text: 'Fields' });
+			section.createEl('p', { cls: 'sheetsmith-compendium-editor-note', text: 'A field offered as a filter is also a column in the table of entries.' });
 			this.fields = section.createDiv();
 			const rows = this.rowsNow();
 			this.drawOthers(rows);
@@ -408,7 +409,7 @@ export class KindForm implements Page, KindView {
 		const { el: label, box: filter } = drawEntryCheck(foot, 'sheetsmith-compendium-editor-switch');
 		filter.checked = now().filter;
 		filter.dataset.key = `filter ${key}`;
-		label.createSpan({ text: 'Offer as a filter' });
+		label.createSpan({ text: TEXT.offerAsFilter });
 		filter.addEventListener('change', () => type({ filter: filter.checked }));
 		const remove = drawButton(foot, 'Remove', () => this.remove(row));
 		remove.addClass('sheetsmith-compendium-editor-end');

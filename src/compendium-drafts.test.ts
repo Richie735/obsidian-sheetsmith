@@ -14,6 +14,7 @@ import {
 	EntryDraft,
 	entryTag,
 	isSaved,
+	LAST_GAME_KEY,
 	newTag,
 	NO_ROOM,
 	TOO_MANY,
@@ -46,6 +47,20 @@ class Device implements DraftStorage {
 		else this.held.set(key, JSON.stringify(value));
 	}
 }
+
+it('keeps the id of the game used last, written once, and takes anything else there for none', () => {
+	const device = new Device();
+	const drafts = new CompendiumDrafts(device);
+	expect(drafts.lastGame()).toBeNull();
+	drafts.used('emberfall');
+	drafts.used('emberfall');
+	expect([drafts.lastGame(), device.written]).toEqual(['emberfall', [LAST_GAME_KEY]]);
+	device.full = true;
+	drafts.used('saltmarsh');
+	expect(new CompendiumDrafts(device).lastGame()).toBe('emberfall');
+	device.held.set(LAST_GAME_KEY, '{"id":"emberfall"}');
+	expect(drafts.lastGame()).toBeNull();
+});
 
 const draft = (tag: string, name: string, more: Partial<EntryDraft> = {}): EntryDraft => ({
 	tag,

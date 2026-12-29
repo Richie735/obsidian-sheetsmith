@@ -119,6 +119,7 @@ export class ImportPage implements Page, SessionView {
 		if (session.finished !== null) {
 			const had = body.contains(body.ownerDocument.activeElement);
 			this.title = drawImportDone(body, host, session);
+			host.importedInto(session.finished.system);
 			if (had) this.title.focus();
 			return;
 		}

@@ -9,7 +9,7 @@
  * at a large text size. So it is measured, and the stylesheet reads it.
  *
  * It writes one custom property, which changes the size of nothing it watches, so
- * an observer calling it cannot loop. **One for the editor**, over the list's row
+ * an observer calling it cannot loop. **One for the editor**, over the table's row
  * and the page's: whoever draws a row says which it is, and the editor closes it
  * (`docs/PATTERNS.md` §5).
  */

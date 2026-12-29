@@ -42,14 +42,15 @@ describe('the kinds', () => {
 		expect(tab.el.querySelector('.sheetsmith-compendium-editor-none')?.textContent).toContain('Emberfall has no species yet.');
 	});
 
-	it('count neither what is replaced nor what is unsaved, whatever the list shows', async () => {
+	it('count neither what is replaced nor what is unsaved, whatever the table shows', async () => {
 		const tab = await openEditorTab();
 		const counts = (): (string | null)[] => side(tab).slice(0, 2);
 		const was = counts();
 		enter(tab.el.querySelector<HTMLInputElement>('[type="search"]')!, 'tide');
 		enter(tab.el.querySelector<HTMLSelectElement>('[data-key="menu book"]')!, 'my-table');
 		expect(counts()).toEqual(was);
-		tab.el.querySelector<HTMLInputElement>('[data-key="replaced"]')?.click();
+		await tab.press('Clear filters');
+		await tab.press('Show replaced entries');
 		expect(counts()).toEqual(was);
 		await tab.open({ write: { kind: 'spell', name: 'Moonrise' } });
 		expect(counts()).toEqual(was);

@@ -20,16 +20,13 @@ const MINE = 'homebrew/my-table.json';
 
 const bookIn = async (tab: EditorTab, path: string): Promise<Book> => JSON.parse(await tab.text(path)) as Book;
 
-/** What a row is called. */
-const called = (one: HTMLElement): string | null | undefined => one.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent;
+/** The rows of the table, in order. */
+const entries = (tab: EditorTab): HTMLButtonElement[] => Array.from(tab.el.querySelectorAll<HTMLButtonElement>('.sheetsmith-compendium-editor-entry'));
 
-/** The rows of the list, in order. */
-const entries = (tab: EditorTab): HTMLButtonElement[] => Array.from(tab.el.querySelectorAll<HTMLButtonElement>('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row'));
+/** The row of the table with a name. */
+const row = (tab: EditorTab, name: string): HTMLButtonElement | undefined => entries(tab).find((one) => one.textContent === name);
 
-/** The row of the list with a name. */
-const row = (tab: EditorTab, name: string): HTMLButtonElement | undefined => entries(tab).find((one) => called(one) === name);
-
-const names = (tab: EditorTab): (string | null | undefined)[] => entries(tab).map(called);
+const names = (tab: EditorTab): (string | null)[] => entries(tab).map((one) => one.textContent);
 
 /** What the tab shows in place of a page. */
 const said = (tab: EditorTab): string => tab.el.querySelector('.sheetsmith-compendium-editor-entries')?.textContent ?? '';
@@ -40,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => document.body.replaceChildren());
 
-describe('the list', () => {
+describe('the table', () => {
 	it('filters by the picker\'s rule, by book, and shows replaced entries when asked', async () => {
 		const tab = await openEditorTab();
 		const search = tab.el.querySelector<HTMLInputElement>('[type="search"]')!;
@@ -152,10 +149,10 @@ describe('searching', () => {
 		const regions = () => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-entries [role="status"]'));
 		const [status, ...more] = regions();
 		expect(more).toEqual([]);
-		expect(status?.textContent).toBe('4 spells');
+		expect(status?.textContent).toBe('4 spells, 3 replaced hidden');
 		typing(tab, 'tide');
 		expect(regions()).toEqual([status]);
-		expect(status?.textContent).toBe('2 spells');
+		expect(status?.textContent).toBe('2 of 4 spells match, 1 replaced hidden');
 		typing(tab, 'Moonrise');
 		expect(regions()).toEqual([status]);
 		expect(status?.textContent).toBe('No spells match.');
@@ -164,7 +161,7 @@ describe('searching', () => {
 		expect(regions()).toEqual([status]);
 	});
 
-	it('brings the results up under the search only where none would be in sight, and puts the list back', async () => {
+	it('brings the results up under the search only where none would be in sight, and puts the table back', async () => {
 		const tab = await openEditorTab();
 		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
 		/** Where the first row ends, under everything over it. */

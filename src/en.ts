@@ -123,8 +123,10 @@ export const TEXT = {
 	openInCompendiumEditor: 'Open in compendium editor',
 	readOnly: 'Read-only',
 	fieldsReadOnly: 'Fields are read-only',
-	/** What is wrong with a game's files: the line of the editor's left side. */
+	/** What is wrong with a game's files: the line of the editor's left side, and what an empty table says of it. */
 	compendiumProblems: 'Problems',
+	/** The switch on a kind's field, which the table of entries names where it has no columns for want of one. */
+	offerAsFilter: 'Offer as a filter',
 	editACopy: 'Edit a copy',
 	allowEditing: 'Allow editing',
 	/**
@@ -145,7 +147,7 @@ export const TEXT = {
 	updateFromFile: 'Update from a file',
 	/** Its menu for a book that updates another, and what the writer and the page say of it. */
 	newerVersionOf: 'Newer version of',
-	/** The switch of the picker and of the editor's list, which the import's page names. */
+	/** The switch of the picker and of the editor's table, which the import's page names. */
 	showReplacedEntries: 'Show replaced entries',
 	addKind: 'Add kind',
 	editCompendium: 'Edit compendium',

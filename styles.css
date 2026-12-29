@@ -19288,7 +19288,7 @@ body {
 
 /*
  * The compendium editor's tab (`docs/features/compendium-editor-layout.md`): a
- * game's kinds, and beside them a kind's entries, or a page.
+ * game's kinds, and beside them a kind's entries as a table, or a page.
  *
  * Scoped throughout to its own pane, which nothing of a sheet or of the layout
  * editor is ever drawn in, so where it stands in the cascade decides nothing
@@ -19296,7 +19296,7 @@ body {
  */
 
 /* **The pane scrolls nothing itself**: each part does, so the kinds keep their
-   place while a list is read, and a page's own head stays put. So the
+   place while a table is read, and a page's own head stays put. So the
    padding the app gives a view is given to the parts instead. Two classes, over
    the app's own two. */
 .view-content.sheetsmith-compendium-editor-pane.sheetsmith-compendium-editor-pane {
@@ -19428,7 +19428,7 @@ body {
 }
 
 /* **The kinds beside the rest from 720px**: a side of 200 to 260, which holds a kind
-   of twenty characters and its count, and leaves the rest the width it needs. */
+   of twenty characters and its count, and leaves the table the width it needs. */
 @container sheetsmith-compendium-editor (min-width: 720px) {
 	.sheetsmith-compendium-editor {
 		--sheetsmith-compendium-wide: 1;
@@ -19742,6 +19742,10 @@ body {
 	min-width: 0;
 }
 
+.sheetsmith-compendium-editor-search > button {
+	flex: 0 0 auto;
+}
+
 .sheetsmith-compendium-editor-filters {
 	display: flex;
 	flex-wrap: wrap;
@@ -19757,6 +19761,252 @@ body {
 
 .sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-switch {
 	flex: 1 0 100%;
+}
+
+.sheetsmith-compendium-editor-search > button[aria-expanded='true'] {
+	border: 1px solid var(--interactive-accent);
+}
+
+/* What is in the table, and what is not. */
+.sheetsmith-compendium-editor-shows {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-2);
+	min-height: var(--input-height);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.sheetsmith-compendium-editor-shows:empty {
+	display: none;
+}
+
+/* Clear of the line under the search row, as the filters are where they are open. */
+.sheetsmith-compendium-editor-filters[hidden] + .sheetsmith-compendium-editor-shows {
+	margin-top: var(--size-2-3);
+}
+
+.sheetsmith-compendium-editor-hint {
+	display: flex;
+	flex: 1 0 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-2);
+}
+
+/* **How many columns fit goes by the table's own width**, which is the tab's without
+   the kinds beside it. The line over it is as wide, and says what the table is sorted
+   by where that has no column. */
+.sheetsmith-compendium-editor-shows,
+.sheetsmith-compendium-editor-found {
+	container-type: inline-size;
+	container-name: sheetsmith-compendium-table;
+}
+
+/* Every property a theme's own table rules reach for is set here, so a note's look
+   does not come in. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table {
+	width: 100%;
+	margin: 0;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-size: var(--font-ui-medium);
+	line-height: var(--line-height-tight);
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table :is(th, td) {
+	padding: var(--size-4-2);
+	border: 0;
+	border-top: 1px solid var(--background-modifier-border);
+	background-color: transparent;
+	color: var(--text-normal);
+	font-weight: var(--font-normal);
+	text-align: start;
+	vertical-align: top;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table td {
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table thead th {
+	padding: 0;
+	border-top: 0;
+	vertical-align: bottom;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table thead button {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--size-2-1);
+	width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	padding: var(--size-2-2) var(--size-4-2);
+	border-radius: var(--radius-s);
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table [aria-sort] button {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-editor-sorted {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+.sheetsmith-compendium-editor-sorted svg {
+	width: 1.1em;
+	height: 1.1em;
+}
+
+/* The one button of a row looks like its text: all of the row is pressed. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-entry {
+	display: block;
+	width: 100%;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+	border-radius: var(--radius-s);
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-size: inherit;
+	font-weight: var(--font-normal);
+	line-height: inherit;
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-editor-table tbody tr {
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.sheetsmith-compendium-editor-table tbody tr:hover,
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table thead button:hover {
+		--text-muted: var(--sheetsmith-muted-raised);
+		background-color: var(--background-modifier-hover);
+	}
+}
+
+/* **What has no column, under the name.** Each starts with its own mark, and the line
+   starts to the left of what is seen, so that whichever is first shows none. */
+.sheetsmith-compendium-editor-under {
+	margin-top: var(--size-2-1);
+	overflow: clip;
+}
+
+.sheetsmith-compendium-editor-under > div {
+	display: flex;
+	flex-wrap: wrap;
+	margin-inline-start: -1.2em;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sheetsmith-compendium-editor-under > div > span::before {
+	content: '\00b7';
+	display: inline-block;
+	width: 1.2em;
+	text-align: center;
+}
+
+/* The mark is not read out, where the engine can be told so. */
+@supports (content: '' / '') {
+	.sheetsmith-compendium-editor-under > div > span::before {
+		content: '\00b7' / '';
+	}
+}
+
+.sheetsmith-compendium-editor-under .sheetsmith-compendium-editor-mark {
+	color: var(--text-normal);
+}
+
+.sheetsmith-compendium-editor-table :is(.sheetsmith-compendium-editor-column-1, .sheetsmith-compendium-editor-column-2, .sheetsmith-compendium-editor-column-3, .sheetsmith-compendium-editor-column-4, .sheetsmith-compendium-editor-column-5, .sheetsmith-compendium-editor-column-book) {
+	display: none;
+}
+
+/* The name and the book with one field, and one more for each further 110px. */
+@container sheetsmith-compendium-table (min-width: 440px) {
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-name {
+		width: 48%;
+	}
+
+	.sheetsmith-compendium-editor-table :is(.sheetsmith-compendium-editor-column-1, .sheetsmith-compendium-editor-column-book) {
+		display: table-cell;
+	}
+
+	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) :is(.sheetsmith-compendium-editor-under-1, .sheetsmith-compendium-editor-under-book) {
+		display: none;
+	}
+}
+
+@container sheetsmith-compendium-table (min-width: 550px) {
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-name {
+		width: 40%;
+	}
+
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-2 {
+		display: table-cell;
+	}
+
+	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-2 {
+		display: none;
+	}
+}
+
+@container sheetsmith-compendium-table (min-width: 660px) {
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-name {
+		width: 32%;
+	}
+
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-3 {
+		display: table-cell;
+	}
+
+	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-3 {
+		display: none;
+	}
+}
+
+@container sheetsmith-compendium-table (min-width: 770px) {
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-name {
+		width: 26%;
+	}
+
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-4 {
+		display: table-cell;
+	}
+
+	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-4 {
+		display: none;
+	}
+}
+
+@container sheetsmith-compendium-table (min-width: 880px) {
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-5 {
+		display: table-cell;
+	}
+
+	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-5 {
+		display: none;
+	}
 }
 
 .sheetsmith-compendium-editor-filter select,
@@ -20453,19 +20703,20 @@ body {
 }
 
 .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row:focus-visible,
-.sheetsmith-compendium-editor-scroller .sheetsmith-compendium-editor-line-row:focus-visible {
+.sheetsmith-compendium-editor-scroller .sheetsmith-compendium-editor-line-row:focus-visible,
+.sheetsmith-compendium-editor-table thead button:focus-visible {
 	outline-offset: -2px;
 }
 
-/* **Clear of what sticks to the top**, the search over the list and the head over
+/* **Clear of what sticks to the top**, the search over the table and the head over
    the form, or a control reached with the keyboard is scrolled to and hidden
    behind it. How tall that is, `editor/covered-top.ts` measures: the head takes
    one line or several.
 
    Over the form it is on what scrolls, since Chrome brings a text box into view by
-   its caret, which no margin of the box moves. Over the list it is on each control,
+   its caret, which no margin of the box moves. Over the table it is on each control,
    for the same reason: the search is what sticks there, and a letter typed in it
-   would scroll the list to be clear of itself. The head's buttons are in view
+   would scroll the table to be clear of itself. The head's buttons are in view
    already, and give the room back. */
 .sheetsmith-compendium-editor-page {
 	scroll-padding-top: calc(var(--sheetsmith-covered-top, 0px) + var(--size-4-2));
@@ -20485,6 +20736,7 @@ body {
 	.sheetsmith-compendium-editor-pane :is(button, select, summary, input[type='search'], .sheetsmith-compendium-editor-switch),
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row,
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-scroller .sheetsmith-compendium-editor-line-row,
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table thead button,
 	.sheetsmith-compendium-editor-pane .sheetsmith-grow > textarea,
 	.sheetsmith-compendium-editor-pane .sheetsmith-grow::after {
 		min-height: 44px;
@@ -20496,6 +20748,15 @@ body {
 
 	.sheetsmith-compendium-editor-pane :is(.sheetsmith-compendium-editor-back, .sheetsmith-compendium-editor-game .clickable-icon) {
 		min-width: 44px;
+	}
+
+	/* The row is what is pressed, and its name is at the top of it. */
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-entry {
+		min-height: 0;
+	}
+
+	.sheetsmith-compendium-editor-table tbody th {
+		height: 44px;
 	}
 
 	/* The chip that copies an entry's id sits in a line of text, which grows to hold it. */
