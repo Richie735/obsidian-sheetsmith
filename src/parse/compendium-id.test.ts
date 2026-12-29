@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isCompendiumId } from './compendium';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from '../test/compendium-example';
-import { freeId, idFromName, takenIds, unreadInTheWay } from './compendium-id';
+import { freeId, idFromName, sameByName, takenIds, unreadInTheWay } from './compendium-id';
 
 describe('an id from a name', () => {
 	it.each([
@@ -21,6 +21,18 @@ describe('an id from a name', () => {
 
 	it.each(['***', '', '—', '\u0301'])('is the kind where %j has no letter or digit', (name) => {
 		expect(idFromName(name, 'spell')).toBe('spell');
+	});
+});
+
+describe('two names that are one', () => {
+	it.each([
+		['Casting time', 'casting_time', true],
+		['Éclat', ' E\u0301CLAT! ', true],
+		['Casting time', 'Castingtime', false],
+		['***', '???', false],
+		['', '', false],
+	])('%j and %j: %s', (name, other, same) => {
+		expect(sameByName(name, other)).toBe(same);
 	});
 });
 

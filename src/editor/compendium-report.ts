@@ -37,17 +37,21 @@ import { CompendiumKind, ComponentConfig, EntryValue } from '../types';
 import { countOf } from '../ui/noun-in-sentence';
 import { walkLayout } from '../view/grid-cells';
 
-/** The kind a component picks, by id, or `''` where it picks none. */
-export function pickedKind(config: ComponentConfig): string {
-	const field = getComponent(config.type)?.configFields.find(
-		(candidate) => candidate.kind === 'compendium-kind',
-	);
-	const kind = field === undefined ? undefined : (config as unknown as Record<string, unknown>)[field.key];
-	return typeof kind === 'string' ? kind.trim() : '';
+/** The text a component holds in its one field of this sort, or `''` where it holds none. */
+function heldText(config: ComponentConfig, sort: 'compendium-kind' | 'template'): string {
+	const field = getComponent(config.type)?.configFields.find(({ kind }) => kind === sort);
+	const held = field === undefined ? undefined : (config as unknown as Record<string, unknown>)[field.key];
+	return typeof held === 'string' ? held : '';
 }
 
+/** The kind a component picks, by id, or `''` where it picks none. */
+export const pickedKind = (config: ComponentConfig): string => heldText(config, 'compendium-kind').trim();
+
+/** What a component writes under a picked record's fields, or `''` for every long text in order. */
+export const pickedTemplate = (config: ComponentConfig): string => heldText(config, 'template');
+
 /** The fields of a component's records that a compendium may fill. */
-function filledFields(config: ComponentConfig): readonly PickedField[] {
+export function filledFields(config: ComponentConfig): readonly PickedField[] {
 	return (getComponent(config.type)?.configFields ?? [])
 		.filter((field) => field.columnOptions?.compendium === true)
 		.flatMap((field) => {

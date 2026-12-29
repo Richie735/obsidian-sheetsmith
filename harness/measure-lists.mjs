@@ -91,7 +91,7 @@ const check = (ok, what, detail = '') => {
 const STATES = [
 	...['populated', 'broken', 'notes', 'three-parts', 'record-groups', 'text-groups', 'pinned-add'].map((state) => `surface=editor&state=${state}`),
 	// A list that picks from a compendium, whose fields hold two controls more.
-	...['list', 'list-problems', 'list-kind', 'list-no-system'].map((view) => `surface=compendium&view=${view}`),
+	...['list', 'list-problems', 'list-kind', 'list-no-system', 'list-fill', 'list-added'].map((view) => `surface=compendium&view=${view}`),
 ];
 /**
  * Every width `shot.mjs` stages the editor at, read off its own view list

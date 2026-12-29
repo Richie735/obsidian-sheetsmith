@@ -840,7 +840,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			kind: 'compendium-kind',
 			label: 'Pick from compendium',
 			description:
-				'What this list\'s "From compendium" button offers, such as spells. Leave this blank for a list that is only typed by hand.',
+				'What this list\'s "From compendium" button offers, such as spells. Leave this blank for a list that is only typed by hand. Choosing one also fills each empty "Filled from" whose name and type match.',
 		},
 		{
 			key: 'compendiumBody',

@@ -8,6 +8,10 @@
  * clears a stored name, since the usual reason it is missing is a folder that has
  * not arrived yet.
  *
+ * **Choosing a kind also fills what it can** (`compendium-match.ts`), in the one
+ * write that stores it, and what was not matched is said under the menu. Nothing
+ * is filled at any other time, so opening a layout writes nothing.
+ *
  * **It reads and writes the two that are text**: **Names**, whose lines are
  * checked here and kept as the layout's `names`, and the body template.
  *
@@ -26,6 +30,7 @@ import { PickedField } from '../components/picked-record';
 import { isName } from '../formula/expression';
 import {
 	CompendiumEntry,
+	CompendiumSystem,
 	kindIn,
 	missingKind,
 	missingSystem,
@@ -36,12 +41,15 @@ import { TEXT } from '../en';
 import { compendiumSystem, Layout } from '../parse/layout';
 import { CompendiumKind, ComponentConfig, ConfigFieldSpec } from '../types';
 import type { EditorTarget } from './compendium-editor';
+import { fieldsFilled, unmatchedSaid } from './compendium-match';
 import { CompendiumReading } from './compendium-reading';
 import {
+	filledFields,
 	missingTemplateFields,
 	modifierCount,
 	offeredEntries,
 	pickedKind,
+	pickedTemplate,
 	unansweredNames,
 } from './compendium-report';
 import { showFieldError } from './field-error';
@@ -131,9 +139,10 @@ function reportEl(form: HTMLElement): HTMLElement {
 	return report;
 }
 
-function fillReport(report: HTMLElement, said: readonly string[]): void {
+/** `cls` is how a line is drawn: as a problem, unless it is only something to know. */
+function fillReport(report: HTMLElement, said: readonly string[], cls = 'sheetsmith-field-problem'): void {
 	report.empty();
-	for (const text of said) report.createDiv({ cls: 'sheetsmith-field-problem', text });
+	for (const text of said) report.createDiv({ cls, text });
 }
 
 /** Drop `compendium` once it holds nothing, so an untouched layout never grows it. */
@@ -379,16 +388,26 @@ export interface PickingField {
 	token: string;
 }
 
-/** **Pick from compendium**: which kind of entry this list's button offers. */
+/** Counted, since two panes may show one list. */
+let unmatchedReports = 0;
+
+/**
+ * **Pick from compendium**: which kind of entry this list's button offers.
+ *
+ * Returns what works its report out again, for a change to the layout that
+ * redraws nothing.
+ */
 export function renderKindField(
 	form: HTMLElement,
 	{ layout, config, field, token }: PickingField,
 	context: CompendiumFieldContext,
-): void {
+): () => void {
 	const record = config as unknown as Record<string, unknown>;
 	const id = compendiumSystem(layout);
 	const stored = pickedKind(config);
 	let select!: HTMLSelectElement;
+	/** The layout's game as it was last read, whose kinds the menu lists. */
+	let game: CompendiumSystem | null = null;
 	const editor = editorButton(`${token}-edit`, context);
 	new Setting(form)
 		.setName(field.label)
@@ -398,7 +417,12 @@ export function renderKindField(
 			select.dataset.sheetsmithFocus = token;
 			dropdown.onChange((value) => {
 				if (value === '') delete record[field.key];
-				else record[field.key] = value;
+				else {
+					record[field.key] = value;
+					const kind = game === null ? null : kindIn(game, value);
+					const filled = kind === null ? [] : fieldsFilled(kind, filledFields(config));
+					for (const [one, from] of filled) one.from = from;
+				}
 				context.persist();
 				context.redraw();
 			});
@@ -410,9 +434,28 @@ export function renderKindField(
 		say(
 			'This layout names no compendium, so "From compendium" is not drawn. Choose one under Layout, or clear this.',
 		);
-		return;
+		return () => undefined;
 	}
+	const unmatched = reportEl(form);
+	unmatched.id = `sheetsmith-compendium-unmatched-${++unmatchedReports}`;
+	let said: readonly string[] = [];
+	const sayUnmatched = (): void => {
+		const kind = game === null ? null : kindIn(game, stored);
+		const next = kind === null ? [] : unmatchedSaid(kind, filledFields(config), pickedTemplate(config));
+		// Filled again only with other words, or every edit of the form is announced.
+		if (next.length === said.length && next.every((text, index) => text === said[index])) return;
+		said = next;
+		fillReport(unmatched, said, 'setting-item-description');
+		// Choosing a kind rebuilds the form, so the report arrives already filled and
+		// is not announced: it is heard with the menu, which gets the focus back.
+		if (said.length === 0) select.removeAttribute('aria-describedby');
+		else select.setAttribute('aria-describedby', unmatched.id);
+	};
+	// A field's name is written with no rebuild of the form, and the report names it.
+	form.addEventListener('change', sayUnmatched);
 	context.reading.follow(select, { system: id }, ({ folder, system }) => {
+		game = system ?? null;
+		sayUnmatched();
 		const kinds = system?.kinds ?? [];
 		const held = system == null ? null : kindIn(system, stored);
 		fillMenu(
@@ -427,6 +470,7 @@ export function renderKindField(
 		else if (system === null) say(missingSystem(id, folder));
 		else say(stored !== '' && held === null ? missingKind(system, stored) : null);
 	});
+	return sayUnmatched;
 }
 
 /** A template's text, held so it is read back when the pane lets go of it. */
@@ -434,6 +478,8 @@ export interface TemplateField {
 	input: HTMLTextAreaElement;
 	record: Record<string, unknown>;
 	key: string;
+	/** Say again what reads the text, once it is in the config, whoever read it back. */
+	committed: () => void;
 }
 
 /** Read the template back into its config, reporting whether it changed. */
@@ -445,6 +491,7 @@ export function commitTemplate(field: TemplateField | null): boolean {
 	if (next === held) return false;
 	if (next === '') delete record[key];
 	else record[key] = next;
+	field.committed();
 	return true;
 }
 
@@ -453,6 +500,8 @@ export function renderTemplateField(
 	form: HTMLElement,
 	{ layout, config, field, token }: PickingField,
 	context: CompendiumFieldContext,
+	/** Whatever else in the form reads the text. */
+	committed: () => void,
 ): TemplateField {
 	const record = config as unknown as Record<string, unknown>;
 	const held = record[field.key];
@@ -468,13 +517,19 @@ export function renderTemplateField(
 			bindFitToContent(input);
 			input.dataset.sheetsmithFocus = token;
 		});
-	const drawn: TemplateField = { input, record, key: field.key };
 	const report = reportEl(form);
 	let refill = (): void => undefined;
+	const drawn: TemplateField = {
+		input,
+		record,
+		key: field.key,
+		committed: () => {
+			refill();
+			committed();
+		},
+	};
 	input.addEventListener('change', () => {
-		if (!commitTemplate(drawn)) return;
-		context.persist();
-		refill();
+		if (commitTemplate(drawn)) context.persist();
 	});
 	pickingList(layout, config, context.reading)?.follow(report, ({ kind }) => {
 		refill = () => {

@@ -22,6 +22,12 @@ export function idFromName(name: string, otherwise: string): string {
 	return id === '' ? otherwise : id;
 }
 
+/** Whether two names make one id. One with no letter or digit makes none, so it is no other's. */
+export function sameByName(name: string, other: string): boolean {
+	const id = idFromName(name, '');
+	return id !== '' && id === idFromName(other, '');
+}
+
 /**
  * `id`, or the first of `id-2`, `id-3` … that none of `taken` is, whatever their
  * case, and that no file of `unread` may hold.

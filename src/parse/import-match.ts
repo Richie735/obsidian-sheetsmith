@@ -13,7 +13,7 @@
  */
 
 import type { CompendiumKind, KindField, KindFieldType } from '../types';
-import { freeId, idFromName } from './compendium-id';
+import { freeId, idFromName, sameByName } from './compendium-id';
 import type { ImportKey } from './import-key';
 import { samePlace } from './import-lists';
 import { placeLabel, SourceRow, tallyOf } from './import-rows';
@@ -84,10 +84,9 @@ export function matchNew(rows: readonly SourceRow[], id: Steps): Match {
 
 /** Whether a row and a field are called the same, and whether to the letter. */
 function calledLike(label: string, field: KindField): 'same' | 'alike' | null {
-	const own = idFromName(label, '');
-	if (own === '') return null;
-	if (own === idFromName(field.name, '') || own === idFromName(field.id, '')) return 'same';
-	return fold(label) === fold(field.name) || fold(label) === fold(field.id) ? 'alike' : null;
+	if (sameByName(label, field.name) || sameByName(label, field.id)) return 'same';
+	const own = fold(label);
+	return own !== '' && (own === fold(field.name) || own === fold(field.id)) ? 'alike' : null;
 }
 
 /** Match rows to fields by what both are called: to the letter first, each field once. */

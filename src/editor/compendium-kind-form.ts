@@ -27,7 +27,7 @@ import { messagesOf, paintHead, pressSave, unlessTyped } from './compendium-form
 import { FormField } from './compendium-form-field';
 import { FormFrame } from './compendium-form-frame';
 import { deleteDraft, discardTyped } from './compendium-form-requests';
-import { deletingCost, removalCost, retypeCost, TYPE_SAID } from './compendium-kind-costs';
+import { deletingCost, removalCost, retypeCost, TYPE_SAID, typeSaid } from './compendium-kind-costs';
 import { KindSession, KindStanding, KindView } from './compendium-kind-session';
 import { drawMenu } from './compendium-modifier-form';
 import { drawKindNext } from './compendium-kind-next';
@@ -596,5 +596,5 @@ export class KindForm implements Page, KindView {
 
 /** A field as a sentence says it. */
 function partsSaid({ name, type, filter }: FieldParts): string {
-	return `${name}, ${type === 'prose' ? 'long text' : TYPE_SAID[type]}${filter ? ', offered as a filter' : ''}`;
+	return `${name}, ${typeSaid(type)}${filter ? ', offered as a filter' : ''}`;
 }

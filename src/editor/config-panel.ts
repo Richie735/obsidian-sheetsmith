@@ -1220,6 +1220,8 @@ export class ConfigPanel {
 		});
 		/** How this component's records are filled from a compendium, where they are. */
 		const picking = pickingList(layout, config, this.host.compendium);
+		/** Works out again what the kind left, which a picked record's text is part of. */
+		let sayUnmatched = (): void => undefined;
 		let currentGroup: string | undefined;
 		for (const field of definition.configFields) {
 			// Neither is drawn while the layout names no compendium and this
@@ -1357,8 +1359,8 @@ export class ConfigPanel {
 			if (field.kind === 'compendium-kind' || field.kind === 'template') {
 				const drawn = { layout, config, field, token: configToken(config.id, field.key) };
 				if (field.kind === 'template') {
-					this.template = renderTemplateField(form, drawn, this.compendiumContext());
-				} else renderKindField(form, drawn, this.compendiumContext());
+					this.template = renderTemplateField(form, drawn, this.compendiumContext(), () => sayUnmatched());
+				} else sayUnmatched = renderKindField(form, drawn, this.compendiumContext());
 				continue;
 			}
 
