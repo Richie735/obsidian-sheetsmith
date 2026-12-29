@@ -16,8 +16,9 @@ import type { Placement } from '../parse/import-match';
 import { SourceRow, tallyOf } from '../parse/import-rows';
 import { readAs, SourceValue, valueAt } from '../parse/import-value';
 import type { CompendiumKind, KindField, KindFieldType } from '../types';
+import { grouped } from '../ui/noun-in-sentence';
 import { drawSelectFace } from '../ui/select-face';
-import { goneSaid, grouped, tooFewSaid, whySaid } from './compendium-import-said';
+import { goneSaid, tooFewSaid, whySaid } from './compendium-import-said';
 import { TYPE_SAID } from './compendium-kind-costs';
 import { saidValue } from './compendium-page';
 

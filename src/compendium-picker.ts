@@ -51,7 +51,7 @@ import type { EditorTarget } from './editor/compendium-editor';
 import { TEXT } from './en';
 import { ConfirmModal } from './ui/confirm-modal';
 import { drawEntryCheck } from './ui/entry-check';
-import { countOf, nounInSentence, pluralInSentence } from './ui/noun-in-sentence';
+import { countOf, grouped, nounInSentence, pluralInSentence } from './ui/noun-in-sentence';
 
 /** How long a run of drawing may hold the screen before it lets a frame through. */
 const YIELD_AFTER = 16;
@@ -492,7 +492,7 @@ export class CompendiumPicker extends Modal {
 				? ''
 				: left === 0
 					? countOf(total, this.options.request.noun)
-					: `Showing ${this.paged} of ${total}`,
+					: `Showing ${grouped(this.paged)} of ${grouped(total)}`,
 		);
 		this.more.setText(`Show ${Math.min(left, PAGE)} more`);
 	}

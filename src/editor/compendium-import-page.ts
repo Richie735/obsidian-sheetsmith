@@ -19,6 +19,7 @@ import type { SourceRow } from '../parse/import-rows';
 import { isEmptyValue, placeKey, Steps, valueAt } from '../parse/import-value';
 import { drawEntryCheck } from '../ui/entry-check';
 import { ConfirmModal } from '../ui/confirm-modal';
+import { grouped } from '../ui/noun-in-sentence';
 import { FormField } from './compendium-form-field';
 import { FormFrame, FormHead, FormMessage } from './compendium-form-frame';
 import { folderIsThere, NAME_THE_GAME } from './compendium-game-name';
@@ -236,7 +237,7 @@ export class ImportPage implements Page, SessionView {
 			const field = new FormField(body, 'List', 'list');
 			this.listField = field;
 			const at = session.list === null ? NEW : String(lists.findIndex((one) => session.list !== null && samePlace(one.at, session.list.at)));
-			const options = lists.map(({ at: place, items }, index) => [String(index), `${said.listName(place)} (${said.grouped(items.length)})`] as const);
+			const options = lists.map(({ at: place, items }, index) => [String(index), `${said.listName(place)} (${grouped(items.length)})`] as const);
 			drawMenu(field, [...(session.list === null ? [[NEW, 'Choose a list'] as const] : []), ...options], at, (value) => void session.chooseList(Number(value)));
 			if (session.list === null) field.say('hint', likeOne ? 'This file looks like one entry with a list inside it.' : 'Choose which list of the file to import.');
 		}
@@ -310,7 +311,7 @@ export class ImportPage implements Page, SessionView {
 		const { el, box } = drawEntryCheck(into, 'sheetsmith-compendium-editor-switch');
 		box.checked = session.remove;
 		box.dataset.key = 'remove';
-		el.createSpan({ text: gone.length === 1 ? 'Remove the 1 entry that is not in this file' : `Remove the ${said.grouped(gone.length)} entries that are not in this file` });
+		el.createSpan({ text: gone.length === 1 ? 'Remove the 1 entry that is not in this file' : `Remove the ${grouped(gone.length)} entries that are not in this file` });
 		box.addEventListener('change', () => void session.setRemove(box.checked));
 		const shown = this.allGone ? gone : gone.slice(0, GONE_SHOWN);
 		const names = into.createDiv('sheetsmith-compendium-import-gone');
@@ -342,7 +343,7 @@ export class ImportPage implements Page, SessionView {
 				field,
 				[
 					[NEW, 'None'],
-					...editions.map(({ book: { id, name }, shared }) => [id, `${name}${twice(name) ? ` (${id})` : ''}, ${said.grouped(shared)} of ${said.grouped(count)} shared`] as const),
+					...editions.map(({ book: { id, name }, shared }) => [id, `${name}${twice(name) ? ` (${id})` : ''}, ${grouped(shared)} of ${grouped(count)} shared`] as const),
 				],
 				editions.find(({ book: { id } }) => session.updates !== null && tieKey(id) === tieKey(session.updates.id))?.book.id ?? NEW,
 				(id) => void session.chooseUpdates(id === NEW ? null : id),

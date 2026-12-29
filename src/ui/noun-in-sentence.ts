@@ -29,12 +29,30 @@ export function nounInSentence(noun: string): string {
 	return isAcronym(noun) ? noun : noun.toLowerCase();
 }
 
-/** More than one of them, as a sentence writes it: *spells*, *NPCs*. */
-export function pluralInSentence(noun: string): string {
-	return `${nounInSentence(noun)}s`;
+/** The end that a plural is made on, and what is put there: the first that fits. */
+const PLURALS: readonly (readonly [end: RegExp, plural: string])[] = [
+	[/(ss|x|z|ch|sh)$/i, '$1es'],
+	// Plural already, or the same in both: Feats, Species.
+	[/s$/i, 's'],
+	[/([^aeiou\W\d_])y$/i, '$1ies'],
+	[/$/, 's'],
+];
+
+/** More than one of them, in the case it was given in: *Spells*, *Species*. English only. */
+export function pluralOf(noun: string): string {
+	const [end, plural] = PLURALS.find(([one]) => one.test(noun)) ?? [/$/, 's'];
+	return noun.replace(end, plural);
 }
 
-/** A count of them: `1 spell`, `2 NPCs`. */
+/** More than one of them, as a sentence writes it: *spells*, *NPCs*. */
+export function pluralInSentence(noun: string): string {
+	return pluralOf(nounInSentence(noun));
+}
+
+/** A count as a reader reads it: `1,125`. */
+export const grouped = (count: number): string => count.toLocaleString('en-US');
+
+/** A count of them: `1 spell`, `2 NPCs`, `1,200 spells`. */
 export function countOf(count: number, noun: string): string {
-	return `${count} ${count === 1 ? nounInSentence(noun) : pluralInSentence(noun)}`;
+	return `${grouped(count)} ${count === 1 ? nounInSentence(noun) : pluralInSentence(noun)}`;
 }

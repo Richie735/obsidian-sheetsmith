@@ -15,14 +15,11 @@ import type { Placement, WhyOut } from '../parse/import-match';
 import type { SourceRow } from '../parse/import-rows';
 import { placeKey, Steps, withoutWrapper } from '../parse/import-value';
 import { firstFew, series } from '../parse/spelled';
-import { countOf } from '../ui/noun-in-sentence';
+import { countOf, grouped } from '../ui/noun-in-sentence';
 import type { Finished, Standing } from './compendium-import-session';
 
 /** Over this many bytes a book is left out by the cheapest plan of Obsidian's own sync. */
 const SYNCED = 5 * 1024 * 1024;
-
-/** A count as a reader reads it: `1,125`. */
-export const grouped = (count: number): string => count.toLocaleString('en-US');
 
 /** `1 entry`, `319 entries`. */
 export function entriesOf(count: number): string {
