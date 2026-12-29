@@ -349,19 +349,22 @@ describe('a game whose folder was copied', () => {
 	}
 	const renamed = (ending: string): Record<string, unknown> => Object.fromEntries(Object.entries(EMBERFALL_FILES).map(([path, value]) => [path.replace('.json', ending), value]));
 
-	it.each([['.json', renamed('.json')], ['.sheetbook', renamed('.sheetbook')], ['of each', BOTH_ENDINGS]])('opens the original, which every write lands in: %s', async (_, files) => {
+	const ENDED = [['.json', renamed('.json')], ['.sheetbook', renamed('.sheetbook')], ['of each', BOTH_ENDINGS]] as const;
+	// The last two come before the original by path.
+	const COPIES = ['Emberfall 1', 'Backup', 'Copy of Emberfall'].flatMap((name) => ENDED.map(([ending, files]) => [name, ending, files] as const));
+	it.each(COPIES)('opens the original, which every write lands in: %s, %s', async (name, _, files) => {
 		const at = await bench(files, ['emberfall/my-table'], ['emberfall']);
 		const own = Object.keys(files).find((path) => path.startsWith('system')) ?? '';
 		const mine = Object.keys(files).find((path) => path.startsWith(MINE)) ?? '';
-		const copy = await copied(at, 'Emberfall 1');
+		const copy = await copied(at, name);
 		const before = copy();
 		expect(before).toHaveLength(4);
 		const { systems, problems, sameGames } = await at.compendiums.list();
-		expect(sameGames).toEqual([{ used: EMBERFALL_PATH, isCopy: true, problem: problems[0] }]);
+		expect(sameGames).toEqual([{ used: EMBERFALL_PATH, isCopy: name === 'Emberfall 1', problem: problems[0] }]);
 		expect(systems).toEqual([{ folder: EMBERFALL_PATH, id: 'emberfall', name: 'Emberfall' }]);
 		expect(problems).toEqual([{
-			file: `Emberfall 1/${own}`,
-			said: 'Its id "emberfall" is already used by the game in the folder Emberfall, so the folder Emberfall 1 is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.',
+			file: `${name}/${own}`,
+			said: `Its id "emberfall" is already used by the game in the folder Emberfall, so the folder ${name} is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.`,
 		}]);
 
 		const { writer } = at;
@@ -378,18 +381,46 @@ describe('a game whose folder was copied', () => {
 		expect(new Set(at.writes.filter((one) => one.startsWith('process')))).toEqual(new Set([`process ${mine}`, `process ${own}`]));
 	});
 
-	it('is left out too while the original\'s own file cannot be read, and opens once that is gone', async () => {
+	it.each(['Emberfall 1', 'Backup'])('is left out too while the original\'s own file cannot be read, and opens once that is gone: %s', async (name) => {
 		const at = await bench();
-		await copied(at, 'Emberfall 1');
+		await copied(at, name);
 		await at.outside('system.json', text(EMBERFALL_SYSTEM).slice(0, -1));
 		const { systems, problems } = await at.compendiums.list();
 		expect(systems).toEqual([]);
-		expect(problems.at(-1)).toEqual({
-			file: 'Emberfall 1/system.json',
-			said: 'It may be a copy of Emberfall/system.json, which cannot be read, so the folder Emberfall 1 is left out. Fix that file, or delete its folder to use this one.',
+		expect(problems).toHaveLength(2);
+		expect(problems).toContainEqual({
+			file: `${name}/system.json`,
+			said: `It may be a copy of Emberfall/system.json, which cannot be read, so the folder ${name} is left out. Fix that file, or delete its folder to use this one.`,
 		});
 		await at.app.vault.delete(at.file('system.json'));
-		expect((await at.compendiums.openAt('emberfall'))?.folder).toBe(`${ROOT}/Emberfall 1`);
+		expect((await at.compendiums.openAt('emberfall'))?.folder).toBe(`${ROOT}/${name}`);
+	});
+
+	it('that comes while the game is open takes nothing, and the original opens after it is gone and back', async () => {
+		const at = await bench();
+		const request = await at.request('my-table/long-tide-step', { fields: { range: { type: 'text', value: '60 paces' } } });
+		const copy = await copied(at, 'Backup');
+		const before = copy();
+		expect(await at.writer.save(request)).toMatchObject({ state: 'saved' });
+		expect([copy(), at.text('homebrew/my-table.json').includes('60 paces')]).toEqual([before, true]);
+		const own = at.text('system.json');
+		await at.app.vault.delete(at.file('system.json'));
+		expect((await at.compendiums.openAt('emberfall'))?.folder).toBe(`${ROOT}/Backup`);
+		await at.app.vault.create(`${EMBERFALL_PATH}/system.json`, own);
+		expect((await at.compendiums.openAt('emberfall'))?.folder).toBe(EMBERFALL_PATH);
+	});
+
+	it('moves no other game and no other problem, and each copy has a line where its folder comes', async () => {
+		const at = await bench();
+		for (const name of ['Backup', 'Copy of Emberfall', 'Emberfall 1']) await copied(at, name);
+		for (const [name, value] of [['Awry', '{'], ['Dunmere', text({ ...EMBERFALL_SYSTEM, system: { id: 'dunmere', name: 'Dunmere' } })], ['Zephyr', '{']] as const) {
+			await at.app.vault.createFolder(`${ROOT}/${name}`);
+			await at.app.vault.create(`${ROOT}/${name}/system.json`, value);
+		}
+		const { systems, problems, sameGames } = await at.compendiums.list();
+		expect(systems.map(({ name }) => name)).toEqual(['Dunmere', 'Emberfall']);
+		expect(problems.map(({ file }) => file)).toEqual(['Awry', 'Backup', 'Copy of Emberfall', 'Emberfall 1', 'Zephyr'].map((name) => `${name}/system.json`));
+		expect(sameGames.map(({ used, problem }) => [used, problem])).toEqual(problems.slice(1, 4).map((problem) => [EMBERFALL_PATH, problem]));
 	});
 
 	it('is no copy by its name where it has another one, and is left out all the same', async () => {

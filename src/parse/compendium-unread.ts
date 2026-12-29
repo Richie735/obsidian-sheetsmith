@@ -1,6 +1,6 @@
 /*
  * What the text of a compendium file that cannot be read still says: whether an id
- * is in it, whose book it is, and which entries it has. Such a file is written by hand and broken by a
+ * is in it, whose book it is, which game it is, and which entries it has. Such a file is written by hand and broken by a
  * slip, so what it holds is one correction away and has to be reckoned with
  * (`docs/features/compendium-entry-editor.md`, **Q4**).
  *
@@ -38,15 +38,13 @@ export function mayHold(text: string, id: string): boolean {
 const PIECE = /"(?:[^"\\\n\r]|\\.)*"|[{}[\]:,]/g;
 /** What may follow a string where every quote before it is right. A comma may be the mistake. */
 const AFTER_STRING = /\s*(?:[:,}\]"]|$)/y;
-/** Where a book starts, with its brace or without it, and not a field or a kind that is called "book". */
-const BOOK = /"book"\s*:?\s*(?=\{|"[^"\n\r]*"\s*:)/g;
 
 /**
- * The `id` of the book that starts at `from`, or null where the mistake keeps it
+ * The `id` of the book or the game that starts at `from`, or null where the mistake keeps it
  * from being certain. A string that ends where none can has lost a quote, and
  * from there on inside and outside may be swapped, so nothing after it is believed.
  */
-function bookIdAt(text: string, from: number): string | null {
+function idAt(text: string, from: number): string | null {
 	const inside = text[from] === '{' ? 1 : 0;
 	let depth = 0;
 	let id: string | null = null;
@@ -61,7 +59,7 @@ function bookIdAt(text: string, from: number): string | null {
 		if (part.startsWith('"')) {
 			AFTER_STRING.lastIndex = PIECE.lastIndex;
 			if (!AFTER_STRING.test(text)) break;
-			// Beside the book, whose brace is lost, or whose id is.
+			// Beside the book or the game, whose brace is lost, or whose id is.
 			if (depth === inside && (part === '"entries"' || part === '"kinds"')) break;
 			// The last of two, as JSON has it.
 			if (depth === inside && before === '"id":') id = part.includes('\\') ? null : part.slice(1, -1).trim();
@@ -71,9 +69,15 @@ function bookIdAt(text: string, from: number): string | null {
 	return id;
 }
 
+/** What `idAt` says of each book or game in the text: where one starts, with its brace or without it, and not a field or a kind that is called that. */
+function idsOf(text: string, key: 'book' | 'system'): (string | null)[] {
+	const starts = new RegExp(String.raw`"${key}"\s*:?\s*(?=\{|"[^"\n\r]*"\s*:)`, 'g');
+	return [...text.matchAll(starts)].map((at) => idAt(text, at.index + at[0].length));
+}
+
 /** Whether a file that cannot be read is a book's, or null where it cannot be told. */
 export function isFileOf({ file, text }: UnreadFile, book: string): boolean | null {
-	const said = [...text.matchAll(BOOK)].map((at) => bookIdAt(text, at.index + at[0].length));
+	const said = idsOf(text, 'book');
 	if (said.some((id) => id !== null && tieKey(id) === tieKey(book))) return true;
 	if (said.length > 0 && !said.includes(null)) return false;
 	// The editor names a book's file for its id.
@@ -110,4 +114,14 @@ export function entryIdsIn(text: string, book: string): ReadonlySet<string> {
 		else if (!inKinds && id !== tieKey(book)) ids.add(id);
 	}
 	return ids;
+}
+
+/**
+ * Whether a game's own file that cannot be read gives the game this id. Its name may
+ * have the same word, and so may a kind, and neither says so. Where the mistake is in
+ * the id's own quotes, any `id` outside the kinds is taken for the game's.
+ */
+export function isGame(text: string, id: string): boolean {
+	const key = tieKey(id);
+	return idsOf(text, 'system').some((one) => one !== null && tieKey(one) === key) || entryIdsIn(text, '').has(key);
 }

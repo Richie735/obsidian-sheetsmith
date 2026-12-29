@@ -84,9 +84,9 @@ describe('the file type fixture', () => {
 		}
 	});
 
-	it('keeps every place a file goes inside the game, its copy or one note', () => {
-		const places = Object.entries(MADE).flatMap(([key, value]) => (key === 'copied' ? value : typeof value === 'string' && value.includes('/') ? [value] : []));
-		expect(places.every((path) => path.startsWith(MADE.folder))).toBe(true);
+	it('keeps every place a file goes inside the game, its two copies or one note', () => {
+		const places = Object.values(MADE).flatMap((value) => (Array.isArray(value) ? value : typeof value === 'string' && value.includes('/') ? [value] : []));
+		expect(places.every((path) => path.startsWith(MADE.folder) || path === MADE.backup || path.startsWith(`${MADE.backup}/`))).toBe(true);
 		expect(LINKS_TEXT).toContain(MADE.book);
 		expect(LINKS in files).toBe(false);
 	});

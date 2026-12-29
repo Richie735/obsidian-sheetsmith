@@ -39,6 +39,9 @@ export function freeId(id: string, taken: Iterable<string>, unread: readonly Unr
 	return free;
 }
 
+/** The id that `freeId` may have added a number to, or the same one where it ends in no number that it adds. */
+export const beforeFreed = (id: string): string => id.replace(/-(?:[2-9]|[1-9]\d+)$/, '');
+
 /**
  * The files that cannot be read and are a reason not to write in `book`.
  *

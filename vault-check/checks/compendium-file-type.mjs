@@ -43,6 +43,7 @@ import {
 	outside,
 	pageSays,
 	pageText,
+	PLUGIN,
 	problemsListed,
 	save,
 	savedSettings,
@@ -79,6 +80,7 @@ export const created = [
 	MADE.imported,
 	MADE.importedRenamed,
 	...MADE.copied,
+	...MADE.backedUp,
 	LINKS,
 	...new Set([...CONVERT.before, ...CONVERT.after].map(([path]) => path)),
 ];
@@ -146,13 +148,13 @@ async function makeGame(ctx) {
 	await outside(ctx, MADE.hand, Buffer.from(BY_HAND));
 }
 
-/** Rename or move a file as the app does it for a reader. */
+/** Rename or move a file or a folder as the app does it for a reader. */
 async function rename(ctx, from, to) {
 	await ctx.evaluate(`(async () => {
 		await app.fileManager.renameFile(app.vault.getAbstractFileByPath(${JSON.stringify(from)}), ${JSON.stringify(to)});
 		return true;
 	})()`);
-	await inApp(ctx, to);
+	await until(() => ctx.evaluate(`app.vault.getAbstractFileByPath(${JSON.stringify(to)}) !== null`), OPEN_BOUND_MS, `${to} was not made.`);
 	await wait(500);
 }
 
@@ -163,15 +165,18 @@ async function remove(ctx, path) {
 	await wait(500);
 }
 
+/** What is said of a copied folder of the game, by what the folder is called. */
+const leftOut = (folder) => `Its id "${MADE.id}" is already used by the game in the folder ${MADE.name}, so the folder ${folder} is left out.`;
+
 /** Everything a check made, taken away again, whatever came of the check. */
 async function takeAway(ctx) {
 	for (const path of created) rmSync(join(ctx.vault, path), { force: true });
 	// Only where they are empty: anything else in them is not the check's.
-	for (const folder of [`${MADE.copy}/homebrew`, MADE.copy, `${MADE.folder}/imported`, `${MADE.folder}/homebrew`, MADE.folder, ...CONVERT.folders]) {
+	for (const folder of [`${MADE.copy}/homebrew`, MADE.copy, `${MADE.backup}/homebrew`, MADE.backup, `${MADE.folder}/imported`, `${MADE.folder}/homebrew`, MADE.folder, ...CONVERT.folders]) {
 		if (existsSync(join(ctx.vault, folder))) rmdirSync(join(ctx.vault, folder));
 	}
 	await until(
-		() => ctx.evaluate(`${JSON.stringify([MADE.folder, MADE.copy, LINKS, CONVERT.folder])}.every((path) => app.vault.getAbstractFileByPath(path) === null)`),
+		() => ctx.evaluate(`${JSON.stringify([MADE.folder, MADE.copy, MADE.backup, LINKS, CONVERT.folder])}.every((path) => app.vault.getAbstractFileByPath(path) === null)`),
 		OPEN_BOUND_MS,
 		'The app still has something that was made.',
 	);
@@ -338,10 +343,25 @@ const steps = [
 				await shows(ctx, { title: 'homebrew/homebrew 1.sheetbook' }, 'The copied file');
 				await pageSays(ctx, 'It looks like a copy of homebrew/homebrew.sheetbook, so it is not used or changed.');
 				ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'copy')}`);
+				// Obsidian numbers each copy, and offers to rename it. One is, and one keeps the number.
 				await copyInExplorer(ctx, MADE.folder, MADE.copy);
+				for (const path of MADE.copied) await inApp(ctx, path);
+				await rename(ctx, MADE.copy, MADE.backup);
+				for (const path of MADE.backedUp) await inApp(ctx, path);
+				await copyInExplorer(ctx, MADE.folder, MADE.copy);
+				for (const path of MADE.copied) await inApp(ctx, path);
+				await selectInExplorer(ctx, MADE.backedUp[0]);
+				await pageSays(ctx, leftOut('Backup'));
+				ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'backup')}`);
+				await selectInExplorer(ctx, MADE.system);
+				await showsGame(ctx, "The original's own file, beside a copy called Backup");
 			});
-			for (const path of MADE.copied) await inApp(ctx, path);
-			const copies = [MADE.bookCopy, ...MADE.copied].map((path) => [path, noteBytes(ctx, path)]);
+			ctx.expect(
+				await ctx.evaluate(`(async () => (await ${PLUGIN}.compendiums.openAt(${JSON.stringify(MADE.id)}))?.folder ?? null)()`),
+				MADE.folder,
+				'the original opens, beside a copy called Backup and a numbered one',
+			);
+			const copies = [MADE.bookCopy, ...MADE.copied, ...MADE.backedUp].map((path) => [path, noteBytes(ctx, path)]);
 			const copiesAsMade = (how) => copies.forEach(([path, bytes]) => expectBytes(noteBytes(ctx, path), bytes, `${how}: ${path} is byte-identical`));
 
 			await typeRange(ctx, '35 paces');
@@ -358,7 +378,11 @@ const steps = [
 			await save(ctx, MADE.system);
 			ctx.expect(json(ctx, MADE.system).kinds.map(({ name }) => name), ['Spell', 'Knack'], 'and a kind');
 			copiesAsMade('after all three');
-			ctx.log(await problemsListed(ctx));
+			const problems = await problemsListed(ctx);
+			ctx.log(problems);
+			for (const folder of ['Backup', `${MADE.name} 1`]) {
+				ctx.expect(problems.includes(`${folder}/system.sheetbook: ${leftOut(folder)}`), true, `Problems names ${folder} and ${MADE.name}`);
+			}
 
 			// The original renamed while its copy is there, which then has the book's name with a number.
 			await typeRange(ctx, '45 paces');
@@ -380,6 +404,7 @@ const steps = [
 			await pageSays(ctx, 'It looks like a copy of homebrew/table.sheetbook, so it is not used or changed.');
 			await remove(ctx, MADE.bookCopy);
 			await remove(ctx, MADE.copy);
+			await remove(ctx, MADE.backup);
 
 			await openGame(ctx, MADE.name);
 			await openEntry(ctx, 'Spell', ENTRY);
@@ -451,7 +476,7 @@ export const checks = steps.map(({ name, run }) => ({
 	name,
 	async run(ctx) {
 		await staged(ctx, [], async () => {
-			for (const folder of [MADE.folder, MADE.copy, CONVERT.folder]) {
+			for (const folder of [MADE.folder, MADE.copy, MADE.backup, CONVERT.folder]) {
 				if (existsSync(join(ctx.vault, folder))) throw new Error(`${folder} is in the vault already, and these checks make it. Move it away first.`);
 			}
 			try {

@@ -39,7 +39,7 @@ import {
 	UnreadFile,
 } from './parse/compendium';
 import { addedTo, inPathOrder, isCompendiumFile, isSystemFile, LeftOut, leftOutSaid, nameKey, namesOf, rankIn, sameName } from './parse/compendium-file';
-import { mayHold } from './parse/compendium-unread';
+import { DeclaringFolder, usesOf } from './parse/compendium-folder';
 
 /** One system the folder holds, as a menu offers it. */
 export interface ListedSystem {
@@ -53,7 +53,7 @@ export interface ListedSystem {
 export interface SameGame {
 	/** The folder of the one that is used, by its whole vault path. */
 	used: string;
-	/** It has the name Obsidian gives a copy of that folder, as a backup does. */
+	/** It has the name Obsidian gives a copy of that folder, so it is a backup. One with another name may be another game. */
 	isCopy: boolean;
 	problem: CompendiumProblem;
 }
@@ -95,6 +95,12 @@ interface Kept<T> {
 /** A game that opens, with what its folder holds besides its own file. */
 interface DeclaredSystem extends ListedSystem, Names {
 	read: SystemRead & { ok: true };
+}
+
+/** The same before it is known to open, since another folder may hold the game too. */
+interface DeclaringSystem extends DeclaredSystem, DeclaringFolder {
+	/** Its own file, by its path in the compendium folder. */
+	shown: string;
 }
 
 /** A file's path inside a folder that it is in. */
@@ -317,28 +323,25 @@ export class Compendiums {
 	}> {
 		const root = this.folder;
 		const folders = new Set(this.filesUnder(root).flatMap(({ path }) => this.gameFolderOf(path) ?? []));
-		const problems: CompendiumProblem[] = [];
-		const sameGames: SameGame[] = [];
 		const unread: UnreadFile[] = [];
-		const systems: DeclaredSystem[] = [];
+		const declaring: DeclaringSystem[] = [];
+		/** By path as the folders are, since which one of a game opens is known only once all are read. */
+		const read: (DeclaringSystem | readonly CompendiumProblem[])[] = [];
 		for (const folder of inPathOrder([...folders], (path) => path)) {
 			const { used, leftOut } = this.namesIn(folder);
-			const name = folder.slice(root.length + 1);
-			const refuse = (problem: CompendiumProblem): void => {
-				problems.push(problem);
-				// The game's own list has them where it opens.
-				problems.push(...leftOutProblems(leftOut, folder, root));
-			};
+			const called = folder.slice(root.length + 1);
+			// The game's own list has those left out where it opens.
+			const refuse = (problem: CompendiumProblem): void => void read.push([problem, ...leftOutProblems(leftOut, folder, root)]);
 			const file = used.find((one) => isSystemFile(insideOf(folder, one)));
 			if (file === undefined) {
 				refuse({
-					file: name,
+					file: called,
 					said: 'It has no system.sheetbook or system.json, so it is not a compendium. If you renamed that file, change its name back. If not, add one, or move the folder out.',
 				});
 				continue;
 			}
 			const shown = insideOf(root, file);
-			const read = await this.parsed<DeclarationRead>(
+			const own = await this.parsed<DeclarationRead>(
 				file,
 				this.declarations,
 				(text) => {
@@ -347,32 +350,42 @@ export class Compendiums {
 				},
 				(said, text) => ({ ok: false, text, problem: { file: shown, said } }),
 			);
-			if (!read.ok) {
-				refuse(read.problem);
-				unread.push({ file: shown, text: read.text });
+			if (!own.ok) {
+				refuse(own.problem);
+				unread.push({ file: shown, text: own.text });
 				continue;
 			}
-			const { id } = read.system;
-			const first = systems.find((other) => tieKey(other.id) === tieKey(id));
-			if (first !== undefined) {
-				const used = first.folder.slice(root.length + 1);
+			const { id, name } = own.system;
+			const one = { folder, called, shown, id, name, read: own, used: used.filter((other) => other !== file), leftOut };
+			declaring.push(one);
+			read.push(one);
+		}
+
+		const uses = usesOf(declaring, unread);
+		const systems: DeclaredSystem[] = [];
+		const problems: CompendiumProblem[] = [];
+		const sameGames: SameGame[] = [];
+		for (const one of read) {
+			if (!('called' in one)) {
+				problems.push(...one);
+				continue;
+			}
+			const { called, shown, id } = one;
+			const use = uses.get(one);
+			if (use?.is === 'left') {
+				const { folder: used, called: original } = use.by;
 				const problem = {
 					file: shown,
-					said: `Its id "${id}" is already used by the game in the folder ${used}, so the folder ${name} is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.`,
+					said: `Its id "${id}" is already used by the game in the folder ${original}, so the folder ${called} is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.`,
 				};
 				problems.push(problem);
-				sameGames.push({ used: first.folder, isCopy: addedTo(name, used) === 'number', problem });
-				continue;
-			}
-			const broken = unread.find((one) => addedTo(name, one.file.slice(0, one.file.lastIndexOf('/'))) === 'number' && mayHold(one.text, id));
-			if (broken !== undefined) {
+				sameGames.push({ used, isCopy: addedTo(called, original) === 'number', problem });
+			} else if (use?.is === 'held') {
 				problems.push({
 					file: shown,
-					said: `It may be a copy of ${broken.file}, which cannot be read, so the folder ${name} is left out. Fix that file, or delete its folder to use this one.`,
+					said: `It may be a copy of ${use.by.file}, which cannot be read, so the folder ${called} is left out. Fix that file, or delete its folder to use this one.`,
 				});
-				continue;
-			}
-			systems.push({ folder, id, name: read.system.name, read, used: used.filter((one) => one !== file), leftOut });
+			} else systems.push(one);
 		}
 		return {
 			systems: systems.sort((left, right) => left.name.localeCompare(right.name)),

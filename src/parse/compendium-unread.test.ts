@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entryIdsIn, isFileOf, mayHold, namesBook } from './compendium-unread';
+import { entryIdsIn, isFileOf, isGame, mayHold, namesBook } from './compendium-unread';
 
 describe('an id in a file that cannot be read', () => {
 	it.each([
@@ -55,6 +55,22 @@ describe('the entries of a file that cannot be read', () => {
 		// The mistake is in the key itself.
 		expect(ids(`{ ${book}, ${kinds}, ${entries.replace('"entries"', '"entries')}`)).toEqual(['a', 'b']);
 		expect(ids(`{ ${book}, ${kinds.replace('"kinds"', 'kinds"')}, ${entries}`)).toEqual(['a', 'b']);
+	});
+});
+
+describe('which game a file that cannot be read is', () => {
+	const KINDS = '"kinds": [{ "id": "spell", "name": "Emberfall" }]';
+	it.each([
+		['"system": { "id": "Emberfall", "name": "Tide" }, "kinds": [', true],
+		[`${KINDS}, "system": { "id": "emberfall", }`, true],
+		['"system": { "id": "emberfall, "name": "Tide" }', true],
+		['\u201csystem\u201d: { \u201cid\u201d: \u201cemberfall\u201d }', true],
+		[`"system": { "id": "emberfall-2", "name": "Emberfall" }, ${KINDS}, }`, false],
+		['"system": { "id": "tide" }, "kinds": [{ "id": "emberfall" }, ]', false],
+		['"kinds": [{ "id": "emberfall" }], "system": { "id": "tide", }', false],
+		['', false],
+	])('%s', (inside, is) => {
+		expect(isGame(inside === '' ? '' : `{ ${inside}`, 'emberfall')).toBe(is);
 	});
 });
 
