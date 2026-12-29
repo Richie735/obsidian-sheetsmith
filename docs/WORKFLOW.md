@@ -159,7 +159,8 @@ any is open, and this paragraph goes with the release:
       there. Then run `npm run vault:check` for `character-snapshots` and for `reset-triggers-command`.
 - [ ] **The owner's checks on a real phone and with a screen reader**
       (`docs/features/compendium-entry-editor.md`, **Checked by the owner**).
-- [ ] **A copied game folder under another name.** One called "Backup" or "Copy of Emberfall" must not
+- [ ] The 5e SRD compendium and the starters that use it.
+- [x] **A copied game folder under another name.** One called "Backup" or "Copy of Emberfall" must not
       open instead of the original or take its edits (`docs/SPEC.md` §13, **Which of two folders of one
       game opens**).
 - [x] **Changing a field that modifiers read.** Renaming one must carry into the modifiers that read it,
