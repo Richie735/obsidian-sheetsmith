@@ -10,7 +10,7 @@ import { fakePlugin } from '../test/plugin';
 
 const GAME = 'Emberfall: kinds and books';
 const box = (tab: EditorTab, name: string): HTMLInputElement =>
-	tab.page().querySelector<HTMLInputElement>(`[aria-label="Mine, ${name}"]`)!;
+	tab.page().querySelector<HTMLInputElement>(`[aria-label="Allow editing, ${name}"]`)!;
 
 beforeEach(() => {
 	Notice.messages = [];
@@ -38,13 +38,13 @@ it('marks a book once the question is answered, takes it back at once, and write
 	box(tab, 'Core rules').click();
 	await settled();
 	expect(document.querySelector('.modal')?.textContent).toContain(
-		'Mark Core rules as yours? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
+		'Allow editing Core rules? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
 	);
 	await answer('Cancel');
 	expect(box(tab, 'Core rules').checked).toBe(false);
 	box(tab, 'Core rules').click();
 	await settled();
-	await answer('Mark as mine');
+	await answer('Allow editing');
 	expect(box(tab, 'Core rules').checked).toBe(true);
 	expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table', 'emberfall/core-rules']);
 	box(tab, 'Core rules').click();
@@ -85,13 +85,13 @@ describe('the game itself', () => {
 		expect(tab.has('Save', tab.page())).toBe(false);
 		box(tab, 'Emberfall').click();
 		await settled();
-		expect(document.querySelector('.modal')?.textContent).toContain('Mark Emberfall as yours? Saving its name, a kind or a field then changes its system.json.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing Emberfall? Saving its name, a kind or a field then changes its system.json.');
 		await answer('Cancel');
 		expect(box(tab, 'Emberfall').checked).toBe(false);
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 		box(tab, 'Emberfall').click();
 		await settled();
-		await answer('Mark as mine');
+		await answer('Allow editing');
 		expect(box(tab, 'Emberfall').checked).toBe(true);
 		expect(tab.plugin.settings.ownGames).toEqual(['emberfall']);
 		expect(tab.control('name').value).toBe('Emberfall');
@@ -176,11 +176,11 @@ describe('the game itself', () => {
 		box(tab, 'Emberfall').click();
 		await settled();
 		expect(tab.control('name').value).toBe('Cinderfall');
-		expect(text(tab)).toContain('Not saved. Emberfall is not marked as yours, so it is not changed.');
+		expect(text(tab)).toContain('Not saved. Emberfall is read-only, so it is not changed.');
 		await tab.press('Save');
 		expect(await tab.text('system.json')).toBe(before);
-		await tab.press('This game is mine');
-		await answer('Mark as mine');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
 		await tab.press('Save');
 		expect(await tab.text('system.json')).toBe(before.replace('"Emberfall"', '"Cinderfall"'));
 	});

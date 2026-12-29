@@ -1,10 +1,11 @@
 /*
- * A game's own page: its name, whether it is the user's, its kinds, its books, and
+ * A game's own page: its name, whether it may be edited, its kinds, its books, and
  * what they deleted lately
  * (`docs/features/compendium-entry-editor.md`, **The editor**, **Q1**, **Q10**).
  *
- * Its name is the one thing here that is written, and only at Save. A mark is kept
- * with the plugin's settings, and putting something back is the editor's.
+ * Its name is the one thing here that is written, and only at Save. What may be
+ * edited is kept with the plugin's settings, and putting something back is the
+ * editor's.
  *
  * **The lists are drawn apart from the name** (`paintLists`), since a key typed in
  * the name's box, or in any other form, changes what they say.
@@ -107,7 +108,7 @@ export class GamePage implements Page, FormView {
 			// Said by the switch under it while nothing is typed.
 			session.untouched && session.refusal === null && session.standing?.then === 'mark' ? [] : messagesOf(session, {
 				save: () => void this.saveName(),
-				mark: [TEXT.thisGameIsMine, () => askGameMine(host, this.opened)],
+				mark: [TEXT.allowEditing, () => askGameMine(host, this.opened)],
 			}),
 		);
 		const now = question?.ask === 'changed' ? question.now.name : undefined;
@@ -131,7 +132,7 @@ export class GamePage implements Page, FormView {
 		const active = lists.ownerDocument.activeElement as HTMLElement | null;
 		const had = active !== null && lists.contains(active) ? (active.dataset.key ?? '') : null;
 		lists.empty();
-		this.drawMine();
+		this.drawAllowed();
 		this.drawKinds();
 		this.drawBooks();
 		this.drawDeleted();
@@ -139,12 +140,12 @@ export class GamePage implements Page, FormView {
 		(lists.querySelector<HTMLElement>(`[data-key="${CSS.escape(had)}"]`) ?? frame.title).focus();
 	}
 
-	private switchMine(row: HTMLElement, key: string, name: string, mine: boolean, asks: (onClosed: () => void) => void, takesBack: () => void): void {
+	private drawSwitch(row: HTMLElement, key: string, name: string, mine: boolean, asks: (onClosed: () => void) => void, takesBack: () => void): void {
 		const { el, box } = drawEntryCheck(row, 'sheetsmith-compendium-editor-switch');
-		box.setAttribute('aria-label', `Mine, ${name}`);
+		box.setAttribute('aria-label', `${TEXT.allowEditing}, ${name}`);
 		box.dataset.key = key;
 		box.checked = mine;
-		el.createSpan({ text: 'Mine' });
+		el.createSpan({ text: TEXT.allowEditing });
 		box.addEventListener('change', () => {
 			if (!box.checked) {
 				takesBack();
@@ -156,7 +157,7 @@ export class GamePage implements Page, FormView {
 		});
 	}
 
-	private drawMine(): void {
+	private drawAllowed(): void {
 		const { host, opened, lists } = this;
 		const { system } = opened;
 		const mine = host.own.hasGame(system.id);
@@ -168,9 +169,9 @@ export class GamePage implements Page, FormView {
 			cls: 'sheetsmith-compendium-editor-row-detail',
 			text: mine
 				? `Its name, kinds and fields are saved in ${system.file}.`
-				: `Not marked as yours, so its ${system.file} is not changed. A kind or a field you add goes into a book of yours.`,
+				: `${TEXT.readOnly}. Its name, kinds and fields cannot be changed here. What you add is saved in a book of yours.`,
 		});
-		this.switchMine(row, 'mine', system.name, mine, (onClosed) => askGameMine(host, opened, onClosed), () => void host.own.takeBackGame(system.id));
+		this.drawSwitch(row, 'allow', system.name, mine, (onClosed) => askGameMine(host, opened, onClosed), () => void host.own.takeBackGame(system.id));
 	}
 
 	private drawKinds(): void {
@@ -218,9 +219,9 @@ export class GamePage implements Page, FormView {
 				update.setAttribute('aria-label', `${TEXT.updateFromFile}, ${book.name}`);
 				update.dataset.key = `update ${book.id}`;
 			}
-			this.switchMine(
+			this.drawSwitch(
 				row,
-				`mine ${book.id}`,
+				`allow ${book.id}`,
 				book.name,
 				host.own.has(system.id, book.id),
 				(onClosed) => askMine(host, opened, book, onClosed),

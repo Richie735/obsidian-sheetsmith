@@ -13,7 +13,7 @@
 import { begunFrom, Deleted, KindDraft, kindTag, placeOf } from '../compendium-drafts';
 import { homesOf, KindHome, sameHome, startOf } from '../compendium-kind-home';
 import type { SavedKind, SaveKindOutcome } from '../compendium-kind-writer';
-import { HOMEBREW_BOOK, notMarkedSentence } from '../compendium-own';
+import { HOMEBREW_BOOK, readOnlySentence } from '../compendium-own';
 import type { DeleteOutcome } from '../compendium-write-outcome';
 import type { OpenSystem } from '../compendiums';
 import { CompendiumSystem, fileNow, filesOf, kindGone, kindIn, placesOf, tieKey } from '../parse/compendium';
@@ -125,9 +125,9 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 	protected stands(): Refusal | null {
 		const { host, draft, system, now } = this;
 		if (draft.book === null) {
-			if (!host.own.hasGame(system.id)) return { said: notMarkedSentence(system.name), then: 'mark' };
+			if (!host.own.hasGame(system.id)) return { said: readOnlySentence(system.name), then: 'mark' };
 		} else if (draft.newBook !== true && !host.own.has(system.id, draft.book.id)) {
-			return { said: notMarkedSentence(draft.book.name), then: 'mark' };
+			return { said: readOnlySentence(draft.book.name), then: 'mark' };
 		}
 		if (now.problem !== null) return { said: now.problem };
 		// Its book was to add to what the game had. A part that went itself is asked about.

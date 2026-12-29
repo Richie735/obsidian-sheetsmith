@@ -105,7 +105,7 @@ describe('what is said before a write', () => {
 		const back = 'Entries deleted from the book come back if this file has them.';
 		const merged = { added: 1, changed: 3, gone: names(2) };
 		expect(updateQuestion(plan({ marked: true, merged }), false)).toEqual({
-			said: 'Update Spells? It is marked as yours.',
+			said: 'Update Spells? You allowed editing it.',
 			lines: ['1 new, 3 changed, 2 not in this file, which stay.', 'Nobody has changed it since its last import.'],
 		});
 		expect(updateQuestion(plan({ changed: true, merged }), true)).toEqual({
@@ -113,7 +113,7 @@ describe('what is said before a write', () => {
 			lines: ['1 new, 3 changed, 2 removed.', lost, back],
 		});
 		expect(updateQuestion(plan({ marked: true, changed: true, merged: { ...merged, added: 0 } }), false)).toEqual({
-			said: 'Update Spells? It is marked as yours.',
+			said: 'Update Spells? You allowed editing it.',
 			lines: ['0 new, 3 changed, 2 not in this file, which stay.', 'It was changed after it was imported.', lost],
 		});
 	});
@@ -143,7 +143,7 @@ describe('what is said before a write', () => {
 		expect(said(0, false)).toBe(`${start} Spell goes into system.json.`);
 		expect(said(1, true)).toBe(`${start} 1 new field of Spell goes into system.json.`);
 		expect(said(2, true)).toBe(`${start} 2 new fields of Spell go into system.json.`);
-		expect(said(2, false, false)).toBe(`${start} Spell and its 2 fields go into the same file, since Emberfall is not marked as yours.`);
+		expect(said(2, false, false)).toBe(`${start} Spell and its 2 fields go into the same file, since Emberfall is read-only.`);
 	});
 
 	it('warns of a book over 5 MB, and not of one of just that', () => {
@@ -220,7 +220,7 @@ describe('what is said after one', () => {
 	}
 	const said = (...of: Parameters<typeof finished>): ReturnType<typeof finishedSaid> => finishedSaid(finished(...of), 'Sheetsmith compendiums');
 	const PICK = 'To pick them on a sheet, choose Emberfall under Compendium in the layout editor.';
-	const OWN = 'To change one, open it and select Make my version.';
+	const OWN = 'To change one, open it and select Edit a copy.';
 
 	it('says what a new book is, and how to take it back', () => {
 		const entries = [{ id: 'a', name: 'A', fields: {}, spelled: {} }];

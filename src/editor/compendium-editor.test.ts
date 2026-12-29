@@ -99,7 +99,7 @@ describe('the list', () => {
 	});
 });
 
-describe('Make my version', () => {
+describe('Edit a copy', () => {
 	/** What it writes of `entry`, with My table holding `held`. */
 	async function made(entry: string, held: readonly Loose[]): Promise<{ tab: EditorTab; entry: Loose | undefined }> {
 		const tab = await openEditorTab({
@@ -107,7 +107,7 @@ describe('Make my version', () => {
 		});
 		const core = await tab.text('core-rules.json');
 		await tab.open({ entry });
-		await tab.press('Make my version');
+		await tab.press('Edit a copy');
 		await tab.press('Save');
 		expect(await tab.text('core-rules.json')).toBe(core);
 		return { tab, entry: (await bookIn(tab, MINE)).entries.at(-1) };
@@ -131,11 +131,11 @@ describe('Make my version', () => {
 		expect((await bookIn(tab, MINE)).entries).toHaveLength(2);
 	});
 
-	it('is Open my version where there is one', async () => {
+	it('is Open my copy where there is one', async () => {
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, [MINE]: { ...MY_TABLE, entries: [mine] } } });
 		await tab.open({ entry: 'core-rules/tide-step' });
-		expect(tab.has('Make my version')).toBe(false);
-		await tab.press('Open my version');
+		expect(tab.has('Edit a copy')).toBe(false);
+		await tab.press('Open my copy');
 		expect(tab.page().textContent).toContain('my-table/tide-step');
 		expect(tab.has('Save')).toBe(true);
 	});
@@ -144,7 +144,7 @@ describe('Make my version', () => {
 		const core = { ...CORE_RULES, entries: [{ ...CORE_RULES.entries[0], page: 12, fields: { ...CORE_RULES.entries[0]?.fields, mood: 'dark' } }] };
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core } });
 		await tab.open({ entry: 'core-rules/ember-lash' });
-		await tab.press('Make my version');
+		await tab.press('Edit a copy');
 		expect(tab.page().textContent).toContain('This entry also holds mood and page, which no field shows. Saving keeps them.');
 		await tab.press('Save');
 		expect((await bookIn(tab, MINE)).entries.at(-1)).toEqual({ ...core.entries[0], replaces: 'core-rules/ember-lash' });
@@ -222,25 +222,25 @@ describe('the button that leads', () => {
 		expect(shown.map((one) => one.classList.contains('mod-cta'))).toEqual([true, false, ...shown.slice(2).map(() => false)]);
 		return shown.slice(0, 2).map((one) => one.textContent ?? '');
 	}
-	const MINE_FIRST = ['This book is mine', 'Make my version'];
-	const VERSION_FIRST = ['Make my version', 'This book is mine'];
+	const ALLOW_FIRST = ['Allow editing', 'Edit a copy'];
+	const COPY_FIRST = ['Edit a copy', 'Allow editing'];
 
-	it('is This book is mine only where every file is in a homebrew folder of the game', async () => {
-		expect(await buttons({ 'homebrew/house.json': book('house') })).toEqual(MINE_FIRST);
-		expect(await buttons({ 'Homebrew/house/house.json': book('house') })).toEqual(MINE_FIRST);
-		expect(await buttons({ 'homebrew/a.json': book('house'), 'homebrew/b.json': book('house', 'two') })).toEqual(MINE_FIRST);
-		expect(await buttons({ 'house.json': book('house') })).toEqual(VERSION_FIRST);
-		expect(await buttons({ 'homebrew/a.json': book('house'), 'b.json': book('house', 'two') })).toEqual(VERSION_FIRST);
-		expect(await buttons({ 'homebrew-old/house.json': book('house') })).toEqual(VERSION_FIRST);
-		expect(await buttons({ 'house.json': book('house') }, 'homebrew')).toEqual(VERSION_FIRST);
+	it('is Allow editing only where every file is in a homebrew folder of the game', async () => {
+		expect(await buttons({ 'homebrew/house.json': book('house') })).toEqual(ALLOW_FIRST);
+		expect(await buttons({ 'Homebrew/house/house.json': book('house') })).toEqual(ALLOW_FIRST);
+		expect(await buttons({ 'homebrew/a.json': book('house'), 'homebrew/b.json': book('house', 'two') })).toEqual(ALLOW_FIRST);
+		expect(await buttons({ 'house.json': book('house') })).toEqual(COPY_FIRST);
+		expect(await buttons({ 'homebrew/a.json': book('house'), 'b.json': book('house', 'two') })).toEqual(COPY_FIRST);
+		expect(await buttons({ 'homebrew-old/house.json': book('house') })).toEqual(COPY_FIRST);
+		expect(await buttons({ 'house.json': book('house') }, 'homebrew')).toEqual(COPY_FIRST);
 	});
 
 	it('asks once, then the page is a form', async () => {
 		const tab = await openEditorTab({ own: [] });
 		const writes = countWrites(tab.app);
 		await tab.open({ entry: 'my-table/salt-oath' });
-		await tab.press('This book is mine');
-		await answer('Mark as mine');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		expect(tab.has('Save')).toBe(true);
 		expect(writes).toEqual([]);
@@ -443,7 +443,7 @@ describe('deleting', () => {
 		expect(tab.page().textContent).toContain('Characters who picked it keep it. Tide step (Core rules) is offered again.');
 	});
 
-	it('is not undone in a book whose mark was taken back, or in a file that cannot be read', async () => {
+	it('is not undone in a book that is read-only again, or in a file that cannot be read', async () => {
 		const tab = await openEditorTab();
 		await tab.open({ entry: 'my-table/salt-oath' });
 		await tab.press('Delete');
@@ -451,7 +451,7 @@ describe('deleting', () => {
 		await tab.plugin.ownBooks.takeBack('emberfall', 'my-table');
 		await undo();
 		expect(await tab.text(MINE)).toBe(after);
-		expect(Notice.messages.at(-1)).toContain('Not put back. My table is not marked as yours');
+		expect(Notice.messages.at(-1)).toContain('Not put back. My table is read-only, so it is not changed.');
 		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
 		await tab.app.vault.modify(tab.file(MINE), '{ "book":');
 		await settled();
@@ -745,7 +745,7 @@ describe('changing under the form', () => {
 		expect(tab.page().textContent).toContain('homebrew/my-table.json could not be read: EACCES.');
 	});
 
-	it('is a page to read once its mark is taken back, and offers the mark where text waits', async () => {
+	it('is a page to read once its book is read-only again, and offers to allow it where text waits', async () => {
 		const tab = await openEditorTab();
 		await tab.open({ entry: 'my-table/salt-oath' });
 		await tab.plugin.ownBooks.takeBack('emberfall', 'my-table');
@@ -757,9 +757,9 @@ describe('changing under the form', () => {
 		await tab.plugin.ownBooks.takeBack('emberfall', 'my-table');
 		await settled();
 		await tab.press('Save');
-		expect(tab.page().textContent).toContain('Not saved. My table is not marked as yours');
-		await tab.press('This book is mine');
-		await answer('Mark as mine');
+		expect(tab.page().textContent).toContain('Not saved. My table is read-only, so it is not changed.');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
 		await tab.press('Save');
 		expect((await bookIn(tab, MINE)).entries[1]?.fields).toMatchObject({ rank: 3 });
 	});

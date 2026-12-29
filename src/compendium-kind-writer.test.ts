@@ -74,7 +74,7 @@ describe("a kind in a game that is not the user's", () => {
 		const before = [text(GAME_FILE), text(MINE)];
 		const { kinds: kind } = writer;
 		const cut: CutItem = { element: '{"id":"spell"}', cut: '{"id":"spell"}', at: 0, left: '', after: null };
-		const said = 'Emberfall is not marked as yours, so it is not changed.';
+		const said = 'Emberfall is read-only, so it is not changed.';
 		expect(await kind.save(toGame({ name: 'Spells' }))).toEqual({ state: 'refused', why: 'mark', said });
 		expect(await kind.save(toGame(vessel, { id: null, base: {} }))).toMatchObject({ why: 'mark' });
 		expect(await kind.remove(toGame({}), () => undefined)).toMatchObject({ why: 'mark' });

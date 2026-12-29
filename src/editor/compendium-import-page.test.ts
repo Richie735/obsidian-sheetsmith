@@ -162,10 +162,10 @@ describe('the first import', () => {
 		await tab.press('Import');
 		await choose(tab, SPELLS);
 		await tab.press('Import 12 entries');
-		expect(said(tab)).toContain('To change one, open it and select Make my version.');
+		expect(said(tab)).toContain('To change one, open it and select Edit a copy.');
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		await tab.open({ entry: 'emberfall-spells/kindle' });
-		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Make my version');
+		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Edit a copy');
 	});
 
 	it('says of a game what is so after system.json changed under the page, and writes nothing until then', async () => {
@@ -216,7 +216,7 @@ describe('the first import', () => {
 		await set(tab, 'kindName', 'Rite');
 		expect(tab.field('kindName').textContent).not.toContain('Give the kind');
 		expect(tab.field('kindName').textContent).not.toContain('already has');
-		expect(said(tab)).toMatch(/Rite and its \d fields go into the same file, since Emberfall is not marked as yours\./);
+		expect(said(tab)).toMatch(/Rite and its \d fields go into the same file, since Emberfall is read-only\./);
 	});
 
 	it('says why a row that is called like a field is left out, before and after', async () => {
@@ -591,7 +591,7 @@ describe('a later import', () => {
 		await update(tab, SPELLS_NEXT);
 		const writes = countWrites(tab.app);
 		await tab.press('Update');
-		expect(document.querySelector('.modal')?.textContent).toContain('Update Emberfall spells? It is marked as yours.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Update Emberfall spells? You allowed editing it.');
 		await answer('Cancel');
 		expect(writes).toEqual([]);
 		await tab.press('Update');

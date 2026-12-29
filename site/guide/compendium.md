@@ -47,7 +47,7 @@ The page after it says what was left out and why. In a game of your own the new 
 
 ### Change an imported entry
 
-An imported book is not marked as yours, since a newer copy of the file replaces what it holds. Open an entry and select **Make my version**, and your copy goes into a book of your own.
+An imported book is read-only, since a newer copy of the file replaces what it holds. Open an entry and select **Edit a copy**, and your copy goes into a book of your own.
 
 ### Update it later
 

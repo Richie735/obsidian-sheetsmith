@@ -7,16 +7,18 @@
  * of it that is, is `compendium-kind-session.ts`'s.
  *
  * **Every field of the kind is here, whoever declares it.** Those of the chosen
- * file are boxes. Any other is there to read and says where it comes from, so
- * that one Save writes one file.
+ * file are boxes. All of any other file are one box to read, which says once where
+ * they come from, so that one Save writes one file.
  */
 
 import { KindDraft, newTag } from '../compendium-drafts';
 import { KindHome, sameHome } from '../compendium-kind-home';
-import { notMarkedSentence } from '../compendium-own';
+import { readOnlySentence } from '../compendium-own';
 import { FIELD_TYPE_LABELS, TEXT } from '../en';
 import { KIND_FIELD_TYPES, nameOnOneLine, placesOf, tieKey } from '../parse/compendium';
 import { nameKey, sameName } from '../parse/compendium-file';
+import { series } from '../parse/spelled';
+import type { BookName } from '../parse/compendium-edit';
 import { AddedField, declares, FieldParts, heldFields, HeldField, undeclaredFields } from '../parse/compendium-typed-kind';
 import { KindField, KindFieldType } from '../types';
 import { drawEntryCheck } from '../ui/entry-check';
@@ -31,6 +33,7 @@ import { KindSession, KindStanding, KindView } from './compendium-kind-session';
 import { drawMenu } from './compendium-modifier-form';
 import { drawNameBox } from './compendium-name-box';
 import { askGameMine, askMine, drawButton, drawDelete, Page, PageHost, Shown } from './compendium-page';
+import { drawReadOnly } from './compendium-read-only';
 
 /** One field as the form has it: held by the chosen file, being added, or another file's. */
 type Row =
@@ -40,11 +43,16 @@ type Row =
 
 let drawn = 0;
 
+/** What is not to be changed here, and where what is added goes instead. */
+const cannotChange = (what: string, instead: string): string => `${what} cannot be changed here. What you add is saved in ${instead}.`;
+
 export class KindForm implements Page, KindView {
 	private readonly session: KindSession;
 	private readonly frame: FormFrame;
 	private name: FormField | null = null;
 	private home: BookField | null = null;
+	/** That some of it cannot be changed here, where that is so. */
+	private readOnly: HTMLElement | null = null;
 	private about!: HTMLElement;
 	private fields!: HTMLElement;
 	private leftover!: HTMLElement;
@@ -105,19 +113,22 @@ export class KindForm implements Page, KindView {
 			const { into, session } = this;
 			this.checks = [];
 			this.rows = [];
-			this.name = this.home = this.foot = null;
+			this.name = this.home = this.foot = this.readOnly = null;
+			this.drawReadOnly();
 			this.drawName();
 			this.about = into.createDiv('sheetsmith-compendium-editor-about');
 			this.drawHome();
 			const section = into.createDiv('sheetsmith-compendium-editor-section');
 			section.createEl('h4', { text: 'Fields' });
 			this.fields = section.createDiv();
-			for (const row of this.rowsNow()) {
-				if (row.own === 'other') this.drawOther(row.field, row.from);
-				else if (row.own === 'held' && session.draft.typed.fields?.[row.field.id]?.removed === true) this.drawRemoved(row.field, row.key);
+			const rows = this.rowsNow();
+			this.drawOthers(rows);
+			for (const row of rows) {
+				if (row.own === 'other') continue;
+				if (row.own === 'held' && session.draft.typed.fields?.[row.field.id]?.removed === true) this.drawRemoved(row.field, row.key);
 				else this.drawField(row);
 			}
-			if (this.rows.length === 0 && this.fields.childElementCount === 0) {
+			if (rows.length === 0) {
 				this.fields.createEl('p', { cls: 'sheetsmith-compendium-editor-note', text: 'No fields yet. An entry of this kind has only a name.' });
 			}
 			const add = drawButton(section, 'Add field', () => this.add({ name: '', type: 'text', filter: false }));
@@ -129,6 +140,44 @@ export class KindForm implements Page, KindView {
 		});
 	}
 
+	/** The files a kind has parts in that are not to be changed, by what each is called. */
+	private lockedIn(): readonly { name: string; book: BookName | null }[] {
+		const { system, homes, draft, file } = this.session;
+		if (draft.id === null) return [];
+		const locked = placesOf(system, draft.id).filter((one) => one.file !== file && !homes.some((home) => home.file === one.file));
+		return [...new Map(locked.map(({ book }) => {
+			const named = book === null ? null : (system.books.find(({ id }) => tieKey(id) === tieKey(book)) ?? { id: book, name: book });
+			return [book, { name: named?.name ?? system.name, book: named }] as const;
+		})).values()];
+	}
+
+	/** Where the kind's fields that cannot be changed here come from, once for all of them. One with none says that where it is saved. */
+	private drawReadOnly(): void {
+		const { session, host } = this;
+		const { opened } = session.now;
+		const { system } = opened;
+		const locked = this.lockedIn();
+		const [only] = locked;
+		if (only === undefined) return;
+		const mine = host.own.hasGame(system.id);
+		const { book } = only;
+		// With the game open to change, what is left is of somebody else's books.
+		const press = mine && book !== null ? () => askMine(host, opened, book, () => this.focusAllow()) : () => askGameMine(host, opened, () => this.focusAllow());
+		this.readOnly = drawReadOnly(
+			this.into,
+			cannotChange(`Fields from ${series(locked.map(({ name }) => name))}`, mine ? system.file : 'a book of yours'),
+			[{ words: TEXT.allowEditing, key: 'allow', press }],
+			// Entries can be added to it all the same.
+			TEXT.fieldsReadOnly,
+		);
+	}
+
+	/** The button the question was asked from, or the title where the answer took it away. */
+	private focusAllow(): void {
+		const under = Array.from(this.into.querySelectorAll<HTMLElement>('[data-field^="book"] button')).find(({ textContent }) => textContent === TEXT.allowEditing);
+		(this.readOnly?.querySelector<HTMLElement>('[data-key="allow"]') ?? under ?? this.frame.title).focus();
+	}
+
 	private drawName(): void {
 		const { session } = this;
 		const from = this.nameFrom();
@@ -136,7 +185,7 @@ export class KindForm implements Page, KindView {
 			const line = this.into.createDiv('sheetsmith-compendium-editor-fixed');
 			line.createDiv({ cls: 'sheetsmith-compendium-editor-fixed-label', text: 'Name' });
 			line.createDiv({ text: session.nameHeld });
-			line.createDiv({ cls: 'sheetsmith-compendium-editor-fixed-from', text: this.comesFrom(from) });
+			if (this.isHome(from)) line.createDiv({ cls: 'sheetsmith-compendium-editor-fixed-from', text: `From ${from}. To change it, choose that file under "Add to".` });
 			return;
 		}
 		const { field, check } = drawNameBox(this.into, {
@@ -230,34 +279,24 @@ export class KindForm implements Page, KindView {
 		return { check: () => null, paint: () => said.setText(`Will be saved in ${this.session.file}`) };
 	}
 
-	/** Which file, and in a game that is not the user's, why it is not the game's own. */
+	/** Which file, and why it is not the game's own where that is read-only and nothing above the form says so. */
 	private homeSaid(): LineContent {
 		const { session, host } = this;
 		const { opened } = session.now;
 		const { system } = opened;
-		// It was to change the game's own, and its mark is gone. What is asked for is above the form.
-		if (session.draft.book === null && !host.own.hasGame(system.id)) return { text: notMarkedSentence(system.name) };
+		// It was to change the game's own, and may not any more. What is asked for is above the form.
+		if (session.draft.book === null && !host.own.hasGame(system.id)) return { text: readOnlySentence(system.name) };
 		const text = `Will be saved in ${session.file}`;
-		if (host.own.hasGame(system.id)) return { text };
+		if (host.own.hasGame(system.id) || this.lockedIn().length > 0) return { text };
 		return {
-			text: `${text}. ${system.name} is not marked as yours, so its ${system.file} is not changed.`,
-			button: { text: TEXT.thisGameIsMine, press: () => askGameMine(host, opened, () => this.focusHome()) },
+			text: `${text}. ${cannotChange(system.name, 'a book of yours')}`,
+			button: { text: TEXT.allowEditing, press: () => askGameMine(host, opened, () => this.focusAllow()) },
 		};
 	}
 
-	/** The button the question about the game was asked from, or the title where the answer took it away. */
-	private focusHome(): void {
-		const buttons = Array.from(this.into.querySelectorAll<HTMLElement>('[data-field="book"] button, [data-field="book-name"] button'));
-		(buttons.find(({ textContent }) => textContent === TEXT.thisGameIsMine) ?? this.frame.title).focus();
-	}
-
-	/** Where something that cannot be changed here comes from. */
-	private comesFrom(file: string): string {
-		const { system, homes } = this.session;
-		if (homes.some((home) => home.file === file)) return `Comes from ${file}. To change it, choose that file under "Add to".`;
-		const book = system.declared.find((one) => one.file === file)?.book ?? null;
-		const name = book === null ? system.name : (system.books.find(({ id }) => tieKey(id) === tieKey(book))?.name ?? book);
-		return `Comes with ${name}, which is not marked as yours.`;
+	/** Whether a file is one the kind can be changed in. */
+	private isHome(file: string): boolean {
+		return this.session.homes.some((home) => home.file === file);
 	}
 
 	/** The kind's fields in the order an entry has them, then what only the chosen file has, then those being added. */
@@ -294,11 +333,24 @@ export class KindForm implements Page, KindView {
 		return first === undefined || field === undefined || sameName(first.file, draft.file) ? null : { file: first.file, type: field.type };
 	}
 
-	private drawOther(field: KindField, from: string): void {
-		const row = this.fields.createDiv({ cls: 'sheetsmith-compendium-editor-kind-field', attr: { role: 'group', 'aria-label': field.name } });
-		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: field.name });
-		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `${FIELD_TYPE_LABELS[field.type]}${field.filter ? ' · Offered as a filter' : ''}` });
-		row.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: this.comesFrom(from) });
+	/** A box for each file whose fields cannot be changed now: where they come from, and a line for each. */
+	private drawOthers(rows: readonly Row[]): void {
+		const { system } = this.session;
+		const byFile = new Map<string, KindField[]>();
+		for (const row of rows) if (row.own === 'other') byFile.set(row.from, [...(byFile.get(row.from) ?? []), row.field]);
+		for (const [file, fields] of byFile) {
+			const book = system.declared.find((one) => one.file === file)?.book ?? null;
+			const from = this.isHome(file) ? file : book === null ? system.name : (system.books.find(({ id }) => tieKey(id) === tieKey(book))?.name ?? book);
+			const box = this.fields.createDiv({ cls: 'sheetsmith-compendium-editor-kind-field', attr: { role: 'group', 'aria-label': `Fields from ${from}` } });
+			box.createDiv({
+				cls: 'sheetsmith-compendium-editor-row-detail',
+				text: this.isHome(file) ? `From ${from}. To change these, choose that file under "Add to".` : `From ${from}`,
+			});
+			const list = box.createEl('ul', 'sheetsmith-compendium-editor-fixed-fields');
+			for (const { name, type, filter } of fields) {
+				list.createEl('li', { text: [name, FIELD_TYPE_LABELS[type], ...(filter ? ['Offered as a filter'] : [])].join(' · ') });
+			}
+		}
 	}
 
 	private drawRemoved(field: HeldField, key: string): void {
@@ -461,15 +513,14 @@ export class KindForm implements Page, KindView {
 		const { session } = this;
 		const { draft, system, question } = session;
 		this.paintState();
+		const mark = draft.book === null
+			? () => askGameMine(this.host, session.now.opened)
+			: () => askMine(this.host, session.now.opened, draft.book ?? { id: '', name: '' });
 		this.frame.paintMessages(
-			messagesOf(session, {
-				save: (again) => void this.save(again),
-				remove: () => void deleteDraft(session),
-				mark: draft.book === null
-					? [TEXT.thisGameIsMine, () => askGameMine(this.host, session.now.opened)]
-					: [TEXT.thisBookIsMine, () => askMine(this.host, session.now.opened, draft.book ?? { id: '', name: '' })],
-			}),
+			messagesOf(session, { save: (again) => void this.save(again), remove: () => void deleteDraft(session), mark: [TEXT.allowEditing, mark] }),
 		);
+		// Said by the message then, with what it stands in the way of.
+		if (this.readOnly !== null) this.readOnly.hidden = (session.refusal ?? session.standing)?.then === 'mark';
 		this.home?.paint();
 		this.sayOfName();
 		this.paintAbout();

@@ -19464,7 +19464,8 @@ body {
 }
 
 .sheetsmith-compendium-editor-rows,
-.sheetsmith-compendium-editor-books {
+.sheetsmith-compendium-editor-books,
+.sheetsmith-compendium-editor-fixed-fields {
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -19472,7 +19473,8 @@ body {
 
 /* Some themes draw a bullet of their own in front of every item, `list-style` or not. */
 .sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows.sheetsmith-compendium-editor-rows > li::before,
-.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-books.sheetsmith-compendium-editor-books > li::before {
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-books.sheetsmith-compendium-editor-books > li::before,
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-fixed-fields.sheetsmith-compendium-editor-fixed-fields > li::before {
 	content: none;
 }
 
@@ -19712,6 +19714,23 @@ body {
 	border-inline-start: 3px solid var(--text-warning);
 	border-radius: var(--radius-s);
 	font-size: var(--font-ui-medium);
+}
+
+/* What is not to be changed, and the ways on. It asks for nothing, so in no warning color. */
+.sheetsmith-compendium-editor-read-only {
+	margin-block: var(--size-4-3);
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-editor-read-only-label {
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-compendium-editor-read-only .sheetsmith-compendium-editor-buttons {
+	margin-bottom: 0;
 }
 
 .sheetsmith-compendium-editor-beside > p.sheetsmith-compendium-editor-message {
@@ -19961,7 +19980,18 @@ body {
 	font-size: var(--font-ui-smaller);
 }
 
-/* What another file has of a kind: there to read, so a line and not a box. */
+/* The fields of another file: a line each, in a box that says once whose they are. */
+.sheetsmith-compendium-editor-fixed-fields {
+	margin-top: var(--size-2-2);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-editor-fixed-fields > li {
+	margin: 0;
+	padding-block: var(--size-2-1);
+}
+
+/* The name another file has of a kind: there to read, so a line and not a box. */
 .sheetsmith-compendium-editor-fixed {
 	display: flex;
 	flex-direction: column;

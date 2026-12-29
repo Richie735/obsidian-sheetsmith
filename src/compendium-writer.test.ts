@@ -76,7 +76,7 @@ describe('a save', () => {
 		expect(await writer.save(asked)).toEqual({
 			state: 'refused',
 			why: 'mark',
-			said: 'My table is not marked as yours, so it is not changed.',
+			said: 'My table is read-only, so it is not changed.',
 		});
 		expect(await writer.remove(asked, () => undefined)).toMatchObject({ state: 'refused', why: 'mark' });
 		expect(await writer.save(NEW)).toMatchObject({ state: 'refused', why: 'mark' });
@@ -1064,8 +1064,8 @@ describe('the tab over it', () => {
 		enter(kind!, 'spell');
 		enter(from!, 'my-table');
 		await tab.open({ entry: LONG });
-		await tab.press('This book is mine');
-		await answer('Mark as mine');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
 		await tab.press('Preview Text');
 		tab.type('field-range', '60 paces');
 		await tab.press('Emberfall: kinds and books');

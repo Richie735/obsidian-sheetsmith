@@ -234,7 +234,7 @@ export class EntryForm implements Page, FormView {
 			messagesOf(session, {
 				save: (again) => void this.save(again),
 				remove: () => void deleteDraft(session),
-				mark: [TEXT.thisBookIsMine, () => askMine(this.host, session.now.opened, session.draft.book)],
+				mark: [TEXT.allowEditing, () => askMine(this.host, session.now.opened, session.draft.book)],
 			}),
 		);
 		this.paintDelete();

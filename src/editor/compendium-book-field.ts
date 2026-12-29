@@ -84,7 +84,7 @@ export function drawBookField(menuOf: BookMenu, into: HTMLElement): BookField {
 			`${text ?? (book === null ? '' : named(book))}${file === undefined ? '' : ` (${file})`}`,
 		]),
 		...(menuOf.makes ? [['', 'New book…'] as [string, string]] : []),
-		...markable.map((book): [string, string] => [MARK + tieKey(book.id), `${TEXT.thisBookIsMine}: ${named(book)}…`]),
+		...markable.map((book): [string, string] => [MARK + tieKey(book.id), `${TEXT.allowEditing} ${named(book)}…`]),
 	];
 	const select = drawMenu(menu, options, shown, (now) => {
 		const asked = markable.find(({ id }) => MARK + tieKey(id) === now);

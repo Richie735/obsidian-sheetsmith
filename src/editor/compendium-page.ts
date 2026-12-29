@@ -1,7 +1,7 @@
 /*
  * What the pages of the compendium editor share: what they may ask of the editor
- * around them, the question that marks a book, and how an entry's values are
- * said (`docs/features/compendium-entry-editor.md`, **The editor**).
+ * around them, the question that lets a book be changed, and how an entry's values
+ * are said (`docs/features/compendium-entry-editor.md`, **The editor**).
  */
 
 import type { App, Component } from 'obsidian';
@@ -9,6 +9,7 @@ import type { CompendiumDrafts, Deleted, Draft } from '../compendium-drafts';
 import type { OwnBooks } from '../compendium-own';
 import type { CompendiumWriter } from '../compendium-writer';
 import type { Compendiums, OpenSystem } from '../compendiums';
+import { TEXT } from '../en';
 import type { JsonObject } from '../parse/compendium-edit';
 import { modifierSays } from '../parse/compendium-typed';
 import { EntryValue } from '../types';
@@ -88,9 +89,9 @@ export interface Page {
 }
 
 /**
- * Ask once, and mark the book. It writes no file. `onMine` is run where the
- * answer is yes, the book marked by then, and `onClosed` before it, whatever the
- * answer is.
+ * Ask once, and let the book be changed from here on. It writes no file. `onMine`
+ * is run where the answer is yes, the book marked by then, and `onClosed` before
+ * it, whatever the answer is.
  */
 export function askMine(
 	host: Pick<PageHost, 'app' | 'own'>,
@@ -101,8 +102,8 @@ export function askMine(
 ): void {
 	new ConfirmModal(
 		host.app,
-		`Mark ${book.name} as yours? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
-		'Mark as mine',
+		`${TEXT.allowEditing} ${book.name}? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		TEXT.allowEditing,
 		() => {
 			void host.own.mark(opened.system.id, book.id);
 			onMine?.();
@@ -116,8 +117,8 @@ export function askMine(
 export function askGameMine(host: Pick<PageHost, 'app' | 'own'>, { system: { id, name, file } }: OpenSystem, onClosed?: () => void): void {
 	new ConfirmModal(
 		host.app,
-		`Mark ${name} as yours? Saving its name, a kind or a field then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
-		'Mark as mine',
+		`${TEXT.allowEditing} ${name}? Saving its name, a kind or a field then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		TEXT.allowEditing,
 		() => void host.own.markGame(id),
 		[],
 		onClosed,
@@ -145,10 +146,9 @@ export function drawTitle(into: HTMLElement, text: string): HTMLElement {
 	return into.createEl('h3', { cls: 'sheetsmith-compendium-editor-title', text, attr: { tabindex: '-1' } });
 }
 
-/** A button, its words, and what it does. */
+/** A button, its words, what it does, and its classes. */
 export function drawButton(into: HTMLElement, text: string, press: () => void, cls = ''): HTMLButtonElement {
-	const button = into.createEl('button', { text, attr: { type: 'button' } });
-	if (cls !== '') button.addClass(cls);
+	const button = into.createEl('button', { text, ...(cls === '' ? {} : { cls }), attr: { type: 'button' } });
 	button.addEventListener('click', press);
 	return button;
 }

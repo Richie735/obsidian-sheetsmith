@@ -9,7 +9,7 @@
  */
 
 import type { TFile } from 'obsidian';
-import { notMarkedSentence } from './compendium-own';
+import { readOnlySentence } from './compendium-own';
 import type { OpenSystem } from './compendiums';
 import { messageOf } from './error-message';
 import type { CompendiumSystem } from './parse/compendium';
@@ -96,7 +96,7 @@ export const refused = (said: string): Refused => ({ state: 'refused', said });
 export const keepsChanging = (file: string): Failed => ({ state: 'failed', said: `${file} keeps changing. Try again in a moment.` });
 
 /** Why a save in what is not the user's goes nowhere. */
-export const notMarked = (name: string): Refused => ({ state: 'refused', said: notMarkedSentence(name), why: 'mark' });
+export const notMarked = (name: string): Refused => ({ state: 'refused', said: readOnlySentence(name), why: 'mark' });
 
 /** What went wrong with a write itself. */
 export function couldNotWrite(file: string, error: unknown): Failed {

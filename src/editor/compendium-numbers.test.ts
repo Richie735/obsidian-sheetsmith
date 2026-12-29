@@ -59,12 +59,12 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 	const kept = (more: Loose = {}): Loose => ({ ...read(gauge(n)), ...more });
 	const modifiers = kept().modifiers as Loose[];
 
-	describe('is written as it was by Make my version', () => {
+	describe('is written as it was by Edit a copy', () => {
 		const VERSION = { replaces: 'core-rules/gauge' };
 		async function version(own = ['emberfall/my-table']): Promise<EditorTab> {
 			const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core(n), [MINE]: mine('') }, own });
 			await tab.open({ entry: 'core-rules/gauge' });
-			await tab.press('Make my version');
+			await tab.press('Edit a copy');
 			return tab;
 		}
 
@@ -398,11 +398,11 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 });
 
 describe('a number too large to be one', () => {
-	it('is written as it was by Make my version, after a restart or not', async () => {
+	it('is written as it was by Edit a copy, after a restart or not', async () => {
 		for (const starts of [false, true]) {
 			const first = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core('2').replace('"page": 2', '"page": 1e999'), [MINE]: mine('') } });
 			await first.open({ entry: 'core-rules/gauge' });
-			await first.press('Make my version');
+			await first.press('Edit a copy');
 			first.type('name', 'My gauge');
 			first.plugin.compendiumDrafts.flush();
 			const tab = starts ? await restarted(first) : first;

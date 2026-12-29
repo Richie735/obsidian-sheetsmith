@@ -114,20 +114,21 @@ export const TEXT = {
 	 */
 	discardNewRow: 'Discard new row',
 	/**
-	 * The compendium editor (`docs/features/compendium-entry-editor.md`): its two
-	 * commands, the picker's way into it, and what the page of an entry in a book
-	 * that is not the user's offers. The guide page names every one.
+	 * The compendium editor (`docs/features/compendium-editor-layout.md`, **The
+	 * names**): its two commands, the picker's way into it, and what a page whose
+	 * book or game is not to be changed says and offers. The guide page names every one.
 	 */
 	openCompendiumEditor: 'Open compendium editor',
 	saveInCompendiumEditor: 'Save in compendium editor',
 	openInCompendiumEditor: 'Open in compendium editor',
-	makeMyVersion: 'Make my version',
-	thisBookIsMine: 'This book is mine',
+	readOnly: 'Read-only',
+	fieldsReadOnly: 'Fields are read-only',
+	editACopy: 'Edit a copy',
+	allowEditing: 'Allow editing',
 	/**
-	 * The same of a game, and the ways to make one and its kinds: beside the
-	 * editor's **Game** menu, in its empty states and in the layout editor.
+	 * The ways to make a game and its kinds: beside the editor's **Game** menu, in
+	 * its empty states and in the layout editor.
 	 */
-	thisGameIsMine: 'This game is mine',
 	newGame: 'New game',
 	/**
 	 * The ways into an import (`docs/features/compendium-import.md`): the button

@@ -175,7 +175,7 @@ describe('a field that changed type', () => {
 		const core = JSON.stringify({ ...CORE_RULES, entries: [{ ...lash, fields: { range: 0 } }, ...rest] }).replace('"range":0', '"range":2.50');
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core } });
 		await tab.open({ entry: 'core-rules/ember-lash' });
-		await tab.press('Make my version');
+		await tab.press('Edit a copy');
 		expect(tab.control('field-range').value).toBe('2.50');
 		await tab.press('Save');
 		expect(await tab.text(MINE)).toMatch(/"range":\s*"2\.50"/);
@@ -720,7 +720,7 @@ describe('the form around them', () => {
 				const tab = await openEditorTab();
 				if (start === 'version') {
 					await tab.open({ entry: 'core-rules/ember-lash' });
-					await tab.press('Make my version');
+					await tab.press('Edit a copy');
 				} else await tab.press(start);
 				tab.type('name', 'Moon');
 				await tab.press('Add modifier');
@@ -1252,32 +1252,32 @@ describe('the Book menu, on a device without the marks', () => {
 		const tab = await start([]);
 		expect(choices(tab)).toEqual([
 			'New book…',
-			'This book is mine: Homebrew (homebrew)…',
-			'This book is mine: My table…',
-			'This book is mine: homebrew (homebrew-2)…',
+			'Allow editing Homebrew (homebrew)…',
+			'Allow editing My table…',
+			'Allow editing homebrew (homebrew-2)…',
 		]);
 	});
 
-	it('says the id beside a book of that name that is marked too, and offers none where every one is', async () => {
+	it('says the id beside a book of that name that may be edited too, and offers none where every one is', async () => {
 		const some = await start(['emberfall/homebrew']);
-		expect(choices(some)).toEqual(['Homebrew (homebrew)', 'New book…', 'This book is mine: My table…', 'This book is mine: homebrew (homebrew-2)…']);
+		expect(choices(some)).toEqual(['Homebrew (homebrew)', 'New book…', 'Allow editing My table…', 'Allow editing homebrew (homebrew-2)…']);
 		const all = await start(['emberfall/my-table'], EMBERFALL_FILES);
 		expect(choices(all)).toEqual(['My table', 'New book…']);
 	});
 
-	it('asks, and on yes marks the book and puts the entry in it, with what was typed', async () => {
+	it('asks, and on yes lets the book be changed and puts the entry in it, with what was typed', async () => {
 		const tab = await start([]);
 		tab.type('field-range', 'Far');
 		tab.type('book-name', 'Night book');
 		const before = await tab.text(MINE);
 		const writes = countWrites(tab.app);
-		await choose(tab, 'This book is mine: My table…');
+		await choose(tab, 'Allow editing My table…');
 		// Not chosen until the question is answered.
-		expect(document.querySelector('.modal')?.textContent).toContain('Mark My table as yours? Saving an entry then changes its file.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing My table? Saving an entry then changes its file.');
 		expect([tab.control('book').value, face(tab), tab.control('book-name').value]).toEqual(['', 'New book…', 'Night book']);
 		expect(tab.plugin.settings.ownBooks).toEqual([]);
 
-		await answer('Mark as mine');
+		await answer('Allow editing');
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		expect(face(tab)).toBe('My table');
 		expect(line(tab, 'book', 'hint')).toBe(`Will be saved in ${MINE}`);
@@ -1296,7 +1296,7 @@ describe('the Book menu, on a device without the marks', () => {
 		tab.type('book-name', 'Night book');
 		const held = tab.plugin.compendiumDrafts.of('emberfall');
 		const writes = countWrites(tab.app);
-		await choose(tab, 'This book is mine: My table…');
+		await choose(tab, 'Allow editing My table…');
 		await answer('Cancel');
 		expect(tab.plugin.settings.ownBooks).toEqual([]);
 		expect([face(tab), tab.control('book-name').value, tab.control('field-range').value]).toEqual(['New book…', 'Night book', 'Far']);
@@ -1305,11 +1305,29 @@ describe('the Book menu, on a device without the marks', () => {
 		expect(writes).toEqual([]);
 	});
 
-	it('follows a mark made elsewhere', async () => {
+	it('follows an answer given elsewhere', async () => {
 		const tab = await start([]);
 		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
 		await settled();
 		expect(choices(tab)).toContain('My table');
-		expect(choices(tab)).not.toContain('This book is mine: My table…');
+		expect(choices(tab)).not.toContain('Allow editing My table…');
+	});
+});
+
+describe('an entry that is read-only', () => {
+	const block = (tab: EditorTab): string | null | undefined => tab.page().querySelector('.sheetsmith-compendium-editor-read-only')?.textContent;
+
+	it('says of a book in a homebrew folder that it may be the user\'s own, and leads with allowing it', async () => {
+		const tab = await openEditorTab({ own: [] });
+		await tab.open({ entry: 'my-table/long-tide-step' });
+		expect(block(tab)).toBe('Read-onlyAllow editing if My table is your book. If it is not, your own copy of this entry is offered in its place when you pick.Allow editingEdit a copy');
+		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Allow editing');
+	});
+
+	it('says of any other that a newer copy would replace what is written, and leads with a copy', async () => {
+		const tab = await openEditorTab();
+		await tab.open({ entry: 'core-rules/ember-lash' });
+		expect(block(tab)).toBe('Read-onlyCore rules is not changed here, since a newer copy of it would replace what you wrote. Your own copy is offered in its place when you pick.Edit a copyAllow editing');
+		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Edit a copy');
 	});
 });

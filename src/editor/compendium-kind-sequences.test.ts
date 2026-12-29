@@ -294,7 +294,7 @@ class Table {
 				await settled();
 			}]);
 			const menu = tab.page().querySelector<HTMLSelectElement>('[data-field="book"] select');
-			const choices = Array.from(menu?.options ?? []).filter(({ textContent }) => textContent?.startsWith('This book') === false);
+			const choices = Array.from(menu?.options ?? []).filter(({ textContent }) => textContent?.startsWith('Allow editing') === false);
 			if (menu !== null && !menu.disabled && choices.length > 1) {
 				may.push([0.7, async () => {
 					const choice = this.one(choices);

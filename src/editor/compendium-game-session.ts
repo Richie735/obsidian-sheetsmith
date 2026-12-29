@@ -6,7 +6,7 @@
 
 import { GameDraft, gameTag, settledIn, TypedGame } from '../compendium-drafts';
 import type { SavedGame, SaveGameOutcome } from '../compendium-kind-writer';
-import { notMarkedSentence } from '../compendium-own';
+import { readOnlySentence } from '../compendium-own';
 import type { OpenSystem } from '../compendiums';
 import { CompendiumSystem, nameOnOneLine } from '../parse/compendium';
 import type { JsonObject } from '../parse/compendium-edit';
@@ -54,7 +54,7 @@ export class GameSession extends FormSession<GameDraft, GameStanding, NameDiffer
 
 	protected stands(): Refusal | null {
 		const { system, host, now } = this;
-		if (system !== null && !host.own.hasGame(system.id)) return { said: notMarkedSentence(system.name), then: 'mark' };
+		if (system !== null && !host.own.hasGame(system.id)) return { said: readOnlySentence(system.name), then: 'mark' };
 		return now.problem === null ? null : { said: now.problem };
 	}
 

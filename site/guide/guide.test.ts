@@ -62,7 +62,7 @@ describe("a guide page's steps", () => {
 		const compendium = page('compendium');
 		expect(compendium).toContain(`Select **${TEXT.importFile}**, beside **${TEXT.newGame}**, or run **${TEXT.importCompendium}** from the command palette.`);
 		expect(compendium).toContain(`then **${TEXT.updateFromFile}** on the book`);
-		expect(compendium).toContain(`Open an entry and select **${TEXT.makeMyVersion}**`);
+		expect(compendium).toContain(`Open an entry and select **${TEXT.editACopy}**`);
 	});
 
 	it('leave the pasting sentence to the generated block', () => {
