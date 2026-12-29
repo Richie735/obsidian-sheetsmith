@@ -446,7 +446,12 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    (a bug) is named for what it asserts, as
                    dropdown-contrast is. It touches only the vault that
                    SHEETSMITH_TEST_VAULT names, and only through its guard:
-                   refuse, back up, restore, verify. It knows no component,
+                   refuse, back up, restore, verify. What a check changes of
+                   the app outside the vault's files goes through the saved
+                   state the same way (app-state.mjs): a setting of the app
+                   through app-settings.mjs, and what the compendium editor
+                   keeps through compendium-editor-state.mjs, never put back
+                   from memory alone. It knows no component,
                    and finds one by what every component carries. A helper
                    two checks share (a click, a key press, a wait) lives in
                    vault-check/drive.mjs, so a check does not grow its own.
