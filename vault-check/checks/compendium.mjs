@@ -21,7 +21,8 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ADD, boxOf, component, lastRecord, listed, onPhone, openPicker, PICKER, pickButton, recordAt, row, SEARCH, shut, sourceOf, tabUntil } from '../compendium-drive.mjs';
-import { CORE_RULES, fixtureFiles, LAYOUT, NOTE, TWO_PICKS } from '../compendium-fixture.mjs';
+import * as fixture from '../compendium-fixture.mjs';
+import { fixtureFiles, inVault, LAYOUT, NOTE, TWO_PICKS } from '../compendium-fixture.mjs';
 import {
 	choose,
 	clickAt,
@@ -48,7 +49,8 @@ import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 export const note = NOTE;
 
 /** Every fixture file as the recipe builds it, by its vault path. */
-const BUILT = fixtureFiles();
+const BUILT = Object.fromEntries(Object.entries(fixtureFiles()).map(([path, text]) => [inVault(path), text]));
+const CORE_RULES = inVault(fixture.CORE_RULES);
 
 /** The vault files these checks may change, as vault paths. */
 export const fixtures = Object.keys(BUILT);
@@ -233,7 +235,7 @@ const steps = [
 		},
 	},
 	{
-		name: 'renaming the switch asks first, and Cancel writes nothing',
+		name: 'renaming the switch to a name no modifier can read asks first, and Cancel writes nothing',
 		async run(ctx) {
 			const before = noteBytes(ctx, LAYOUT);
 			await openEditor(ctx, LAYOUT);
@@ -243,7 +245,8 @@ const steps = [
 				ctx.expect(await ctx.evaluate(`${key}?.value`), 'Active', 'the fourth field is the switch');
 				await clickAt(ctx, key, 'the key of Active');
 				await selectAll(ctx);
-				await type(ctx, 'Raised');
+				// A name one can read is carried into the modifiers, and asks nothing (`docs/features/field-change-conditions.md`).
+				await type(ctx, 'Is raised');
 				await press(ctx, 'Tab');
 				const asked = await until(
 					() => ctx.evaluate(`document.querySelector('.modal')?.textContent ?? null`),
@@ -251,7 +254,7 @@ const steps = [
 					'Renaming the switch asked nothing.',
 				);
 				ctx.log(asked);
-				ctx.expect(asked.includes('Rename "Active" to "Raised"? It turns picked modifiers on'), true, 'the question says what renaming does');
+				ctx.expect(asked.includes('Rename "Active" to "Is raised"? It turns picked modifiers on, and no modifier can read a name like that.'), true, 'the question says what renaming does');
 				ctx.log(`shot: ${await ctx.shotOf("document.querySelector('.modal')", 'question')}`);
 				const cancel = `[...document.querySelectorAll('.modal button')].find((el) => el.textContent === 'Cancel')`;
 				await clickAt(ctx, cancel, 'Cancel');

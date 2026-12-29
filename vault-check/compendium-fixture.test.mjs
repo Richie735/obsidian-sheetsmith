@@ -5,7 +5,7 @@
  * never lands on a file already there.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseLayout } from '../src/parse/layout';
 import { systemOf } from '../src/test/compendium-example';
 import { openEmberfall, settled } from '../src/test/emberfall-vault';
-import { FOLDER, fixtureFiles, LAYOUT, NOTE, TWO_PICKS, writeFixture } from './compendium-fixture.mjs';
+import { CORE_RULES, FOLDER, fixtureFiles, inVault, LAYOUT, NOTE, TWO_PICKS, writeFixture } from './compendium-fixture.mjs';
 
 const files = fixtureFiles();
 const inFolder = Object.fromEntries(
@@ -69,6 +69,15 @@ describe('writing the fixture', () => {
 		expect(writeFixture(vault, files)).toEqual(Object.keys(files));
 		expect(readFileSync(join(vault, NOTE), 'utf8')).toBe(files[NOTE]);
 		expect(() => writeFixture(vault, files)).toThrow(NOTE);
+	});
+
+	it('is found where the vault converted it, and else where the recipe puts it', () => {
+		expect([inVault(CORE_RULES, vault), inVault(CORE_RULES, undefined)]).toEqual([CORE_RULES, CORE_RULES]);
+		writeFixture(vault, files);
+		expect(inVault(CORE_RULES, vault)).toBe(CORE_RULES);
+		const converted = `${FOLDER}/core-rules.sheetbook`;
+		renameSync(join(vault, CORE_RULES), join(vault, converted));
+		expect([inVault(CORE_RULES, vault), inVault(NOTE, vault)]).toEqual([converted, NOTE]);
 	});
 
 	it('writes none where one is taken', () => {

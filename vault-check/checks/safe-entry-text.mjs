@@ -31,14 +31,18 @@ import { EDITOR, found, openEntry, openGame, outside, PLUGIN, pressToOpen, stage
 import { ADD, boxOf, openPicker, PICKER, recordAt, row, shut } from '../compendium-drive.mjs';
 import { clickAt, noteBytes, OPEN_BOUND_MS, ROOT, settle, until, wait, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
-import { BOOK, controls, entries, fixtureFiles, GAME, LIST, NOTE, picked, PNG, PROBE, SAID, STRAYS, SYSTEM_JSON } from '../safe-entry-text-fixture.mjs';
+import { inVault } from '../compendium-fixture.mjs';
+import * as fixture from '../safe-entry-text-fixture.mjs';
+import { BOOK, controls, entries, fixtureFiles, GAME, LIST, NOTE, picked, PNG, PROBE, SAID } from '../safe-entry-text-fixture.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note every check opens, as a vault path. */
 export const note = NOTE;
 
 /** The vault files these checks change, as vault paths. */
-export const fixtures = Object.keys(fixtureFiles());
+export const fixtures = Object.keys(fixtureFiles()).map((path) => inVault(path));
+
+const [STRAYS, SYSTEM_JSON] = [fixture.STRAYS, fixture.SYSTEM_JSON].map((path) => inVault(path));
 
 /** How long a request may take to arrive after what asks for it is drawn. The records typed by hand arrive in far less. */
 const LATE_MS = 1500;
@@ -398,7 +402,7 @@ export const checks = steps.map(({ name, run: body, own = [] }) => ({
 				const at = { asked, port, run: Date.now().toString(36) };
 				await ctx.close();
 				await ctx.evaluate(WATCH);
-				const files = fixtureFiles(at);
+				const files = Object.fromEntries(Object.entries(fixtureFiles(at)).map(([path, held]) => [inVault(path), held]));
 				for (const [path, held] of Object.entries(files)) await outside(ctx, path, Buffer.from(held));
 				await ctx.open();
 				try {

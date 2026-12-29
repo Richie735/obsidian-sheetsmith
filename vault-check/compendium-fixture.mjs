@@ -124,6 +124,16 @@ export function fixtureFiles() {
 	};
 }
 
+/**
+ * A fixture's path as the vault has it. Every recipe's compendium files end in
+ * `.json`, and **Convert JSON compendium files**, run by the vault's owner, gives
+ * them the plugin's own ending: they are then the same files at another name.
+ */
+export function inVault(path, vault = process.env.SHEETSMITH_TEST_VAULT) {
+	const converted = path.replace(/\.json$/, '.sheetbook');
+	return vault && !existsSync(join(vault, path)) && existsSync(join(vault, converted)) ? converted : path;
+}
+
 /** The fixture's paths already taken in the vault. */
 export const taken = (vault, files) => Object.keys(files).filter((path) => existsSync(join(vault, path)));
 

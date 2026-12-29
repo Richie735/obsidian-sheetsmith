@@ -114,32 +114,40 @@ export const TEXT = {
 	 */
 	discardNewRow: 'Discard new row',
 	/**
-	 * The compendium editor (`docs/features/compendium-entry-editor.md`): its two
-	 * commands, the picker's way into it, and what the page of an entry in a book
-	 * that is not the user's offers. The guide page names every one.
+	 * The compendium editor (`docs/features/compendium-editor-layout.md`, **The
+	 * names**): its two commands, the picker's way into it, and what a page whose
+	 * book or game is not to be changed says and offers. The guide page names every one.
 	 */
 	openCompendiumEditor: 'Open compendium editor',
 	saveInCompendiumEditor: 'Save in compendium editor',
 	openInCompendiumEditor: 'Open in compendium editor',
-	makeMyVersion: 'Make my version',
-	thisBookIsMine: 'This book is mine',
+	readOnly: 'Read-only',
+	fieldsReadOnly: 'Fields are read-only',
+	/** What is wrong with a game's files: the line of the editor's left side, and what an empty table says of it. */
+	compendiumProblems: 'Problems',
+	/** The switch on a kind's field, which the table of entries names where it has no columns for want of one. */
+	offerAsFilter: 'Offer as a filter',
+	editACopy: 'Edit a copy',
+	allowEditing: 'Allow editing',
 	/**
-	 * The same of a game, and the ways to make one and its kinds: beside the
-	 * editor's **Game** menu, in its empty states and in the layout editor.
+	 * The ways to make a game and its kinds: in the menu beside the editor's games,
+	 * in its empty states and in the layout editor.
 	 */
-	thisGameIsMine: 'This game is mine',
 	newGame: 'New game',
+	/** The game's page, and the last heading on it, each a line of that menu too. */
+	gameSettings: 'Game settings',
+	deletedLately: 'Deleted lately',
 	/**
-	 * The ways into an import (`docs/features/compendium-import.md`): the button
-	 * beside **New game** and in the empty state, the command, and the one on each
-	 * book that an import made.
+	 * The ways into an import (`docs/features/compendium-import.md`): the line
+	 * under **New game** in that menu and the button in the empty states, the command,
+	 * and the one on each book that an import made.
 	 */
 	importFile: 'Import',
 	importCompendium: 'Import compendium entries from a file',
 	updateFromFile: 'Update from a file',
 	/** Its menu for a book that updates another, and what the writer and the page say of it. */
 	newerVersionOf: 'Newer version of',
-	/** The switch of the picker and of the editor's list, which the import's page names. */
+	/** The switch of the picker and of the editor's table, which the import's page names. */
 	showReplacedEntries: 'Show replaced entries',
 	addKind: 'Add kind',
 	editCompendium: 'Edit compendium',

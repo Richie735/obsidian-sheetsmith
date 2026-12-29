@@ -4,7 +4,7 @@
  *
  * What `compendium-entry-sequences.test.ts` and `compendium-entry-tabs.test.ts` do
  * for entries, for the two forms that came after: two kinds, new ones, the game's
- * name, **Add to**, both marks given and taken back, writes that are slow or fail,
+ * name, the menu behind **Change**, both marks given and taken back, writes that are slow or fail,
  * **Delete**, **Undo**, **Put back**, a restart, a second tab, and files changed
  * outside. **Every value typed is its own, so it is found wherever it is**: until
  * something is typed over it, or it is discarded, it is in a draft, in a deleted
@@ -225,11 +225,12 @@ class Table {
 			[0.6, async () => {
 				this.steps.push(`open the game${where}`);
 				await tab.open({});
+				await tab.choose('Game settings');
 			}],
 			[0.4, async () => {
 				this.steps.push(`Add kind${where}`);
 				await tab.open({});
-				await tab.press('Add kind', tab.page());
+				await tab.press('Add kind');
 			}],
 			[0.25, async () => {
 				this.steps.push(this.other === null ? 'open a second tab' : 'close the second tab');
@@ -262,6 +263,7 @@ class Table {
 		if (gone !== undefined) {
 			may.push([0.4, async () => {
 				await tab.open({});
+				await tab.choose('Game settings');
 				if (tab.has(`Put back ${gone.name}`)) await press(`Put back ${gone.name}`);
 			}]);
 		}
@@ -293,8 +295,10 @@ class Table {
 				this.live.add(value);
 				await settled();
 			}]);
+			// Where it is saved is behind this until it is asked for.
+			tab.page().querySelector<HTMLElement>('[data-key="change-book"]')?.click();
 			const menu = tab.page().querySelector<HTMLSelectElement>('[data-field="book"] select');
-			const choices = Array.from(menu?.options ?? []).filter(({ textContent }) => textContent?.startsWith('This book') === false);
+			const choices = Array.from(menu?.options ?? []).filter(({ textContent }) => textContent?.startsWith('Allow editing') === false);
 			if (menu !== null && !menu.disabled && choices.length > 1) {
 				may.push([0.7, async () => {
 					const choice = this.one(choices);

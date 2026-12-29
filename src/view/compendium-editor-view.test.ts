@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEXT } from '../en';
 import { character } from '../test/compendium-sheet';
-import { chooseFile, EditorTab, enter, openEditorTab } from '../test/compendium-editor-tab';
+import { chooseFile, EditorTab, enter, openEditorTab, unsavedRows } from '../test/compendium-editor-tab';
 import { CORE_RULES, EMBERFALL_FILES, MY_TABLE } from '../test/compendium-example';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, openEmberfall, OpenedSheet, settled, writeCompendium } from '../test/emberfall-vault';
 import { SPELLS, textOf } from '../test/import-example';
@@ -188,7 +188,7 @@ describe('opened by its command', () => {
 		const [leaf] = app.workspace.getLeavesOfType(VIEW_TYPE_COMPENDIUM_EDITOR);
 		const view = leaf?.view as unknown as CompendiumEditorView;
 		expect(view.contentEl.querySelector<HTMLElement>('.sheetsmith-compendium-editor-back-to')?.hidden).toBe(true);
-		expect(view.contentEl.textContent).toContain('Emberfall: kinds and books');
+		expect(view.contentEl.querySelector('[data-key="kind spell"]')?.getAttribute('aria-label')).toBe('Spells, 4 entries');
 		expect(pressCommand(plugin, 'save-in-compendium-editor', true)).toBe(false);
 		await view.show({ game: 'emberfall', entry: 'my-table/salt-oath' }, null);
 		await settled();
@@ -197,6 +197,47 @@ describe('opened by its command', () => {
 		pressCommand(plugin, 'save-in-compendium-editor');
 		await settled();
 		expect(view.contentEl.textContent).toContain('Saved in homebrew/my-table.json');
+	});
+
+	it('leaves a tab that is open already as it is', async () => {
+		const app = new App();
+		await writeCompendium(app);
+		// Before Emberfall in the menu, so that is not what a tab begins on.
+		await app.vault.createFolder(`${COMPENDIUM_FOLDER}/Ashfall`);
+		await app.vault.create(`${COMPENDIUM_FOLDER}/Ashfall/system.json`, JSON.stringify({ system: { id: 'ashfall', name: 'Ashfall' }, kinds: [] }));
+		const plugin = await loadPlugin(app);
+		app.workspace.swapsViews = true;
+		const run = async (): Promise<HTMLElement> => {
+			await commandOf(plugin, 'open-compendium-editor').callback?.();
+			await settled();
+			const leaves = app.workspace.getLeavesOfType(VIEW_TYPE_COMPENDIUM_EDITOR);
+			expect(leaves).toHaveLength(1);
+			return (leaves[0]?.view as unknown as CompendiumEditorView).contentEl;
+		};
+		const el = await run();
+		const game = (): HTMLSelectElement => el.querySelector<HTMLSelectElement>('.sheetsmith-compendium-editor-game select')!;
+		const search = (): HTMLInputElement => el.querySelector<HTMLInputElement>('[data-key="search"]')!;
+		const rows = (): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>('.sheetsmith-compendium-editor-entry'));
+		expect(game().selectedOptions[0]?.textContent).toBe('Ashfall');
+		enter(game(), 'emberfall');
+		await settled();
+		el.querySelector<HTMLElement>('[data-key="kind knack"]')?.click();
+		await settled();
+		const every = rows().length;
+		enter(search(), 'salt');
+		await settled();
+		const [box, found] = [search(), rows()];
+		expect(found.map((one) => one.textContent)).toEqual(['Salt oath']);
+		expect(every).toBeGreaterThan(1);
+
+		expect(await run()).toBe(el);
+		expect(game().selectedOptions[0]?.textContent).toBe('Emberfall');
+		expect(el.querySelector('[data-key^="kind "][aria-current]')?.getAttribute('data-key')).toBe('kind knack');
+		// The very elements: a table drawn again has others.
+		expect(search()).toBe(box);
+		expect(box.value).toBe('salt');
+		expect(rows()).toEqual(found);
+		expect(rows()[0]).toBe(found[0]);
 	});
 });
 
@@ -212,9 +253,9 @@ it('takes Mod+S before the app does', async () => {
 });
 
 describe('handed a file that was selected', () => {
-	const LISTED = '.sheetsmith-compendium-editor-list';
+	const LISTED = '.sheetsmith-compendium-editor-entries';
 	const title = (tab: EditorTab): string | null | undefined => tab.page().querySelector('h3')?.textContent;
-	const unsaved = (tab: EditorTab): (string | null)[] => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved button')).map((one) => one.textContent);
+	const unsaved = (tab: EditorTab): (string | null)[] => unsavedRows(tab).map((one) => one.textContent);
 	const select = async (tab: EditorTab, path: string): Promise<void> => {
 		await showFile(tab.view, path);
 		await settled();
@@ -241,9 +282,16 @@ describe('handed a file that was selected', () => {
 	}
 
 	it.each<[string, string, (tab: EditorTab) => void]>([
-		['the game\'s page for its own file', `${EMBERFALL_PATH}/system.json`, (tab) => expect(title(tab)).toBe('Emberfall')],
-		['the game\'s page for a book with no entries', `${EMBERFALL_PATH}/empty.sheetbook`, (tab) => expect(title(tab)).toBe('Emberfall')],
-		['the list on a book and its first kind', `${EMBERFALL_PATH}/homebrew/my-table.json`, (tab) => {
+		['the game\'s kinds for its own file', `${EMBERFALL_PATH}/system.json`, (tab) => {
+			expect(tab.view.getState()).toEqual({ game: 'emberfall', shown: { page: 'none' } });
+			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Cinder lash');
+		}],
+		['a book with no entries as one that has none', `${EMBERFALL_PATH}/empty.sheetbook`, (tab) => {
+			expect(tab.view.getState()).toMatchObject({ kind: 'spell', book: 'empty', entries: true });
+			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Empty has no spells yet.');
+			expect(tab.el.querySelector('.sheetsmith-compendium-editor-filters')?.hasAttribute('hidden')).toBe(false);
+		}],
+		['the entries of a book, at its first kind', `${EMBERFALL_PATH}/homebrew/my-table.json`, (tab) => {
 			expect(tab.view.getState()).toMatchObject({ game: 'emberfall', shown: { page: 'none' }, kind: 'spell', book: 'my-table' });
 			expect(tab.view.getState()).not.toHaveProperty('file');
 			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Tide step, the long way');
@@ -344,7 +392,7 @@ describe('handed a file that was selected', () => {
 	it('is let into the tab except while that holds an import', async () => {
 		const tab = await typed();
 		expect(tab.view.navigation).toBe(true);
-		await tab.press(TEXT.importFile);
+		await tab.choose(TEXT.importFile);
 		expect(tab.view.navigation).toBe(false);
 		await chooseFile(tab, textOf(SPELLS), 'spells.json');
 		// Still held behind another page of the same tab.

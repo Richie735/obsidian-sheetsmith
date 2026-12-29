@@ -26,6 +26,7 @@
 import { App, Component, Modal, setIcon } from 'obsidian';
 import { answersSearch, folded, PAGE, problemsSummary, searchWords } from './compendium-list';
 import { changeNotes, drawInertProse, drawSaid } from './compendium-prose';
+import { filterValuesOf, optionsOf } from './compendium-values';
 import { messageOf } from './error-message';
 import { translateChange } from './formula/translate-names';
 import {
@@ -43,15 +44,14 @@ import {
 	replacementsOf,
 	tieKey,
 } from './parse/compendium';
-import { valueText } from './parse/entry-template';
 import type { SafeText } from './parse/safe-text';
 import { series } from './parse/spelled';
-import { CompendiumKind, EntryValue, PickedEntry, PickedRecord, PickRequest, PickSource } from './types';
+import { CompendiumKind, PickedEntry, PickedRecord, PickRequest, PickSource } from './types';
 import type { EditorTarget } from './editor/compendium-editor';
 import { TEXT } from './en';
 import { ConfirmModal } from './ui/confirm-modal';
 import { drawEntryCheck } from './ui/entry-check';
-import { countOf, nounInSentence, pluralInSentence } from './ui/noun-in-sentence';
+import { countOf, grouped, nounInSentence, pluralInSentence } from './ui/noun-in-sentence';
 
 /** How long a run of drawing may hold the screen before it lets a frame through. */
 const YIELD_AFTER = 16;
@@ -130,9 +130,6 @@ interface Mark {
 	/** What it says as a warning while the row is ticked, where it is about the sheet. */
 	ticked?: string;
 }
-
-/** What a row shows of a value that is a number and nothing else. */
-const BARE_NUMBER = /^-?\d+(?:\.\d+)?$/;
 
 /** A name as it is compared with a record's: its case and how it is encoded aside. Both were trimmed when read. */
 function sameName(text: string): string {
@@ -302,67 +299,22 @@ export class CompendiumPicker extends Modal {
 		kind: CompendiumKind,
 		entries: readonly CompendiumEntry[],
 	): void {
-		const { request } = this.options;
-		const source: PickSource = { kind, names: this.options.names };
-		const fields = kind.fields.filter((field) => field.filter);
-		/** Each different value's words, asked for once. */
-		const words = fields.map(() => new Map<string, { text: string; order?: number }>());
-		const word = (at: number, value: EntryValue): string => {
-			const field = fields[at];
-			const known = words[at];
-			if (field === undefined || known === undefined) return valueText(value);
-			const key = `${typeof value} ${valueText(value)}`;
-			let found = known.get(key);
-			if (found === undefined) {
-				found = request.word(field.id, value, source) ?? {
-					text: valueText(value),
-					...(typeof value === 'number' ? { order: value } : {}),
-				};
-				known.set(key, found);
-			}
-			return found.text;
-		};
-		const labels = fields.map((field) => request.word(field.id, undefined, source)?.text ?? field.name);
-		this.listed = entries.map((entry) => {
-			const facets = fields.map((field, at) => {
-				const value = entry.values.get(field.id);
-				if (value === undefined) return [];
-				return typeof value === 'object' ? value.map((one) => word(at, one)) : [word(at, value)];
-			});
-			const detail = facets
-				// A bare "yes" or number says nothing on a row, where the menu names its field.
-				.map((held, at) => {
-					const text = held.join(', ');
-					if (fields[at]?.type === 'toggle' && text !== '') return `${labels[at] ?? ''}: ${text}`;
-					return BARE_NUMBER.test(text) ? `${labels[at] ?? ''} ${text}` : text;
-				})
-				.filter((text) => text !== '');
+		const { request, names } = this.options;
+		const source: PickSource = { kind, names };
+		const { fields, values } = filterValuesOf(kind, entries, (field, value) => request.word(field, value, source));
+		this.listed = entries.map((entry, at) => {
+			const { words = [], said = [] } = values[at] ?? {};
 			return {
 				entry,
 				key: tieKey(entry.tie),
 				name: folded(entry.name),
-				facets: [[entry.book], ...facets],
-				detail: [entry.book, ...detail].join(' · '),
+				facets: [[entry.book], ...words],
+				detail: [entry.book, ...said.filter((text) => text !== '')].join(' · '),
 				replaced: isReplaced(system, entry.tie),
 			};
 		});
-		const orders = words.map(
-			(known) => new Map([...known.values()].map(({ text, order }) => [text, order])),
-		);
-		this.filters = ['Book', ...labels].map((label, at) => {
-			const found = [...new Set(this.listed.flatMap((one) => one.facets[at] ?? []))];
-			const order = at === 0 ? undefined : orders[at - 1];
-			return {
-				label,
-				chosen: '',
-				select: null,
-				options: found.sort((left, right) => {
-					// Values with a place of their own first, in that order, then by name.
-					const [a, b] = [order?.get(left) ?? Infinity, order?.get(right) ?? Infinity];
-					return a === b ? left.localeCompare(right, undefined, { numeric: true }) : a - b;
-				}),
-			};
-		});
+		const books = { label: 'Book', options: optionsOf(entries.map(({ book }) => book)) };
+		this.filters = [books, ...fields].map(({ label, options }) => ({ label, options, chosen: '', select: null }));
 	}
 
 	/** Everything under Search: the filters and the list in one scroller, then the bar. */
@@ -540,7 +492,7 @@ export class CompendiumPicker extends Modal {
 				? ''
 				: left === 0
 					? countOf(total, this.options.request.noun)
-					: `Showing ${this.paged} of ${total}`,
+					: `Showing ${grouped(this.paged)} of ${grouped(total)}`,
 		);
 		this.more.setText(`Show ${Math.min(left, PAGE)} more`);
 	}

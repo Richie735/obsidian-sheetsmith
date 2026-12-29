@@ -59,12 +59,12 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 	const kept = (more: Loose = {}): Loose => ({ ...read(gauge(n)), ...more });
 	const modifiers = kept().modifiers as Loose[];
 
-	describe('is written as it was by Make my version', () => {
+	describe('is written as it was by Edit a copy', () => {
 		const VERSION = { replaces: 'core-rules/gauge' };
 		async function version(own = ['emberfall/my-table']): Promise<EditorTab> {
 			const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core(n), [MINE]: mine('') }, own });
 			await tab.open({ entry: 'core-rules/gauge' });
-			await tab.press('Make my version');
+			await tab.press('Edit a copy');
 			return tab;
 		}
 
@@ -122,7 +122,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 			await first.press('Delete');
 			await drop(first, MINE);
 			const tab = await restarted(first);
-			await tab.press('Emberfall: kinds and books');
+			await tab.choose('Game settings');
 			await tab.press('Put back Gauge');
 			expect(await lastIn(tab)).toEqual(kept());
 		});
@@ -363,7 +363,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 			if (left === null) await drop(first, MINE);
 			else await change(first, MINE, left);
 			const tab = await restarted(first);
-			await tab.press('Emberfall: kinds and books');
+			await tab.choose('Game settings');
 			await tab.press('Put back Vessel');
 			expect(listIn(await textOf(tab, MINE), 'kinds').find(({ id }) => id === 'vessel')).toEqual(read(KIND));
 		});
@@ -398,11 +398,11 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 });
 
 describe('a number too large to be one', () => {
-	it('is written as it was by Make my version, after a restart or not', async () => {
+	it('is written as it was by Edit a copy, after a restart or not', async () => {
 		for (const starts of [false, true]) {
 			const first = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules.json': core('2').replace('"page": 2', '"page": 1e999'), [MINE]: mine('') } });
 			await first.open({ entry: 'core-rules/gauge' });
-			await first.press('Make my version');
+			await first.press('Edit a copy');
 			first.type('name', 'My gauge');
 			first.plugin.compendiumDrafts.flush();
 			const tab = starts ? await restarted(first) : first;
@@ -512,7 +512,7 @@ describe('what was stored on the device before the characters were', () => {
 		};
 		const tab = await left({ [DELETED_KEY]: [gone] }, { [MINE]: mine('') });
 		await drop(tab, MINE);
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		await tab.press('Put back Gauge');
 		expect(await lastIn(tab)).toEqual(read(element));
 		await tab.open({ entry: 'my-table/gauge' });

@@ -48,7 +48,7 @@ const entriesOf = async (tab: EditorTab, path = BOOK): Promise<JsonObject[]> => 
 /** A tab with the first file imported into Emberfall, as a new kind or into Spell. */
 async function imported(more: Parameters<typeof openEditorTab>[0] = {}, into = ''): Promise<EditorTab> {
 	const tab = await openEditorTab(more);
-	await tab.press('Import');
+	await tab.choose('Import');
 	await choose(tab, SPELLS);
 	if (into === '') {
 		await set(tab, 'kind', '');
@@ -59,7 +59,7 @@ async function imported(more: Parameters<typeof openEditorTab>[0] = {}, into = '
 	return tab;
 }
 async function update(tab: EditorTab, value: unknown, name = 'emberfall-spells-2.json'): Promise<void> {
-	await tab.open({});
+	await tab.choose('Game settings');
 	await tab.press('Update from a file, Emberfall spells');
 	await choose(tab, value, name);
 }
@@ -87,7 +87,7 @@ async function under(tab: EditorTab, change: () => Promise<unknown>, press: stri
 /** The first file as a book of Emberfall that a later one is a newer version of. */
 async function edition(): Promise<EditorTab> {
 	const tab = await imported({}, 'spell');
-	await tab.press('Import');
+	await tab.choose('Import');
 	await choose(tab, SPELLS_EDITION, 'second-edition.json');
 	await set(tab, 'kind', 'spell');
 	await set(tab, 'updates', 'emberfall-spells');
@@ -100,7 +100,7 @@ describe('the first import', () => {
 	it('asks for a file, reads it, and makes a game, a kind and a book in one press', async () => {
 		const tab = await openEditorTab({ files: null });
 		const writes = countWrites(tab.app);
-		await tab.press('Import');
+		await tab.choose('Import');
 		expect(said(tab)).toContain('Choose a JSON file on this device. It is read here and sent nowhere, and nothing is written until you select Import.');
 		expect(tab.button('Import', tab.page()).hidden).toBe(true);
 		await choose(tab, SPELLS);
@@ -127,14 +127,14 @@ describe('the first import', () => {
 		expect(tab.has('Undo')).toBe(false);
 
 		await tab.press('Show the entries');
-		expect(tab.el.querySelector('.sheetsmith-compendium-editor-foot')?.textContent).toBe('12 spells');
+		expect(tab.el.querySelector('.sheetsmith-compendium-editor-shows')?.textContent).toContain('12 of 12 spells match');
 	});
 
 	it('names the two files of a game made in a folder that was there', async () => {
 		const tab = await openEditorTab({ files: null });
 		await tab.app.vault.createFolder(COMPENDIUM_FOLDER);
 		await tab.app.vault.createFolder(`${COMPENDIUM_FOLDER}/Lantern court`);
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'gameName', 'Lantern court');
 		expect(tab.field('gameName').textContent).toContain('The folder "Lantern court" is already there. Its files become this game\'s.');
@@ -148,7 +148,7 @@ describe('the first import', () => {
 		await vault.createFolder(COMPENDIUM_FOLDER);
 		await vault.createFolder(`${COMPENDIUM_FOLDER}/Lantern court`);
 		await vault.create(`${COMPENDIUM_FOLDER}/Lantern court/mine.json`, JSON.stringify({ book: { id: 'emberfall-spells', name: 'Mine' }, entries: [] }));
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'gameName', 'Lantern court');
 		await tab.press('Import 12 entries');
@@ -157,20 +157,83 @@ describe('the first import', () => {
 		expect(system?.books.map(({ id }) => id).sort()).toEqual(['emberfall-spells', 'emberfall-spells-2']);
 	});
 
+	it('is beside the kinds and counts of the game it made, with its page still open, and moves nothing until it has', async () => {
+		const tab = await openEditorTab();
+		const kinds = (): (string | null)[] => Array.from(tab.el.querySelectorAll('[data-key^="kind "]')).map((one) => one.getAttribute('aria-label'));
+		const was = kinds();
+		await tab.choose('Import');
+		await choose(tab, SPELLS);
+		await set(tab, 'game', '');
+		await set(tab, 'gameName', 'Lantern court');
+		const { vault } = tab.app;
+		const create = vault.create.bind(vault);
+		vault.create = () => Promise.reject(new Error('EACCES'));
+		await tab.press('Import 12 entries');
+		expect(tab.page().textContent).toContain('EACCES');
+		expect(kinds()).toEqual(was);
+		vault.create = create;
+		await tab.press('Import 12 entries');
+		expect(title(tab)).toBe('Imported 12 entries');
+		expect(kinds()).toEqual(['Spells, 12 entries']);
+		expect(tab.el.querySelector<HTMLSelectElement>('[data-key="games"]')?.selectedOptions[0]?.text).toBe('Lantern court');
+		expect(document.activeElement).toBe(tab.page().querySelector('h3'));
+		expect(tab.view.getState()).toMatchObject({ game: 'lantern-court', shown: { page: 'import' } });
+	});
+
+	it('is beside the kinds and counts of another game it went into, new or updated, and moves nothing until it has', async () => {
+		const tab = await openEditorTab();
+		const { vault } = tab.app;
+		await vault.createFolder(`${COMPENDIUM_FOLDER}/Lantern court`);
+		await vault.create(`${COMPENDIUM_FOLDER}/Lantern court/system.json`, JSON.stringify({ system: { id: 'lantern-court', name: 'Lantern court' }, kinds: [] }));
+		await settled();
+		const beside = (): unknown[] => [tab.el.querySelector<HTMLSelectElement>('[data-key="games"]')?.value, Array.from(tab.el.querySelectorAll('[data-key^="kind "]')).map((one) => one.getAttribute('aria-label'))];
+		const was = beside();
+		expect(was[0]).toBe('emberfall');
+		await tab.choose('Import');
+		await choose(tab, SPELLS);
+		await set(tab, 'game', 'lantern-court');
+		const create = vault.create.bind(vault);
+		vault.create = () => Promise.reject(new Error('EACCES'));
+		await tab.press('Import 12 entries');
+		expect([tab.page().textContent?.includes('EACCES'), beside()]).toEqual([true, was]);
+		vault.create = create;
+		await tab.press('Cancel');
+		expect(beside()).toEqual(was);
+		await tab.choose('Import');
+		await choose(tab, SPELLS);
+		await set(tab, 'game', 'lantern-court');
+		expect(beside()).toEqual(was);
+		await tab.press('Import 12 entries');
+		expect([title(tab), beside()]).toEqual(['Imported 12 entries', ['lantern-court', ['Spells, 12 entries']]]);
+		expect(document.activeElement).toBe(tab.page().querySelector('h3'));
+		expect(tab.view.getState()).toMatchObject({ game: 'lantern-court', shown: { page: 'import' } });
+
+		enter(tab.el.querySelector<HTMLSelectElement>('[data-key="games"]')!, 'emberfall');
+		await settled();
+		await tab.choose('Import');
+		await choose(tab, SPELLS_NEXT, 'emberfall-spells-2.json');
+		await set(tab, 'game', 'lantern-court');
+		await tab.press('Update');
+		expect(beside()[0]).toBe('lantern-court');
+		await tab.press('Undo');
+		expect(title(tab)).toBe('Emberfall spells is as it was');
+		expect(beside()).toEqual(['lantern-court', ['Spells, 12 entries']]);
+	});
+
 	it('is not the user\'s, though a book of its id was once', async () => {
 		const tab = await openEditorTab({ own: ['emberfall/my-table', 'emberfall/Emberfall-spells'] });
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await tab.press('Import 12 entries');
-		expect(said(tab)).toContain('To change one, open it and select Make my version.');
+		expect(said(tab)).toContain('To change one, open it and select Edit a copy.');
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		await tab.open({ entry: 'emberfall-spells/kindle' });
-		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Make my version');
+		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Edit a copy');
 	});
 
 	it('says of a game what is so after system.json changed under the page, and writes nothing until then', async () => {
 		const tab = await openEditorTab({ games: ['emberfall'] });
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'kind', '');
 		await set(tab, 'kindName', 'Rite');
@@ -183,14 +246,14 @@ describe('the first import', () => {
 
 	it('starts on the entry that says the most, and not on one with empty values', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, [{ name: 'Bare', level: '', text: null, school: '' }, { name: 'Half', level: 1, text: null, school: '' }, { name: 'Full', level: 1, text: 'x', school: 'Ash' }]);
 		expect(said(tab)).toContain('Example: Full');
 	});
 
 	it('starts in the open game and in its kind of that name, whose fields it only fills', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		expect([tab.control('game').value, tab.control('kind').value]).toEqual(['emberfall', 'spell']);
 		expect(Array.from(tab.page().querySelectorAll('select')).filter(({ value }) => value.startsWith('new '))).toEqual([]);
@@ -201,7 +264,7 @@ describe('the first import', () => {
 
 	it('refuses a new kind called like one that is there, at its field', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'kind', '');
 		expect(tab.field('kindName').textContent).toContain('Emberfall already has a kind called Spell. Choose it under Kind.');
@@ -216,12 +279,12 @@ describe('the first import', () => {
 		await set(tab, 'kindName', 'Rite');
 		expect(tab.field('kindName').textContent).not.toContain('Give the kind');
 		expect(tab.field('kindName').textContent).not.toContain('already has');
-		expect(said(tab)).toMatch(/Rite and its \d fields go into the same file, since Emberfall is not marked as yours\./);
+		expect(said(tab)).toMatch(/Rite and its \d fields go into the same file, since Emberfall is read-only\./);
 	});
 
 	it('says why a row that is called like a field is left out, before and after', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, level: at === 0 ? 1 : 'high' })));
 		expect(row(tab, 'Level').textContent).toContain('Not matched to Level: only 1 of 12 values fit it.');
 		await tab.press('Import 12 entries');
@@ -230,7 +293,7 @@ describe('the first import', () => {
 
 	it('says what does not fit, on the row with the value as it is, and after', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, level: at === 0 ? '4th-level' : 2 })));
 		expect(row(tab, 'Level').textContent).toContain('1 of 12 does not fit and is left out');
 		while (!said(tab).includes(`Example: ${String(SPELLS[0]?.name)}`)) await tab.press('Next example');
@@ -242,7 +305,7 @@ describe('the first import', () => {
 	it('says of a list what is not shown of it, and of a value what cannot be', async () => {
 		const deep = JSON.parse('{"a": '.repeat(12) + '1' + '}'.repeat(12)) as object;
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one) => ({ ...one, tags: [{ name: 'Fire', page: 3 }], traits: [{ name: 'Ember aura', desc: 'Foes near it burn.', page: 3 }], deep: [deep] })));
 		await set(tab, 'kind', '');
 		unfoldAny(tab);
@@ -256,7 +319,7 @@ describe('the first import', () => {
 
 	it('says why each row it left out is, and nothing of one that the user left out', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, source: 'Core', page: '', pk: at })));
 		unfold(tab);
 		expect(row(tab, 'School').textContent).toContain('No field of that name in Spell');
@@ -277,7 +340,7 @@ describe('the first import', () => {
 
 	it('folds only what is left out, and keeps a row that is moved in sight and in focus', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, level: at === 1 ? one.level : `Circle ${at}` })));
 		const fold = (): string => tab.page().querySelector('summary')?.textContent ?? '';
 		const folded = (): (string | null | undefined)[] => Array.from(tab.page().querySelectorAll('details .sheetsmith-compendium-import-row')).map((one) => one.firstElementChild?.textContent);
@@ -294,7 +357,7 @@ describe('the first import', () => {
 
 	it('counts what does not fit at the top, once nothing is missing', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, level: at < 4 ? 'high' : one.level })));
 		expect(state(tab)).toBe('12 entries. 4 values do not fit.');
 		expect(row(tab, 'Level').querySelector('.sheetsmith-compendium-import-warns')?.textContent).toBe('4 of 12 do not fit and are left out');
@@ -304,7 +367,7 @@ describe('the first import', () => {
 
 	it('moves a row to another field, and offers no field twice', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await move(tab, 'Level', 'out');
 		unfold(tab);
@@ -318,7 +381,7 @@ describe('the first import', () => {
 
 	it('says that ids of only numbers were chosen', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map(({ index: _, ...one }, at) => ({ id: at + 1, ...one })));
 		expect(tab.control('id').value).toBe('["name"]');
 		await set(tab, 'id', '["id"]');
@@ -331,7 +394,7 @@ describe('the first import', () => {
 describe('what has to be chosen', () => {
 	it('chooses no list of several, and waits', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SEVERAL, 'emberfall-all.json');
 		expect(options(tab, 'list')[0]).toBe('Choose a list');
 		expect(options(tab, 'list')).toHaveLength(4);
@@ -346,7 +409,7 @@ describe('what has to be chosen', () => {
 
 	it('waits for a name it did not find', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map(({ name, ...one }) => ({ ...one, nome: name })));
 		expect(tab.field('name').textContent).toContain('Choose which field is the name.');
 		expect(row(tab, 'Level')).not.toBeNull();
@@ -373,7 +436,7 @@ describe('what has to be chosen', () => {
 	])('refuses %s, says why on the page, and keeps nothing', async (_, value, why) => {
 		const tab = await openEditorTab();
 		const writes = countWrites(tab.app);
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, value);
 		expect(document.activeElement?.textContent).toContain(why);
 		expect(tab.has('Choose a file')).toBe(true);
@@ -382,7 +445,7 @@ describe('what has to be chosen', () => {
 
 	it('offers the texts in the one object of each record too, and calls the rows by what is chosen', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map(({ name, ...one }, at) => ({ pk: at + 1, code: `c${at}`, fields: { ...one, nome: name } })));
 		expect(options(tab, 'name')).toContain('fields: nome: Ember lash');
 		// All of it is one row until the name is found in there, and what goes into Text now goes nowhere after.
@@ -402,7 +465,7 @@ describe('what has to be chosen', () => {
 
 	it('chooses nothing in a file that looks like one entry with a list in it', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, { id: 'gloom', name: 'Gloom hound', attacks: SPELLS });
 		expect(tab.field('list').textContent).toContain('This file looks like one entry with a list inside it.');
 		expect(options(tab, 'list')).toEqual(['Choose a list', 'attacks (12)']);
@@ -411,14 +474,14 @@ describe('what has to be chosen', () => {
 
 	it('is kept while the tab is open, and dropped by Cancel', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'bookName', 'Ashes');
 		await tab.open({ entry: 'core-rules/ember-lash' });
-		await tab.press('Import');
+		await tab.choose('Import');
 		expect(tab.control('bookName').value).toBe('Ashes');
 		await tab.press('Cancel');
-		await tab.press('Import');
+		await tab.choose('Import');
 		expect(tab.has('Choose a file')).toBe(true);
 	});
 });
@@ -449,7 +512,7 @@ describe('a menu with one option', () => {
 
 	it('is not shown, and comes with a second one, whatever brings it', async () => {
 		const tab = await openEditorTab({ files: null });
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		expect(menus(tab)).toEqual([]);
 		expectNamed(tab, 'bookName', 'Name of the new book');
@@ -470,7 +533,7 @@ describe('a menu with one option', () => {
 		expect(menus(tab)).toEqual(['game']);
 		expectNamed(tab, 'kindName', 'Name of the new kind');
 		await tab.press('Import 12 entries');
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS_EDITION, 'second-edition.json');
 		expect(menus(tab)).toEqual(['book', 'game', 'kind']);
 		await set(tab, 'game', '');
@@ -480,7 +543,7 @@ describe('a menu with one option', () => {
 	it('leaves focus on the page where it went from under it', async () => {
 		const tab = await openEditorTab({ files: null });
 		await game(tab, 'Tides', [SPELL]);
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'game', 'tides');
 		expect(menus(tab)).toEqual(['game', 'kind']);
@@ -493,7 +556,7 @@ describe('a menu with one option', () => {
 	it('asks for a new kind where the only one was chosen and is gone', async () => {
 		const tab = await openEditorTab({ files: null });
 		await game(tab, 'Tides', [SPELL]);
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS, 'rites.json');
 		await set(tab, 'game', 'tides');
 		await set(tab, 'kind', 'spell');
@@ -512,7 +575,7 @@ describe('the line above the rows', () => {
 	it('is there with the rows, once, and not before', async () => {
 		const tab = await imported();
 		expect(said(tab)).not.toContain(HOW);
-		await tab.press('Import');
+		await tab.choose('Import');
 		expect(said(tab)).not.toContain(HOW);
 		await choose(tab, SEVERAL, 'emberfall-all.json');
 		expect(said(tab)).not.toContain(HOW);
@@ -526,7 +589,7 @@ describe('the line above the rows', () => {
 describe('a later import', () => {
 	it('names the file on the book\'s row, says what changes, and asks nothing of an unchanged one', async () => {
 		const tab = await imported();
-		await tab.open({});
+		await tab.choose('Game settings');
 		expect(said(tab)).toContain('From emberfall-spells.json');
 		await tab.press('Update from a file, Emberfall spells');
 		expect(title(tab)).toBe('Update Emberfall spells');
@@ -548,7 +611,7 @@ describe('a later import', () => {
 
 	it('finds the book by itself, and says when there is nothing new', async () => {
 		const tab = await imported();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		expect(tab.control('book').value).toBe('emberfall-spells');
 		expect(state(tab)).toBe('This file has nothing new for Emberfall spells.');
@@ -557,7 +620,7 @@ describe('a later import', () => {
 
 	it('starts a new book from a file laid out alike with other entries', async () => {
 		const tab = await imported();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, index: `other-${at}`, name: `Other ${at}` })), 'others.json');
 		expect(tab.control('book').value).toBe('');
 	});
@@ -591,7 +654,7 @@ describe('a later import', () => {
 		await update(tab, SPELLS_NEXT);
 		const writes = countWrites(tab.app);
 		await tab.press('Update');
-		expect(document.querySelector('.modal')?.textContent).toContain('Update Emberfall spells? It is marked as yours.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Update Emberfall spells? You allowed editing it.');
 		await answer('Cancel');
 		expect(writes).toEqual([]);
 		await tab.press('Update');
@@ -684,7 +747,7 @@ describe('a later import', () => {
 	/** A file of these imported as the kind Rite, by the name at a place where it is not found. */
 	async function importedAs(items: object[], name: string | null = null): Promise<EditorTab> {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, items);
 		if (name !== null) await set(tab, 'name', name);
 		await set(tab, 'kind', '');
@@ -855,7 +918,7 @@ describe('a later import', () => {
 		await update(tab, SPELLS_NEXT);
 		// Another device has imported the same file, so nothing says that anybody changed it.
 		const other = await openEditorTab({ into: document.body.createDiv() });
-		await other.press('Import');
+		await other.choose('Import');
 		await choose(other, SPELLS.slice(0, 6));
 		await set(other, 'kind', '');
 		await set(other, 'kindName', 'Rite');
@@ -870,7 +933,7 @@ describe('a later import', () => {
 
 	it('goes on with a name typed as it was pressed', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		tab.type('bookName', 'Ashes');
 		tab.button('Import 12 entries').click();
@@ -881,7 +944,7 @@ describe('a later import', () => {
 	it('updates the book of the game it was started from, where another has one of that id', async () => {
 		const tab = await openEditorTab({ files: null });
 		for (const name of ['Alpha', 'Beta']) {
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, SPELLS);
 			if (tab.el.querySelector('[data-field="bookName"]') === null) await set(tab, 'book', '');
 			if (tab.el.querySelector('[data-field="gameName"]') === null) await set(tab, 'game', '');
@@ -891,6 +954,7 @@ describe('a later import', () => {
 		for (const game of ['alpha', 'beta']) {
 			await tab.view.show({ game }, null);
 			await settled();
+			await tab.choose('Game settings');
 			await tab.press('Update from a file, Emberfall spells');
 		}
 		await choose(tab, SPELLS_NEXT);
@@ -903,7 +967,7 @@ describe('a later import', () => {
 	it('opens the book of the row it is pressed on, wherever the import was taken since', async () => {
 		const tab = await openEditorTab({ files: null });
 		for (const name of ['Alpha', 'Beta']) {
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, SPELLS);
 			if (tab.el.querySelector('[data-field="bookName"]') === null) await set(tab, 'book', '');
 			if (tab.el.querySelector('[data-field="gameName"]') === null) await set(tab, 'game', '');
@@ -913,6 +977,7 @@ describe('a later import', () => {
 		const press = async (): Promise<void> => {
 			await tab.view.show({ game: 'alpha' }, null);
 			await settled();
+			await tab.choose('Game settings');
 			await tab.press('Update from a file, Emberfall spells');
 		};
 		await press();
@@ -949,7 +1014,7 @@ describe('a later import', () => {
 	it('goes on using ids that are only numbers where the user chose them', async () => {
 		const tab = await openEditorTab();
 		const numbered = SPELLS.map(({ index: _, ...one }, at) => ({ id: at + 1, ...one }));
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, numbered);
 		await set(tab, 'id', '["id"]');
 		await tab.press('Import 12 entries');
@@ -988,7 +1053,7 @@ describe('a later import', () => {
 
 	it('says what a friend needs after an update that adds nothing to system.json', async () => {
 		const tab = await openEditorTab({ games: ['emberfall'] });
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await tab.press('Import 12 entries');
 		const system = await tab.text('system.json');
@@ -1018,7 +1083,7 @@ describe('a later import', () => {
 describe('an import that stops halfway', () => {
 	it('keeps the page, says what was written, and finishes at the next press', async () => {
 		const tab = await openEditorTab({ files: null });
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'gameName', 'Lantern court');
 		const { vault } = tab.app;
@@ -1037,7 +1102,7 @@ describe('an import that stops halfway', () => {
 
 	it('names only what the finished import made, where another game was chosen since', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS);
 		await set(tab, 'game', '');
 		await set(tab, 'gameName', 'Lantern court');
@@ -1056,7 +1121,7 @@ describe('an import that stops halfway', () => {
 describe('a newer edition', () => {
 	it('starts in the kind its entries are of, whatever its file is called', async () => {
 		const tab = await imported({}, 'spell');
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS_EDITION, 'second-edition.json');
 		expect(tab.control('kind').value).toBe('spell');
 		expect(tab.control('updates').value).toBe('');
@@ -1068,7 +1133,7 @@ describe('a newer edition', () => {
 		/** One that starts on Spell by its ids alone, with a second key and a second name to go by. */
 		async function followed(own: object = {}): Promise<EditorTab> {
 			const tab = await imported({}, 'spell');
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, SPELLS_EDITION.map((one, at) => ({ ...one, code: `c-${at}`, title: `Other ${at}`, power: at, ...own })), 'second-edition.json');
 			expect(tab.control('kind').value).toBe('spell');
 			unfoldAny(tab);
@@ -1130,7 +1195,7 @@ describe('a newer edition', () => {
 
 	it('is offered, says what it does, and falls back to None when it no longer can be', async () => {
 		const tab = await imported({}, 'spell');
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS_EDITION, 'second-edition.json');
 		await set(tab, 'kind', 'spell');
 		expect(options(tab, 'updates')).toEqual(['None', 'Emberfall spells, 12 of 12 shared']);
@@ -1152,11 +1217,11 @@ describe('a newer edition', () => {
 	it('is offered of two files whose ids are not the same, once both are recognized by name', async () => {
 		const named = (value: readonly object[], edition: string): object[] => value.map((one) => ({ ...one, index: `${edition}_${(one as { index: string }).index}` }));
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, named(SPELLS, 'old'));
 		await set(tab, 'id', '["name"]');
 		await tab.press('Import 12 entries');
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, named(SPELLS_EDITION, 'new'), 'second-edition.json');
 		await set(tab, 'kind', 'spell');
 		expect(tab.el.querySelector('[data-field="updates"]')).toBeNull();
@@ -1171,7 +1236,7 @@ describe('a newer edition', () => {
 
 	it('is kept beside the older one by New book, where the page opens on an update of it', async () => {
 		const tab = await imported({}, 'spell');
-		await tab.press('Import');
+		await tab.choose('Import');
 		await choose(tab, SPELLS_NEXT, 'second-edition.json');
 		expect(title(tab)).toBe('Update Emberfall spells');
 		expect(options(tab, 'book')).toEqual(['New book', 'Update Emberfall spells']);
@@ -1190,7 +1255,7 @@ describe('a newer edition', () => {
 	it('is no question on an update', async () => {
 		const tab = await edition();
 		await tab.press('Import 12 entries');
-		await tab.open({});
+		await tab.choose('Game settings');
 		await tab.press('Update from a file, Second edition');
 		await choose(tab, SPELLS_EDITION.map((one, at) => (at === 0 ? { ...one, level: 9 } : one)), 'second-edition.json');
 		expect(state(tab)).toBe('0 new, 1 changed, 0 not in this file.');
@@ -1210,16 +1275,18 @@ describe('a newer edition', () => {
 });
 
 describe('the ways in', () => {
-	it('are the button, the row of an imported book, and nothing on any other', async () => {
+	it('are the menu, the row of an imported book, and nothing on any other', async () => {
 		const tab = await openEditorTab({ files: EMBERFALL_FILES });
-		await tab.open({});
-		expect(tab.has('Import')).toBe(true);
+		await tab.choose('Game settings');
+		expect(said(tab)).toContain('Core rules');
 		expect(said(tab)).not.toContain('Update from a file');
+		await tab.choose('Import');
+		expect(title(tab)).toBe('Import from a file');
 	});
 
 	it('comes back empty after a restart, since the file cannot be read again', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		const kept = tab.view.getState();
 		expect(kept.shown).toEqual({ page: 'import' });
 		const next = await openEditorTab({ app: tab.app, files: null });
@@ -1232,7 +1299,7 @@ describe('the ways in', () => {
 describe('a compendium file with its own ending', () => {
 	it('is refused before it is read, with where to put it', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Import');
+		await tab.choose('Import');
 		for (const text of [textOf(SPELLS), '{']) {
 			await choose(tab, text, 'Core-rules.SheetBook');
 			expect(said(tab)).toContain(`Core-rules.SheetBook is already a Sheetsmith file. Put it in its game's folder in "${COMPENDIUM_FOLDER}", and it is read as it is.`);

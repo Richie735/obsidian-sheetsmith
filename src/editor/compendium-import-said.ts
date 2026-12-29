@@ -15,14 +15,11 @@ import type { Placement, WhyOut } from '../parse/import-match';
 import type { SourceRow } from '../parse/import-rows';
 import { placeKey, Steps, withoutWrapper } from '../parse/import-value';
 import { firstFew, series } from '../parse/spelled';
-import { countOf } from '../ui/noun-in-sentence';
+import { countOf, grouped } from '../ui/noun-in-sentence';
 import type { Finished, Standing } from './compendium-import-session';
 
 /** Over this many bytes a book is left out by the cheapest plan of Obsidian's own sync. */
 const SYNCED = 5 * 1024 * 1024;
-
-/** A count as a reader reads it: `1,125`. */
-export const grouped = (count: number): string => count.toLocaleString('en-US');
 
 /** `1 entry`, `319 entries`. */
 export function entriesOf(count: number): string {
@@ -67,7 +64,7 @@ const COME_BACK = 'Entries deleted from the book come back if this file has them
 export function updateQuestion({ book, changed, marked, merged: { added, changed: differ, gone } }: ImportPlan, remove: boolean): { said: string; lines: readonly string[] } {
 	const count = grouped(gone.length);
 	return {
-		said: `Update ${book.name}? ${marked ? 'It is marked as yours.' : CHANGED}`,
+		said: `Update ${book.name}? ${marked ? 'You allowed editing it.' : CHANGED}`,
 		lines: [
 			`${grouped(added)} new, ${grouped(differ)} changed, ${remove ? `${count} removed` : `${count} not in this file, which stay`}.`,
 			...(changed
@@ -113,7 +110,7 @@ export function savedSaid({ file, kind, game, declares, size, system }: ImportPl
 			: fields.length === 0
 				? kind.name
 				: `${kind.name} and its ${countOf(fields.length, 'field')}`;
-		said.push(`${what} ${one ? 'goes' : 'go'} into ${inSystem ? system : `the same file, since ${game.name} is not marked as yours`}.`);
+		said.push(`${what} ${one ? 'goes' : 'go'} into ${inSystem ? system : `the same file, since ${game.name} is read-only`}.`);
 	}
 	if (size > SYNCED) said.push(`This book will be ${Math.round(size / 1024 / 1024)} MB. Obsidian Sync's Standard plan leaves out files over 5 MB.`);
 	return said.join(' ');
@@ -241,7 +238,7 @@ export function finishedSaid(finished: Finished, compendiums: string): FinishedW
 			...(unfilled.length === 0 ? [] : [unfilledSaid(unfilled)]),
 		],
 		next: [
-			...(marked ? [] : [`To change one, open it and select ${TEXT.makeMyVersion}.`]),
+			...(marked ? [] : [`To change one, open it and select ${TEXT.editACopy}.`]),
 			`To pick them on a sheet, choose ${game.name} under Compendium in the layout editor.`,
 			...(ownGame ? [`${book.name} uses kinds and fields kept in ${system}. Anyone you send it to needs that file too.`] : []),
 			...(isUpdate ? [] : [takeBackSaid(finished, compendiums)]),

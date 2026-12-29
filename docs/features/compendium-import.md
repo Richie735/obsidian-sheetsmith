@@ -501,6 +501,10 @@ text is in **Docs edits `/land-it` writes**.
 
 ### The page
 
+**Its head and some of its words are replaced** by `docs/features/compendium-editor-layout.md`: the back arrow, `You allowed editing
+it.`, **read-only** and **Edit a copy**. Its steps stand. **After an import, the left side moves to the
+game it went into**, which reversed on 2026-12-28 the owner's choice of 2026-12-27 to leave it on the old one (decision 6).
+
 ```
 +-------------------------------------------------------------+
 | Import from a file                       [Cancel] [Import   |

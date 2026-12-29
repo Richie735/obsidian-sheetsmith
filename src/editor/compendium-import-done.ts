@@ -10,7 +10,8 @@
 
 import { finishedSaid } from './compendium-import-said';
 import type { ImportSession } from './compendium-import-session';
-import { drawButton, drawTitle, PageHost } from './compendium-page';
+import { drawButton, PageHost } from './compendium-page';
+import { drawPageHead } from './compendium-page-head';
 
 let drawn = 0;
 
@@ -18,9 +19,9 @@ let drawn = 0;
 export function drawImportDone(into: HTMLElement, host: PageHost, session: ImportSession): HTMLElement {
 	const { finished, chosen } = session;
 	into.empty();
-	if (finished === null) return drawTitle(into, '');
+	if (finished === null) return drawPageHead(host, into, '').title;
 	const { title, what, next } = finishedSaid(finished, host.compendiums.folder);
-	const heading = drawTitle(into, title);
+	const heading = drawPageHead(host, into, title).title;
 	const { plan: { book, kind }, system } = finished;
 	const buttons = into.createDiv('sheetsmith-compendium-editor-buttons');
 	drawButton(buttons, 'Show the entries', () => host.showEntries(system, kind.id, book.id), 'mod-cta');

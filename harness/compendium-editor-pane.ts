@@ -1,6 +1,7 @@
 /*
  * Renders the compendium editor outside Obsidian
- * (`docs/features/compendium-entry-editor.md`, **Held by the harness**).
+ * (`docs/features/compendium-entry-editor.md` and
+ * `docs/features/compendium-editor-layout.md`, **Held by the harness**).
  *
  * The genuine tab over a stub vault holding the invented compendium, after
  * `compendium-pane.ts`. Every state is reached as a reader reaches it: an entry
@@ -8,34 +9,57 @@
  */
 
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../src/test/compendium-example';
-import { EditorTab, openEditorTab } from '../src/test/compendium-editor-tab';
+import { EditorTab, enter, openEditorTab } from '../src/test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../src/test/emberfall-vault';
 import { STRAY_TEXT } from '../src/test/entry-text-forms';
+import { TWENTY_KINDS, WIDE_FILES } from '../src/test/wide-compendium';
 import { showFile } from '../src/test/workspace';
 import { COMPENDIUM_IMPORT_STATES, importSpells, isImportState, mustShow, showImport, withoutGame } from './compendium-import-states';
 
 /**
- * `entry` (an entry of the user's book, with what the original says), `list` (the
- * list alone, on a narrow tab), `read` (somebody else's), `read-homebrew` (the
+ * The left side and the table: `kinds` (a narrow tab's first screen), `table` (one
+ * entry not saved), `only-replaced` (the file of a book whose spells are all
+ * replaced), `no-entries` and `no-kinds`, `filters` (the menus open, two set, and the
+ * replaced ones shown), `unsaved` (its line open), `none-match`, `columns` (seven
+ * filter fields), `twenty` (that many kinds, and one text not saved), `sorted` (400
+ * by their level, highest first, which a table with no such heading says over the rows)
+ * and `many` (100 of those rows, sorted the other way, scrolled to the end).
+ *
+ * A page: `entry` (one of the user's book, with what the original says), `entry-end`
+ * and `read-end` (long ones scrolled to their ends), `read` (somebody
+ * else's), `read-homebrew` (the
  * same, in the folder for the user's own), `read-safe` and `entry-safe` (a text that
  * would run code and load from the web, to read and under **Preview**), `modifiers`, `breaks` (line breaks in a
  * name, a text and a list, and the way back to a sheet), `conflict` and `gone`
  * (the file changed under typed text), `refused` (a save that could not go in),
- * `empty` (no game), `focused` (Save, with the keyboard on it), `game` (the user's
- * own, with its name, its kinds and a book that was imported), `new` (an entry in a book not made yet), `kind`
- * (one of somebody else's game that the user's book adds to, with a field removed),
+ * `empty` (no game), `focused` (Save, with the keyboard on it), `game` (the settings of the user's
+ * own, with a book that was imported) and `game-read` (of one that is read-only), `new` (an entry in a book not made yet), `kind`
+ * (one of somebody else's game that the user's book adds to, with a field removed), `kind-read` (the same with nothing of theirs),
  * `kind-add` (the same kind with a first field being added, which may still go into
- * another book, or into the game once it is marked), `kind-mine` (one of the user's
- * own game, with a type changed and a field added), `new-game`, three of a file
+ * another book, or into the game once it may be changed), `kind-new` (a new one, there too), `kind-saved` (that one, just saved), `kind-mine` (one of the user's
+ * own game, with a type changed and a field added), `kind-next` (one with no entries, and what comes next), `new-game`, three of a file
  * selected in the file explorer, `file-broken`, `file-outside` (in no game's folder)
- * and `book` (the list on the one it holds), two of one that is not used,
+ * and `book` (the table on the one it holds), two of one that is not used,
  * `file-left-out` (another has its name) and `file-copy`, `copies` (the problems
- * list open on a copied book and a copy of the game), and those of an import
+ * open on a copied book and a copy of the game), and those of an import
  * (`compendium-import-states.ts`).
  */
 export const COMPENDIUM_EDITOR_STATES = [
+	'kinds',
+	'table',
+	'only-replaced',
+	'no-entries',
+	'no-kinds',
+	'filters',
+	'unsaved',
+	'none-match',
+	'columns',
+	'twenty',
+	'sorted',
+	'many',
 	'entry',
-	'list',
+	'entry-end',
+	'read-end',
 	'read',
 	'read-homebrew',
 	'read-safe',
@@ -48,9 +72,14 @@ export const COMPENDIUM_EDITOR_STATES = [
 	'empty',
 	'focused',
 	'game',
+	'game-read',
 	'new',
 	'kind',
+	'kind-read',
+	'kind-next',
 	'kind-add',
+	'kind-new',
+	'kind-saved',
 	'kind-mine',
 	'new-game',
 	'file-broken',
@@ -65,6 +94,9 @@ export type CompendiumEditorState = (typeof COMPENDIUM_EDITOR_STATES)[number];
 
 type Loose = Record<string, unknown>;
 
+/** The states that are of what stays in sight over a scroll. */
+const SHORT: ReadonlySet<CompendiumEditorState> = new Set(['twenty', 'many', 'entry-end', 'read-end', 'import-end'] as const);
+
 const LONG = 'my-table/long-tide-step';
 
 /** The example's own book, with one entry changed. */
@@ -75,6 +107,13 @@ function myTable(id: string, change: Loose): Loose {
 const CORE = EMBERFALL_FILES['core-rules.json'] as { entries: Loose[] };
 
 function filesOf(state: CompendiumEditorState): Readonly<Record<string, unknown>> {
+	if (state === 'columns' || state === 'sorted' || state === 'many' || state === 'no-entries' || state === 'kind-next') return WIDE_FILES;
+	if (state === 'twenty') return TWENTY_KINDS;
+	if (state === 'no-kinds') return { 'system.sheetbook': { system: EMBERFALL_SYSTEM.system, kinds: [] } };
+	if (state === 'entry-end' || state === 'read-end') {
+		const long = Array.from({ length: 24 }, () => 'You step into any water you can see and out of any other.').join('\n\n');
+		return { ...EMBERFALL_FILES, 'homebrew/my-table.json': myTable('long-tide-step', { fields: { ...MY_TABLE.entries[0]?.fields, text: long } }) };
+	}
 	if (state === 'read-safe') {
 		const entries = CORE.entries.map((one) => (one.id === 'ember-lash' ? { ...one, fields: { ...(one.fields as Loose), text: STRAY_TEXT } } : one));
 		return { ...EMBERFALL_FILES, 'core-rules.json': { ...CORE, entries } };
@@ -136,6 +175,36 @@ function lastField(tab: EditorTab): string {
 	return (boxes[boxes.length - 1]?.dataset.field ?? '').replace(/-name$/, '');
 }
 
+/** Go back from a page, whatever this width calls that. */
+async function back(tab: EditorTab): Promise<void> {
+	tab.page().querySelector<HTMLElement>('[data-key="back"]')?.click();
+	await settled();
+}
+
+/** Press the arrow over the entries, which is in sight on a narrow tab. */
+function toKinds(tab: EditorTab): void {
+	tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries [data-key="back"]')?.click();
+}
+
+/** Press the row of a kind on the left. */
+async function toKind(tab: EditorTab, id: string): Promise<void> {
+	tab.el.querySelector<HTMLElement>(`[data-key="kind ${id}"]`)?.click();
+	await settled();
+}
+
+function search(tab: EditorTab, words: string): void {
+	const box = tab.el.querySelector<HTMLInputElement>('[data-key="search"]');
+	if (box !== null) enter(box, words);
+}
+
+/** Scroll the entries or the page to the end, once it has been laid out. */
+function scrollToEnd(tab: EditorTab, which: 'entries' | 'page'): void {
+	const scroller = tab.el.querySelector<HTMLElement>(`.sheetsmith-compendium-editor-${which}`);
+	window.setTimeout(() => {
+		if (scroller !== null) scroller.scrollTop = scroller.scrollHeight;
+	}, 200);
+}
+
 async function change(tab: EditorTab, path: string, edit: (text: string) => string): Promise<void> {
 	await tab.app.vault.modify(tab.file(path), edit(await tab.text(path)));
 	await settled();
@@ -145,26 +214,93 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 	const tab = await openEditorTab({
 		into,
 		files: state === 'empty' || withoutGame(state) ? null : filesOf(state),
-		own: state === 'read-homebrew' ? [] : ['emberfall/my-table'],
-		games: state === 'game' || state === 'kind-mine' ? ['emberfall'] : [],
+		own: state === 'read-homebrew' || state === 'read-end' || state === 'kind-read' ? [] : ['emberfall/my-table'],
+		games: state === 'game' || state === 'kind-mine' || state === 'kind-next' ? ['emberfall'] : [],
+		wide: null,
 	});
 	const { app } = tab;
+	// As tall as the frame, which is what leaves anything to scroll.
+	if (SHORT.has(state)) tab.el.setCssStyles({ height: 'calc(100vh - 42px)' });
 	if (isImportState(state)) {
 		await showImport(tab, state);
+		if (state === 'import-end') scrollToEnd(tab, 'page');
 		return;
 	}
 	switch (state) {
+		case 'kinds':
+			await toKind(tab, 'spell');
+			toKinds(tab);
+			break;
 		case 'entry':
-		case 'list': {
+		case 'table':
+		case 'unsaved': {
 			await tab.open({ entry: 'my-table/salt-oath' });
 			tab.type('field-rank', '3');
 			await tab.open({ entry: LONG });
 			tab.type('field-range', '45 paces');
 			tab.type('field-level', '3');
 			await settled();
-			if (state === 'list') await tab.press('Back to the list');
+			if (state !== 'entry') await back(tab);
+			if (state === 'unsaved') {
+				const details = tab.el.querySelector('details');
+				if (details !== null) details.open = true;
+				toKinds(tab);
+				mustShow('Salt oath');
+			}
 			break;
 		}
+		case 'only-replaced':
+			await showFile(tab.view, `${EMBERFALL_PATH}/core-rules.json`);
+			mustShow('are replaced by other entries.');
+			break;
+		case 'no-entries':
+			await toKind(tab, 'vow');
+			mustShow('has no vows yet.');
+			break;
+		case 'no-kinds':
+			mustShow('has no kinds yet.');
+			break;
+		case 'filters':
+			await toKind(tab, 'spell');
+			await tab.press('Show');
+			await tab.press('Filter');
+			tab.el.querySelectorAll<HTMLSelectElement>('[data-key="menu book"], [data-key="menu casting"]').forEach((one, at) => enter(one, at === 0 ? 'core-rules' : '1 action'));
+			await settled();
+			mustShow('match, 3 of them replaced');
+			break;
+		case 'none-match':
+			await toKind(tab, 'spell');
+			search(tab, 'moon');
+			mustShow('No spells match.');
+			break;
+		case 'columns':
+			await toKind(tab, 'relic');
+			break;
+		case 'twenty':
+			await tab.open({ write: { kind: 'class', name: '' } });
+			tab.type('name', 'The second class');
+			await settled();
+			await back(tab);
+			toKinds(tab);
+			mustShow('Unsaved');
+			break;
+		case 'sorted':
+			await toKind(tab, 'creature');
+			for (let press = 0; press < 2; press++) tab.el.querySelector<HTMLElement>('[data-key="sort level"]')?.click();
+			mustShow(', by Level, highest first');
+			break;
+		case 'many': {
+			await toKind(tab, 'creature');
+			tab.el.querySelector<HTMLElement>('[data-key="sort level"]')?.click();
+			await settled();
+			scrollToEnd(tab, 'entries');
+			break;
+		}
+		case 'entry-end':
+		case 'read-end':
+			await tab.open({ entry: LONG });
+			scrollToEnd(tab, 'page');
+			break;
 		case 'read':
 		case 'read-safe':
 			await tab.open({ entry: 'core-rules/ember-lash' });
@@ -219,9 +355,12 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			await importSpells(tab);
 			await tab.open({ entry: 'my-table/salt-oath' });
 			await tab.press('Delete');
-			await tab.press(`${EMBERFALL_SYSTEM.system.name}: kinds and books`);
+			await tab.choose('Game settings');
 			for (const notice of Array.from(document.querySelectorAll('.notice'))) notice.remove();
 			mustShow('From emberfall-spells.json');
+			break;
+		case 'game-read':
+			await tab.choose('Game settings');
 			break;
 		case 'new':
 			tab.plugin.settings.ownBooks = [];
@@ -231,10 +370,24 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			await tab.open({ kind: 'spell' });
 			await tab.press('Remove Mishap');
 			break;
+		case 'kind-read':
+			await tab.open({ kind: 'spell' });
+			break;
+		case 'kind-next':
+			await tab.open({ kind: 'vow' });
+			mustShow('Use it in a layout');
+			break;
 		case 'kind-add':
 			await tab.open({ kind: 'spell' });
 			await tab.press('Add field');
 			tab.type(`${lastField(tab)}-name`, 'Mishap');
+			break;
+		case 'kind-new':
+		case 'kind-saved':
+			await tab.press('Add kind');
+			tab.type('name', 'Species');
+			if (state === 'kind-saved') await tab.press('Save');
+			mustShow('Allow editing');
 			break;
 		case 'kind-mine':
 			await tab.open({ kind: 'spell' });
@@ -243,7 +396,7 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			tab.type(`${lastField(tab)}-name`, 'Mishap');
 			break;
 		case 'new-game':
-			await tab.press('New game');
+			await tab.choose('New game');
 			tab.type('name', 'Lantern court');
 			break;
 		case 'file-broken':

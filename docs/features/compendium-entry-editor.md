@@ -57,6 +57,9 @@ ways in from the picker and the layout editor (a command only).
 
 ### Q1. Which books are the user's own
 
+**The words are replaced** by `docs/features/compendium-editor-layout.md` (**The names**, **Read-only, said once**): the names of the two
+buttons, the sentence, the confirmation and **Yours** on a row. The rule, and which button leads, stand.
+
 **A book is the user's own when they say so, or when this editor created it. The mark is
 kept in the plugin's settings, not in the file.** An unmarked book is read and never
 written.
@@ -122,6 +125,9 @@ would be open to writing with nobody asked. As a hint for which button leads, a 
 nothing: the other button is beside it.
 
 ### Whose `system.json` it is
+
+**The words, and where they stand, are replaced** by `docs/features/compendium-editor-layout.md` (**A kind's page**, **Game settings**):
+**Add to**, and the sentence on every locked field. Which file is written stands.
 
 **The same rule: it is the user's own when this editor created it or they say it is.** The
 two cases then differ.
@@ -279,6 +285,9 @@ fields, so no change here reaches it.
 
 ### Q3. Where it opens, and how to get there
 
+**What the command and the layout editor land on is replaced** by `docs/features/compendium-editor-layout.md` (**Ways in, and what
+each lands on**).
+
 **In a tab of its own, on desktop and on a phone alike**, as the layout editor does. It is
 an `ItemView` of a new type, `sheetsmith-compendium-editor`, registered for no extension.
 
@@ -323,6 +332,9 @@ is kept.
 - **The picker does not reopen by itself.** Opened again, it reads the new entry.
 
 ### The editor
+
+**Replaced** by `docs/features/compendium-editor-layout.md`: the picture, the list, the form's order, the game's page, the narrow
+tab, focus after opening, and the empty states. The field controls and what the head says stand.
 
 ```
 +-- Compendium editor -------------------------------------------------+
@@ -483,6 +495,9 @@ back, restores both.
 
 ### Q5. Which file a new entry goes into
 
+**Where the Book menu and the file's name are is replaced** by `docs/features/compendium-editor-layout.md` (**A new entry, and
+Save**). Which file is chosen stands.
+
 A file made here ends in `.sheetbook` since `docs/features/compendium-file-type.md`, whose **Q7** also says what
 "by path" means and why the first file is the one.
 
@@ -594,6 +609,8 @@ is a full copy, so a correction to the original does not reach it.
 
 ### Q8. When a file changes on disk while it is open
 
+**The button offered where a mark was taken back is now Allow editing** (`docs/features/compendium-editor-layout.md`).
+
 **The save is made on the file as it is at that moment.** An entry is looked up by its id,
 first in its own file and then in the book's others, so a file reordered, reformatted,
 renamed or split by hand still takes the save.
@@ -630,6 +647,8 @@ A delete follows the same rule: an entry that changed since it was read asks bef
 So do a game's name and a kind: each is compared on its own, and only its own change asks.
 
 ### Q9. What unsaved text survives
+
+**Where unsaved text is listed is replaced** by `docs/features/compendium-editor-layout.md` (**The left side**). What survives stands.
 
 **All of it, on this device, until it is saved or discarded.** It is written half a second
 after the last key, and at once when the tab closes or the app goes to the background.
@@ -702,6 +721,8 @@ after the last key, and at once when the tab closes or the app goes to the backg
   file in the vault, which is a write nobody asked for.
 
 ### Q10. Deleting
+
+**The way to Deleted lately is replaced** by `docs/features/compendium-editor-layout.md` (**Game settings**).
 
 **A delete can be undone. It does not ask.** People agree to a question out of habit, and a
 wrong yes cannot be taken back afterwards. An entry may be an hour's writing with no other
@@ -853,6 +874,8 @@ program outside Obsidian can write in between, and promises nothing about power 
 entry's text is then still kept on the device, but the file may not be.
 
 ### Modules
+
+**`compendium-entry-list.ts` is gone.** `docs/features/compendium-editor-layout.md` (**Modules**) names what took its place.
 
 | Module | Job |
 | --- | --- |
@@ -1214,10 +1237,11 @@ Required before 0.15.0 is released, and not before landing 1 lands (`docs/WORKFL
 - [ ] On a real phone: write one spell from nothing, and say whether the form is comfortable
       with the keyboard up.
 - [ ] On a real phone: open an entry from the picker, change it, and get back to the sheet, by
-      **Back to** the note and by Obsidian's own tabs. The sheet is where it was.
-- [ ] On a real phone: in Emberfall workshop, mark each book as mine, then change Glass oath's rank
-      from 1 to 2 (Windows line endings) and Chalk oath's from 1 to 2 (a byte order mark). Each saves,
-      and each file differs in one byte.
+      **Back to** the note and by Obsidian's own tabs. The sheet is where it was. Use the back arrow
+      to the entries too.
+- [ ] On a real phone: in Emberfall workshop, turn on **Allow editing** for each book in **Game
+      settings**, then change Glass oath's rank from 1 to 2 (Windows line endings) and Chalk oath's
+      from 1 to 2 (a byte order mark). Each saves, and each file differs in one byte.
   - **Getting the files there.** On the computer, copy the test vault's folder. In the copy, make
     `.obsidian/plugins/sheetsmith` a real folder with only `main.js`, `manifest.json` and
     `styles.css`, since the link to the repository does not travel. Move the copy to the phone whole
@@ -1227,9 +1251,14 @@ Required before 0.15.0 is released, and not before landing 1 lands (`docs/WORKFL
     `cmp -l <file in the test vault> <file from the phone>` on each. **Exactly one line**, ending
     `61 62`, is right: one byte went from `1` to `2`. Anything more, or a message about the end of
     the file, means bytes were lost.
-- [ ] With a screen reader: open an entry, make an error, save, and hear each said once.
+- [ ] On a real phone: say whether the head of two lines, and the search row with its arrow, leave
+      enough room over the keyboard.
+- [ ] With a screen reader: hear a kind's count, sort by a heading, open an entry, make an error and
+      save, and hear each said once.
 
 ### The vault fixture
+
+**Its files stand.** The names and steps to press are now those of `docs/features/compendium-editor-layout.md`.
 
 Only in the throwaway vault, built by `node vault-check/compendium-editor-fixture.mjs` from
 this recipe. It never writes over a file that is there. It is a folder of its own, so

@@ -42,6 +42,7 @@ import {
 	GameAddress,
 	Gone,
 	isMissing,
+	fileRefuses,
 	keepsChanging,
 	NewFile,
 	notMarked,
@@ -459,7 +460,7 @@ export class CompendiumWriter {
 		const inside = this.fileFor(opened, book, kind);
 		const read = newBook === true ? null : await this.read(folder, inside, openBook);
 		const open = read?.open;
-		if (open?.ok === false) return { outcome: refused(open.said) };
+		if (open?.ok === false) return { outcome: fileRefuses(open.said) };
 		if (open !== undefined && tieKey(open.book) !== tieKey(book.id)) return { outcome: keepsChanging(inside) };
 		const id = idFor(open === undefined ? [] : idsIn(open));
 		if (id === null) return { outcome: keepsChanging(inside) };
@@ -474,7 +475,7 @@ export class CompendiumWriter {
 		const added = addEntry(open, entry, spelled);
 		return added.ok
 			? { write: { file: read.file, from: read.from, to: added.text }, done: done(inside, added.text, open.entries.length) }
-			: { outcome: refused(added.said) };
+			: { outcome: fileRefuses(added.said) };
 	}
 
 	/**

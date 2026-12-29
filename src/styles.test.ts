@@ -27,6 +27,7 @@ import {
 	MIN_FIT_TIER,
 	STEP_PX,
 } from './components/record-line-fit';
+import { COLUMNS } from './editor/compendium-entry-table';
 import { EDGE_GUTTER } from './ui/popover';
 import { RING_SET_CLASS } from './components/ring-control';
 import { TINT_COLOURS } from './types';
@@ -4359,9 +4360,11 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-tree-name',
 		'sheetsmith-tree-disclosure',
 		'sheetsmith-canvas-overlay',
-		// The compendium editor's tab (`docs/features/compendium-entry-editor.md`).
+		// The compendium editor's tab (`docs/features/compendium-editor-layout.md`). Its
+		// kinds' rows take their class through `drawButton`, so only these are read.
 		'sheetsmith-compendium-editor-back',
 		'sheetsmith-compendium-editor-row',
+		'sheetsmith-compendium-editor-entry',
 	];
 	/**
 	 * Classes on a pane `<button>` that set no padding of the plugin's own. Every
@@ -7744,5 +7747,43 @@ describe('a menu of the compendium editor that is locked', () => {
 		expect(rule).toContain('opacity: 1;');
 		expect(rule).toContain('background-image: none;');
 		expect(rule).not.toContain('color');
+	});
+});
+
+describe('the columns of the compendium editor\'s table', () => {
+	const PREFIX = '.sheetsmith-compendium-editor-';
+	/** Each width at which more columns show, in the file's order. */
+	const steps = Array.from(CSS.matchAll(/@container sheetsmith-compendium-table \(min-width: (\d+)px\) \{([\s\S]*?)\n\}/g), ([, width, body]) => ({ width: Number(width), body: body ?? '' }));
+	const named = (body: string, part: string): number[] => Array.from(body.matchAll(new RegExp(`\\${PREFIX}${part}-(\\d+)`, 'g')), ([, at]) => Number(at));
+
+	it('are as many as the table draws, one more at each width, and each goes from under the name as it comes', () => {
+		const each = Array.from({ length: COLUMNS }, (_, at) => at + 1);
+		expect(steps.map(({ body }) => named(body, 'column'))).toEqual(each.map((at) => [at]));
+		expect(steps.map(({ body }) => named(body, 'under'))).toEqual(each.map((at) => [at]));
+		expect(steps.map(({ width }) => width)).toEqual(each.map((at) => 330 + at * 110));
+		// All of them start out of sight.
+		const hidden = new RegExp(`${PREFIX}table :is\\(([^)]*)\\) \\{\\s*display: none;`).exec(CSS)?.[1] ?? '';
+		expect(named(hidden, 'column')).toEqual(each);
+	});
+
+	it('decide by the same widths what the line over the table says it is sorted by', () => {
+		expect(CSS).toMatch(/\.sheetsmith-compendium-editor-shows,\s*\.sheetsmith-compendium-editor-found \{\s*container-type: inline-size;\s*container-name: sheetsmith-compendium-table;/);
+		for (const { body } of steps) expect(body).toMatch(/:is\(\.sheetsmith-compendium-editor-under, \.sheetsmith-compendium-editor-shows\) [^{]*\{\s*display: none;/);
+	});
+});
+
+describe('what stays over the compendium editor\'s table', () => {
+	it('has an edge that the rows go under, in a color of the app\'s', () => {
+		const rule = /\.sheetsmith-compendium-editor-search \{([^}]*)\}/.exec(CSS)?.[1] ?? '';
+		expect(rule).toContain('position: sticky;');
+		expect(rule).toContain('border-bottom: 1px solid var(--background-modifier-border);');
+	});
+});
+
+describe('a disclosure on the left side of the compendium editor, in forced colors', () => {
+	it('has the color and the edge of the buttons beside it, its count too, not a link\'s', () => {
+		const forced = Array.from(CSS.matchAll(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/g), ([, body]) => body ?? '').find((body) => body.includes('sheetsmith-compendium-editor-fold')) ?? '';
+		expect(forced).toMatch(/fold > \.sheetsmith-compendium-editor-line-row \{\s*border: 1px solid ButtonBorder;/);
+		expect(forced).toMatch(/fold > \.sheetsmith-compendium-editor-line-row,\s*\.sheetsmith-compendium-editor-fold > summary > \.sheetsmith-compendium-editor-count \{\s*color: ButtonText;/);
 	});
 });

@@ -16,6 +16,7 @@ import { ItemView, Scope, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from 
 import { CompendiumEditor, EditorState, EditorTarget } from '../editor/compendium-editor';
 import type { Shown } from '../editor/compendium-page';
 import type SheetsmithPlugin from '../main';
+import { openLayoutEditor } from './open-layout-editor';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 export const VIEW_TYPE_COMPENDIUM_EDITOR = 'sheetsmith-compendium-editor';
@@ -118,6 +119,7 @@ export class CompendiumEditorView extends ItemView {
 				drafts: plugin.compendiumDrafts,
 				own: plugin.ownBooks,
 				owner: this,
+				openLayoutEditor: () => void openLayoutEditor(plugin),
 				changed: () => this.keep(),
 				holds: (importing) => (this.navigation = !importing),
 			},
@@ -152,7 +154,7 @@ export class CompendiumEditorView extends ItemView {
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		await super.setState(state, result);
-		const { game, shown, back, kind, book, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
+		const { game, shown, back, kind, book, entries, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
 		if (typeof back === 'object' && back !== null) {
 			const { note, component } = back as Record<string, unknown>;
 			if (typeof note === 'string' && typeof component === 'string') this.backTo = { note, component };
@@ -171,6 +173,7 @@ export class CompendiumEditorView extends ItemView {
 			shown: shownFrom(shown),
 			...(typeof kind === 'string' ? { kind } : {}),
 			...(typeof book === 'string' ? { book } : {}),
+			...(entries === true ? { entries } : {}),
 		};
 		await this.editor?.restore(restored);
 	}
@@ -206,7 +209,7 @@ export class CompendiumEditorView extends ItemView {
 		this.app.workspace.requestSaveLayout();
 	}
 
-	/** **Back to Aramil**, above both halves, named for the note. */
+	/** **Back to Aramil**, above the whole editor, named for the note. */
 	private drawBack(): void {
 		const { backRow, backTo } = this;
 		if (backRow === null) return;

@@ -7,7 +7,7 @@ import {
 import { LAYOUT_EXTENSION } from './layouts';
 import SheetsmithPlugin from './main';
 import { LAYOUT_KEY } from './types';
-import { openLayoutEditor } from './view/layout-editor-view';
+import { openLayoutEditor } from './view/open-layout-editor';
 
 export interface SheetsmithSettings {
 	/** Vault folder holding layout files. */

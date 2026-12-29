@@ -76,7 +76,7 @@ describe('a save', () => {
 		expect(await writer.save(asked)).toEqual({
 			state: 'refused',
 			why: 'mark',
-			said: 'My table is not marked as yours, so it is not changed.',
+			said: 'My table is read-only, so it is not changed.',
 		});
 		expect(await writer.remove(asked, () => undefined)).toMatchObject({ state: 'refused', why: 'mark' });
 		expect(await writer.save(NEW)).toMatchObject({ state: 'refused', why: 'mark' });
@@ -433,7 +433,7 @@ describe('a file that may not be written', () => {
 		const said =
 			'homebrew/latin.json is not saved as UTF-8 text (line 4), so saving here would damage it. Save it as UTF-8 in a text editor, then try again.';
 		const LATIN = { ...NEW, book: { id: 'latin', name: 'Latin' } };
-		expect(await at.writer.save(LATIN)).toEqual({ state: 'refused', said });
+		expect(await at.writer.save(LATIN)).toEqual({ state: 'refused', why: 'file', said });
 		const opened = await at.compendiums.openAt('emberfall');
 		expect(opened && (await at.writer.problemIn(opened, 'homebrew/latin.json'))).toBe(said);
 		expect(opened && (await at.writer.problemIn(opened, MINE))).toBeNull();
@@ -1064,12 +1064,12 @@ describe('the tab over it', () => {
 		enter(kind!, 'spell');
 		enter(from!, 'my-table');
 		await tab.open({ entry: LONG });
-		await tab.press('This book is mine');
-		await answer('Mark as mine');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
 		await tab.press('Preview Text');
 		tab.type('field-range', '60 paces');
-		await tab.press('Emberfall: kinds and books');
-		await tab.press('New spell');
+		await tab.choose('Game settings');
+		await tab.open({ write: { kind: 'spell', name: '' } });
 		tab.type('name', 'Fog walk');
 		await tab.press('Discard');
 		await tab.view.onClose();

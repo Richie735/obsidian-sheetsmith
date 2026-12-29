@@ -82,8 +82,8 @@ export class OwnBooks {
 const holds = (setting: OwnSetting, own: string): boolean => setting.held().some((one) => tieKey(one) === tieKey(own));
 
 /** Why a book is read and not written, or a game's own file. */
-export function notMarkedSentence(name: string): string {
-	return `${name} is not marked as yours, so it is not changed.`;
+export function readOnlySentence(name: string): string {
+	return `${name} is read-only, so it is not changed.`;
 }
 
 /** The folder new homebrew goes into, and the name that says a book may be the user's. */
@@ -96,7 +96,7 @@ export const IMPORTED_FOLDER = 'imported';
 export const HOMEBREW_BOOK = 'Homebrew';
 
 /**
- * Whether **This book is mine** leads for a book in these files: every one of
+ * Whether **Allow editing** leads for a book in these files: every one of
  * them sits in a folder named `homebrew`, in any case, inside the game's folder.
  * A hint for which button comes first and which books a menu offers to mark, since
  * plugin settings may not reach every device. It marks nothing.

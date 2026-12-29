@@ -152,6 +152,17 @@ describe('the list', () => {
 		expect(count()).toBe('4 spells');
 	});
 
+	it('says more than one of them as its noun is made plural', async () => {
+		const title = async (recordName: string): Promise<string> => {
+			document.body.replaceChildren();
+			await openPicker(character(), { layout: listed('spells', { recordName }) });
+			return text('.modal-title');
+		};
+		const said: string[] = [];
+		for (const noun of ['Species', 'Feats', 'Class', 'Ability', 'Spell', 'NPC']) said.push(await title(noun));
+		expect(said).toEqual(['species', 'feats', 'classes', 'abilities', 'spells', 'NPCs'].map((words) => `Add ${words} from Emberfall`));
+	});
+
 	it('focuses Search first, before the files are read', async () => {
 		const sheet = await openEmberfall(character());
 		press(sheet);
@@ -269,7 +280,7 @@ describe('the list', () => {
 			},
 		});
 		expect(all('.sheetsmith-compendium-picker-row')).toHaveLength(100);
-		expect(count()).toBe('Showing 100 of 34000');
+		expect(count()).toBe('Showing 100 of 34,000');
 		for (const typed of ['s', 'spell', '1', '']) {
 			search(typed);
 			expect(all('.sheetsmith-compendium-picker-row')).toHaveLength(100);
@@ -435,7 +446,7 @@ it('converts no more entries of a large compendium than it draws', async () => {
 	const made = vi.spyOn(safe, 'safeText');
 	press(sheet);
 	await settled();
-	expect(count()).toContain('of 1004');
+	expect(count()).toContain('of 1,004');
 	expect(made.mock.calls.length).toBeGreaterThan(0);
 	expect(made.mock.calls.length).toBeLessThanOrEqual(all('.sheetsmith-compendium-picker-row').length);
 });

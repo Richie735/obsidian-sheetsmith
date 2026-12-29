@@ -353,8 +353,12 @@ describe('the app\'s own menu is imported in the files src names', () => {
 	 * action opens a list of trigger names, each a title and a click
 	 * (`docs/features/placed-trigger-buttons.md` § The menu): the job the menu is
 	 * for, as the tree's is, and no form.
+	 *
+	 * **And the compendium editor's `[...]`, a third**, which starts a game or an
+	 * import and opens the game's settings: commands again, with nothing to fill in
+	 * (`docs/features/compendium-editor-layout.md`, **The left side**).
 	 */
-	it('imports Menu and MenuItem in no file under src but the tree\'s row moves and the trigger menu', () => {
+	it('imports Menu and MenuItem in no file under src but the tree\'s row moves, the trigger menu and the compendium editor\'s game bar', () => {
 		// The import statement, never the word: `Menu` appears in prose in several
 		// headers arguing why it is *not* used, and a scan that matched those could
 		// never go green.
@@ -372,7 +376,7 @@ describe('the app\'s own menu is imported in the files src names', () => {
 		// a walk that read a subtree instead would fail here rather than reporting
 		// green over whatever it stopped reading.
 		expect(files).toBeGreaterThan(100);
-		expect(hits).toEqual(['tree-moves.ts', 'trigger-menu.ts']);
+		expect(hits).toEqual(['compendium-game-bar.ts', 'tree-moves.ts', 'trigger-menu.ts']);
 	});
 });
 

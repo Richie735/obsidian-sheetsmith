@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { answer, countWrites, EditorTab, heldReads, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { answer, bookMenu, countWrites, EditorTab, heldReads, openEditorTab, savesTo, undo } from '../test/compendium-editor-tab';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM, GAME_FILE, MY_TABLE } from '../test/compendium-example';
 import { COPIED, twice } from '../test/compendium-writer-bench';
 import { EMBERFALL_PATH, settled } from '../test/emberfall-vault';
@@ -38,7 +38,7 @@ async function open(
 	await tab.app.vault.create('Mira.md', NOTE);
 	const writes = countWrites(tab.app);
 	if (kind === null) {
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		await tab.press('Add kind');
 	} else await tab.open({ kind });
 	return {
@@ -59,8 +59,8 @@ async function open(
 const text = (tab: EditorTab): string => tab.page().textContent ?? '';
 /** How often the page says something. */
 const times = (tab: EditorTab, said: string): number => text(tab).split(said).length - 1;
-const options = (tab: EditorTab): (string | null)[] => Array.from(tab.control('book').querySelectorAll('option')).map((one) => one.textContent);
-const chosen = (tab: EditorTab): string | null | undefined => (tab.control('book') as HTMLSelectElement).selectedOptions[0]?.textContent;
+const options = (tab: EditorTab): (string | null)[] => Array.from(bookMenu(tab).options).map((one) => one.textContent);
+const chosen = (tab: EditorTab): string | null | undefined => bookMenu(tab).selectedOptions[0]?.textContent;
 /** Every field with boxes, by the key of its name's. */
 const boxes = (tab: EditorTab): string[] =>
 	Array.from(tab.page().querySelectorAll<HTMLElement>('[data-field^="kind-"][data-field$="-name"]')).filter((one) => one.querySelector('textarea') !== null).map((one) => one.dataset.field ?? '');
@@ -79,7 +79,7 @@ async function add(tab: EditorTab, name: string, type?: string): Promise<string>
 const problems = async (tab: EditorTab): Promise<[string, string][]> =>
 	((await tab.plugin.compendiums.openAt('emberfall'))?.system.problems ?? []).map(({ file, said }) => [file, said]);
 const choose = async (tab: EditorTab, words: string): Promise<void> => {
-	const option = Array.from(tab.control('book').querySelectorAll('option')).find((one) => one.textContent === words);
+	const option = Array.from(bookMenu(tab).options).find((one) => one.textContent === words);
 	if (option === undefined) throw new Error(`no choice "${words}"`);
 	tab.type('book', option.value);
 	await settled();
@@ -235,29 +235,38 @@ describe('what a change costs', () => {
 });
 
 describe('which file it goes into', () => {
-	const NOT_MARKED = 'Will be saved in homebrew/my-table.json. Emberfall is not marked as yours, so its system.json is not changed.';
+	const HERE = `Saves to My table (${MINE})`;
 
-	it.each([['an existing kind', 'spell'], ['a new one', null]])('is named before Save in a game that is not marked, for %s', async (_, kind) => {
+	it.each([['an existing kind', 'spell'], ['a new one', null]])('is named before Save in a read-only game, for %s', async (_, kind) => {
 		const { tab, writes, kinds } = await open(kind);
 		const [game, book] = [await tab.text(GAME_FILE), await tab.text(MINE)];
-		expect(text(tab)).toContain(NOT_MARKED);
-		expect(times(tab, 'This game is mine')).toBe(1);
+		expect(savesTo(tab)).toBe(HERE);
+		// A new kind has no field of the game's, so nothing over it says that those cannot be changed.
+		expect(times(tab, 'Fields are read-only')).toBe(kind === null ? 0 : 1);
+		// Not of all of it, since an entry can be added to it.
+		expect(times(tab, 'Read-only')).toBe(0);
+		expect(times(tab, 'cannot be changed here. What you add is saved in a book of yours.')).toBe(1);
+		if (kind === null) {
+			const said = tab.page().querySelector('.sheetsmith-compendium-editor-saves-to + .sheetsmith-compendium-editor-saves-to-game');
+			expect(said?.textContent).toBe('Emberfall cannot be changed here. What you add is saved in a book of yours.Allow editing');
+		}
+		expect(times(tab, 'Allow editing')).toBe(1);
 		if (kind === null) tab.type('name', 'Vessel');
 		await add(tab, 'Crew');
 
-		await tab.press('This game is mine');
+		await tab.press('Allow editing');
 		expect(document.querySelector('.modal')?.textContent).toContain(
-			'Mark Emberfall as yours? Saving its name, a kind or a field then changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
+			'Allow editing Emberfall? Saving its name, a kind or a field then changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
 		);
 		await answer('Cancel');
-		expect(text(tab)).toContain(NOT_MARKED);
-		expect(document.activeElement?.textContent).toBe('This game is mine');
+		expect(savesTo(tab)).toBe(HERE);
+		expect(document.activeElement?.textContent).toBe('Allow editing');
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 
-		await tab.press('This game is mine');
-		await answer('Mark as mine');
-		expect(text(tab)).toContain('Will be saved in system.json');
-		expect(text(tab)).not.toContain('This game is mine');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
+		expect(savesTo(tab)).toBe('Saves to Emberfall (system.json)');
+		expect(text(tab)).not.toContain('Allow editing');
 		expect(boxes(tab).map((key) => tab.control(key).value)).toContain('Crew');
 		if (kind === null) expect(tab.control('name').value).toBe('Vessel');
 		expect(writes()).toEqual([]);
@@ -274,13 +283,30 @@ describe('which file it goes into', () => {
 		expect(writes()).toEqual([`process ${GAME_FILE}`]);
 	});
 
-	it('is still the book that declares part of it once the game is marked', async () => {
+	it('is said at the end of a saved kind once anything is typed, since its head says it no more', async () => {
+		const shown = (tab: EditorTab): string | null => {
+			const el = tab.page().querySelector<HTMLElement>('.sheetsmith-compendium-editor-saves-to');
+			return el === null || el.hidden ? null : el.textContent;
+		};
+		const { tab } = await open('spell', { games: ['emberfall'] });
+		expect(shown(tab)).toBeNull();
+		tab.type('name', 'Charm');
+		expect(shown(tab)).toBe('Saves to Emberfall (system.json)');
+		tab.type('name', 'Spell');
+		expect(shown(tab)).toBeNull();
+		tab.type('name', 'Charm');
+		await tab.press('Save');
+		expect(shown(tab)).toBeNull();
+		expect(text(tab)).toContain('Saved in system.json');
+	});
+
+	it('is still the book that declares part of it once the game may be edited', async () => {
 		const { tab, kinds, writes } = await open('spell', { files: withPart(PART) });
 		const game = await tab.text(GAME_FILE);
 		await add(tab, 'Mood');
-		await tab.press('This game is mine');
-		await answer('Mark as mine');
-		expect(text(tab)).toContain('Will be saved in homebrew/my-table.json');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
+		expect(savesTo(tab)).toBe(HERE);
 		// No new book and none that is not marked: it goes into the game, or where part of it is.
 		expect(options(tab)).toEqual(['system.json', 'My table']);
 		expect(chosen(tab)).toBe('My table');
@@ -299,8 +325,8 @@ describe('which file it goes into', () => {
 		await tab.app.vault.delete(tab.file(GAME_FILE));
 		await tab.app.vault.createBinary(path, new Uint8Array(Array.from(latin, (letter) => letter.charCodeAt(0))).buffer);
 		await settled();
-		await tab.press('This game is mine');
-		await answer('Mark as mine');
+		await tab.press('Allow editing');
+		await answer('Allow editing');
 		expect(text(tab)).toContain(
 			'Not saved. system.json is not saved as UTF-8 text (line 48), so saving here would damage it. Save it as UTF-8 in a text editor, then try again.',
 		);
@@ -310,13 +336,13 @@ describe('which file it goes into', () => {
 	it('has a menu of the books that are theirs, and of those that may be', async () => {
 		const files = { ...EMBERFALL_FILES, 'homebrew/other.json': { book: { id: 'other', name: 'Other' }, entries: [] } };
 		const { tab, writes, kinds } = await open('spell', { files, own: ['emberfall/other'] });
-		expect(options(tab)).toEqual(['Other', 'New book…', 'This book is mine: My table…']);
+		expect(options(tab)).toEqual(['Other', 'New book…', 'Allow editing My table…']);
 		await add(tab, 'Mood');
-		await choose(tab, 'This book is mine: My table…');
+		await choose(tab, 'Allow editing My table…');
 		await answer('Cancel');
 		expect(chosen(tab)).toBe('Other');
-		await choose(tab, 'This book is mine: My table…');
-		await answer('Mark as mine');
+		await choose(tab, 'Allow editing My table…');
+		await answer('Allow editing');
 		expect(chosen(tab)).toBe('My table');
 		expect(boxes(tab).map((key) => tab.control(key).value)).toEqual(['Mood']);
 		expect(writes()).toEqual([]);
@@ -325,14 +351,14 @@ describe('which file it goes into', () => {
 		expect(await kinds('homebrew/other.json')).toBeUndefined();
 	});
 
-	it("offers in the user's own game a book that is not marked only where it has part of the kind", async () => {
+	it("offers in the user's own game a read-only book only where it has part of the kind", async () => {
 		const files = {
 			...withPart(PART),
 			'homebrew/other.json': { book: { id: 'other', name: 'Other' }, kinds: [{ id: 'spell', fields: [] }], entries: [] },
 			'homebrew/third.json': { book: { id: 'third', name: 'Third' }, entries: [] },
 		};
 		const { tab } = await open('spell', { files, games: ['emberfall'] });
-		expect(options(tab)).toEqual(['system.json', 'My table', 'This book is mine: Other…']);
+		expect(options(tab)).toEqual(['system.json', 'My table', 'Allow editing Other…']);
 	});
 
 	it('is a book that has nothing of the kind yet, and the head says so', async () => {
@@ -346,7 +372,8 @@ describe('which file it goes into', () => {
 
 	it('cannot be changed while the name the file has is, for another place has none to change', async () => {
 		const { tab } = await open('vessel', { files: withPart({ id: 'vessel', name: 'Vessel', fields: [] }) });
-		const menu = (): boolean => (tab.control('book') as HTMLSelectElement).disabled;
+		const menu = (): boolean => bookMenu(tab).disabled;
+		await add(tab, 'Crew');
 		expect(menu()).toBe(false);
 		tab.type('name', 'Ship');
 		await settled();
@@ -375,7 +402,13 @@ describe('which file it goes into', () => {
 	it("is only system.json in the user's own game, with no menu", async () => {
 		const { tab } = await open('spell', { games: ['emberfall'] });
 		expect(tab.page().querySelector('[data-field="book"]')).toBeNull();
-		expect(text(tab)).toContain('Will be saved in system.json');
+		// Its head says where it is saved, and nothing says it again.
+		expect(state(tab)).toBe('Saved in system.json');
+		expect(times(tab, 'system.json')).toBe(1);
+		expect(savesTo(tab)).toBeUndefined();
+		await add(tab, 'Mood');
+		expect(savesTo(tab)).toBe('Saves to Emberfall (system.json)');
+		expect(tab.has('Change')).toBe(false);
 	});
 
 	it('is a new book where they have none, holding what is added and no entry', async () => {
@@ -396,7 +429,7 @@ describe('which file it goes into', () => {
 		expect(options(tab)).toEqual([`My table (${MINE})`, `My table (${MORE})`, 'New book…']);
 		await choose(tab, `My table (${MORE})`);
 		expect(boxes(tab)).toEqual(['kind-mood-name']);
-		expect(text(tab)).toContain(`Comes from ${MINE}. To change it, choose that file under "Add to".`);
+		expect(text(tab)).toContain(`From ${MINE}. To change these, choose that file at the end of this page.`);
 		await choose(tab, `My table (${MINE})`);
 		expect(boxes(tab)).toEqual(['kind-mishap-name']);
 		await tab.press('Remove Mishap');
@@ -408,7 +441,9 @@ describe('which file it goes into', () => {
 	it.each(COPIED)('is %s and never its copy %s', async (original, copy) => {
 		const { tab, kinds } = await open('spell', { files: twice(original, copy, { ...MY_TABLE, kinds: [PART] }) });
 		const before = await tab.text(copy);
+		await add(tab, 'Mood');
 		expect(options(tab)).toEqual(['My table', 'New book…']);
+		await tab.press('Remove Mood');
 		await tab.press('Remove Mishap');
 		await tab.press('Save');
 		expect(await kinds(original)).toEqual([{ id: 'spell', fields: [] }]);
@@ -422,7 +457,7 @@ describe('which file it goes into', () => {
 		const before = await tab.text(GAME_FILE);
 		await choose(tab, 'Game');
 		expect(chosen(tab)).toBe('Game');
-		expect(text(tab)).toContain('Will be saved in homebrew/game.json');
+		expect(savesTo(tab)).toBe('Saves to Game (homebrew/game.json)');
 		await add(tab, 'Mood');
 		await tab.press('Save');
 		expect(await kinds('homebrew/game.json')).toEqual([{ id: 'spell', fields: [MISHAP, { id: 'mood', name: 'Mood', type: 'text' }] }]);
@@ -435,8 +470,8 @@ describe('which file it goes into', () => {
 		await tab.app.vault.rename(tab.file(MINE), tab.file(MINE).path.replace('my-table', 'renamed'));
 		await tab.app.vault.create(`${EMBERFALL_PATH}/homebrew/my-table.sheetbook`, JSON.stringify({ book: { id: 'friend', name: 'Friend' }, entries: [] }));
 		await settled();
-		expect(text(tab)).toContain('Will be saved in homebrew/renamed.json');
 		await tab.press('Save');
+		expect(state(tab)).toBe('Saved in homebrew/renamed.json');
 		expect(await kinds('homebrew/renamed.json')).toEqual([{ id: 'spell', fields: [{ ...MISHAP, name: 'Mishaps' }] }]);
 	});
 
@@ -445,10 +480,10 @@ describe('which file it goes into', () => {
 		tab.type('kind-mishap-name', 'Mishaps');
 		await tab.app.vault.delete(tab.file(MINE));
 		await settled();
-		expect(text(tab)).toContain('Will be saved in homebrew/my-table.sheetbook');
+		expect(savesTo(tab)).toBe('Saves to My table (homebrew/my-table.sheetbook)');
 		await tab.app.vault.create(`${EMBERFALL_PATH}/homebrew/my-table.sheetbook`, JSON.stringify({ book: { id: 'friend', name: 'Friend' }, entries: [] }));
 		await settled();
-		expect(text(tab)).toContain('Will be saved in homebrew/my-table-2.sheetbook');
+		expect(savesTo(tab)).toBe('Saves to My table (homebrew/my-table-2.sheetbook)');
 	});
 
 	it('takes what is being added along, and stays where what it holds was changed', async () => {
@@ -461,20 +496,88 @@ describe('which file it goes into', () => {
 		expect(boxes(tab).map((key) => tab.control(key).value)).toEqual(['Mishap', 'Mood']);
 		tab.type('kind-mishap-name', 'Mishaps');
 		await settled();
-		expect((tab.control('book') as HTMLSelectElement).disabled).toBe(true);
+		expect(bookMenu(tab).disabled).toBe(true);
 		expect(text(tab)).toContain(`You changed what ${MINE} already holds. Save or discard that first.`);
 		tab.type('kind-mishap-name', 'Mishap');
 		await settled();
-		expect((tab.control('book') as HTMLSelectElement).disabled).toBe(false);
+		expect(bookMenu(tab).disabled).toBe(false);
+	});
+});
+
+describe('a refused save of a kind', () => {
+	const NO = 'homebrew/no.json';
+	const refusal = (tab: EditorTab): string | null | undefined => tab.page().querySelector('.sheetsmith-compendium-editor-messages')?.textContent;
+	const files = { ...EMBERFALL_FILES, [NO]: { book: { id: 'no', name: 'No list' }, entries: [] } };
+	const own = ['emberfall/my-table', 'emberfall/no'];
+	/** A form with something typed that goes into No list, and its menu closed again, as one opened from **Unsaved** has it. */
+	async function into(kind: string | null): Promise<Opened> {
+		const opened = await open(kind, { files, own });
+		const { tab } = opened;
+		if (kind === null) tab.type('name', 'Vessel');
+		await add(tab, 'Crew');
+		await choose(tab, 'No list');
+		await tab.open({ entry: 'core-rules/ember-lash' });
+		tab.el.querySelector<HTMLElement>('[data-key^="unsaved "]')?.click();
+		await settled();
+		expect([savesTo(tab), tab.has('Change')]).toEqual([`Saves to No list (${NO})`, true]);
+		return opened;
+	}
+
+	describe.each([['a new one', null], ['one of the game', 'spell']])('of %s', (_, kind) => {
+		it('opens the menu for a file that cannot take it, and says no more of it once another is chosen', async () => {
+			const { tab, kinds } = await into(kind);
+			// The tab has not heard of it as Save is pressed.
+			void tab.app.vault.modify(tab.file(NO), JSON.stringify({ book: { id: 'no', name: 'No list' }, kinds: {}, entries: [] }));
+			await tab.press('Save');
+			expect(refusal(tab)).toMatch(/^Not saved\. .*"kinds"/);
+			expect(tab.has('Change')).toBe(false);
+			expect(document.activeElement?.textContent).toBe(refusal(tab));
+			await choose(tab, 'My table');
+			expect(refusal(tab)).toBe('');
+			await tab.press('Save');
+			expect(await kinds(MINE)).toEqual([expect.objectContaining({ id: kind ?? 'vessel' })]);
+		});
+
+		it('opens it for a book that lost its mark too, and offers to allow editing it', async () => {
+			const { tab, writes } = await into(kind);
+			await tab.plugin.ownBooks.takeBack('emberfall', 'no');
+			await settled();
+			await tab.press('Save');
+			expect(refusal(tab)).toMatch(/^Not saved\. No list is read-only, so it is not changed\./);
+			expect([tab.has('Change'), tab.has('Allow editing', tab.page().querySelector<HTMLElement>('.sheetsmith-compendium-editor-messages')!)]).toEqual([false, true]);
+			expect(document.activeElement?.textContent).toBe(refusal(tab));
+			expect(writes()).toEqual([]);
+			await choose(tab, 'My table');
+			expect(refusal(tab)).toBe('');
+		});
+
+		it('leaves it closed where the game\'s folder is what is gone, and says so whatever is chosen', async () => {
+			const { tab, writes } = await into(kind);
+			// Gone, and the tab has not heard of it yet: once it has, it shows no form.
+			tab.plugin.compendiums.openAt = () => Promise.resolve(null);
+			await tab.press('Save');
+			const said = refusal(tab);
+			expect(said).toMatch(/^Not saved\. No compendium called "emberfall"/);
+			expect([tab.has('Change'), document.activeElement?.textContent]).toEqual([true, said]);
+			tab.page().querySelector<HTMLElement>('[data-key="change-book"]')?.click();
+			tab.type('book', Array.from((tab.control('book') as HTMLSelectElement).options).find(({ text: called }) => called === 'My table')?.value ?? '?');
+			expect(refusal(tab)).toBe(said);
+			expect(writes()).toEqual([]);
+		});
 	});
 });
 
 describe('what another file declares', () => {
-	it('is there to read, says where it comes from, and offers the mark once', async () => {
+	it('is there to read, says where it comes from, and says so once', async () => {
 		const { tab } = await open('spell', { files: withPart(PART) });
 		expect(boxes(tab)).toEqual(['kind-mishap-name']);
-		expect(times(tab, 'Comes with Emberfall, which is not marked as yours.')).toBe((SPELL.fields as unknown[]).length + 1);
-		expect(times(tab, 'This game is mine')).toBe(1);
+		expect(times(tab, 'From Emberfall')).toBe(1);
+		expect(times(tab, 'Fields are read-only')).toBe(1);
+		expect(text(tab)).toContain('Fields from Emberfall cannot be changed here. What you add is saved in a book of yours.');
+		expect(Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-fixed-fields li'), (one) => one.textContent)).toEqual([
+			'Level · Number · Offered as a filter', 'Casting time · Text · Offered as a filter', 'Range · Text', 'Paths · List · Offered as a filter', 'Text · Long text', 'Stronger casts · Long text',
+		]);
+		expect(times(tab, 'Allow editing')).toBe(1);
 		expect(tab.page().querySelector('[data-field="name"]')).toBeNull();
 	});
 
@@ -565,7 +668,7 @@ describe('what is typed', () => {
 		tab.type('name', 'spell');
 		expect(line(tab, 'name', 'hint')).toBe('Emberfall already has a kind called Spell.');
 		tab.type('name', 'Gift');
-		expect(line(tab, 'name', 'hint')).toBeNull();
+		expect(line(tab, 'name', 'hint')).toBe('Name one of them, such as Spell or Feat.');
 		const key = await add(tab, 'RANK');
 		expect(line(tab, `${key}-name`, 'hint')).toBe('This kind already has a field called RANK.');
 		expect(line(tab, 'kind-rank-name', 'hint')).toBe('This kind already has a field called Rank.');
@@ -679,7 +782,7 @@ describe('what is typed', () => {
 		const menu = tab.control('kind-lit-type') as HTMLSelectElement;
 		expect(menu.selectedOptions[0]?.textContent).toBe('Yes or no');
 		expect(Array.from(menu.options, (one) => one.textContent)).toEqual(['Text', 'Number', 'Yes or no', 'List', 'Long text']);
-		expect(text(tab)).toContain('RaisedYes or no · Offered as a filter');
+		expect(text(tab)).toContain('Raised · Yes or no · Offered as a filter');
 		expect(text(tab)).toContain('system.json has it too, as yes or no, and that one is used. Remove yours.');
 		expect(text(tab)).toContain('warmYes or no, in 1 entry');
 		tab.type('kind-lit-name', 'Alight');
@@ -709,7 +812,9 @@ describe('what is typed', () => {
 		const { tab } = await open('spell', { files: withPart(PART) });
 		await add(tab, 'Mood');
 		await tab.press('Delete');
-		expect(pageTitle(tab)).toBe('Emberfall');
+		// Its table is still there, since the game has the kind too.
+		expect(pageTitle(tab)).toBeUndefined();
+		await tab.choose('Deleted lately');
 		expect(text(tab)).toContain('Kind, My table, homebrew/my-table.json · With text not saved');
 		await tab.press('Put back Spell');
 		await tab.open({ kind: 'spell' });

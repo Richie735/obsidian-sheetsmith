@@ -2,12 +2,13 @@
  * One entry to read: of a book that is not the user's, or of a file that cannot
  * be written (`docs/features/compendium-entry-editor.md`, **Q1**, **Q8**).
  *
- * Nothing here writes. It offers the two ways on: a version of the user's own,
- * or saying that the book is theirs. The one that is more often right leads, by
- * the folder the book's files are in, and the folder does nothing else.
+ * Nothing here writes. It offers the two ways on: a copy of the user's own, or
+ * letting the book be changed. The one that is more often right leads and is what
+ * the sentence is about, by the folder the book's files are in, and the folder does
+ * nothing else.
  */
 
-import { looksOwn, notMarkedSentence } from '../compendium-own';
+import { looksOwn } from '../compendium-own';
 import { changeNotes, drawInertProse, drawSaid } from '../compendium-prose';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
@@ -18,7 +19,9 @@ import type { Spelling } from '../parse/json-splice';
 import { safeText } from '../parse/safe-text';
 import { series } from '../parse/spelled';
 import { copyableName } from './copyable-name';
-import { askMine, drawButton, drawTitle, heldName, Page, PageHost, saidModifiers, saidValue, Shown } from './compendium-page';
+import { askMine, heldName, Page, PageHost, saidModifiers, saidValue, Shown } from './compendium-page';
+import { drawPageHead } from './compendium-page-head';
+import { drawReadOnly, ReadOnlyWay } from './compendium-read-only';
 
 export interface ReadEntry {
 	tie: string;
@@ -45,7 +48,7 @@ export class EntryPage implements Page {
 		into: HTMLElement,
 		opened: OpenSystem,
 		entry: ReadEntry,
-		/** Why a book that is the user's is only to be read, or null where it is not theirs. */
+		/** Why a book that may be changed is only to be read, or null where it may not. */
 		problem: string | null,
 		makeVersion: () => void,
 	) {
@@ -54,22 +57,25 @@ export class EntryPage implements Page {
 		this.shown = { page: 'entry', tie };
 		into.empty();
 		const kind = kindIn(system, entry.kind);
-		this.title = drawTitle(into, nameOnOneLine(heldName(raw, tie)));
+		this.title = drawPageHead(host, into, nameOnOneLine(heldName(raw, tie))).title;
 
-		const message = into.createDiv('sheetsmith-compendium-editor-message');
-		message.createDiv({ text: problem ?? notMarkedSentence(book.name) });
-		if (problem === null) {
-			const buttons = message.createDiv('sheetsmith-compendium-editor-buttons');
+		if (problem !== null) into.createDiv({ cls: 'sheetsmith-compendium-editor-message', text: problem });
+		else {
 			const mine = versionOf(host, opened, tie);
-			const version = (): HTMLButtonElement =>
+			const copy: ReadOnlyWay =
 				mine === null
-					? drawButton(buttons, TEXT.makeMyVersion, makeVersion)
-					: drawButton(buttons, 'Open my version', () => host.show({ page: 'entry', tie: mine.tie }));
-			const mark = (): HTMLButtonElement =>
-				drawButton(buttons, TEXT.thisBookIsMine, () => askMine(host, opened, book));
-			const files = filesOf(system, book.id).map(({ file }) => file);
-			const [first] = looksOwn(files) ? [mark(), version()] : [version(), mark()];
-			first?.addClass('mod-cta');
+					? { words: TEXT.editACopy, key: 'copy', press: makeVersion }
+					: { words: 'Open my copy', key: 'copy', press: () => host.show({ page: 'entry', tie: mine.tie }) };
+			const allow: ReadOnlyWay = { words: TEXT.allowEditing, key: 'allow', press: () => askMine(host, opened, book) };
+			const homebrew = looksOwn(filesOf(system, book.id).map(({ file }) => file));
+			const [first, second] = homebrew ? [allow, copy] : [copy, allow];
+			drawReadOnly(
+				into,
+				homebrew
+					? `Allow editing if ${book.name} is your book. If it is not, your own copy of this entry is offered in its place when you pick.`
+					: `${book.name} is not changed here, since a newer copy of it would replace what you wrote. Your own copy is offered in its place when you pick.`,
+				[{ ...first, leads: true }, second],
+			);
 		}
 
 		const about = into.createDiv('sheetsmith-compendium-editor-about');

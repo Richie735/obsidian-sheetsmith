@@ -9,14 +9,15 @@
  */
 
 import type { TFile } from 'obsidian';
-import { notMarkedSentence } from './compendium-own';
+import { readOnlySentence } from './compendium-own';
 import type { OpenSystem } from './compendiums';
 import { messageOf } from './error-message';
 import type { CompendiumSystem } from './parse/compendium';
 import type { BookName, JsonObject, OpenedFile, Refusal } from './parse/compendium-edit';
 import type { Spelling } from './parse/json-splice';
 
-export type Refused = { state: 'refused'; said: string; why?: 'mark' };
+/** `why` is there where another file is a way on: this one is not the user's, or cannot be written as it is. */
+export type Refused = { state: 'refused'; said: string; why?: 'mark' | 'file' };
 /** The write itself did not happen. Asking again may work. */
 export type Failed = { state: 'failed'; said: string };
 /** `spelled` is how the file spells the numbers of `now`. */
@@ -93,10 +94,13 @@ export const reasonOf = (error: unknown): string => messageOf(error).replace(/,?
 
 export const refused = (said: string): Refused => ({ state: 'refused', said });
 
+/** The same of a file that cannot take what was to go into it. */
+export const fileRefuses = (said: string): Refused => ({ ...refused(said), why: 'file' });
+
 export const keepsChanging = (file: string): Failed => ({ state: 'failed', said: `${file} keeps changing. Try again in a moment.` });
 
 /** Why a save in what is not the user's goes nowhere. */
-export const notMarked = (name: string): Refused => ({ state: 'refused', said: notMarkedSentence(name), why: 'mark' });
+export const notMarked = (name: string): Refused => ({ state: 'refused', said: readOnlySentence(name), why: 'mark' });
 
 /** What went wrong with a write itself. */
 export function couldNotWrite(file: string, error: unknown): Failed {

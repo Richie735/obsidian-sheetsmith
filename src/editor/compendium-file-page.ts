@@ -7,12 +7,14 @@
  * tab shows its game or its book in place of this.
  */
 
-import { drawTitle, Page, Shown } from './compendium-page';
+import type { Page, PageHost, Shown } from './compendium-page';
+import { drawPageHead } from './compendium-page-head';
 
 export class FilePage implements Page {
 	private readonly title: HTMLElement;
 
 	constructor(
+		host: PageHost,
 		into: HTMLElement,
 		readonly shown: Shown & { page: 'file' },
 		/** What its page is called: of its path, what tells it from another of its name. */
@@ -20,7 +22,7 @@ export class FilePage implements Page {
 		private readonly said: readonly string[],
 	) {
 		into.empty();
-		this.title = drawTitle(into, name);
+		this.title = drawPageHead(host, into, name).title;
 		for (const text of said) into.createEl('p', { cls: 'sheetsmith-compendium-editor-message', text });
 	}
 

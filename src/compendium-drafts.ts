@@ -125,6 +125,8 @@ export const DRAFT_KEYS = 100;
 export const DELETED_KEY = 'sheetsmith-compendium-deleted';
 /** The book saved to last, by game. A few letters each, so it is outside the count of `DRAFT_ROOM`. */
 export const LAST_BOOK_KEY = 'sheetsmith-compendium-last-book';
+/** The game used last, by its id. As small, and outside that count too. */
+export const LAST_GAME_KEY = 'sheetsmith-compendium-last-game';
 export const draftKey = (slot: number): string => `sheetsmith-compendium-draft-${slot}`;
 /** How many deleted entries are kept. */
 export const DELETED_KEPT = 20;
@@ -202,7 +204,8 @@ export function settledIn<D extends Draft>(draft: D, now: JsonObject): D['typed'
 		case 'kind':
 			return settledKind(draft.typed, now, draft.base);
 		case 'game':
-			return draft.typed.name === undefined || draft.typed.name.trim() === now.name ? {} : draft.typed;
+			// Of a new one, an emptied name is nothing typed. Of a game whose file has none, it is a change, and cannot be saved.
+			return draft.typed.name === undefined || draft.typed.name.trim() === (now.name ?? (draft.id === null ? '' : undefined)) ? {} : draft.typed;
 		default:
 			return settled(draft.typed, now);
 	}
@@ -530,6 +533,21 @@ export class CompendiumDrafts {
 			this.storage.save(LAST_BOOK_KEY, { ...(isJsonObject(kept) ? kept : {}), [tieKey(system)]: book });
 		} catch {
 			// Only which book a menu starts on.
+		}
+	}
+
+	/** The id of the game that was used last, whatever became of it. */
+	lastGame(): string | null {
+		const kept = this.load(LAST_GAME_KEY);
+		return typeof kept === 'string' ? kept : null;
+	}
+
+	used(system: string): void {
+		if (this.lastGame() === system) return;
+		try {
+			this.storage.save(LAST_GAME_KEY, system);
+		} catch {
+			// Only which game a tab starts on.
 		}
 	}
 

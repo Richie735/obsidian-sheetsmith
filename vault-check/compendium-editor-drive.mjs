@@ -6,13 +6,14 @@
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { clickAt, noteBytes, OPEN_BOUND_MS, RELOAD_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
+import { pressItem, withPageMenus } from './page-menus.mjs';
 
 export const PLUGIN = 'app.plugins.plugins.sheetsmith';
 /** Every key the editor may use on the device (`compendium-drafts.ts`). */
-const KEYS = ['sheetsmith-compendium-deleted', 'sheetsmith-compendium-last-book', ...Array.from({ length: 100 }, (_, at) => `sheetsmith-compendium-draft-${at}`)];
+const KEYS = ['sheetsmith-compendium-deleted', 'sheetsmith-compendium-last-book', 'sheetsmith-compendium-last-game', ...Array.from({ length: 100 }, (_, at) => `sheetsmith-compendium-draft-${at}`)];
 export const TAB = 'sheetsmith-compendium-editor';
 
 /** What the device holds for the editor, by key, only where it holds something. */
@@ -110,11 +111,20 @@ export const found = (selector) => `[...(${EDITOR}?.querySelectorAll(${JSON.stri
 export const button = (words) => `${found('button')}.find((el) => el.offsetParent !== null && el.textContent === ${JSON.stringify(words)})`;
 /** A box of the form, by its field's key: `name`, `book`, `field-range`. */
 export const boxIn = (key, tag = 'textarea') => `${EDITOR}?.querySelector('[data-field=${JSON.stringify(key)}] ${tag}')`;
-/** A row of the list, by its entry's name and, where two share one, its book. */
+/** What has a key and is in sight: `back`, `edit-fields`, `unsaved`. */
+export const keyed = (key) => `${found(`[data-key="${key}"]`)}.find((el) => el.offsetParent !== null)`;
+/** The button of a row of the table, by its entry's name and, where two share one, its book. */
 export const entryRow = (name, book = '') =>
-	`${found('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row')}.find((el) =>
-		el.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent === ${JSON.stringify(name)} &&
-		(el.querySelector('.sheetsmith-compendium-editor-row-detail')?.textContent ?? '').startsWith(${JSON.stringify(book)}))`;
+	`${found('.sheetsmith-compendium-editor-entry')}.find((el) =>
+		el.textContent === ${JSON.stringify(name)} &&
+		(el.closest('tr').querySelector('.sheetsmith-compendium-editor-under-book')?.textContent ?? '').startsWith(${JSON.stringify(book)}))`;
+/** The names in the table, in order. */
+export const namesListed = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-entry')}.map((el) => el.textContent)`);
+/** The row of a kind on the left, by the kind's name, whose plural here is always one more letter. */
+export const kindRow = (kind) =>
+	`${found('.sheetsmith-compendium-editor-line-row[data-key^="kind "]')}.find((el) => el.offsetParent !== null && el.firstElementChild.textContent === ${JSON.stringify(`${kind}s`)})`;
+/** What is wrong with the game's files, as the left side lists it. */
+export const problemsListed = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-wrongs li')}.map((el) => el.textContent).join(' | ')`);
 export const titleIs = (name) => `${EDITOR}?.querySelector('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-title')?.textContent === ${JSON.stringify(name)}`;
 
 /** Choose in one of the editor's menus, as the platform reports a choice: a native menu is not in the page to press. */
@@ -131,20 +141,58 @@ export async function choose(ctx, selectExpr, words) {
 	await wait(300);
 }
 
-export const menu = (label) => `${found('.sheetsmith-compendium-editor-filter')}.find((el) => el.querySelector('label')?.textContent === ${JSON.stringify(label)})?.querySelector('select')`;
-
 /** Run the command, and show a game by its name. */
 export async function openGame(ctx, name) {
 	await ctx.command('command', { id: 'sheetsmith:open-compendium-editor' });
 	const game = `${EDITOR}?.querySelector('.sheetsmith-compendium-editor-game select')`;
 	await until(() => ctx.evaluate(`${game} != null`), OPEN_BOUND_MS, 'The compendium editor did not open.');
 	await choose(ctx, game, name);
-	await until(() => ctx.evaluate(`${found('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row')}.length > 0`), OPEN_BOUND_MS, 'The editor listed no entries.');
+	await until(() => ctx.evaluate(`${found('.sheetsmith-compendium-editor-line-row[data-key^="kind "]')}.length > 0`), OPEN_BOUND_MS, 'The editor listed no kinds.');
 }
 
-/** Open an entry from the list. */
+/** Show the left side, which a narrow tab has one or two ways back from. */
+async function toKinds(ctx, by) {
+	const back = keyed('back');
+	for (let left = 2; left > 0 && !(await ctx.evaluate(`${keyed('games')} !== undefined`)); left--) {
+		await by(ctx, back, 'the way back');
+		await wait(300);
+	}
+}
+
+/** Show the entries of a kind, by its row. */
+export async function openKind(ctx, kind, by = clickAt) {
+	await toKinds(ctx, by);
+	await by(ctx, kindRow(kind), `the row of ${kind}`);
+	await until(() => ctx.evaluate(`${found('.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-title')}.some((el) => el.offsetParent !== null && el.textContent === ${JSON.stringify(`${kind}s`)})`), OPEN_BOUND_MS, `The entries of ${kind} did not show.`);
+}
+
+/** Open the page of a kind, from over its entries. */
+export async function openKindPage(ctx, kind, by = clickAt) {
+	await openKind(ctx, kind, by);
+	await by(ctx, keyed('edit-fields'), 'Edit fields');
+	await opened(ctx, kind);
+}
+
+/** Begin a new entry of a kind. */
+export async function newEntry(ctx, kind, by = clickAt) {
+	await openKind(ctx, kind, by);
+	const words = `New ${kind.toLowerCase()}`;
+	await by(ctx, keyed('new'), words);
+	await opened(ctx, words);
+}
+
+/** Choose in the menu of `[...]`: **New game**, **Import**, **Game settings**. */
+export async function moreOption(ctx, words, by = clickAt) {
+	await toKinds(ctx, by);
+	await withPageMenus(ctx, async () => {
+		await by(ctx, keyed('more-options'), 'More options');
+		await pressItem(ctx, words, by);
+	});
+}
+
+/** Open an entry from the table. */
 export async function openEntry(ctx, kind, name, { by = clickAt, book = '' } = {}) {
-	await choose(ctx, menu('Kind'), kind);
+	await openKind(ctx, kind, by);
 	await by(ctx, entryRow(name, book), `the row of ${name}`);
 	await until(() => ctx.evaluate(titleIs(name)), OPEN_BOUND_MS, `The page of ${name} did not open.`);
 }
@@ -154,9 +202,20 @@ export async function openEntry(ctx, kind, name, { by = clickAt, book = '' } = {
 export const stateLine = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('.sheetsmith-compendium-editor-state')?.textContent ?? ''`);
 /** What stands over the form: a question, or why it was not saved. */
 export const messages = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-messages .sheetsmith-compendium-editor-message')}.map((el) => el.textContent).join(' ')`);
-export const savedIn = (ctx, file) => until(async () => (await stateLine(ctx)) === `Saved in ${file}`, OPEN_BOUND_MS, `The form did not say it was saved in ${file}.`);
+const savedIn = (ctx, file) => until(async () => (await stateLine(ctx)) === `Saved in ${file}`, OPEN_BOUND_MS, `The form did not say it was saved in ${file}.`);
 /** Wait until the app has a file. */
 export const inApp = (ctx, path) => until(() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(path)}) !== null`), OPEN_BOUND_MS, `${path} was not made.`);
+
+/** Send a form to a book, which is behind **Change** until it is asked for. */
+export async function chooseBook(ctx, words, by = clickAt) {
+	const select = boxIn('book', 'select');
+	if (await ctx.evaluate(`${select} == null`)) await by(ctx, keyed('change-book'), 'Change');
+	await until(() => ctx.evaluate(`${select} != null`), OPEN_BOUND_MS, 'The menu of books did not open.');
+	await choose(ctx, select, words);
+}
+
+/** What a form says of where it is saved. */
+export const savesTo = (ctx) => ctx.evaluate(`${EDITOR}?.querySelector('.sheetsmith-compendium-editor-saves-to-line > span')?.textContent ?? ''`);
 
 /** Type over what a box holds. */
 export async function fill(ctx, key, text, by = clickAt) {
@@ -185,6 +244,22 @@ export async function saveNew(ctx, path, file) {
 	await savedIn(ctx, file);
 }
 
+/** Make a game, whose own file is to be at `path`, and wait for it to be open with no kinds. Nothing is made before Save, its folder included. */
+export async function makeNewGame(ctx, name, path) {
+	await until(() => ctx.evaluate(`(${keyed('more-options')} ?? ${button('New game')}) !== undefined`), OPEN_BOUND_MS, 'The compendium editor offers no New game.');
+	// With no game in the vault there is no menu, and it is a button.
+	if (await ctx.evaluate(`${keyed('more-options')} !== undefined`)) await moreOption(ctx, 'New game');
+	else await clickAt(ctx, button('New game'), 'New game');
+	await opened(ctx, 'New game');
+	await fill(ctx, 'name', name);
+	const folder = dirname(path);
+	ctx.expect(existsSync(join(ctx.vault, folder)), false, `nothing is made before Save: ${folder} is not in the vault`);
+	await clickAt(ctx, button('Save'), 'Save');
+	await inApp(ctx, path);
+	// Over the empty table, or under the kinds on a narrow tab.
+	await until(() => ctx.evaluate(`document.activeElement?.dataset.key === 'add-kind'`), OPEN_BOUND_MS, 'The new game did not open with focus on Add kind.');
+}
+
 /** Add a field to the kind on screen, and name it. */
 export async function addField(ctx, name) {
 	await clickAt(ctx, button('Add field'), 'Add field');
@@ -203,10 +278,10 @@ export const pageSays = (ctx, words) =>
 	});
 export const opened = (ctx, title) => until(() => ctx.evaluate(titleIs(title)), OPEN_BOUND_MS, `The page did not become "${title}".`);
 
-/** Show a game's own page, by the row over the list. */
-export async function openGamePage(ctx, name) {
-	await clickAt(ctx, `${found('.sheetsmith-compendium-editor-row')}.find((el) => el.textContent.startsWith(${JSON.stringify(`${name}: `)}))`, "the game's own row");
-	await opened(ctx, name);
+/** Show **Game settings** of the open game. */
+export async function openGamePage(ctx) {
+	await moreOption(ctx, 'Game settings');
+	await opened(ctx, 'Game settings');
 }
 
 /** Hand the page of an import a file of this name and these bytes, as the device's picker would. */

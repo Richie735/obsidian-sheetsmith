@@ -3,7 +3,7 @@
  * (`docs/features/compendium-entry-editor.md`, **Whose `system.json` it is**,
  * **Q2**): what every form holds (`compendium-form-session.ts`), of a kind.
  *
- * **It is of one file's part of the kind**, the one **Add to** names. Which that is
+ * **It is of one file's part of the kind**, the one its form says it saves to. Which that is
  * may change under it, when a book or the game is marked or a mark is taken back.
  * What is only being added goes along, since it is in no file yet. A change to
  * what the file holds is a change to that file, so it stays with it, and says why
@@ -13,7 +13,7 @@
 import { begunFrom, Deleted, KindDraft, kindTag, placeOf } from '../compendium-drafts';
 import { homesOf, KindHome, sameHome, startOf } from '../compendium-kind-home';
 import type { SavedKind, SaveKindOutcome } from '../compendium-kind-writer';
-import { HOMEBREW_BOOK, notMarkedSentence } from '../compendium-own';
+import { HOMEBREW_BOOK, readOnlySentence } from '../compendium-own';
 import type { DeleteOutcome } from '../compendium-write-outcome';
 import type { OpenSystem } from '../compendiums';
 import { CompendiumSystem, fileNow, filesOf, kindGone, kindIn, placesOf, tieKey } from '../parse/compendium';
@@ -125,11 +125,11 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 	protected stands(): Refusal | null {
 		const { host, draft, system, now } = this;
 		if (draft.book === null) {
-			if (!host.own.hasGame(system.id)) return { said: notMarkedSentence(system.name), then: 'mark' };
+			if (!host.own.hasGame(system.id)) return { said: readOnlySentence(system.name), then: 'mark', place: true };
 		} else if (draft.newBook !== true && !host.own.has(system.id, draft.book.id)) {
-			return { said: notMarkedSentence(draft.book.name), then: 'mark' };
+			return { said: readOnlySentence(draft.book.name), then: 'mark', place: true };
 		}
-		if (now.problem !== null) return { said: now.problem };
+		if (now.problem !== null) return { said: now.problem, place: true };
 		// Its book was to add to what the game had. A part that went itself is asked about.
 		return draft.id !== null && this.kind === null && !declares(draft.base) ? { said: kindGone(system, this.called) } : null;
 	}
@@ -182,6 +182,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		const place = placeOf(next, this.system);
 		const base = place?.raw ?? {};
 		this.draft = { ...begunFrom(next, base, place?.spelled), file: place?.file ?? null, typed: settledKind(this.draft.typed, base) };
+		this.leavePlace();
 		this.host.drafts.keep(this.draft, this);
 		// Whether that file can be written is yet to be read.
 		this.now = { ...this.now, problem: null };
@@ -253,8 +254,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		return { what: 'kind', tag, system, kind: id ?? '', book, file, id: id ?? '', name: this.called, cut };
 	}
 
-	/** To the game's page, which lists its kinds and what was deleted. */
 	leave(): void {
-		this.host.show({ page: 'game' });
+		this.host.leave();
 	}
 }

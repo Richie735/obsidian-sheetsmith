@@ -1,7 +1,7 @@
 /*
  * What the pages of the compendium editor share: what they may ask of the editor
- * around them, the question that marks a book, and how an entry's values are
- * said (`docs/features/compendium-entry-editor.md`, **The editor**).
+ * around them, the question that lets a book be changed, and how an entry's values
+ * are said (`docs/features/compendium-entry-editor.md`, **The editor**).
  */
 
 import type { App, Component } from 'obsidian';
@@ -9,6 +9,8 @@ import type { CompendiumDrafts, Deleted, Draft } from '../compendium-drafts';
 import type { OwnBooks } from '../compendium-own';
 import type { CompendiumWriter } from '../compendium-writer';
 import type { Compendiums, OpenSystem } from '../compendiums';
+import { TEXT } from '../en';
+import { tieKey } from '../parse/compendium';
 import type { JsonObject } from '../parse/compendium-edit';
 import { modifierSays } from '../parse/compendium-typed';
 import { EntryValue } from '../types';
@@ -24,12 +26,15 @@ export interface EditorServices {
 	own: OwnBooks;
 	/** What a drawn markdown belongs to. */
 	owner: Component;
+	/** Show the layout editor, as its command does. */
+	openLayoutEditor: () => void;
 }
 
-/** What is beside the list. */
+/** What is beside the kinds: a page, or none, which is the table of a kind's entries. */
 export type Shown =
 	| { page: 'none' }
-	| { page: 'game' }
+	/** **Game settings**, and the heading of it to go to. */
+	| { page: 'game'; at?: GamePart }
 	| { page: 'entry'; tie: string }
 	| { page: 'kind'; id: string }
 	/** A file being imported, which the tab holds while it is open. */
@@ -39,6 +44,36 @@ export type Shown =
 	/** Something with no place in a file yet, by its draft's tag. */
 	| { page: 'draft'; tag: string };
 
+/** What **Game settings** may be opened at. */
+export type GamePart = 'books' | 'deleted';
+
+/** What finds the row or the button of a thing again: what it opens. */
+export function keyOf(shown: Shown): string {
+	switch (shown.page) {
+		case 'entry':
+			return `entry ${tieKey(shown.tie)}`;
+		case 'draft':
+			return `draft ${shown.tag}`;
+		case 'kind':
+			return `kind ${tieKey(shown.id)}`;
+		default:
+			return shown.page;
+	}
+}
+
+/** The control of `into` that has focus, by its key, or null. */
+export function focusedKey(into: HTMLElement): string | null {
+	const active = into.ownerDocument.activeElement as HTMLElement | null;
+	return active !== null && into.contains(active) ? (active.dataset.key ?? null) : null;
+}
+
+/** Move focus to what has a key. Answers whether anything has. */
+export function focusKey(into: HTMLElement, key: string): boolean {
+	const found = into.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+	found?.focus();
+	return found !== null;
+}
+
 /** The page of what a draft is of. */
 export function shownOf(draft: Draft): Shown {
 	const { tag, id } = draft;
@@ -47,8 +82,18 @@ export function shownOf(draft: Draft): Shown {
 	return draft.what === 'kind' ? { page: 'kind', id } : { page: 'entry', tie: `${draft.book.id}/${id}` };
 }
 
+/** What the way back is called on a tab with room for the kinds beside it, and on one without. */
+export interface BackWords {
+	wide: string;
+	narrow: string;
+}
+
 /** What a page asks of the editor. */
 export interface PageHost extends EditorServices {
+	/** Go where the page was opened from, by place. */
+	goBack: () => void;
+	/** What that is called. */
+	backWords: () => BackWords;
 	/** Show something else, with focus on it: of `game`, or of the one that is open. */
 	show: (shown: Shown, game?: string) => void;
 	/** The page shows the same thing under another name, its draft having been saved. */
@@ -57,7 +102,9 @@ export interface PageHost extends EditorServices {
 	start: (draft: Draft) => void;
 	/** Open the form on a new kind of the game, nothing typed in it. */
 	addKind: () => void;
-	/** The page has nothing more to show: `said` in its place, or the list. */
+	/** A new entry of a kind on its own page, by a name to begin with. */
+	write: (kind: string, name: string) => void;
+	/** The page has nothing more to show: `said` in its place, or where the way back leads. */
 	leave: (said?: string) => void;
 	/**
 	 * Put something deleted back, and say how it went. `undoing` where it is a
@@ -68,7 +115,9 @@ export interface PageHost extends EditorServices {
 	startImport: (start?: ImportStart) => void;
 	/** Give up what is being imported. */
 	dropImport: () => void;
-	/** Show the list, on the entries of one kind in one book of a game. */
+	/** An import finished, and the page of what it came to is shown: the kinds beside it are those of the game it went into. */
+	importedInto: (game: string) => void;
+	/** Show the entries of one kind in one book of a game. */
 	showEntries: (game: string, kind: string, book: string) => void;
 	/** What stays at the top of the page while it scrolls, just drawn, or nothing. */
 	sticks: (row: HTMLElement | null) => void;
@@ -76,21 +125,21 @@ export interface PageHost extends EditorServices {
 	say: (sentence: string) => void;
 }
 
-/** A page beside the list. */
+/** A page beside the kinds. */
 export interface Page {
 	/** What finds it again. */
 	readonly shown: Shown;
-	/** Move focus to its title. */
-	focus: () => void;
+	/** Move focus to its title, or to the part of it that was asked for. */
+	focus: (at?: GamePart) => void;
 	/** Save what is typed in it, where it is a form. */
 	save?: () => Promise<void>;
 	destroy: () => void;
 }
 
 /**
- * Ask once, and mark the book. It writes no file. `onMine` is run where the
- * answer is yes, the book marked by then, and `onClosed` before it, whatever the
- * answer is.
+ * Ask once, and let the book be changed from here on. It writes no file. `onMine`
+ * is run where the answer is yes, the book marked by then, and `onClosed` before
+ * it, whatever the answer is.
  */
 export function askMine(
 	host: Pick<PageHost, 'app' | 'own'>,
@@ -101,8 +150,8 @@ export function askMine(
 ): void {
 	new ConfirmModal(
 		host.app,
-		`Mark ${book.name} as yours? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
-		'Mark as mine',
+		`${TEXT.allowEditing} ${book.name}? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		TEXT.allowEditing,
 		() => {
 			void host.own.mark(opened.system.id, book.id);
 			onMine?.();
@@ -116,8 +165,8 @@ export function askMine(
 export function askGameMine(host: Pick<PageHost, 'app' | 'own'>, { system: { id, name, file } }: OpenSystem, onClosed?: () => void): void {
 	new ConfirmModal(
 		host.app,
-		`Mark ${name} as yours? Saving its name, a kind or a field then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
-		'Mark as mine',
+		`${TEXT.allowEditing} ${name}? Saving its name, a kind or a field then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		TEXT.allowEditing,
 		() => void host.own.markGame(id),
 		[],
 		onClosed,
@@ -140,15 +189,14 @@ export function saidModifiers(modifiers: readonly unknown[]): string | null {
 	return modifiers.length === 0 ? null : modifiers.map(modifierSays).join('\n');
 }
 
-/** A page's title, which takes focus as it opens. */
+/** A title of a page or of the table, which takes focus as it opens. */
 export function drawTitle(into: HTMLElement, text: string): HTMLElement {
 	return into.createEl('h3', { cls: 'sheetsmith-compendium-editor-title', text, attr: { tabindex: '-1' } });
 }
 
-/** A button, its words, and what it does. */
+/** A button, its words, what it does, and its classes. */
 export function drawButton(into: HTMLElement, text: string, press: () => void, cls = ''): HTMLButtonElement {
-	const button = into.createEl('button', { text, attr: { type: 'button' } });
-	if (cls !== '') button.addClass(cls);
+	const button = into.createEl('button', { text, ...(cls === '' ? {} : { cls }), attr: { type: 'button' } });
 	button.addEventListener('click', press);
 	return button;
 }
