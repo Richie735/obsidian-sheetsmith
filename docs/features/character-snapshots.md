@@ -1386,6 +1386,9 @@ snapshots, and its counts are counted from there.
       three; hover *Chapter 12*'s delete (tooltip *Delete Chapter 12*), press it
       and confirm: the row is gone, two are listed, focus is on the next row.
       The file is gone, to wherever the vault's trash setting sends it.
+      This delete and the next step's need Obsidian's **Confirm file deletion**
+      on, or there is nothing to confirm: the check turns it on for each and
+      puts it back.
 - [x] From the `history` action, select **New snapshot**, type *Level 4 again*,
       press Enter; select the notice's **Open**; **More options → Delete
       snapshot**, confirm: its tab closes and the modal lists two;

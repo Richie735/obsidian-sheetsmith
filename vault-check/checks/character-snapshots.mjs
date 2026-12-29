@@ -28,6 +28,13 @@
  * the call the file explorer's rename makes; its renamed path is declared too,
  * for a run interrupted between the two.
  *
+ * **Both deletions run with Confirm file deletion on**, whatever the vault has
+ * it set to: with it off the app deletes on the press and draws no
+ * confirmation, so there is none to select. `withDeletionPrompt` turns it on
+ * for the press and the confirmation alone, and leaves `.obsidian/app.json`
+ * byte-identical, pass or fail. A run interrupted inside that span can leave
+ * it on, and the runner's verify names the file (`docs/BACKLOG.md` § Patterns).
+ *
  * The fixture, so a clone can rebuild it:
  *
  * - `Sheetsmith layouts/Snapshot variations.sheetsmith`: a Card `level`
@@ -59,9 +66,9 @@
  * `[[../Sunblade|relative]]` respelled `[[Sunblade|relative]]`.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { clickAt, noteBytes, setMobileEmulation, settle, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
+import { clickAt, noteBytes, setMobileEmulation, settle, SETTLE_MS, until, wait, WRITE_BOUND_MS } from '../drive.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note the runner opens, as a vault path. */
@@ -494,6 +501,37 @@ async function confirmDeletion(ctx) {
 	const confirm = `[...document.querySelectorAll('.modal-container button.mod-destructive, .modal-container button.mod-warning')].at(-1)`;
 	await until(() => ctx.evaluate(`${confirm} != null`), OPEN_BOUND_MS, 'No deletion confirmation opened.');
 	await clickAt(ctx, confirm, 'the confirmation');
+}
+
+/** Set whether the app asks before it deletes a file, and wait until it has written it. */
+async function promptDelete(ctx, on) {
+	await ctx.evaluate(`(() => { app.vault.setConfig('promptDelete', ${on}); return true; })()`);
+	await wait(SETTLE_MS);
+}
+
+/**
+ * Run `body` with **Confirm file deletion** on, and put it back whether `body`
+ * passed or threw, as `withExplorer` does its own setting (`explorer-drive.mjs`).
+ *
+ * **Only an explicit `false` is written over.** Unset is the app's default,
+ * which is on, so it is left unset rather than put back as a value the owner
+ * never chose.
+ */
+async function withDeletionPrompt(ctx, body) {
+	const settings = join(ctx.vault, '.obsidian/app.json');
+	const bytes = existsSync(settings) ? readFileSync(settings) : null;
+	const off = await ctx.evaluate(`app.vault.getConfig('promptDelete') === false`);
+	if (!off) {
+		await body();
+		return;
+	}
+	await thenAlways(async () => {
+		await promptDelete(ctx, true);
+		await body();
+	}, async () => {
+		await promptDelete(ctx, false);
+		if (bytes !== null && !readFileSync(settings).equals(bytes)) writeFileSync(settings, bytes);
+	});
 }
 
 /** Every link and embed in a file, resolved from that file: the paths they name. */
@@ -949,8 +987,10 @@ export const checks = [
 					`Delete ${CHAPTER_LABEL}`,
 					'the delete button’s tooltip',
 				);
-				await clickAt(ctx, `${rowOf(CHAPTER_LABEL)}?.querySelector('.sheetsmith-snapshots-delete')`, `${CHAPTER_LABEL}'s delete`);
-				await confirmDeletion(ctx);
+				await withDeletionPrompt(ctx, async () => {
+					await clickAt(ctx, `${rowOf(CHAPTER_LABEL)}?.querySelector('.sheetsmith-snapshots-delete')`, `${CHAPTER_LABEL}'s delete`);
+					await confirmDeletion(ctx);
+				});
 				await until(
 					() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(CHAPTER)}) === null`),
 					WRITE_BOUND_MS,
@@ -992,8 +1032,10 @@ export const checks = [
 					OPEN_BOUND_MS,
 					'Open did not open the new snapshot in the snapshot view.',
 				);
-				await paneMenu(ctx, `${HANDLE}.leaf`, 'Delete snapshot');
-				await confirmDeletion(ctx);
+				await withDeletionPrompt(ctx, async () => {
+					await paneMenu(ctx, `${HANDLE}.leaf`, 'Delete snapshot');
+					await confirmDeletion(ctx);
+				});
 				await until(
 					() => ctx.evaluate(`app.vault.getFileByPath(${JSON.stringify(TAKEN)}) === null`),
 					WRITE_BOUND_MS,
