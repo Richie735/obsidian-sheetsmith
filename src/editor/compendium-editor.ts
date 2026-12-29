@@ -90,6 +90,7 @@ export class CompendiumEditor implements PageHost {
 	readonly drafts: EditorServices['drafts'];
 	readonly own: EditorServices['own'];
 	readonly owner: EditorServices['owner'];
+	readonly openLayoutEditor: EditorServices['openLayoutEditor'];
 
 	private games: SystemList | null = null;
 	private opened: OpenSystem | null = null;
@@ -137,6 +138,7 @@ export class CompendiumEditor implements PageHost {
 		this.drafts = host.drafts;
 		this.own = host.own;
 		this.owner = host.owner;
+		this.openLayoutEditor = host.openLayoutEditor;
 		this.root = into.createDiv('sheetsmith-compendium-editor');
 		this.covered = createCoveredTop(this.root);
 		this.side = this.root.createDiv('sheetsmith-compendium-editor-side');

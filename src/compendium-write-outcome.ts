@@ -16,7 +16,8 @@ import type { CompendiumSystem } from './parse/compendium';
 import type { BookName, JsonObject, OpenedFile, Refusal } from './parse/compendium-edit';
 import type { Spelling } from './parse/json-splice';
 
-export type Refused = { state: 'refused'; said: string; why?: 'mark' };
+/** `why` is there where another file is a way on: this one is not the user's, or cannot be written as it is. */
+export type Refused = { state: 'refused'; said: string; why?: 'mark' | 'file' };
 /** The write itself did not happen. Asking again may work. */
 export type Failed = { state: 'failed'; said: string };
 /** `spelled` is how the file spells the numbers of `now`. */
@@ -92,6 +93,9 @@ export const isMissing = (error: unknown): boolean => messageOf(error).startsWit
 export const reasonOf = (error: unknown): string => messageOf(error).replace(/,? \w+ '[^']*'$/, '');
 
 export const refused = (said: string): Refused => ({ state: 'refused', said });
+
+/** The same of a file that cannot take what was to go into it. */
+export const fileRefuses = (said: string): Refused => ({ ...refused(said), why: 'file' });
 
 export const keepsChanging = (file: string): Failed => ({ state: 'failed', said: `${file} keeps changing. Try again in a moment.` });
 

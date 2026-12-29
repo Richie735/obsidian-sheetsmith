@@ -1,34 +1,36 @@
 /*
- * Which book something new goes into, and the file it will be in: a menu of the
- * user's own books, and a name where it is to be a new one
- * (`docs/features/compendium-entry-editor.md`, **Q5**).
+ * Where something is saved, at the end of its form: the book and the file in one
+ * line, and behind **Change** a menu of the user's own books, with a name where it
+ * is to be a new one (`docs/features/compendium-entry-editor.md`, **Q5**,
+ * `docs/features/compendium-editor-layout.md`, **A new entry, and Save**).
  *
  * Choosing writes nothing. A new book's file is made by the save that puts the
  * first thing in it.
  *
- * **It can mark a book as the user's too** (**Q1**), one choice for each that
- * looks like theirs, since a device that does not have their marks would offer
- * only a new book. Such a choice asks, and is no choice until it is answered.
+ * **It can let a book be changed too** (**Q1**), one choice for each that looks
+ * like the user's, since a device that does not have their marks would offer only
+ * a new book. Such a choice asks, and is no choice until it is answered.
  *
- * An entry's **Book** and a kind's **Add to** are the same menu. What there is to
- * choose, and what comes of it, is whoever draws it's to say (`BookMenu`).
+ * An entry's menu and a kind's are the same one. What there is to choose, and what
+ * comes of it, is whoever draws it's to say (`BookMenu`).
  */
 
 import { HOMEBREW_BOOK, likelyOwn } from '../compendium-own';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
-import { tieKey } from '../parse/compendium';
+import { nameOnOneLine, tieKey } from '../parse/compendium';
 import { BookName, bookName } from '../parse/compendium-edit';
 import { drawSelectFace } from '../ui/select-face';
-import { FormField, LineContent } from './compendium-form-field';
+import { FormField } from './compendium-form-field';
 import { drawMenu } from './compendium-modifier-form';
 import { drawNameBox } from './compendium-name-box';
-import { askMine, PageHost } from './compendium-page';
+import { holdsBreak } from './compendium-text-field';
+import { askMine, drawButton, PageHost } from './compendium-page';
 
 export interface BookField {
-	/** Mark a new book's name that cannot be used, and answer its field. */
+	/** Mark a new book's name that cannot be used, and answer its field, opened where it was not. */
 	check: () => FormField | null;
-	/** Say which file it will be, as things stand. */
+	/** Say where it will be saved, as things stand, with the menu open where another place is what is asked for. */
 	paint: () => void;
 }
 
@@ -46,7 +48,9 @@ export interface BookPlace {
 export interface BookMenu {
 	host: Pick<PageHost, 'app' | 'own' | 'writer'>;
 	opened: OpenSystem;
-	label: string;
+	/** Whether the menu is open. It opens for good, so whoever draws it keeps that over a redraw. */
+	open: boolean;
+	opens: () => void;
 	places: readonly BookPlace[];
 	/** Whether a book may be made for it. */
 	makes: boolean;
@@ -54,10 +58,12 @@ export interface BookMenu {
 	marks: (book: BookName) => boolean;
 	/** The key of the place chosen, or the name of a new book. */
 	chosen: { key: string } | { making: string };
+	/** Whether what it is to go into cannot be changed now, so another may have to be chosen. */
+	asked: () => boolean;
 	/** Why another cannot be chosen now, or null. */
 	fixed: () => string | null;
-	/** The file it will be saved in, and what else is said of it. */
-	said: () => LineContent;
+	/** The book it will be saved in, or null for the game's own file, and that file. */
+	goesTo: () => { book: BookName | null; isNew: boolean; file: string };
 	/** One of `places` was chosen. */
 	choose: (key: string) => void;
 	/** A book is to be made, by `book`. `typed` where its name was typed, which draws nothing again. */
@@ -69,10 +75,57 @@ export interface BookMenu {
 /** The key of a book with one place. */
 export const bookKey = ({ id }: Pick<BookName, 'id'>): string => tieKey(id);
 
+/** `Saves to My table (homebrew/my-table.sheetbook)`, or to the game's own file. */
+export function savesTo(game: string, { book, isNew, file }: ReturnType<BookMenu['goesTo']>): string {
+	const name = book === null ? game : nameOnOneLine(book.name);
+	return `Saves to ${[...(isNew ? ['a new book'] : []), ...(name === '' ? [] : [name])].join(', ')} (${file})`;
+}
+
 export function drawBookField(menuOf: BookMenu, into: HTMLElement): BookField {
+	const el = into.createDiv('sheetsmith-compendium-editor-saves-to');
+	const line = el.createDiv('sheetsmith-compendium-editor-saves-to-line');
+	const said = line.createSpan();
+	let menu: BookField | null = null;
+	const open = (): BookField => {
+		const change = line.querySelector('button');
+		const had = change !== null && change === el.ownerDocument.activeElement;
+		change?.remove();
+		menuOf.opens();
+		menu ??= drawBookMenu(menuOf, el);
+		menu.paint();
+		if (had) el.querySelector<HTMLElement>('select')?.focus();
+		return menu;
+	};
+	const paint = (): void => {
+		said.setText(savesTo(menuOf.opened.system.name, menuOf.goesTo()));
+		if (menu !== null) menu.paint();
+		else if (menuOf.asked()) open();
+	};
+	if (menuOf.open) open();
+	else {
+		drawButton(line, 'Change', () => {
+			open();
+			el.querySelector<HTMLElement>('select')?.focus();
+		}).dataset.key = 'change-book';
+	}
+	return {
+		// A name that cannot be used is asked for where it is typed, which is behind **Change**.
+		check: () => {
+			if (menu !== null) return menu.check();
+			if (!('making' in menuOf.chosen)) return null;
+			const name = menuOf.chosen.making.trim();
+			if (name !== '' && !holdsBreak(name)) return null;
+			return open().check();
+		},
+		paint,
+	};
+}
+
+/** The menu, and the name of a new book under it. */
+function drawBookMenu(menuOf: BookMenu, into: HTMLElement): BookField {
 	const { host, opened, places, chosen } = menuOf;
 	const { system } = opened;
-	const menu = new FormField(into, menuOf.label, 'book');
+	const menu = new FormField(into, 'Book', 'book');
 	const known = places.flatMap(({ book }) => (book === null ? [] : [book]));
 	const markable = likelyOwn(system, host.own).filter((book) => menuOf.marks(book) && !known.some((one) => bookKey(one) === bookKey(book)));
 	const distinct = [...new Map([...known, ...markable].map((book) => [bookKey(book), book])).values()];
@@ -112,10 +165,7 @@ export function drawBookField(menuOf: BookMenu, into: HTMLElement): BookField {
 	if ('key' in chosen) {
 		return {
 			check: () => null,
-			paint: () => {
-				paintMenu();
-				menu.say('hint', menuOf.said());
-			},
+			paint: paintMenu,
 		};
 	}
 
@@ -135,8 +185,7 @@ export function drawBookField(menuOf: BookMenu, into: HTMLElement): BookField {
 		check,
 		paint: () => {
 			paintMenu();
-			const said = menuOf.said();
-			naming.say('hint', { ...said, text: `${takenSaid(menuOf, making)}${said.text}` });
+			naming.say('hint', takenSaid(menuOf, making));
 		},
 	};
 }
@@ -151,10 +200,10 @@ function nameApart(books: readonly BookName[]): (book: BookName) => string {
 }
 
 /** Why a new book's id is not its name, where that is taken. */
-function takenSaid({ host, opened }: BookMenu, name: string): string {
+function takenSaid({ host, opened }: BookMenu, name: string): string | null {
 	const { system } = opened;
 	const taken = system.books.find((one) => one.name.toLowerCase() === name.trim().toLowerCase());
 	return taken === undefined
-		? ''
-		: `${system.name} already has a book called ${taken.name}. This one is saved as ${host.writer.newBook(opened, name).id}. `;
+		? null
+		: `${system.name} already has a book called ${taken.name}. This one is saved as ${host.writer.newBook(opened, name).id}.`;
 }

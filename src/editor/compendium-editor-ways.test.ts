@@ -286,6 +286,16 @@ describe('going back from an entry', () => {
 		expect(tab.control('name').value).toBe('Moonrise');
 	});
 
+	it('is to New vow too, where the first was begun on the kind\'s page', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		await tab.press('Vows, 0 entries');
+		await tab.press('Edit fields');
+		await tab.press('Write the first vow', tab.page());
+		tab.type('name', 'Low water');
+		await tab.press('Discard');
+		expect(focused()).toBe('New vow');
+	});
+
 	it('is to the table with what was typed kept, and said on its row', async () => {
 		const tab = await openEditorTab();
 		tab.row('my-table/long-tide-step').click();

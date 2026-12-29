@@ -32,6 +32,8 @@ export interface FormHead {
 	lost: string | null;
 	/** Whether there is anything to discard. */
 	discards: boolean;
+	/** Whether there is nothing to save. **Save** is muted then, and still answers a press. */
+	idle?: boolean;
 }
 
 export class FormFrame {
@@ -94,7 +96,7 @@ export class FormFrame {
 		}
 	}
 
-	paintHead({ title, state, warns, lost, discards }: FormHead): void {
+	paintHead({ title, state, warns, lost, discards, idle = false }: FormHead): void {
 		this.title.setText(title);
 		this.state.setText(lost ?? state);
 		this.state.hidden = (lost ?? state) === '';
@@ -103,6 +105,9 @@ export class FormFrame {
 		if (lost !== null && lost !== this.lost) this.host.say(lost);
 		this.lost = lost;
 		this.discardButton.hidden = !discards;
+		// Not `disabled`, which would drop the focus of whoever has just saved.
+		if (idle) this.saveButton.setAttribute('aria-disabled', 'true');
+		else this.saveButton.removeAttribute('aria-disabled');
 		this.closeUp();
 	}
 

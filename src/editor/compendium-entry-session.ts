@@ -138,9 +138,9 @@ export class EntrySession extends FormSession<EntryDraft, EntryStanding, EntryDi
 	protected stands(): Refusal | null {
 		const { host, draft, system, now } = this;
 		if (draft.newBook !== true && !host.own.has(system.id, draft.book.id)) {
-			return { said: readOnlySentence(draft.book.name), then: 'mark' };
+			return { said: readOnlySentence(draft.book.name), then: 'mark', place: true };
 		}
-		if (now.problem !== null) return { said: now.problem };
+		if (now.problem !== null) return { said: now.problem, place: true };
 		return this.kind === null ? { said: kindGone(system, draft.kind) } : null;
 	}
 

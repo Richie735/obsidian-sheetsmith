@@ -8,6 +8,7 @@
 
 import type { GameDraft } from '../compendium-drafts';
 import { SYSTEM_FILE } from '../parse/compendium-file';
+import { savesTo } from './compendium-book-field';
 import { messagesOf, paintHead, pressSave } from './compendium-form-answers';
 import { FormField } from './compendium-form-field';
 import { FormFrame } from './compendium-form-frame';
@@ -21,6 +22,7 @@ export class NewGameForm implements Page, FormView {
 	private readonly session: GameSession;
 	private readonly frame: FormFrame;
 	private name!: FormField;
+	private goes!: HTMLElement;
 	private check!: () => FormField | null;
 
 	constructor(
@@ -73,6 +75,8 @@ export class NewGameForm implements Page, FormView {
 				cls: 'sheetsmith-compendium-editor-note',
 				text: 'A game holds its kinds, such as spells and items, and the books their entries are in. You add both once it is saved.',
 			});
+			this.goes = this.into.createDiv('sheetsmith-compendium-editor-saves-to');
+			this.goes.createDiv('sheetsmith-compendium-editor-saves-to-line');
 			this.paint();
 		});
 	}
@@ -92,8 +96,11 @@ export class NewGameForm implements Page, FormView {
 					? folder.said
 					: folder.there
 						? folderIsThere(folder.name)
-						: `Will be saved in ${folder.name}/${SYSTEM_FILE}`,
+						: null,
 		);
+		// Nowhere yet, where there is no name or its folder is another game's.
+		this.goes.hidden = folder?.ok !== true;
+		this.goes.firstElementChild?.setText(folder?.ok === true ? savesTo(name, { book: null, isNew: false, file: `${folder.name}/${SYSTEM_FILE}` }) : '');
 	}
 
 	paintState(): void {

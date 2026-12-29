@@ -21,6 +21,7 @@ import {
 	DeleteOutcome,
 	Failed,
 	Gone,
+	fileRefuses,
 	keepsChanging,
 	PutBackOutcome,
 	Refused,
@@ -336,14 +337,14 @@ export class KindWriter {
 			return { create: { path, text, ...(newBook === true ? { marks: book } : {}) }, done: done(made, text, 0) };
 		}
 		const { open, from, file } = read;
-		if (!open.ok) return { outcome: refused(open.said) };
+		if (!open.ok) return { outcome: fileRefuses(open.said) };
 		if (!isOf(open, request)) return { outcome: keepsChanging(inside) };
 		const place = kindIndex(open, id);
 		const there = open.kinds[place] as JsonObject | undefined;
 		// Its part was moved here and changed, so what is asked is the same as of any other change.
 		if (there !== undefined) return { outcome: declares(request.base) ? { state: 'changed', file: inside, now: there, spelled: spellingIn(from, 'kinds', place) } : keepsChanging(inside) };
 		const added = addKind(open, entry, spelled);
-		return added.ok ? { write: { file, from, to: added.text }, done: done(inside, added.text, open.kinds.length) } : { outcome: refused(added.said) };
+		return added.ok ? { write: { file, from, to: added.text }, done: done(inside, added.text, open.kinds.length) } : { outcome: fileRefuses(added.said) };
 	}
 
 	/** The file a part goes into: the one it was in, where that is its book's still. */
@@ -366,7 +367,7 @@ export class KindWriter {
 			const read = await this.hands.read(folder, name, openAs(book));
 			if (read === null) continue;
 			const { open, from, file } = read;
-			if (!open.ok) return refused(open.said);
+			if (!open.ok) return fileRefuses(open.said);
 			if (!isOf(open, address)) continue;
 			const at = kindIndex(open, id);
 			const raw = open.kinds[at] as JsonObject | undefined;

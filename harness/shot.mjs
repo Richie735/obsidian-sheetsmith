@@ -374,13 +374,26 @@ const COMPENDIUM_SHOTS = [
 );
 
 /**
- * The compendium editor (`docs/features/compendium-entry-editor.md`, **Held by
- * the harness**), through `harness/compendium-editor-pane.ts`: each state in light
- * and dark, with both halves and at a phone's width with one.
+ * The compendium editor (`docs/features/compendium-entry-editor.md` and
+ * `docs/features/compendium-editor-layout.md`, **Held by the harness**), through
+ * `harness/compendium-editor-pane.ts`: each state in light and dark, with the kinds
+ * beside the rest and at a phone's width with one of the three.
  */
 const COMPENDIUM_EDITOR_SHOTS = [
+	{ view: 'kinds', phone: '380,700' },
+	{ view: 'table', desktop: '1200,700', phone: '380,800' },
+	{ view: 'only-replaced', desktop: '1200,700', phone: '380,900' },
+	{ view: 'no-entries', desktop: '1200,600', phone: '380,700' },
+	{ view: 'no-kinds', desktop: '1200,600', phone: '380,600' },
+	{ view: 'none-match', desktop: '1200,600', phone: '380,700' },
+	{ view: 'filters', desktop: '1200,700', phone: '380,1100' },
+	{ view: 'unsaved', desktop: '1200,700', phone: '380,800' },
+	{ view: 'columns', desktop: '1200,700', phone: '380,900' },
+	{ view: 'twenty', desktop: '1200,618' },
+	{ view: 'sorted', desktop: '1200,700', phone: '380,800' },
+	{ view: 'many', desktop: '1200,700', phone: '380,800' },
 	{ view: 'entry', desktop: '1200,1100', phone: '380,1300' },
-	{ view: 'list', phone: '380,1100' },
+	{ view: 'read-end', phone: '380,800' },
 	{ view: 'read', desktop: '1200,700', phone: '380,800' },
 	{ view: 'read-homebrew', desktop: '1200,700', phone: '380,800' },
 	{ view: 'read-safe', desktop: '1200,1200', phone: '380,1400' },
@@ -392,9 +405,16 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	{ view: 'refused', desktop: '1200,900', phone: '380,900' },
 	{ view: 'empty', desktop: '1200,600', phone: '380,600' },
 	{ view: 'game', desktop: '1200,1000', phone: '380,1200' },
+	{ view: 'game-read', desktop: '1200,800', phone: '380,1000' },
 	{ view: 'new', desktop: '1200,1100', phone: '380,1200' },
 	{ view: 'kind', desktop: '1200,1500', phone: '380,1900' },
+	{ view: 'kind-read', desktop: '1200,900', phone: '380,1200' },
+	{ view: 'kind-next', desktop: '1200,1100', phone: '380,1500' },
 	{ view: 'kind-add', desktop: '1200,1300', phone: '380,1700' },
+	// A new kind in a game that is read-only.
+	{ view: 'kind-new', desktop: '1200,700', phone: '380,900' },
+	// The same, as its save leaves it: all of it the user's, and the game still read-only.
+	{ view: 'kind-saved', desktop: '1200,900', phone: '380,1200' },
 	{ view: 'kind-mine', desktop: '1200,1700', phone: '380,2700' },
 	{ view: 'new-game', desktop: '1200,600', phone: '380,700' },
 	// A file selected in the file explorer (`docs/features/compendium-file-type.md`, **Q2**).
@@ -416,6 +436,7 @@ const COMPENDIUM_EDITOR_SHOTS = [
 	{ view: 'import-edition', desktop: '1200,1500', phone: '380,2100' },
 	{ view: 'import-new-fields', desktop: '1200,1500', phone: '380,2100' },
 	{ view: 'import-done', desktop: '1200,900', phone: '380,1100' },
+	{ view: 'import-end', phone: '380,360' },
 	{ view: 'import-ask', desktop: '1200,900', phone: '380,900' },
 	{ view: 'import-missing', desktop: '1200,1500', phone: '380,2100' },
 	{ view: 'import-updated', desktop: '1200,900', phone: '380,1100' },
@@ -425,7 +446,7 @@ const COMPENDIUM_EDITOR_SHOTS = [
 		const name = view.startsWith('import-') ? `compendium-${view}` : `compendium-editor-${view}`;
 		return [
 			...(desktop === undefined ? [] : [{ name: `${name}-${theme}`, query, size: desktop }]),
-			{ name: `${name}-phone-${theme}`, query, size: phone, platform: 'phone' },
+			...(phone === undefined ? [] : [{ name: `${name}-phone-${theme}`, query, size: phone, platform: 'phone' }]),
 		];
 	}),
 ).concat(
@@ -435,9 +456,43 @@ const COMPENDIUM_EDITOR_SHOTS = [
 		size: '1200,900',
 		...(palette === 'forced-colors' ? { flags: ['--force-high-contrast'] } : {}),
 	})),
+	// The open kind and the sorted heading, each told by more than its color.
+	{
+		name: 'compendium-editor-table-forced-colors',
+		query: `surface=compendium-editor&theme=light&view=table&bar=off&focus=${encodeURIComponent('[data-key="sort /name"]')}`,
+		size: '1200,700',
+		flags: ['--force-high-contrast'],
+	},
+	// **Unsaved** is a disclosure among rows that are buttons, and reads as one of them.
+	{
+		name: 'compendium-editor-unsaved-forced-colors',
+		query: 'surface=compendium-editor&theme=light&view=unsaved&bar=off',
+		size: '1200,700',
+		flags: ['--force-high-contrast'],
+	},
+	// **Problems** open, a disclosure as **Unsaved** is, with what is wrong as text under it.
+	{
+		name: 'compendium-editor-copies-forced-colors',
+		query: 'surface=compendium-editor&theme=light&view=copies&bar=off',
+		size: '1200,800',
+		flags: ['--force-high-contrast'],
+	},
+	// Each width the columns change at, where none may scroll sideways.
+	[480, 720, 1000, 1400].map((width) => ({
+		name: `compendium-editor-columns-${width}`,
+		query: 'surface=compendium-editor&theme=light&view=columns&bar=off',
+		size: `${width},700`,
+	})),
+	// As tall as a phone, so that what stays in sight over a scroll is seen to.
+	['twenty', 'many', 'entry-end', 'read-end'].map((view) => ({
+		name: `compendium-editor-${view}-phone-large-short`,
+		query: `surface=compendium-editor&theme=light&view=${view}&bar=off&scale=1.5`,
+		size: '380,760',
+		platform: 'phone',
+	})),
 	// A phone set to text half as large again, where nothing may be cut or scroll
 	// sideways. `text=` would not do: this tab reads only the app's `--font-ui-*`.
-	['entry', 'list', 'modifiers', 'refused', 'game', 'kind', 'kind-add', 'kind-mine', 'import-update', 'import-new', 'import-updated'].map((view) => ({
+	['kinds', 'entry', 'table', 'modifiers', 'refused', 'game', 'kind', 'kind-add', 'kind-mine', 'import-update', 'import-new', 'import-updated'].map((view) => ({
 		name: `compendium-${view.startsWith('import-') ? '' : 'editor-'}${view}-phone-large`,
 		query: `surface=compendium-editor&theme=light&view=${view}&bar=off&scale=1.5`,
 		size: view === 'kind-mine' ? '380,3900' : view === 'modifiers' ? '380,4600' : view === 'kind' || view === 'kind-add' ? '380,2800' : '380,2600',

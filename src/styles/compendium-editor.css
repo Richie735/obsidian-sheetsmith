@@ -850,6 +850,19 @@
 	}
 }
 
+/* **Muted and not disabled**, since a press on it still says why. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-save[aria-disabled='true'] {
+	opacity: 0.7;
+	cursor: default;
+}
+
+@media (forced-colors: active) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-save[aria-disabled='true'] {
+		opacity: 1;
+		color: GrayText;
+	}
+}
+
 .sheetsmith-compendium-editor-title {
 	margin: 0;
 	font-size: var(--font-ui-large);
@@ -914,6 +927,45 @@
 
 .sheetsmith-compendium-editor-read-only .sheetsmith-compendium-editor-buttons {
 	margin-bottom: 0;
+}
+
+/* The fields that go at the next save: read before it, so at full contrast. */
+.sheetsmith-compendium-editor-going:not(:empty) {
+	margin-block: var(--size-4-3);
+	font-size: var(--font-ui-small);
+}
+
+/* Where something is saved, at the end of its form. */
+.sheetsmith-compendium-editor-saves-to {
+	margin-top: var(--size-4-6);
+	padding-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-editor-saves-to-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-3);
+	font-size: var(--font-ui-small);
+}
+
+/* Why a kind that is all the user's own does not go into the game, under where it does go. */
+.sheetsmith-compendium-editor-saves-to-game {
+	margin-top: var(--size-4-3);
+	color: var(--text-muted);
+}
+
+/* Alone at the end of a saved one, until something is typed: ruled off as that line is. */
+.sheetsmith-compendium-editor-saves-to[hidden] + .sheetsmith-compendium-editor-saves-to-game {
+	margin-top: var(--size-4-6);
+	padding-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-editor-saves-to-game + .sheetsmith-compendium-editor-delete,
+.sheetsmith-compendium-editor-saves-to + .sheetsmith-compendium-editor-delete {
+	margin-top: var(--size-4-4);
 }
 
 .sheetsmith-compendium-editor-beside > p.sheetsmith-compendium-editor-message {

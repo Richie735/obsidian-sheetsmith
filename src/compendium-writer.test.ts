@@ -433,7 +433,7 @@ describe('a file that may not be written', () => {
 		const said =
 			'homebrew/latin.json is not saved as UTF-8 text (line 4), so saving here would damage it. Save it as UTF-8 in a text editor, then try again.';
 		const LATIN = { ...NEW, book: { id: 'latin', name: 'Latin' } };
-		expect(await at.writer.save(LATIN)).toEqual({ state: 'refused', said });
+		expect(await at.writer.save(LATIN)).toEqual({ state: 'refused', why: 'file', said });
 		const opened = await at.compendiums.openAt('emberfall');
 		expect(opened && (await at.writer.problemIn(opened, 'homebrew/latin.json'))).toBe(said);
 		expect(opened && (await at.writer.problemIn(opened, MINE))).toBeNull();

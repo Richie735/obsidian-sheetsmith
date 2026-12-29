@@ -26,6 +26,8 @@ export interface EditorServices {
 	own: OwnBooks;
 	/** What a drawn markdown belongs to. */
 	owner: Component;
+	/** Show the layout editor, as its command does. */
+	openLayoutEditor: () => void;
 }
 
 /** What is beside the kinds: a page, or none, which is the table of a kind's entries. */

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convertJsonCompendiums } from '../compendium-conversion';
 import { DELETED_KEPT } from '../compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, countWrites, EditorTab, enter, openEditorTab, restarted, undo, unsavedRows } from '../test/compendium-editor-tab';
+import { answer, bookMenu, countWrites, EditorTab, enter, openEditorTab, restarted, savesTo, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { formsOf } from '../test/json-forms';
 import { lastNotice } from '../test/notice';
@@ -816,7 +816,7 @@ describe('by hand', () => {
 });
 
 describe('a new entry', () => {
-	it('goes into the book saved to last, and says the file first', async () => {
+	it('goes into the book saved to last, and says the file before it is saved', async () => {
 		const other = { book: { id: 'other', name: 'Other table' }, entries: [{ id: 'x', kind: 'spell', name: 'X' }] };
 		const tab = await openEditorTab({
 			files: { ...EMBERFALL_FILES, 'homebrew/a.json': other },
@@ -826,9 +826,9 @@ describe('a new entry', () => {
 		tab.type('field-level', '1');
 		await tab.press('Save');
 		await tab.open({ write: { kind: 'spell', name: '' } });
-		expect(tab.field('book').textContent).toContain('Will be saved in homebrew/a.json');
-		enter(tab.control('book'), 'my-table');
-		expect(tab.field('book').textContent).toContain('Will be saved in homebrew/my-table.json');
+		expect(savesTo(tab)).toBe('Saves to Other table (homebrew/a.json)');
+		enter(bookMenu(tab), 'my-table');
+		expect(savesTo(tab)).toBe('Saves to My table (homebrew/my-table.json)');
 
 		// And after the tab closed, and after Obsidian did.
 		await tab.view.onClose();
@@ -836,7 +836,7 @@ describe('a new entry', () => {
 		for (const plugin of [tab.plugin, restarted]) {
 			const again = await openEditorTab({ app: tab.app, files: null, own: ['emberfall/my-table', 'emberfall/other'], plugin });
 			await again.open({ write: { kind: 'spell', name: '' } });
-			expect(again.field('book').textContent).toContain('Will be saved in homebrew/a.json');
+			expect(savesTo(again)).toBe('Saves to Other table (homebrew/a.json)');
 		}
 	});
 
@@ -844,9 +844,8 @@ describe('a new entry', () => {
 		const tab = await openEditorTab({ files: { 'system.json': EMBERFALL_SYSTEM, 'core-rules.json': CORE_RULES }, own: [] });
 		const writes = countWrites(tab.app);
 		await tab.press('New spell');
-		expect(tab.control('book-name').value).toBe('Homebrew');
+		expect(savesTo(tab)).toBe('Saves to a new book, Homebrew (homebrew/homebrew.sheetbook)');
 		tab.type('name', 'Moonrise');
-		expect(tab.field('book-name').textContent).toContain('Will be saved in homebrew/homebrew.sheetbook');
 		expect(writes).toEqual([]);
 		await tab.press('Save');
 		expect(await bookIn(tab, 'homebrew/homebrew.sheetbook')).toEqual({
@@ -860,6 +859,8 @@ describe('a new entry', () => {
 		const taken = { book: { id: 'homebrew', name: 'Homebrew' }, entries: [] };
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'theirs.json': taken }, own: [] });
 		await tab.press('New spell');
+		expect(savesTo(tab)).toBe('Saves to a new book, Homebrew (homebrew/homebrew-2.sheetbook)');
+		bookMenu(tab);
 		expect(tab.field('book-name').textContent).toContain(
 			'Emberfall already has a book called Homebrew. This one is saved as homebrew-2.',
 		);

@@ -53,6 +53,8 @@ export interface Refusal {
 	/** The whole of it: that nothing was saved, why, and the fix. */
 	said: string;
 	then?: 'mark' | 'again';
+	/** It is of where the thing goes, so another place is a way on. */
+	place?: true;
 }
 
 /** The form over a session, as far as what happens to the thing reaches it. */
@@ -96,6 +98,8 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 	refusal: Refusal | null = null;
 	/** Why no save can go anywhere as things are: the reason alone, since there may be nothing to save. */
 	standing: Refusal | null = null;
+	/** What a press that had nothing to do was answered with, for the head to say until how it stands is no longer `over`. */
+	told: { said: string; over: string } | null = null;
 	/** What was read of the file may be older than what is held, so it settles nothing until it is read again. */
 	behind = false;
 	/** The form is gone, and nothing drawn is seen. */
@@ -168,6 +172,11 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 	/** Whether a save would write anything. */
 	get changes(): boolean {
 		return !this.untouched;
+	}
+
+	/** Whether there is nothing to save: a thing as its file has it, or a new one that is still empty. A copy is not. */
+	get idle(): boolean {
+		return !this.changes && (this.draft.id !== null || Object.keys(this.draft.base).length === 0);
 	}
 
 	/** What is typed in this now, by whichever form is on it. */
@@ -299,7 +308,14 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 	goInto(choice: Pick<D, 'book' | 'newBook'>): void {
 		const { newBook: _, ...rest } = this.draft;
 		this.draft = { ...rest, ...choice } as D;
+		this.leavePlace();
+		this.standing = this.stands();
 		if (!this.untouched) this.host.drafts.keep(this.draft, this);
+	}
+
+	/** It goes somewhere else now, so why it could not go where it was to is said no more. */
+	protected leavePlace(): void {
+		if (this.refusal?.place === true) this.refusal = null;
 	}
 
 	/** Hold what was typed over the thing as its file has it now. */
@@ -322,6 +338,11 @@ export abstract class FormSession<D extends Draft = Draft, N = unknown, F = unkn
 		return question.ask === 'gone'
 			? `${this.called} is no longer in ${question.file}.`
 			: `${this.called} changed in ${question.file} since you opened it.`;
+	}
+
+	/** Whether another place to save it is a way on from what waits, so that the menu of those is to be open. */
+	get asksPlace(): boolean {
+		return (this.refusal ?? this.standing)?.place === true;
 	}
 
 	/** What waits above the form, for the head to say: it stays in view, and that may not be. */

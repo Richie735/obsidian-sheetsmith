@@ -2,9 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	LayoutEditorView,
-	openLayoutEditor,
 	VIEW_TYPE_LAYOUT_EDITOR,
 } from './layout-editor-view';
+import { openLayoutEditor } from './open-layout-editor';
 import { SHEET_DESTINATION } from '../editor/layout-editor';
 import { Layout, serialiseLayout } from '../parse/layout';
 import { SheetView } from './sheet-view';

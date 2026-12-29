@@ -14,25 +14,30 @@ import type { FormSession, Question, Written } from './compendium-form-session';
 import type { FormField, LineContent } from './compendium-form-field';
 import type { FormFrame, FormMessage } from './compendium-form-frame';
 
+/** How the thing stands, as its head says it. */
+function stateOf<D extends Draft, N, F, S extends Written>(session: FormSession<D, N, F, S>): string {
+	const { draft, untouched, waits } = session;
+	if (waits !== null) return waits;
+	if (!untouched) return 'Not saved, kept on this device';
+	if (draft.id === null) return 'Not saved yet';
+	if (session.changes) return 'Not saved yet, a value was converted';
+	return draft.file === null ? 'Nothing added yet' : `Saved in ${draft.file}`;
+}
+
 /** What the head says of the thing, under its name unless told. */
 export function paintHead<D extends Draft, N, F, S extends Written>(session: FormSession<D, N, F, S>, frame: FormFrame, title?: string): void {
 	const { draft, untouched, waits, host } = session;
 	const name = nameOnOneLine(session.nameHeld);
 	const fresh = draft.id === null;
+	const state = stateOf(session);
+	if (session.told?.over !== state) session.told = null;
 	frame.paintHead({
 		title: title ?? (name === '' ? (fresh ? `New ${session.noun}` : 'No name') : name),
-		state: waits ?? (!untouched
-			? 'Not saved, kept on this device'
-			: fresh
-				? 'Not saved yet'
-				: session.changes
-					? 'Not saved yet, a value was converted'
-					: draft.file === null
-						? 'Nothing added yet'
-						: `Saved in ${draft.file}`),
+		state: session.told?.said ?? state,
 		warns: waits !== null,
 		lost: host.drafts.problemOf(draft.tag),
 		discards: fresh || !untouched,
+		idle: session.idle,
 	});
 }
 
@@ -62,7 +67,11 @@ export async function pressSave<D extends Draft, N, F, S extends Written>(
 		return;
 	}
 	if (!session.changes && session.draft.id !== null && session.standing === null) {
-		session.host.say('Nothing has changed, so there is nothing to save.');
+		const said = 'Nothing has changed, so there is nothing to save.';
+		session.told = { said, over: stateOf(session) };
+		session.view.paintState();
+		// The head is read by whoever looks at it, and only this is heard.
+		session.host.say(said);
 		return;
 	}
 	await saveDraft(session, again);

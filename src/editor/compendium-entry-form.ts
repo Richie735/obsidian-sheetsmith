@@ -39,6 +39,8 @@ export class EntryForm implements Page, FormView {
 	private readonly frame: FormFrame;
 	private name: FormField | null = null;
 	private book: BookField | null = null;
+	/** Whether the menu of its books was opened. */
+	private choosing = false;
 	private about!: HTMLElement;
 	private values: readonly ValueField[] = [];
 	/** The fields of `values`, by the id of the kind's field. */
@@ -106,10 +108,6 @@ export class EntryForm implements Page, FormView {
 			this.modifierForm = null;
 
 			this.drawName(kind);
-			if (draft.id === null) {
-				this.book = this.drawBook();
-				this.checks.push(this.book.check);
-			}
 			this.about = into.createDiv('sheetsmith-compendium-editor-about');
 			this.values = (kind?.fields ?? []).map((field) => {
 				const value = drawValueField(session, into, field);
@@ -120,6 +118,10 @@ export class EntryForm implements Page, FormView {
 			this.drawModifiers();
 			this.leftover = into.createDiv('sheetsmith-compendium-editor-note');
 			if (draft.id !== null) this.drawDelete();
+			else {
+				this.book = this.drawBook();
+				this.checks.push(this.book.check);
+			}
 			this.paint();
 		});
 	}
@@ -153,16 +155,18 @@ export class EntryForm implements Page, FormView {
 			{
 				host,
 				opened,
-				label: 'Book',
+				open: this.choosing,
+				opens: () => (this.choosing = true),
+				asked: () => session.asksPlace,
 				places: known.map((book) => ({ key: bookKey(book), book })),
 				makes: true,
 				marks: () => true,
 				chosen: making ? { making: draft.book.name } : { key: bookKey(draft.book) },
 				fixed: () => null,
-				said: () => {
+				goesTo: () => {
 					const { book, kind, newBook } = session.draft;
-					const now = newBook === true ? host.writer.newBook(opened, book.name) : book;
-					return { text: `Will be saved in ${host.writer.fileFor(session.now.opened, now, kind)}` };
+					const isNew = newBook === true;
+					return { book, isNew, file: host.writer.fileFor(session.now.opened, isNew ? host.writer.newBook(opened, book.name) : book, kind) };
 				},
 				choose: (key) => {
 					const book = known.find((one) => bookKey(one) === key);

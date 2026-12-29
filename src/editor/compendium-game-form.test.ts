@@ -217,7 +217,7 @@ describe('a new game', () => {
 		expect(text(tab)).toContain('Give the game a name.');
 		tab.type('name', 'Cinderfall');
 		await settled();
-		expect(text(tab)).toContain('Will be saved in Cinderfall/system.sheetbook');
+		expect(text(tab)).toContain('Saves to Cinderfall (Cinderfall/system.sheetbook)');
 		expect(writes).toEqual([]);
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 		await tab.press('Save');
@@ -231,7 +231,6 @@ describe('a new game', () => {
 		await tab.press('Add kind');
 		tab.type('name', 'Spell');
 		await tab.press('Save');
-		await tab.press('Back to spells');
 		await tab.press('Write the first spell');
 		tab.type('name', 'Fog walk');
 		await tab.press('Save');

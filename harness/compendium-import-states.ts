@@ -22,7 +22,7 @@ import { SEVERAL, SPELLS, SPELLS_EDITION, SPELLS_NEXT, textOf, TREE } from '../s
  * differently from the last one), `unfit` (values that do not fit, and a row that
  * says why it is left out), `edition` (**Newer version of**, and
  * all three menus), `new-fields` (an
- * update with a field the file gained), `done` (after one that made a game), `ask` (what
+ * update with a field the file gained), `done` (after one that made a game) and `end` (the same, scrolled to its end), `ask` (what
  * is asked before a changed book is updated), `missing` (pressed with no name for the
  * game and none chosen in the file) and `updated` (after an update, with **Undo**).
  */
@@ -38,6 +38,7 @@ const SHOWS = {
 	'import-edition': 'Newer version of',
 	'import-new-fields': 'New in this file, and left out: Mishap.',
 	'import-done': 'Imported 12 entries',
+	'import-end': 'Imported 12 entries',
 	'import-ask': 'Update Emberfall spells? It was changed after it was imported.',
 	'import-missing': '12 entries. Give the game a name.',
 	'import-updated': 'Undo works only until you leave this page.',
@@ -50,7 +51,7 @@ type Loose = Record<string, unknown>;
 export const isImportState = (state: string): state is CompendiumImportState => (COMPENDIUM_IMPORT_STATES as readonly string[]).includes(state);
 
 /** The states that show an editor with no game in it yet. */
-export const withoutGame = (state: string): boolean => state === 'import-new' || state === 'import-done' || state === 'import-missing';
+export const withoutGame = (state: string): boolean => state === 'import-new' || state === 'import-done' || state === 'import-end' || state === 'import-missing';
 
 const choose = (tab: EditorTab, value: unknown, name = 'emberfall-spells.json'): Promise<void> => chooseFile(tab, textOf(value), name);
 
@@ -61,7 +62,7 @@ async function type(tab: EditorTab, key: string, value: string): Promise<void> {
 
 /** Import the twelve spells into the open game, so that there is a book to update. */
 export async function importSpells(tab: EditorTab): Promise<void> {
-	await tab.press('Import');
+	await tab.choose('Import');
 	await choose(tab, SPELLS);
 	await tab.press('Import 12 entries');
 }
@@ -86,7 +87,7 @@ async function move(tab: EditorTab, label: string, value: string): Promise<void>
 }
 
 async function update(tab: EditorTab, value: unknown, name: string): Promise<void> {
-	await tab.open({});
+	await tab.choose('Game settings');
 	await tab.press('Update from a file, Emberfall spells');
 	await choose(tab, value, name);
 }
@@ -108,21 +109,22 @@ export function mustShow(text: string): void {
 async function stage(tab: EditorTab, state: CompendiumImportState): Promise<void> {
 	switch (state) {
 		case 'import-start':
-			await tab.press('Import');
+			await tab.choose('Import');
 			break;
 		case 'import-new':
 		case 'import-done':
-			await tab.press('Import');
+		case 'import-end':
+			await tab.choose('Import');
 			await choose(tab, SPELLS_NEXT);
 			await type(tab, 'gameName', 'Lantern court');
-			if (state === 'import-done') await tab.press('Import 12 entries');
+			if (state !== 'import-new') await tab.press('Import 12 entries');
 			break;
 		case 'import-lists':
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, SEVERAL, 'emberfall-all.json');
 			break;
 		case 'import-refused':
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, TREE, 'emberfall-tree.json');
 			break;
 		case 'import-ask':
@@ -135,7 +137,7 @@ async function stage(tab: EditorTab, state: CompendiumImportState): Promise<void
 			break;
 		}
 		case 'import-name':
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, with12(({ name, ...one }) => ({ ...one, nome: name })));
 			break;
 		case 'import-differs':
@@ -143,7 +145,7 @@ async function stage(tab: EditorTab, state: CompendiumImportState): Promise<void
 			await update(tab, SPELLS_EDITION, 'emberfall-second-edition.json');
 			break;
 		case 'import-unfit':
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, with12((one, at) => ({ ...one, level: at === 1 ? one.level : `Circle ${at + 1}`, price: at % 3 === 0 ? 'a handful of ash' : one.price })));
 			await unfold(tab);
 			// Level is free, since its own row did not fit it.
@@ -151,11 +153,11 @@ async function stage(tab: EditorTab, state: CompendiumImportState): Promise<void
 			break;
 		case 'import-edition':
 			await importSpells(tab);
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, SPELLS_EDITION, 'emberfall-second-edition.json');
 			break;
 		case 'import-missing':
-			await tab.press('Import');
+			await tab.choose('Import');
 			await choose(tab, with12(({ name, ...one }) => ({ ...one, nome: name })));
 			await tab.press('Import', tab.page());
 			break;

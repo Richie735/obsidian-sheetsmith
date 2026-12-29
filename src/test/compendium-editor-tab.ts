@@ -71,9 +71,19 @@ export async function chooseFile({ el }: Pick<EditorTab, 'el'>, text: string, na
 	await settled();
 }
 
+/** Open the menu of where a form is saved, where it is behind **Change** still, and answer it. */
+export function bookMenu({ page, control }: Pick<EditorTab, 'page' | 'control'>): HTMLSelectElement {
+	page().querySelector<HTMLElement>('[data-key="change-book"]')?.click();
+	return control('book') as HTMLSelectElement;
+}
+
 /** The rows of what is not saved of the open game, which are there whether or not their line is open. */
 export const unsavedRows = ({ el }: Pick<EditorTab, 'el'>): HTMLButtonElement[] =>
 	Array.from(el.querySelectorAll<HTMLButtonElement>('[data-key^="unsaved "]'));
+
+/** What a form says of where it is saved. */
+export const savesTo = ({ page }: Pick<EditorTab, 'page'>): string | null | undefined =>
+	page().querySelector('.sheetsmith-compendium-editor-saves-to-line')?.firstChild?.textContent;
 
 /** Press a notice's action, the last one's unless told: **Undo**. */
 export async function undo(notice = Notice.instances.at(-1)): Promise<void> {

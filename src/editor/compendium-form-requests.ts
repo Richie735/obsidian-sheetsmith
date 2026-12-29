@@ -80,6 +80,7 @@ async function saved<D extends Draft, N, F, S extends Written>(
 			what: 'saved',
 			said: `Not saved. ${outcome.said}`,
 			...(outcome.state === 'failed' ? { then: 'again' } : outcome.why === 'mark' ? { then: 'mark' } : {}),
+			...(outcome.state === 'refused' && outcome.why !== undefined ? { place: true } : {}),
 		};
 	}
 	answer(session, 'Not saved.');

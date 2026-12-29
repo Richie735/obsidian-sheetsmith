@@ -16,6 +16,7 @@ import { ItemView, Scope, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from 
 import { CompendiumEditor, EditorState, EditorTarget } from '../editor/compendium-editor';
 import type { Shown } from '../editor/compendium-page';
 import type SheetsmithPlugin from '../main';
+import { openLayoutEditor } from './open-layout-editor';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 export const VIEW_TYPE_COMPENDIUM_EDITOR = 'sheetsmith-compendium-editor';
@@ -118,6 +119,7 @@ export class CompendiumEditorView extends ItemView {
 				drafts: plugin.compendiumDrafts,
 				own: plugin.ownBooks,
 				owner: this,
+				openLayoutEditor: () => void openLayoutEditor(plugin),
 				changed: () => this.keep(),
 				holds: (importing) => (this.navigation = !importing),
 			},
