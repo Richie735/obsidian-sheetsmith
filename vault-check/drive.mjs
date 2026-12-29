@@ -102,6 +102,26 @@ export async function until(probe, bound, what) {
 }
 
 /**
+ * Run `body`, then `after`, without letting a failure in `after` hide the one
+ * in `body`: the first failure is the diagnosis, the second is appended.
+ */
+export async function thenAlways(body, after) {
+	let failure = null;
+	try {
+		await body();
+	} catch (error) {
+		failure = error;
+	}
+	try {
+		await after();
+	} catch (error) {
+		if (failure === null) throw error;
+		failure.message += ` (Then, closing: ${error.message})`;
+	}
+	if (failure !== null) throw failure;
+}
+
+/**
  * Open a vault note as a sheet in a new tab, and wait for it to draw.
  *
  * Opens with the CLI's `open … newtab`, which leaves the owner's own tabs as
@@ -925,6 +945,16 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 
 /** How long the app may take to come back from a reload into or out of mobile emulation. */
 export const RELOAD_BOUND_MS = 45000;
+
+/** The plugin, as a page expression. */
+export const PLUGIN = 'app.plugins.plugins.sheetsmith';
+
+/** Load the plugin again, and wait until it has, so that it reads what the device keeps afresh. */
+export async function reloadPlugin(ctx) {
+	await ctx.command('plugin:reload', { id: 'sheetsmith' });
+	await until(() => ctx.evaluate(`${PLUGIN}?._loaded === true`), RELOAD_BOUND_MS, 'The plugin did not load again after a reload.');
+	await wait(1000);
+}
 
 /**
  * Run an expression that loads the app afresh, and wait until it answers again:

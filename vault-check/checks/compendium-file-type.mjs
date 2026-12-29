@@ -43,19 +43,16 @@ import {
 	outside,
 	pageSays,
 	pageText,
-	PLUGIN,
 	problemsListed,
 	save,
-	savedSettings,
 	saveNew,
-	staged,
-	TAB,
 	titleIs,
 	toSheet,
 } from '../compendium-editor-drive.mjs';
+import { savedSettings, staged, TAB } from '../compendium-editor-state.mjs';
 import { BY_HAND, CONVERT, FIRST, fixtureFiles, IMPORTED, LAYOUT, LINKS, LINKS_TEXT, MADE, MORE_SPELLS, NEXT, NOTE, OWN_FOLDER } from '../compendium-file-type-fixture.mjs';
 import { convertIn } from '../convert-there.mjs';
-import { clickAt, noteBytes, OPEN_BOUND_MS, press, restartApp, settle, type, until, wait, writtenOnce } from '../drive.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, PLUGIN, press, restartApp, settle, type, until, wait, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
 import { ACTIVE, copyInExplorer, explorerRow, selectInExplorer, showInExplorer, withExplorer } from '../explorer-drive.mjs';
 import { manifest } from '../vault-guard.mjs';
