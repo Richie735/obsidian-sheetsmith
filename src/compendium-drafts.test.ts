@@ -20,7 +20,7 @@ import {
 	versionTag,
 } from './compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from './test/compendium-example';
-import { EditorTab, enter, openEditorTab, restarted, undo } from './test/compendium-editor-tab';
+import { EditorTab, enter, openEditorTab, restarted, undo, unsavedRows } from './test/compendium-editor-tab';
 import { EMBERFALL_PATH, settled } from './test/emberfall-vault';
 import { App, WorkspaceLeaf } from './test/obsidian-stub';
 
@@ -453,13 +453,13 @@ describe('in the editor\'s tab', () => {
 	it('of two new entries with one name stays apart after a restart, and an untouched form leaves none', async () => {
 		const tab = await openEditorTab();
 		for (let one = 0; one < 2; one++) {
-			await tab.press('New spell');
+			await tab.open({ write: { kind: 'spell', name: '' } });
 			tab.type('name', 'Fog walk');
 		}
-		await tab.press('New spell');
+		await tab.open({ write: { kind: 'spell', name: '' } });
 		tab.plugin.compendiumDrafts.flush();
 		const again = await restarted(tab);
-		const rows = Array.from(again.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row'));
+		const rows = unsavedRows(again);
 		expect(rows.map((row) => row.textContent)).toEqual(['Fog walkNew spell in My table', 'Fog walkNew spell in My table']);
 	});
 
@@ -481,7 +481,7 @@ describe('in the editor\'s tab', () => {
 		app.vault.process = real;
 		expect(kept(app)).toEqual(['Fog walk']);
 		const again = await restarted(tab);
-		expect(again.el.querySelector('.sheetsmith-compendium-editor-unsaved')?.textContent).toBe('');
+		expect(unsavedRows(again)).toEqual([]);
 		again.plugin.compendiumDrafts.flush();
 		expect(kept(app)).toEqual([]);
 		expect((await again.text(MINE)).split('"Fog walk"')).toHaveLength(2);
@@ -492,7 +492,7 @@ describe('in the editor\'s tab', () => {
 		const now = JSON.parse(await tab.text(MINE)) as { entries: { id: string }[] };
 		now.entries = now.entries.filter(({ id }) => id !== 'salt-oath');
 		await tab.app.vault.modify(tab.file(MINE), JSON.stringify(now));
-		await tab.press('New knack');
+		await tab.open({ write: { kind: 'knack', name: '' } });
 		tab.type('name', 'Salt oath');
 		await tab.press('Save');
 		expect(await tab.text(MINE)).toContain('"id":"salt-oath-2"');
@@ -573,7 +573,7 @@ describe('in the editor\'s tab', () => {
 			expect(kept(app).includes('Tide oath') || inFile === 1).toBe(true);
 			// Obsidian starts again, and what is waiting is saved: still one entry.
 			const again = await restarted(tab);
-			const [row] = Array.from(again.el.querySelectorAll<HTMLElement>('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row'));
+			const [row] = unsavedRows(again);
 			expect(row === undefined).toBe(inFile === 1);
 			row?.click();
 			await settled();
@@ -629,7 +629,7 @@ describe('what the version before kinds left on the device', () => {
 		return openEditorTab({ app, files });
 	}
 	const rows = (tab: EditorTab): (string | null)[] =>
-		Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved button')).map((row) => row.textContent);
+		unsavedRows(tab).map((row) => row.textContent);
 
 	it('is listed, shown, and saved', async () => {
 		const tab = await left({
@@ -669,7 +669,7 @@ describe('what the version before kinds left on the device', () => {
 			},
 		};
 		const tab = await left({ [DELETED_KEY]: [gone] }, { ...EMBERFALL_FILES, [MINE]: without });
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		expect(tab.page().textContent).toContain('With text not saved');
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(MINE)).toBe(before);
@@ -697,13 +697,13 @@ describe('something in Deleted lately, once its file has another name', () => {
 		await tab.press('Delete');
 		await tab.app.vault.rename(tab.file(MINE), `${EMBERFALL_PATH}/${to}`);
 		await settled();
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		const details = Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-row-detail')).map((one) => one.textContent);
 		// Named as it is now where its name is known still, and by its book alone where it is not.
 		expect(details.filter((one) => one?.includes('.json') === true && one.includes('my-table'))).toEqual([]);
 		expect(details).toContain(to.endsWith('.sheetbook') ? `My table, ${to}` : 'My table');
 		await tab.press('Put back Vessel');
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(to)).toBe(before);
 	});

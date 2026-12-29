@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, countWrites, EditorTab, heldReads, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, heldReads, openEditorTab, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { STRAY_NOTES, STRAY_TEXT, STRAY_TEXT_SAFE } from '../test/entry-text-forms';
 import { lastNotice } from '../test/notice';
@@ -728,7 +728,7 @@ describe('the form around them', () => {
 				await tab.press('Remove modifier 1');
 				const old = Notice.instances.at(-1);
 				await tab.open({ entry: STEP });
-				tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row')?.click();
+				unsavedRows(tab)[0]?.click();
 				await settled();
 				await tab.press('Save');
 				await undo(old);
@@ -801,7 +801,7 @@ describe('the form around them', () => {
 			const land = held(tab);
 			await tab.press('Save');
 			await tab.open({ entry: STEP });
-			tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-unsaved .sheetsmith-compendium-editor-row')?.click();
+			unsavedRows(tab)[0]?.click();
 			await settled();
 			tab.type('name', 'Moonrise');
 			await land();

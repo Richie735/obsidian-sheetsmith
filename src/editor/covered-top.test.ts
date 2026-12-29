@@ -86,7 +86,7 @@ describe('what covers the top of a scroller', () => {
 		await tab.open({ entry: 'my-table/salt-oath' });
 		expect(StubObserver.made).toHaveLength(1);
 		const observed = StubObserver.made[0]?.observed ?? new Set();
-		expect([...observed].map((el) => el.className).sort()).toEqual(['sheetsmith-compendium-editor-head', 'sheetsmith-compendium-editor-search']);
+		expect([...observed].map((el) => el.className).sort()).toEqual(['sheetsmith-compendium-editor-head sheetsmith-compendium-editor-saves', 'sheetsmith-compendium-editor-search']);
 		expect([...observed].every((el) => el.isConnected)).toBe(true);
 		await (tab.view.leaf as unknown as WorkspaceLeaf).detach();
 		expect(observed.size).toBe(0);

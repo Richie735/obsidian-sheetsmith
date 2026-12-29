@@ -202,7 +202,8 @@ export function settledIn<D extends Draft>(draft: D, now: JsonObject): D['typed'
 		case 'kind':
 			return settledKind(draft.typed, now, draft.base);
 		case 'game':
-			return draft.typed.name === undefined || draft.typed.name.trim() === now.name ? {} : draft.typed;
+			// Of a new one, an emptied name is nothing typed. Of a game whose file has none, it is a change, and cannot be saved.
+			return draft.typed.name === undefined || draft.typed.name.trim() === (now.name ?? (draft.id === null ? '' : undefined)) ? {} : draft.typed;
 		default:
 			return settled(draft.typed, now);
 	}

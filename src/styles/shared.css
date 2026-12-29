@@ -1481,7 +1481,6 @@
 }
 
 .sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-problems ul,
-.sheetsmith-compendium-editor-problems ul,
 .sheetsmith-compendium-editor-wrongs {
 	margin-block: var(--size-2-2);
 	padding-inline-start: var(--size-4-4);

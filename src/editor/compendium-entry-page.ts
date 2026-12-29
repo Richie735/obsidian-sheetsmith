@@ -19,7 +19,8 @@ import type { Spelling } from '../parse/json-splice';
 import { safeText } from '../parse/safe-text';
 import { series } from '../parse/spelled';
 import { copyableName } from './copyable-name';
-import { askMine, drawTitle, heldName, Page, PageHost, saidModifiers, saidValue, Shown } from './compendium-page';
+import { askMine, heldName, Page, PageHost, saidModifiers, saidValue, Shown } from './compendium-page';
+import { drawPageHead } from './compendium-page-head';
 import { drawReadOnly, ReadOnlyWay } from './compendium-read-only';
 
 export interface ReadEntry {
@@ -56,7 +57,7 @@ export class EntryPage implements Page {
 		this.shown = { page: 'entry', tie };
 		into.empty();
 		const kind = kindIn(system, entry.kind);
-		this.title = drawTitle(into, nameOnOneLine(heldName(raw, tie)));
+		this.title = drawPageHead(host, into, nameOnOneLine(heldName(raw, tie))).title;
 
 		if (problem !== null) into.createDiv({ cls: 'sheetsmith-compendium-editor-message', text: problem });
 		else {

@@ -225,11 +225,12 @@ class Table {
 			[0.6, async () => {
 				this.steps.push(`open the game${where}`);
 				await tab.open({});
+				await tab.choose('Game settings');
 			}],
 			[0.4, async () => {
 				this.steps.push(`Add kind${where}`);
 				await tab.open({});
-				await tab.press('Add kind', tab.page());
+				await tab.press('Add kind');
 			}],
 			[0.25, async () => {
 				this.steps.push(this.other === null ? 'open a second tab' : 'close the second tab');
@@ -262,6 +263,7 @@ class Table {
 		if (gone !== undefined) {
 			may.push([0.4, async () => {
 				await tab.open({});
+				await tab.choose('Game settings');
 				if (tab.has(`Put back ${gone.name}`)) await press(`Put back ${gone.name}`);
 			}]);
 		}

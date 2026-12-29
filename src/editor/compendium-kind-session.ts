@@ -253,8 +253,7 @@ export class KindSession extends FormSession<KindDraft, KindStanding, KindDiffer
 		return { what: 'kind', tag, system, kind: id ?? '', book, file, id: id ?? '', name: this.called, cut };
 	}
 
-	/** To the game's page, which lists its kinds and what was deleted. */
 	leave(): void {
-		this.host.show({ page: 'game' });
+		this.host.leave();
 	}
 }

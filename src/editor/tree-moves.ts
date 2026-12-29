@@ -13,9 +13,9 @@
  *
  * Its own file on `docs/PATTERNS.md` §1's atomicity test: `tree.ts` draws the
  * tree and its drag, and deciding what a row may do from the keyboard and the
- * menu is a second job with a vocabulary of its own. **It is also the one file
- * in `src/` that imports the app's `Menu`**, which `components/isolation.test.ts`
- * holds to: a list of commands, each a title, an icon and a click, which is the
+ * menu is a second job with a vocabulary of its own. **It is also one of the
+ * files that import the app's `Menu`**, which `components/isolation.test.ts`
+ * names: a list of commands, each a title, an icon and a click, which is the
  * job that menu is for and the job a form in one is not.
  *
  * **It also holds the menu's third section**, the clipboard's **Copy**,
@@ -51,6 +51,7 @@
 import { Menu, Platform } from 'obsidian';
 import { Layout } from '../parse/layout';
 import { WalkEntry } from '../parse/layout-walk';
+import { showMenuFrom } from '../ui/menu-under-button';
 import { childIsPlaced } from '../view/grid-cells';
 import { holdsChildren } from './accepts-children';
 import { ListContext, moveItem } from './list-fields';
@@ -360,10 +361,5 @@ export function openRowMenu(
 	menu.addItem((item) =>
 		item.setTitle('Remove').setIcon('trash-2').setWarning(true).onClick(remove),
 	);
-	if (event.detail === 0) {
-		const box = button.getBoundingClientRect();
-		menu.showAtPosition({ x: box.left, y: box.bottom }, button.ownerDocument);
-	} else {
-		menu.showAtMouseEvent(event);
-	}
+	showMenuFrom(menu, event, button);
 }

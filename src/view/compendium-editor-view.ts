@@ -152,7 +152,7 @@ export class CompendiumEditorView extends ItemView {
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		await super.setState(state, result);
-		const { game, shown, back, kind, book, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
+		const { game, shown, back, kind, book, entries, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
 		if (typeof back === 'object' && back !== null) {
 			const { note, component } = back as Record<string, unknown>;
 			if (typeof note === 'string' && typeof component === 'string') this.backTo = { note, component };
@@ -171,6 +171,7 @@ export class CompendiumEditorView extends ItemView {
 			shown: shownFrom(shown),
 			...(typeof kind === 'string' ? { kind } : {}),
 			...(typeof book === 'string' ? { book } : {}),
+			...(entries === true ? { entries } : {}),
 		};
 		await this.editor?.restore(restored);
 	}
@@ -206,7 +207,7 @@ export class CompendiumEditorView extends ItemView {
 		this.app.workspace.requestSaveLayout();
 	}
 
-	/** **Back to Aramil**, above both halves, named for the note. */
+	/** **Back to Aramil**, above the whole editor, named for the note. */
 	private drawBack(): void {
 		const { backRow, backTo } = this;
 		if (backRow === null) return;

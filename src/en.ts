@@ -123,17 +123,22 @@ export const TEXT = {
 	openInCompendiumEditor: 'Open in compendium editor',
 	readOnly: 'Read-only',
 	fieldsReadOnly: 'Fields are read-only',
+	/** What is wrong with a game's files: the line of the editor's left side. */
+	compendiumProblems: 'Problems',
 	editACopy: 'Edit a copy',
 	allowEditing: 'Allow editing',
 	/**
-	 * The ways to make a game and its kinds: beside the editor's **Game** menu, in
-	 * its empty states and in the layout editor.
+	 * The ways to make a game and its kinds: in the menu beside the editor's games,
+	 * in its empty states and in the layout editor.
 	 */
 	newGame: 'New game',
+	/** The game's page, and the last heading on it, each a line of that menu too. */
+	gameSettings: 'Game settings',
+	deletedLately: 'Deleted lately',
 	/**
-	 * The ways into an import (`docs/features/compendium-import.md`): the button
-	 * beside **New game** and in the empty state, the command, and the one on each
-	 * book that an import made.
+	 * The ways into an import (`docs/features/compendium-import.md`): the line
+	 * under **New game** in that menu and the button in the empty states, the command,
+	 * and the one on each book that an import made.
 	 */
 	importFile: 'Import',
 	importCompendium: 'Import compendium entries from a file',

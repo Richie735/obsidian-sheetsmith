@@ -38,7 +38,7 @@ async function open(
 	await tab.app.vault.create('Mira.md', NOTE);
 	const writes = countWrites(tab.app);
 	if (kind === null) {
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		await tab.press('Add kind');
 	} else await tab.open({ kind });
 	return {
@@ -720,7 +720,9 @@ describe('what is typed', () => {
 		const { tab } = await open('spell', { files: withPart(PART) });
 		await add(tab, 'Mood');
 		await tab.press('Delete');
-		expect(pageTitle(tab)).toBe('Emberfall');
+		// Its table is still there, since the game has the kind too.
+		expect(pageTitle(tab)).toBeUndefined();
+		await tab.choose('Deleted lately');
 		expect(text(tab)).toContain('Kind, My table, homebrew/my-table.json · With text not saved');
 		await tab.press('Put back Spell');
 		await tab.open({ kind: 'spell' });

@@ -13,9 +13,9 @@ import { problemText, tieKey } from './parse/compendium';
 import { COMPENDIUM_EXTENSION, isCompendiumFile, isSystemFile, JSON_EXTENSION } from './parse/compendium-file';
 
 export type FilePlace =
-	/** The game's own file, or a book's that has no entries to show. */
+	/** The game's own file, or a book's where the game has no kinds to show it by. */
 	| { is: 'game'; game: string }
-	/** A book's file, and the kind to show of it: the first of the game's that it has an entry of. */
+	/** A book's file, and the kind to show of it: the first of the game's that it has an entry of, or the first there is. */
 	| { is: 'book'; game: string; book: string; kind: string }
 	/**
 	 * Not used. `game` is the one whose folder it is in, or null. `shown` is as much
@@ -63,7 +63,7 @@ export async function placeOfFile(app: App, compendiums: Compendiums, path: stri
 	if (file !== undefined) {
 		const prefix = `${tieKey(file.book)}/`;
 		const its = system.entries.filter(({ tie }) => tieKey(tie).startsWith(prefix));
-		const kind = system.kinds.find(({ id }) => its.some((entry) => entry.kind === id));
+		const kind = system.kinds.find(({ id }) => its.some((entry) => entry.kind === id)) ?? system.kinds[0];
 		return kind === undefined ? { is: 'game', game: system.id } : { is: 'book', game: system.id, book: file.book, kind: kind.id };
 	}
 	const said = system.problems.filter((one) => one.file === inside && one.entry === undefined).map((one) => one.said);

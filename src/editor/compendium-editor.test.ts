@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convertJsonCompendiums } from '../compendium-conversion';
 import { DELETED_KEPT } from '../compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, countWrites, EditorTab, enter, openEditorTab, restarted, undo } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, enter, openEditorTab, restarted, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { formsOf } from '../test/json-forms';
 import { lastNotice } from '../test/notice';
@@ -20,16 +20,19 @@ const MINE = 'homebrew/my-table.json';
 
 const bookIn = async (tab: EditorTab, path: string): Promise<Book> => JSON.parse(await tab.text(path)) as Book;
 
-/** Rows of the list with a name, in order. */
-const rows = (tab: EditorTab, name: string): HTMLButtonElement[] =>
-	Array.from(tab.el.querySelectorAll<HTMLButtonElement>('.sheetsmith-compendium-editor-row')).filter(
-		(one) => one.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent === name,
-	);
+/** What a row is called. */
+const called = (one: HTMLElement): string | null | undefined => one.querySelector('.sheetsmith-compendium-editor-row-name')?.textContent;
 
-const names = (tab: EditorTab): (string | null)[] =>
-	Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row-name')).map(
-		(one) => one.textContent,
-	);
+/** The rows of the list, in order. */
+const entries = (tab: EditorTab): HTMLButtonElement[] => Array.from(tab.el.querySelectorAll<HTMLButtonElement>('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row'));
+
+/** The row of the list with a name. */
+const row = (tab: EditorTab, name: string): HTMLButtonElement | undefined => entries(tab).find((one) => called(one) === name);
+
+const names = (tab: EditorTab): (string | null | undefined)[] => entries(tab).map(called);
+
+/** What the tab shows in place of a page. */
+const said = (tab: EditorTab): string => tab.el.querySelector('.sheetsmith-compendium-editor-entries')?.textContent ?? '';
 
 beforeEach(() => {
 	Notice.messages = [];
@@ -38,38 +41,27 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren());
 
 describe('the list', () => {
-	it('shows a kind by name, whose each is, and what waits', async () => {
-		const tab = await openEditorTab();
-		expect(names(tab)).toEqual(['Cinder lash', 'Lantern ward', 'Tide step', 'Tide step, the long way']);
-		await tab.open({ entry: 'my-table/long-tide-step' });
-		tab.type('field-range', '45 paces');
-		expect(rows(tab, 'Tide step, the long way').map((one) => one.textContent)).toEqual([
-			'Tide step, the long waySpell in My table',
-			'Tide step, the long wayMy table · Yours · Not saved',
-		]);
-	});
-
-	it('filters by the picker\'s rule, by kind and by book, and shows replaced entries when asked', async () => {
+	it('filters by the picker\'s rule, by book, and shows replaced entries when asked', async () => {
 		const tab = await openEditorTab();
 		const search = tab.el.querySelector<HTMLInputElement>('[type="search"]')!;
 		enter(search, 'step tide');
 		expect(names(tab)).toEqual(['Tide step', 'Tide step, the long way']);
 		enter(search, '');
-		const [, kind, book] = Array.from(tab.el.querySelectorAll('select'));
-		enter(book!, 'my-table');
+		const book = tab.el.querySelector<HTMLSelectElement>('[data-key="menu book"]')!;
+		enter(book, 'my-table');
 		expect(names(tab)).toEqual(['Tide step, the long way']);
-		enter(book!, '');
-		const replaced = tab.el.querySelector<HTMLInputElement>('[data-key="replaced"]')!;
-		replaced.click();
+		enter(book, '');
+		tab.el.querySelector<HTMLInputElement>('[data-key="replaced"]')!.click();
 		expect(names(tab)).toHaveLength(7);
-		enter(kind!, 'knack');
+		await tab.press('Knacks, 3 entries');
 		expect(names(tab)).toEqual(['Rooftop runner', 'Salt oath', 'Ward training']);
 	});
 
 	it('names a copy of the game among its problems, and of no other game', async () => {
 		const tab = await openEditorTab();
-		const problems = (): (string | null)[] => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-problems li')).map((one) => one.textContent);
+		const problems = (): (string | null)[] => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-wrongs li')).map((one) => one.textContent);
 		expect(problems()).toEqual([]);
+		expect(tab.el.querySelector('[data-key="problems"]')).toBeNull();
 		const add = async (folder: string, value: unknown): Promise<void> => {
 			await tab.app.vault.createFolder(`${COMPENDIUM_FOLDER}/${folder}`);
 			await tab.app.vault.create(`${COMPENDIUM_FOLDER}/${folder}/system.sheetbook`, JSON.stringify(value));
@@ -81,7 +73,7 @@ describe('the list', () => {
 		expect(problems()).toEqual([
 			'Emberfall 1/system.sheetbook: Its id "emberfall" is already used by the game in the folder Emberfall, so the folder Emberfall 1 is left out. If it is a copy, keep it as a backup, or delete it. If it is another game, give it an id of its own.',
 		]);
-		expect(tab.el.querySelector('.sheetsmith-compendium-editor-wrongs')).toBeNull();
+		expect(tab.el.querySelector('[data-key="problems"]')?.getAttribute('aria-label')).toBe('Problems, 1');
 	});
 
 	it('draws a hundred rows at a time', async () => {
@@ -91,9 +83,10 @@ describe('the list', () => {
 		};
 		const tab = await openEditorTab({ files: { 'system.json': EMBERFALL_SYSTEM, 'many.json': many } });
 		expect(names(tab)).toHaveLength(100);
+		expect(tab.el.querySelector('.sheetsmith-compendium-editor-foot')?.textContent).toBe('Showing 100 of 230Show 100 more');
 		await tab.press('Show 100 more');
 		expect(names(tab)).toHaveLength(200);
-		expect(document.activeElement).toBe(tab.el.querySelectorAll('.sheetsmith-compendium-editor-found .sheetsmith-compendium-editor-row')[100]);
+		expect(document.activeElement).toBe(entries(tab)[100]);
 		await tab.press('Show 30 more');
 		expect(names(tab)).toHaveLength(230);
 	});
@@ -156,7 +149,7 @@ describe('searching', () => {
 
 	it('says how many are left through one region, which outlasts every key', async () => {
 		const tab = await openEditorTab();
-		const regions = () => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-list [role="status"]'));
+		const regions = () => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-entries [role="status"]'));
 		const [status, ...more] = regions();
 		expect(more).toEqual([]);
 		expect(status?.textContent).toBe('4 spells');
@@ -173,7 +166,7 @@ describe('searching', () => {
 
 	it('brings the results up under the search only where none would be in sight, and puts the list back', async () => {
 		const tab = await openEditorTab();
-		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-scroller')!;
+		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
 		/** Where the first row ends, under everything over it. */
 		let ends = 230;
 		Object.defineProperty(scroller, 'clientHeight', { value: 200, configurable: true });
@@ -218,7 +211,7 @@ describe('the button that leads', () => {
 		await tab.open({ entry: 'house/one' });
 		expect(writes).toEqual([]);
 		expect(tab.plugin.settings.ownBooks).toEqual([]);
-		const shown = Array.from(tab.page().querySelectorAll('button'));
+		const shown = Array.from(tab.page().querySelectorAll<HTMLButtonElement>('button:not([data-key="back"])'));
 		expect(shown.map((one) => one.classList.contains('mod-cta'))).toEqual([true, false, ...shown.slice(2).map(() => false)]);
 		return shown.slice(0, 2).map((one) => one.textContent ?? '');
 	}
@@ -272,8 +265,7 @@ describe('deleting', () => {
 		await tab.press('Delete');
 		expect((await bookIn(tab, MINE)).entries).toEqual([]);
 		expect(Notice.instances.at(-1)?.messageEl.textContent).toContain('Deleted Salt oath from homebrew/my-table.json.');
-		rows(tab, 'Emberfall: kinds and books')[0]?.click();
-		await settled();
+		await tab.choose('Game settings');
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(MINE)).toBe(text);
 		expect(tab.page().textContent).toContain('Nothing.');
@@ -318,8 +310,7 @@ describe('deleting', () => {
 				const before = await tab.text('homebrew/my-table.json');
 				if (by === 'Undo') await undo(deleted);
 				else {
-					rows(tab, 'Emberfall: kinds and books')[0]?.click();
-					await settled();
+					await tab.choose('Game settings');
 					await tab.press('Put back Salt oath');
 				}
 				const why = 'You have typed in Salt oath since. Save or discard that first.';
@@ -336,8 +327,7 @@ describe('deleting', () => {
 				await tab.press('Discard');
 				if (by === 'Undo') await undo(refused);
 				else {
-					rows(tab, 'Emberfall: kinds and books')[0]?.click();
-					await settled();
+					await tab.choose('Game settings');
 					await tab.press('Put back Salt oath');
 					await tab.open({ entry: 'my-table/salt-oath' });
 				}
@@ -381,8 +371,7 @@ describe('deleting', () => {
 				await tab.open({ entry: 'my-table/salt-oath' });
 				const again = async (): Promise<void> => {
 					if (by === 'Undo') return undo(Notice.instances.at(-1));
-					rows(tab, 'Emberfall: kinds and books')[0]?.click();
-					await settled();
+					await tab.choose('Game settings');
 					await tab.press('Put back Salt oath');
 					await tab.open({ entry: 'my-table/salt-oath' });
 				};
@@ -422,8 +411,7 @@ describe('deleting', () => {
 		await tab.press('Delete');
 		expect((await bookIn(tab, MINE)).entries).toHaveLength(1);
 
-		rows(tab, 'Emberfall: kinds and books')[0]?.click();
-		await settled();
+		await tab.choose('Game settings');
 		const offered = Array.from(tab.page().querySelectorAll<HTMLButtonElement>('button')).filter(({ textContent }) => textContent === 'Put back');
 		expect(offered).toHaveLength(2);
 		offered[1]?.click();
@@ -455,8 +443,7 @@ describe('deleting', () => {
 		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
 		await tab.app.vault.modify(tab.file(MINE), '{ "book":');
 		await settled();
-		rows(tab, 'Emberfall: kinds and books')[0]?.click();
-		await settled();
+		await tab.choose('Game settings');
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(MINE)).toBe('{ "book":');
 		expect(Notice.messages.at(-1)).toMatch(/^Not put back\. homebrew\/my-table\.json is not valid JSON at line 1/);
@@ -465,8 +452,6 @@ describe('deleting', () => {
 });
 
 describe('with nothing to list', () => {
-	const said = (tab: EditorTab): string => tab.el.querySelector('.sheetsmith-compendium-editor-list')?.textContent ?? '';
-
 	it('says what a game is where there is none, and fills in when one arrives', async () => {
 		const tab = await openEditorTab({ files: null });
 		expect(said(tab)).toBe('No game is in "Sheetsmith compendiums" yet.New gameImport');
@@ -502,6 +487,7 @@ describe('with nothing to list', () => {
 		expect(said(full)).toContain('No spells match.');
 		await full.press('New spell');
 		expect(full.control('name').value).toBe('Moonrise');
+		await full.press('Back to spells');
 		await full.press('Clear filters');
 		expect(names(full)).toHaveLength(4);
 	});
@@ -538,7 +524,7 @@ describe('changing under the form', () => {
 		const tab = await openEditorTab();
 		await tab.open({ entry: 'my-table/long-tide-step' });
 		await change(tab, (text) => without(text, 'long-tide-step'));
-		expect(tab.page().textContent).toBe('Tide step, the long way is no longer in homebrew/my-table.json.');
+		expect(tab.page().textContent).toBe('Back to spellsTide step, the long way is no longer in homebrew/my-table.json.');
 	});
 
 	it('asks where the same entry changed, and saves only what was typed', async () => {
@@ -786,7 +772,7 @@ describe('by hand', () => {
 			tab.type('name', 'Moonrise');
 			await press(tab.button('Save'));
 			expect((await bookIn(tab, MINE)).entries.at(-1)).toEqual({ id: 'moonrise', kind: 'spell', name: 'Moonrise' });
-			await press(rows(tab, 'Moonrise')[0]!);
+			await press(row(tab, 'Moonrise')!);
 			tab.type('field-level', '3');
 			await press(tab.button('Save'));
 			expect((await bookIn(tab, MINE)).entries.at(-1)).toMatchObject({ fields: { level: 3 } });
@@ -802,9 +788,9 @@ describe('by hand', () => {
 			document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
 		search.focus();
 		key('ArrowDown');
-		expect(document.activeElement).toBe(rows(tab, 'Cinder lash')[0]);
+		expect(document.activeElement).toBe(row(tab, 'Cinder lash'));
 		key('ArrowDown');
-		expect(document.activeElement).toBe(rows(tab, 'Lantern ward')[0]);
+		expect(document.activeElement).toBe(row(tab, 'Lantern ward'));
 		key('ArrowUp');
 		key('ArrowUp');
 		expect(document.activeElement).toBe(search);
@@ -823,7 +809,7 @@ describe('by hand', () => {
 			const tab = await openEditorTab();
 			await tab.open({ entry: 'my-table/salt-oath' });
 			await tab.open({ entry: 'core-rules/tide-step' });
-			await tab.press('Emberfall: kinds and books');
+			await tab.choose('Game settings');
 		} finally {
 			proto.addEventListener = real;
 		}
@@ -842,7 +828,7 @@ describe('a new entry', () => {
 		await tab.open({ entry: 'other/x' });
 		tab.type('field-level', '1');
 		await tab.press('Save');
-		await tab.press('New spell');
+		await tab.open({ write: { kind: 'spell', name: '' } });
 		expect(tab.field('book').textContent).toContain('Will be saved in homebrew/a.json');
 		enter(tab.control('book'), 'my-table');
 		expect(tab.field('book').textContent).toContain('Will be saved in homebrew/my-table.json');
@@ -852,7 +838,7 @@ describe('a new entry', () => {
 		const restarted = fakePlugin(tab.app);
 		for (const plugin of [tab.plugin, restarted]) {
 			const again = await openEditorTab({ app: tab.app, files: null, own: ['emberfall/my-table', 'emberfall/other'], plugin });
-			await again.press('New spell');
+			await again.open({ write: { kind: 'spell', name: '' } });
 			expect(again.field('book').textContent).toContain('Will be saved in homebrew/a.json');
 		}
 	});
@@ -903,10 +889,7 @@ describe('a new entry', () => {
 
 /** What the file explorer can do to a game's files now (`docs/features/compendium-file-type.md`, **Q3**). */
 describe('a file renamed, moved or deleted while text waits', () => {
-	const GAME = 'Emberfall: kinds and books';
 	const NEW = (path: string): string => path.replace(/json$/, 'sheetbook');
-	const unsaved = (tab: EditorTab): string[] =>
-		Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-unsaved button')).map((one) => one.textContent ?? '');
 	const move = async (tab: EditorTab, from: string, to: string): Promise<void> => {
 		await tab.app.vault.rename(tab.file(from), to.startsWith('/') ? to.slice(1) : `${EMBERFALL_PATH}/${to}`);
 		await settled();
@@ -916,13 +899,13 @@ describe('a file renamed, moved or deleted while text waits', () => {
 	/** Text in an entry, in a kind and in the game's name, with the entry's form open. */
 	async function typed(): Promise<EditorTab> {
 		const tab = await openEditorTab({ games: ['emberfall'] });
-		await tab.press(GAME);
+		await tab.choose('Game settings');
 		tab.type('name', 'Embers');
 		await tab.open({ kind: 'spell' });
 		tab.type('name', 'Charm');
 		await tab.open({ entry: 'my-table/long-tide-step' });
 		tab.type('field-range', '45 paces');
-		expect(unsaved(tab)).toHaveLength(3);
+		expect(unsavedRows(tab)).toHaveLength(3);
 		return tab;
 	}
 	/** Save the kind and the game's name, and read both back from the game's own file. */
@@ -931,11 +914,11 @@ describe('a file renamed, moved or deleted while text waits', () => {
 		expect(tab.control('name').value).toBe('Charm');
 		await tab.press('Save');
 		expect((await kindsIn(tab, system))[0]?.name).toBe('Charm');
-		await tab.press(GAME);
+		await tab.choose('Game settings');
 		expect(tab.control('name').value).toBe('Embers');
 		await tab.press('Save');
 		expect(JSON.parse(await tab.text(system))).toMatchObject({ system: { id: 'emberfall', name: 'Embers' } });
-		expect(unsaved(tab)).toEqual([]);
+		expect(unsavedRows(tab)).toEqual([]);
 	}
 
 	it.each([
@@ -979,13 +962,13 @@ describe('a file renamed, moved or deleted while text waits', () => {
 		['renamed', (tab) => move(tab, 'system.json', 'game.json')],
 		['moved', (tab) => move(tab, 'system.json', 'homebrew/system.json')],
 		['deleted', (tab) => tab.app.vault.delete(tab.file('system.json'))],
-	])('keeps all of it under Not saved where the game\'s own file was %s, and has it back with the name', async (_, go) => {
+	])('keeps all of it under Unsaved where the game\'s own file was %s, and has it back with the name', async (_, go) => {
 		const tab = await typed();
 		await go(tab);
 		await settled();
 		expect(tab.el.textContent).toContain('No compendium called "emberfall"');
 		expect(tab.el.textContent).toContain('It has no system.sheetbook or system.json, so it is not a compendium. If you renamed that file, change its name back.');
-		expect(unsaved(tab)).toHaveLength(3);
+		expect(unsavedRows(tab)).toHaveLength(3);
 		for (const path of ['game.json', 'homebrew/system.json']) {
 			const there = tab.app.vault.getFileByPath(`${EMBERFALL_PATH}/${path}`);
 			if (there !== null) await tab.app.vault.delete(there);
@@ -1007,25 +990,25 @@ describe('a file renamed, moved or deleted while text waits', () => {
 			const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, [MINE]: { ...MY_TABLE, kinds: [PART] } } });
 			await tab.open({ kind: 'spell' });
 			tab.type('kind-mishap-name', 'Bad luck');
-			expect(unsaved(tab)).toHaveLength(1);
+			expect(unsavedRows(tab)).toHaveLength(1);
 			return tab;
 		}
 		const saved = async (tab: EditorTab, path: string): Promise<void> => {
 			expect(await kindsIn(tab, path)).toEqual(LUCK);
-			expect(unsaved(tab)).toEqual([]);
+			expect(unsavedRows(tab)).toEqual([]);
 		};
 
 		it.each([
 			['renamed', 'homebrew/mine.json'],
 			['moved within its game', 'my-table.json'],
 			['given the new ending', NEW(MINE)],
-		])('saves it where the file was %s, which the form names from then on', async (_, to) => {
+		])('saves it where the file was %s, which the form then names', async (_, to) => {
 			const tab = await typedPart();
 			const system = await tab.text('system.json');
 			await move(tab, MINE, to);
 			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');
-			expect(tab.page().textContent).toContain(`Will be saved in ${to}`);
 			await tab.press('Save');
+			expect(tab.page().textContent).toContain(`Saved in ${to}`);
 			await saved(tab, to);
 			expect(await tab.text('system.json')).toBe(system);
 		});
@@ -1047,7 +1030,7 @@ describe('a file renamed, moved or deleted while text waits', () => {
 		it('keeps it while the game\'s own file is gone, and saves it once that is back', async () => {
 			const tab = await typedPart();
 			await move(tab, 'system.json', 'game.json');
-			expect(unsaved(tab)).toHaveLength(1);
+			expect(unsavedRows(tab)).toHaveLength(1);
 			await move(tab, 'game.json', 'system.json');
 			await tab.open({ kind: 'spell' });
 			expect(tab.control('kind-mishap-name').value).toBe('Bad luck');

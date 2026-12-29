@@ -556,6 +556,11 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'm2 2 20 20' }],
 	],
 	'chevron-right': [['path', { d: 'm9 18 6-6-6-6' }]],
+	ellipsis: [
+		['circle', { cx: '12', cy: '12', r: '1' }],
+		['circle', { cx: '19', cy: '12', r: '1' }],
+		['circle', { cx: '5', cy: '12', r: '1' }],
+	],
 	'chevron-left': [['path', { d: 'm15 18-6-6 6-6' }]],
 	'arrow-up': [
 		['path', { d: 'm5 12 7-7 7 7' }],

@@ -12,11 +12,17 @@ const inGame = async (path: string, files: Readonly<Record<string, unknown>> = {
 	place(await bench({ ...EMBERFALL_FILES, ...files }), `${EMBERFALL_PATH}/${path}`);
 
 describe('what a selected file comes to', () => {
-	it('is its game for the game\'s own, and for a book with no entries', async () => {
+	it('is its game for the game\'s own', async () => {
 		const game = { is: 'game', game: 'emberfall' };
 		expect(await inGame('system.json')).toEqual(game);
 		expect(await inGame('System.SHEETBOOK', { 'System.SHEETBOOK': EMBERFALL_SYSTEM })).toEqual(game);
-		expect(await inGame('empty.sheetbook', { 'empty.sheetbook': { book: { id: 'empty', name: 'Empty' }, entries: [] } })).toEqual(game);
+	});
+
+	it('is its book too where that has no entries, on the game\'s first kind, and its game where that has no kinds', async () => {
+		const files = { 'empty.sheetbook': { book: { id: 'empty', name: 'Empty' }, entries: [] } };
+		expect(await inGame('empty.sheetbook', files)).toEqual({ is: 'book', game: 'emberfall', book: 'empty', kind: 'spell' });
+		const bare = { 'system.json': { system: EMBERFALL_SYSTEM.system, kinds: [] } };
+		expect(await place(await bench({ ...files, ...bare }), `${EMBERFALL_PATH}/empty.sheetbook`)).toEqual({ is: 'game', game: 'emberfall' });
 	});
 
 	it('is its book, on the first of the game\'s kinds that it has an entry of', async () => {

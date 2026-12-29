@@ -14,13 +14,13 @@ import type { FormSession, Question, Written } from './compendium-form-session';
 import type { FormField, LineContent } from './compendium-form-field';
 import type { FormFrame, FormMessage } from './compendium-form-frame';
 
-/** What the head says of the thing. */
-export function paintHead<D extends Draft, N, F, S extends Written>(session: FormSession<D, N, F, S>, frame: FormFrame): void {
+/** What the head says of the thing, under its name unless told. */
+export function paintHead<D extends Draft, N, F, S extends Written>(session: FormSession<D, N, F, S>, frame: FormFrame, title?: string): void {
 	const { draft, untouched, waits, host } = session;
 	const name = nameOnOneLine(session.nameHeld);
 	const fresh = draft.id === null;
 	frame.paintHead({
-		title: name === '' ? (fresh ? `New ${session.noun}` : 'No name') : name,
+		title: title ?? (name === '' ? (fresh ? `New ${session.noun}` : 'No name') : name),
 		state: waits ?? (!untouched
 			? 'Not saved, kept on this device'
 			: fresh

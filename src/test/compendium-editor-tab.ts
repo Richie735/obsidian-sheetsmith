@@ -12,9 +12,12 @@ import { BackTo, CompendiumEditorView } from '../view/compendium-editor-view';
 import { EMBERFALL_FILES } from './compendium-example';
 import { EMBERFALL_PATH, settled, writeCompendium } from './emberfall-vault';
 import { pressNoticeLink } from './notice';
-import { App, Notice, TFile } from './obsidian-stub';
+import { App, Menu, Notice, TFile } from './obsidian-stub';
 import { fakePlugin } from './plugin';
 import { openView } from './workspace';
+
+/** What the stylesheet sets on a tab with room for the kinds beside the rest. */
+const WIDE = '--sheetsmith-compendium-wide';
 
 export interface EditorTab {
 	app: App;
@@ -22,13 +25,19 @@ export interface EditorTab {
 	view: CompendiumEditorView;
 	/** Everything the tab draws. */
 	el: HTMLElement;
-	/** The page beside the list. */
+	/** The page in place of the entries, or beside the kinds. */
 	page: () => HTMLElement;
-	/** The one button with these words, or this accessible name. */
+	/** The first button in sight with these words, or this accessible name. */
 	button: (words: string, within?: HTMLElement) => HTMLButtonElement;
-	/** Whether there is one. */
+	/** Whether there is one, and it is not hidden. */
 	has: (words: string, within?: HTMLElement) => boolean;
 	press: (words: string, within?: HTMLElement) => Promise<void>;
+	/** Choose in the menu of `[...]`: **New game**, **Import**, **Game settings**. With no game there is none, and the first two are buttons. */
+	choose: (words: string) => Promise<void>;
+	/** Make the tab wide enough for the kinds beside the rest, or not, as the stylesheet would say. */
+	width: (wide: boolean) => void;
+	/** The button of an entry's row in the table, by its tie. */
+	row: (tie: string) => HTMLButtonElement;
 	/** A field of the form, by its key: `name`, `field-range`, `modifier-0-amount`. */
 	field: (key: string) => HTMLElement;
 	control: (key: string) => HTMLTextAreaElement | HTMLSelectElement;
@@ -62,6 +71,10 @@ export async function chooseFile({ el }: Pick<EditorTab, 'el'>, text: string, na
 	await settled();
 }
 
+/** The rows of what is not saved of the open game, which are there whether or not their line is open. */
+export const unsavedRows = ({ el }: Pick<EditorTab, 'el'>): HTMLButtonElement[] =>
+	Array.from(el.querySelectorAll<HTMLButtonElement>('[data-key^="unsaved "]'));
+
 /** Press a notice's action, the last one's unless told: **Undo**. */
 export async function undo(notice = Notice.instances.at(-1)): Promise<void> {
 	pressNoticeLink(notice);
@@ -74,6 +87,14 @@ export async function answer(words: string): Promise<void> {
 	if (found === undefined) throw new Error(`no modal offers "${words}"`);
 	found.click();
 	await settled();
+}
+
+/** What a button is called: its accessible name, or the words of it that this width shows. */
+function calledOf(one: HTMLElement, wide: boolean): string {
+	const label = one.getAttribute('aria-label');
+	if (label !== null) return label;
+	const hidden = `sheetsmith-compendium-editor-on-${wide ? 'narrow' : 'wide'}`;
+	return Array.from(one.childNodes, (node) => (node instanceof HTMLElement && node.classList.contains(hidden) ? '' : (node.textContent ?? ''))).join('');
 }
 
 /** Every write the vault is asked for from now on, as `member path`. */
@@ -116,6 +137,7 @@ export async function openEditorTab({
 	games = [],
 	into = document.body,
 	plugin = fakePlugin(app),
+	wide = true,
 }: {
 	/** A vault made already. Its files are its own. */
 	app?: App;
@@ -126,6 +148,8 @@ export async function openEditorTab({
 	games?: readonly string[];
 	into?: HTMLElement;
 	plugin?: SheetsmithPlugin;
+	/** Whether the kinds are beside the rest, or null where a stylesheet is here to say. */
+	wide?: boolean | null;
 } = {}): Promise<EditorTab> {
 	if (files !== null) await writeCompendium(app, files);
 	plugin.settings.ownBooks = own;
@@ -135,9 +159,20 @@ export async function openEditorTab({
 	const view = await openView(app, into, CompendiumEditorView, plugin);
 	await settled();
 	const el = view.contentEl;
+	const root = el.querySelector<HTMLElement>('.sheetsmith-compendium-editor') ?? el;
+	const width = (on: boolean): void => root.setAttribute('style', on ? `${WIDE}: 1` : '');
+	if (wide !== null) width(wide);
+	const isWide = (): boolean => root.win.getComputedStyle(root).getPropertyValue(WIDE).trim() !== '';
+	/** Whether what the classes and the width leave in sight holds this. */
+	const inSight = (one: HTMLElement): boolean => {
+		const has = (name: string): boolean => root.classList.contains(`sheetsmith-compendium-editor-${name}`);
+		const inside = (name: string): boolean => one.closest(`.sheetsmith-compendium-editor-${name}`) !== null;
+		if (inside('entries')) return !has('on-page') && (isWide() || has('on-entries')) && !(isWide() && inside('back'));
+		return !inside('side') || isWide() || !(has('on-page') || has('on-entries'));
+	};
 	const buttons = (words: string, within = el): HTMLButtonElement[] =>
 		Array.from(within.querySelectorAll('button')).filter(
-			(one) => one.getAttribute('aria-label') === words || (one.textContent ?? '') === words,
+			(one) => (calledOf(one, isWide()) === words || one.textContent === words) && inSight(one),
 		);
 	const button = (words: string, within = el): HTMLButtonElement => {
 		const [found] = buttons(words, within);
@@ -166,11 +201,29 @@ export async function openEditorTab({
 		el,
 		page: () => el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-beside') ?? el,
 		button,
-		has: (words, within) => buttons(words, within).length > 0,
+		has: (words, within) => buttons(words, within).some((one) => one.closest('[hidden]') === null),
 		press: async (words, within) => {
 			button(words, within).focus();
 			button(words, within).click();
 			await settled();
+		},
+		choose: async (words) => {
+			const more = root.querySelector<HTMLElement>('[data-key="more-options"]');
+			if (more === null) {
+				button(words).click();
+				return settled();
+			}
+			more.click();
+			const item = Menu.open?.items.find(({ dom }) => dom.querySelector('.menu-item-title')?.textContent === words);
+			if (item === undefined) throw new Error(`the menu has no "${words}"`);
+			item.dom.click();
+			await settled();
+		},
+		width,
+		row: (tie) => {
+			const found = root.querySelector<HTMLButtonElement>(`[data-key="entry ${tie}"]`);
+			if (found === null) throw new Error(`no row of "${tie}"`);
+			return found;
 		},
 		field,
 		control,

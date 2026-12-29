@@ -77,7 +77,7 @@ export class ImportPage implements Page, SessionView {
 			// The same file can be chosen again, once it was fixed.
 			this.input.value = '';
 		});
-		this.body = into.createDiv();
+		this.body = into.createDiv('sheetsmith-compendium-import');
 		this.frame = new FormFrame(host, this.body, { discard: () => host.dropImport(), save: () => void this.press() }, { discard: 'Cancel', save: TEXT.importFile });
 		session.view = this;
 		this.draw();
@@ -119,7 +119,6 @@ export class ImportPage implements Page, SessionView {
 		if (session.finished !== null) {
 			const had = body.contains(body.ownerDocument.activeElement);
 			this.title = drawImportDone(body, host, session);
-			host.sticks(null);
 			if (had) this.title.focus();
 			return;
 		}

@@ -1,6 +1,6 @@
 /*
- * What a form of the compendium editor has around its fields: the head with
- * **Save** and **Discard**, and what waits for an answer above the first field
+ * What a form of the compendium editor has around its fields: a page's head with
+ * **Save** and **Discard** in it, and what waits for an answer above the first field
  * (`docs/features/compendium-entry-editor.md`, **The editor**).
  *
  * **A redraw keeps whoever was typing where they were.** Drawing a box again takes
@@ -10,7 +10,8 @@
  * It knows nothing of what the form is about.
  */
 
-import { drawButton, drawTitle, PageHost } from './compendium-page';
+import { drawButton, PageHost } from './compendium-page';
+import { drawPageHead } from './compendium-page-head';
 
 let drawn = 0;
 
@@ -42,12 +43,11 @@ export class FormFrame {
 	private messages!: HTMLElement;
 	private discardButton!: HTMLButtonElement;
 	private saveButton!: HTMLButtonElement;
-	private actions!: HTMLElement;
 	/** Why the device does not have what is typed, as it was last said. */
 	private lost: string | null = null;
 
 	constructor(
-		private readonly host: Pick<PageHost, 'sticks' | 'say'>,
+		private readonly host: Pick<PageHost, 'sticks' | 'say' | 'goBack' | 'backWords'>,
 		private readonly into: HTMLElement,
 		private readonly press: { discard: () => void; save: () => void },
 		private readonly words: { discard: string; save: string } = { discard: 'Discard', save: 'Save' },
@@ -71,15 +71,13 @@ export class FormFrame {
 		const own = had?.dataset.key ?? null;
 
 		into.empty();
-		const head = into.createDiv('sheetsmith-compendium-editor-head');
+		const { head, title } = drawPageHead(this.host, into, '');
+		head.addClass('sheetsmith-compendium-editor-saves');
 		this.head = head;
-		const heading = head.createDiv('sheetsmith-compendium-editor-heading');
-		this.title = drawTitle(heading, '');
-		this.state = heading.createDiv('sheetsmith-compendium-editor-state');
-		const actions = head.createDiv('sheetsmith-compendium-editor-actions');
-		this.actions = actions;
-		this.discardButton = drawButton(actions, this.words.discard, this.press.discard);
-		this.saveButton = drawButton(actions, this.words.save, this.press.save, 'mod-cta');
+		this.title = title;
+		this.state = head.createDiv('sheetsmith-compendium-editor-state');
+		this.discardButton = drawButton(head, this.words.discard, this.press.discard, 'sheetsmith-compendium-editor-discard');
+		this.saveButton = drawButton(head, this.words.save, this.press.save, 'mod-cta sheetsmith-compendium-editor-save');
 		this.messages = into.createDiv('sheetsmith-compendium-editor-messages');
 		body();
 		this.host.sticks(head);
@@ -99,11 +97,21 @@ export class FormFrame {
 	paintHead({ title, state, warns, lost, discards }: FormHead): void {
 		this.title.setText(title);
 		this.state.setText(lost ?? state);
+		this.state.hidden = (lost ?? state) === '';
 		this.state.toggleClass('sheetsmith-compendium-editor-warns', lost !== null || warns);
 		// Once, and not at every key typed after it.
 		if (lost !== null && lost !== this.lost) this.host.say(lost);
 		this.lost = lost;
 		this.discardButton.hidden = !discards;
+		this.closeUp();
+	}
+
+	/** Say what the head lacks, for the stylesheet to keep no room for it. */
+	private closeUp(): void {
+		const { head, state, discardButton, saveButton } = this;
+		head.toggleClass('sheetsmith-compendium-editor-no-save', saveButton.hidden);
+		// **Discard** has the place of **Save** then.
+		head.toggleClass('sheetsmith-compendium-editor-one-line', state.hidden && (discardButton.hidden || saveButton.hidden));
 	}
 
 	/** What the main button says it does, or null where there is nothing for it to do. */
@@ -113,14 +121,14 @@ export class FormFrame {
 		saveButton.hidden = words === null;
 		if (words !== null) saveButton.setText(words);
 		else if (had) this.title.focus();
+		this.closeUp();
 	}
 
 	/** Whether there is anything here that can be saved. Without it the head is a title. */
 	showSaving(can: boolean): void {
-		const { head, actions, state } = this;
-		state.hidden = !can;
-		if (!can) actions.remove();
-		else if (!head.contains(actions)) head.append(actions);
+		this.saveButton.hidden = !can;
+		if (!can) this.state.hidden = this.discardButton.hidden = true;
+		this.closeUp();
 	}
 
 	paintMessages(said: readonly FormMessage[]): void {

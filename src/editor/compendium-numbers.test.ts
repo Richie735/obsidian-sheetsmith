@@ -122,7 +122,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 			await first.press('Delete');
 			await drop(first, MINE);
 			const tab = await restarted(first);
-			await tab.press('Emberfall: kinds and books');
+			await tab.choose('Game settings');
 			await tab.press('Put back Gauge');
 			expect(await lastIn(tab)).toEqual(kept());
 		});
@@ -363,7 +363,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 			if (left === null) await drop(first, MINE);
 			else await change(first, MINE, left);
 			const tab = await restarted(first);
-			await tab.press('Emberfall: kinds and books');
+			await tab.choose('Game settings');
 			await tab.press('Put back Vessel');
 			expect(listIn(await textOf(tab, MINE), 'kinds').find(({ id }) => id === 'vessel')).toEqual(read(KIND));
 		});
@@ -512,7 +512,7 @@ describe('what was stored on the device before the characters were', () => {
 		};
 		const tab = await left({ [DELETED_KEY]: [gone] }, { [MINE]: mine('') });
 		await drop(tab, MINE);
-		await tab.press('Emberfall: kinds and books');
+		await tab.choose('Game settings');
 		await tab.press('Put back Gauge');
 		expect(await lastIn(tab)).toEqual(read(element));
 		await tab.open({ entry: 'my-table/gauge' });
