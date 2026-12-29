@@ -152,7 +152,7 @@ one-machine repository with no reviewer to open a pull request for.
 **Before 0.15.0 is released**, and not before any of its features lands. `/release` stops while
 any is open, and this paragraph goes with the release:
 
-- [ ] **Snapshots and reset triggers, checked in the app.** **Undo** in a notice became a button for
+- [x] **Snapshots and reset triggers, checked in the app.** **Undo** in a notice became a button for
       them too, and their checks could not run: rebuild `Characters/Corwin.md` from
       `docs/features/character-snapshots.md` and `Characters/Ilse.md` from
       `docs/features/placed-trigger-buttons.md` in the test vault, never writing over a file that is
