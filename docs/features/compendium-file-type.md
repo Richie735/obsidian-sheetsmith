@@ -451,6 +451,7 @@ vault check, and converts nothing in the test vault outside this check's own fol
 
 Built by `node vault-check/compendium-file-type-fixture.mjs`, invented, never over a file that is there. **It holds no
 compendium.** The check makes its game in the editor, so nothing it copies, renames or deletes was in the vault before.
+It stops if the compendium folder already has a `File type workshop`, a `File type workshop 1` or a `Backup`.
 
 | File | Holds |
 | --- | --- |
@@ -468,8 +469,11 @@ compendium.** The check makes its game in the editor, so nothing it copies, rena
 - **`ways in`**: press a link to `homebrew.sheetbook` in a note, find it in the Quick Switcher, and select it with
   Cmd/Ctrl held. Then restart Obsidian.
 - **`moves`**: outside Obsidian, add four more spells to `homebrew.sheetbook`: Moth lamp, Tin bell, Salt ring and Cork boat.
-  Copy that file, then the game's folder, from their menus. Change Paper lantern, add a spell and add a kind. With a range
-  typed and not saved, rename the book to `table` and save. Add a spell and delete Tin bell. Delete both copies. With
+  Copy that file, then the game's folder, from their menus. Rename that folder's copy to `Backup`, and copy the folder again,
+  which gives `File type workshop 1`. Select `system` in `Backup`, which says the folder is left out, and in the original,
+  which opens. Change Paper lantern, add a spell and add a kind. All three are in the original, no file of a copy has
+  changed, and **Problems** names each copied folder with the original. With a range
+  typed and not saved, rename the book to `table` and save. Add a spell and delete Tin bell. Delete the copies. With
   another range typed, move the book up a folder. Rename
   `system` to `system-old` and back. Import a list of three, update it from a changed copy, rename its book and press
   **Undo**. Delete the first book while a range is typed.

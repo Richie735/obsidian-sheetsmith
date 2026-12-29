@@ -20,6 +20,10 @@ export const LAYOUT = 'Sheetsmith layouts/File type workshop.sheetsmith';
 const ROOT = 'Sheetsmith compendiums';
 const FOLDER = `${ROOT}/File type workshop`;
 const COPY = `${FOLDER} 1`;
+/** A copy that was given a name of its own, which comes before the original's by path. */
+const BACKUP = `${ROOT}/Backup`;
+/** What the game's folder holds when it is copied. */
+const HOLDS = ['system.sheetbook', 'homebrew/homebrew.sheetbook', 'homebrew/homebrew 1.sheetbook', 'homebrew/by-hand.json'];
 
 /** The game the checks make, which no fixture holds, and every place a file of it is moved or copied to. */
 export const MADE = {
@@ -38,7 +42,9 @@ export const MADE = {
 	imported: `${FOLDER}/imported/sparks.sheetbook`,
 	importedRenamed: `${FOLDER}/imported/embers.sheetbook`,
 	copy: COPY,
-	copied: ['system.sheetbook', 'homebrew/homebrew.sheetbook', 'homebrew/homebrew 1.sheetbook', 'homebrew/by-hand.json'].map((file) => `${COPY}/${file}`),
+	copied: HOLDS.map((file) => `${COPY}/${file}`),
+	backup: BACKUP,
+	backedUp: HOLDS.map((file) => `${BACKUP}/${file}`),
 };
 
 /** A note that links to the book, which is there only while its link is pressed. */
