@@ -391,7 +391,11 @@ src/
                    what two spellings of one name share
   formula/         expression parsing and evaluation. Same rule [checked]
   interaction/     gesture vocabulary shared by every control, and the words a
-                   gesture says where the words are the only channel it has
+                   gesture says where the words are the only channel it has.
+                   The arrow keys of a strip of tabs (tab-keys.ts) are here for
+                   the sheet and the compendium editor alike, since the editor
+                   imports no component, and so are those between the rows of a
+                   table (row-keys.ts)
   components/      one file per component, plus the painters they share. No
                    component imports a sibling component [checked]
   editor/          the layout editor and its field widgets. Knows nothing
@@ -530,7 +534,10 @@ dropped, so each further import is still a decision made there. The second is
 argument: a list of trigger names, each a title and a click, with nothing to
 fill in. The third is `editor/compendium-game-bar.ts`, the menu beside the
 compendium editor's games, on the same one: **New game**, **Import** and **Game
-settings** are commands, and none asks for anything before it is pressed.
+settings** are commands, and none asks for anything before it is pressed. The
+fourth is `editor/compendium-book-head.ts`, the menu over a book there: a new entry
+of each kind the book has none of, and **Allow editing**, which asks its question
+after it is pressed.
 
 The allowlist has since gained no name. The sibling list is recorded in
 `eslint.config.mts`, each entry beside its argument, and driven through
@@ -994,10 +1001,13 @@ while a question waits and is twice as tall at a large text size, and a font or
 a width change moves it with nothing drawn. It is the editor's and not the
 view's because the editor is what draws both and closes them, as
 `layout-editor.ts` is to its own pane. **One for both rows**: they ask one question,
-so whoever draws a row names it and gets no observer of its own. The callback
-writes one custom property that only scroll margin and padding read, which
-resizes neither row, so it cannot loop. It is disconnected when the editor
-is destroyed.
+so whoever draws a row names it and gets no observer of its own. **It also says
+whether anything is behind the row**, by the class `is-stuck`, for the line that is
+under the search row only then. That changes with a scroll and not with a size, so it
+hears each scroller's `scroll` as well, in a passive listener. The callback writes
+one custom property that only scroll margin and padding read, and that class, which
+colors a border that always has its room. Neither resizes a row, so it cannot loop.
+The observer and the listeners go when the editor is destroyed.
 
 ### The paint closure
 
