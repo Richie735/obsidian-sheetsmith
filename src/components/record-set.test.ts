@@ -42,6 +42,8 @@ import { hoverClip, setClip } from '../test/clipped';
 import { faceOf } from '../test/select-face';
 import { escapeHeardAfter } from '../test/escape';
 import { EMBERFALL_FILES, systemOf } from '../test/compendium-example';
+import { WRITE_ONLY_ATTRIBUTE } from '../interaction/write-only';
+import { freezeControls } from '../view/freeze-controls';
 import { character, emberfallLayout, entryOn, sheetOf, trialOf } from '../test/compendium-sheet';
 import { applySectionWrites, getSection, parseCharacter } from '../parse/character';
 import { PickedRecord, PickRequest, TieSource, TypedEffect } from '../types';
@@ -9483,6 +9485,118 @@ describe('a record picked from a compendium', () => {
 		none.button('Add spell')?.click();
 		expect(picks.note).toBe(none.note);
 		expect(picks.body).toBe('\n### Spell\n');
+	});
+
+	describe('from a group\'s heading', () => {
+		const grouped = (edit: (list: RecordSetConfig) => void = () => undefined): Layout =>
+			emberfallLayout((held) => {
+				const list = held.components.find((one) => one.id === 'spells') as RecordSetConfig;
+				list.groupBy = 'Level';
+				edit(list);
+			});
+		const LEVELS = character('\n## Spells\n\n### Low\n\n```sheet\nLevel: 1\n```\n\n### High\n\n```sheet\nLevel: 2\n```\n');
+		/** A list grouped by what a text field holds. */
+		const byCasting = (): Layout => grouped((list) => (list.groupBy = 'Casting time'));
+		const TYPED = character('\n## Spells\n\n### Mine\n\n```sheet\nCasting time: 1 ACTION\n```\n\n### Bare\n\nText.\n');
+		/** Each heading's name, and the name of the + beside it. */
+		const headings = (host: Host): [string, string | null][] =>
+			Array.from(host.el.querySelectorAll('.sheetsmith-record-group')).map((section) => [
+				section.querySelector('.sheetsmith-record-group-toggle')?.textContent ?? '',
+				section.querySelector('.sheetsmith-record-group-pick')?.getAttribute('aria-label') ?? null,
+			]);
+		const pressOn = (host: Host, name: string): void =>
+			(host.el.querySelector(`[aria-label="Add ${name} spells from compendium"]`) as HTMLButtonElement).click();
+
+		it('is offered on every group but Other, beside a heading whose name is unchanged', () => {
+			const levels = new Host('spells', LEVELS, grouped());
+			expect(headings(levels)).toEqual([
+				['First', 'Add First spells from compendium'],
+				['Second', 'Add Second spells from compendium'],
+			]);
+			const plus = levels.el.querySelector('.sheetsmith-record-group-pick');
+			expect(plus?.closest('.sheetsmith-record-group-heading, .sheetsmith-record-group-toggle')).toBeNull();
+			expect(headings(new Host('spells', TYPED, byCasting()))).toEqual([
+				['1 ACTION', 'Add 1 ACTION spells from compendium'],
+				['Other', null],
+			]);
+		});
+
+		it('leaves its room empty on Other, only where another heading has one', () => {
+			const roomy = (host: Host): [string, boolean][] =>
+				Array.from(host.el.querySelectorAll('.sheetsmith-record-group')).map((section) => [
+					section.querySelector('.sheetsmith-record-group-toggle')?.textContent ?? '',
+					section.classList.contains('sheetsmith-record-group-picks'),
+				]);
+			const both = new Host('spells', TYPED, byCasting());
+			expect(roomy(both)).toEqual([['1 ACTION', true], ['Other', true]]);
+			// The room is the heading's own padding: nothing there to press, reach or hear.
+			const other = both.el.querySelectorAll('.sheetsmith-record-group')[1];
+			const heading = other?.querySelector('.sheetsmith-record-group-heading');
+			expect(Array.from(other?.children ?? []).map((part) => part.className)).toEqual([
+				'sheetsmith-record-group-heading',
+				'sheetsmith-sr-only',
+				'sheetsmith-record-group-body',
+			]);
+			expect(heading?.querySelectorAll('button, [tabindex], [aria-label]')).toHaveLength(1);
+			const alone = character('\n## Spells\n\n### Bare\n\nText.\n');
+			expect(roomy(new Host('spells', alone, byCasting()))).toEqual([['Other', false]]);
+			expect(roomy(new Host('spells', TYPED, byCasting(), false))).toEqual([['1 ACTION', false], ['Other', false]]);
+		});
+
+		it('is offered on none where no compendium field fills the grouped one, or there is no compendium', () => {
+			const none = (host: Host): void => expect(host.el.querySelectorAll('.sheetsmith-record-group-pick')).toHaveLength(0);
+			none(new Host('spells', LEVELS, grouped((list) => delete list.fields?.find(({ key }) => key === 'Level')?.from)));
+			none(new Host('spells', LEVELS, grouped((list) => delete list.compendiumKind)));
+			// What a snapshot, a compare and a trial of the sheet are drawn without.
+			none(new Host('spells', LEVELS, grouped(), false));
+		});
+
+		it('goes with every other control that writes, where a sheet only shows', () => {
+			const host = new Host('spells', LEVELS, grouped());
+			freezeControls(host.el, () => undefined);
+			const picks = Array.from(host.el.querySelectorAll<HTMLElement>('.sheetsmith-record-group-pick, .sheetsmith-record-pick'));
+			// Out of reach, and marked for the stylesheet to take off the page.
+			expect(picks.map((one) => [one.inert, one.getAttribute(WRITE_ONLY_ATTRIBUTE)])).toEqual(picks.map(() => [true, 'remove']));
+			expect(picks).toHaveLength(3);
+			expect(headings(host).map(([name]) => name)).toEqual(['First', 'Second']);
+		});
+
+		it('asks for that group, folds nothing and writes nothing', () => {
+			const host = new Host('spells', LEVELS, grouped());
+			pressOn(host, 'Second');
+			expect(host.request?.group).toMatchObject({ field: 'level', start: { key: '2', name: 'Second' } });
+			expect(host.el.querySelectorAll('.sheetsmith-record-group-collapsed')).toHaveLength(0);
+			expect(host.note).toBe(LEVELS);
+			host.button('From compendium')?.click();
+			expect(host.request?.group?.start).toBeUndefined();
+		});
+
+		it('says of every value the group its record then lands in', () => {
+			const landed = (layout: Layout, note: string, tie: string): void => {
+				const host = new Host('spells', note, layout);
+				host.button('From compendium')?.click();
+				const { entry, source } = entryOn(layout, SYSTEM, tie);
+				const group = host.request?.group;
+				const said = group?.of(entry.values.get(group.field), source).name;
+				host.pick(tie);
+				const under = Array.from(host.el.querySelectorAll('.sheetsmith-record-group')).find((section) => Array.from(section.querySelectorAll('input')).some((one) => one.value === entry.name));
+				expect(under?.querySelector('.sheetsmith-record-group-toggle')?.textContent).toBe(said);
+			};
+			landed(grouped(), LEVELS, 'core-rules/tide-step');
+			landed(grouped(), LEVELS, 'core-rules/ember-lash');
+			landed(byCasting(), TYPED, 'core-rules/tide-step');
+			landed(byCasting(), TYPED, 'core-revised/lantern-ward');
+		});
+
+		it('puts an entry with no level under the first, and one with no text under Other, which is last', () => {
+			const of = (layout: Layout, note: string): unknown => {
+				const host = new Host('spells', note, layout);
+				host.button('From compendium')?.click();
+				return host.request?.group?.of(undefined, entryOn(layout, SYSTEM, 'core-rules/tide-step').source);
+			};
+			expect(of(grouped(), LEVELS)).toMatchObject({ name: 'Spark', order: 0 });
+			expect(of(byCasting(), TYPED)).toMatchObject({ name: 'Other', order: Infinity });
+		});
 	});
 
 	it('draws the foot it always drew where the host offers no compendium', () => {

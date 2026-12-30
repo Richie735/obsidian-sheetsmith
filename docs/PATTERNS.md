@@ -306,12 +306,18 @@ src/
   compendium-values.ts
                    what an entry's filter fields say, for a row, a menu and a
                    sort, shared by the same two
+  compendium-tally.ts
+                   what a compendium's entries hold between them, counted for
+                   the picker and for the layout editor's report
   compendium-prose.ts
                    an entry's text drawn by the app, from text made safe and
                    with its links inert, and what was changed in it said, shared
                    by the same two
   compendium-picker.ts
-                   the modal a player picks compendium entries from
+                   the modal a player picks compendium entries from. Its
+                   filters, the order and groups of its list, what the sheet
+                   already holds of an entry, one row, and the preview are
+                   each a file of its own beside it, compendium-picker-*.ts
   compendium-file-place.ts
                    what a compendium file somebody selects comes to: a game,
                    a book of one, or why it is neither

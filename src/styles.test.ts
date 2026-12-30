@@ -2697,6 +2697,15 @@ describe('the stylesheet wins on specificity, never on !important', () => {
 /** The stylesheet with its comments blanked, which every rule walk reads. */
 const CSS_WITHOUT_COMMENTS = CSS.replace(/\/\*[\s\S]*?\*\//g, ' ');
 
+describe('no length is worked out from the theme\'s line height', () => {
+	it('since ITS Theme gives the tight one as `1.3em`, and two lengths have no product', () => {
+		// The declaration is dropped there without a word; `1lh` holds in both.
+		expect(CSS_WITHOUT_COMMENTS).toContain('line-height: var(--line-height-tight)');
+		const products = CSS_WITHOUT_COMMENTS.match(/(?:\*\s*var\(--line-height-[a-z]+\)|var\(--line-height-[a-z]+\)\s*\*)/g);
+		expect(products).toBeNull();
+	});
+});
+
 interface Rule {
 	/** Every at-rule prelude the rule sits inside, outermost first. */
 	context: string[];
@@ -4310,6 +4319,7 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-passport-part-remove',
 		'sheetsmith-passport-add',
 		'sheetsmith-record-group-toggle',
+		'sheetsmith-record-group-pick',
 		'sheetsmith-record-disclosure',
 		'sheetsmith-record-modifier',
 		'sheetsmith-record-remove',
@@ -7695,8 +7705,10 @@ describe('a compendium mark that has to be seen', () => {
 	])('draws focus on a picker %s as an outline, which forced colors keeps', (_what, control) => {
 		// A box-shadow ring is dropped there, and the app's own is under 3:1.
 		const focused = rule(`.sheetsmith-compendium-picker-modal ${control}`);
-		expect(focused).toMatch(/outline: 2px solid var\(--interactive-accent\)/);
+		expect(focused).toMatch(/outline: 2px solid var\(--sheetsmith-picker-focus\)/);
 		expect(focused).toMatch(/box-shadow: none/);
+		// The accent alone is under 3:1 on a ticked row in two of the four themes.
+		expect(rule('.modal.sheetsmith-compendium-picker-modal')).toMatch(/--sheetsmith-picker-focus: color-mix\(in srgb, var\(--interactive-accent\) 50%, var\(--text-normal\)\)/);
 	});
 
 	const PICKER = '.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-';
@@ -7717,19 +7729,81 @@ describe('a compendium mark that has to be seen', () => {
 		).toMatch(/visibility: hidden/);
 	});
 
-	it('runs those lines under the chevron by its own size and gap', () => {
-		expect(rule(`${PICKER}chevron svg`)).toMatch(/width: var\(--icon-s\)/);
-		expect(rule(`${PICKER}faces`)).toMatch(
-			/margin-inline-end: calc\(-1 \* \(var\(--icon-s\) \+ var\(--size-4-2\)\)\)/,
-		);
+	it('lays the label out both ways in that one place, and lets a name wrap beside it and never cuts it', () => {
+		// The place is the label's own element, so nothing moves the two apart.
+		expect(rule(`${PICKER}label`)).not.toMatch(/display|grid-area/);
+		const name = rule(`${PICKER}name`);
+		expect(name).toMatch(/overflow-wrap: anywhere/);
+		expect(name).not.toMatch(/nowrap|text-overflow|overflow: hidden/);
+	});
+
+	it('puts the label at the end of the name\'s line in a narrow window too, and drops it before it breaks the name', () => {
+		const narrow = /@container sheetsmith-picker \(max-width: 597px\) \{([\s\S]*?)\n\}/.exec(CSS_WITHOUT_COMMENTS)?.[1] ?? '';
+		expect(narrow).toMatch(/picker-name \{\s*flex-basis: auto;\s*\}/);
+		// Nothing there places the label apart from the name, or the facts beside it.
+		expect(narrow).not.toMatch(/picker-(head|label) \{/);
+		expect(narrow).toMatch(/picker-facts \{[^}]*grid-row: 2;\s*grid-column: 1 \/ -1;/);
+		expect(rule(`${PICKER}head`)).toMatch(/flex-wrap: wrap/);
+		expect(rule(`${PICKER}name`)).toMatch(/flex: 1 1 5em/);
+	});
+
+	it('leaves the end of a long label out of a narrow window alone', () => {
+		const words = `${PICKER}wide-words`;
+		const [narrow] = /@container sheetsmith-picker \(max-width: 597px\) \{[\s\S]*?\n\}/.exec(CSS_WITHOUT_COMMENTS) ?? [''];
+		expect(narrow).toMatch(/picker-wide-words \{\s*display: none;\s*\}/);
+		expect(CSS_WITHOUT_COMMENTS.split(words)).toHaveLength(2);
+	});
+
+	it('grounds a heading and a preview on the window\'s own fill, which the theme\'s second surface can match', () => {
+		for (const part of ['heading', 'preview']) {
+			expect(rule(`${PICKER}${part}`)).toMatch(/--text-muted: var\(--sheetsmith-muted-raised\)/);
+			expect(rule(`${PICKER}${part}`)).toMatch(/background-color: var\(--sheetsmith-picker-ground\)/);
+		}
+	});
+
+	it('centers a phone\'s title on the close button, and keeps the 8px under that button out of the title\'s row', () => {
+		// The button is 44px and 12px down: the title's own row is the same 44px after the same 12px.
+		const header = rule('.is-phone .modal.sheetsmith-compendium-picker-modal .modal-header');
+		expect(header).toMatch(/align-items: center/);
+		expect(header).toMatch(/min-height: calc\(var\(--touch-size-m, 44px\) \+ var\(--size-4-3\) \+ var\(--size-4-2\)\)/);
+		expect(header).toMatch(/padding: var\(--size-4-3\) calc\(var\(--touch-size-m, 44px\) \+ var\(--size-4-4\)\) var\(--size-4-2\) /);
+	});
+
+	it('sticks a heading a pixel above the list\'s edge, so no strip of a row shows over it', () => {
+		const heading = rule(`${PICKER}heading`);
+		expect(heading).toMatch(/top: -1px/);
+		expect(heading).toMatch(/padding: calc\(var\(--size-2-3\) \+ 1px\)/);
+	});
+
+	it('gives Search an edge in forced colors, which a phone\'s field has not', () => {
+		expect(CSS_WITHOUT_COMMENTS).toMatch(/@media \(forced-colors: active\) \{\s*\.modal\.sheetsmith-compendium-picker-modal \.sheetsmith-compendium-picker-search \{\s*border: 1px solid ButtonBorder;/);
+	});
+
+	it('draws the edge bar as a border, which forced colors keeps, and on marked rows alone', () => {
+		expect(rule(`${PICKER}here > .sheetsmith-compendium-picker-line`)).toMatch(/border-inline-start: var\(--sheetsmith-picker-edge-bar\) solid/);
+		// A transparent border on the rest would be drawn there: they keep its room as padding.
+		const barred = rules(CSS_WITHOUT_COMMENTS).filter(({ selector, body }) => selector.includes('sheetsmith-compendium-picker') && /border-inline-start: var\(--sheetsmith-picker-edge-bar\)/.test(body));
+		expect(barred.map(({ selector }) => selector)).toEqual([`${PICKER}here > .sheetsmith-compendium-picker-line`]);
+		expect(rule(`${PICKER}label > .sheetsmith-compendium-picker-mark`)).toMatch(/border: 1px solid transparent/);
 	});
 
 	it('squares the corners of a row, so its outline clears the text on a phone', () => {
 		expect(rule(`${PICKER}open`)).toMatch(/border-radius: var\(--radius-s\)/);
 	});
 
-	it('lets the count wrap beside the button rather than push it off the line', () => {
-		expect(rule(`${PICKER}bar .sheetsmith-compendium-picker-chosen`)).toMatch(/flex: 1 1 0;\s*min-width: 0/);
+	it('never cuts the counts in the bar, and cuts the names', () => {
+		const counts = rule(`${PICKER}chosen`);
+		expect(counts).not.toMatch(/nowrap|white-space|text-overflow|overflow: hidden/);
+		const names = rule(`${PICKER}names`);
+		// From nothing, so the counts have their room first and the names what is left.
+		expect(names).toMatch(/flex: 1 1 0;\s*min-width: 0;\s*overflow: hidden/);
+		expect(names).toMatch(/text-overflow: ellipsis;\s*white-space: pre/);
+	});
+
+	it('keeps the room of the longest counts in the line\'s own place, so no tick moves a row', () => {
+		expect(rule(`${PICKER}words`)).toMatch(/display: grid;\s*grid-template-columns: minmax\(0, 1fr\)/);
+		expect(rule(`${PICKER}words > *`)).toMatch(/grid-area: 1 \/ 1/);
+		expect(rule(`${PICKER}room`)).toMatch(/visibility: hidden/);
 	});
 
 	it('quotes the author\'s own line in Names at a readable contrast', () => {

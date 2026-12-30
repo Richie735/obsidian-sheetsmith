@@ -16,6 +16,14 @@
  * `docs/features/compendium-editor-layout.md`'s, on that layout with **Loose
  * spells** naming no kind yet.
  *
+ * **A second fixture** holds a compendium of hundreds of entries, and its own
+ * character and layout, from the same recipe:
+ *
+ *     node vault-check/compendium-scale-fixture.mjs
+ *
+ * The checks that open it, and the pictures of the picker over both, are
+ * `compendium-scale-checks.mjs`'s, run after these.
+ *
  * Each check starts from the fixture as built, whatever has been tried on the
  * vault's copy since, and stages what it needs by picking, as a reader would.
  * The runner puts the vault's own copy back after each.
@@ -24,10 +32,35 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ADD, boxOf, component, lastRecord, listed, onPhone, openPicker, PICKER, pickButton, recordAt, row, SEARCH, shut, sourceOf, tabUntil } from '../compendium-drive.mjs';
+import {
+	ADD,
+	boxOf,
+	component,
+	lastRecord,
+	listed,
+	namesOf,
+	onPhone,
+	openPicker,
+	part,
+	PICKER,
+	pickButton,
+	recordAt,
+	row,
+	rows,
+	search,
+	SEARCH,
+	READS,
+	SEEN,
+	shut,
+	sourceOf,
+	tabUntil,
+	tick,
+} from '../compendium-drive.mjs';
 import { choose as chooseIn } from '../compendium-editor-drive.mjs';
 import * as fixture from '../compendium-fixture.mjs';
 import { fixtureFiles, inVault, LAYOUT, NOTE, record, TWO_PICKS } from '../compendium-fixture.mjs';
+import { scaleChecks } from '../compendium-scale-checks.mjs';
+import { fixtureFiles as scaleFiles } from '../compendium-scale-fixture.mjs';
 import {
 	choose,
 	clickAt,
@@ -53,8 +86,8 @@ import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 /** The note every check opens, as a vault path. */
 export const note = NOTE;
 
-/** Every fixture file as the recipe builds it, by its vault path. */
-const BUILT = Object.fromEntries(Object.entries(fixtureFiles()).map(([path, text]) => [inVault(path), text]));
+/** Every file of both fixtures as the recipe builds it, by its vault path. */
+const BUILT = Object.fromEntries(Object.entries({ ...fixtureFiles(), ...scaleFiles() }).map(([path, text]) => [inVault(path), text]));
 const CORE_RULES = inVault(fixture.CORE_RULES);
 
 /** The vault files these checks may change, as vault paths. */
@@ -66,7 +99,7 @@ async function asBuilt(ctx) {
 	await until(
 		() => ctx.evaluate(`${JSON.stringify(fixtures)}.every((path) => app.vault.getFileByPath(path) !== null)`),
 		OPEN_BOUND_MS,
-		'The app does not have every fixture file; build the fixture as the header says.',
+		'The app does not have every fixture file; build both fixtures as the header says.',
 	);
 	for (const [path, text] of Object.entries(BUILT)) {
 		if (noteBytes(ctx, path).equals(Buffer.from(text))) continue;
@@ -81,29 +114,6 @@ const LOOSE = 'Loose spells';
 
 /** The records the note starts with, by their place in Spells. */
 const TIED = { ember: 1, gone: 2, tide: 3 };
-
-/** The lines of a row that are seen, of those laid out both as they rest and as they warn. */
-const SEEN = `[...el.querySelectorAll('.sheetsmith-compendium-picker-mark')].filter((mark) => getComputedStyle(mark).visibility === 'visible')`;
-
-/** Every row as it reads: the entry's name, and what it is marked with. */
-const rows = (ctx) =>
-	ctx.evaluate(`[...(${PICKER}?.querySelectorAll('.sheetsmith-compendium-picker-row') ?? [])].map((el) => ({
-		name: el.querySelector('.sheetsmith-compendium-picker-name').textContent,
-		marks: ${SEEN}.map((mark) => mark.textContent),
-	}))`);
-
-const namesOf = (found) => found.map(({ name }) => name);
-
-/** Type a search over whatever Search holds, with Search already focused. */
-async function search(ctx, text, expected) {
-	await selectAll(ctx);
-	await type(ctx, text);
-	await until(
-		async () => JSON.stringify(namesOf(await rows(ctx))) === JSON.stringify(expected),
-		OPEN_BOUND_MS,
-		`Searching "${text}" did not leave ${expected.join(', ')}.`,
-	);
-}
 
 /** Pick entries by name from a list in one go, and return the note's bytes once written. */
 async function pick(ctx, label, ...names) {
@@ -142,21 +152,11 @@ const notices = (ctx) => ctx.evaluate(`[...document.querySelectorAll('.notice')]
 /** A row as a tick could change it: its lines, their icons, its height, and the bar's words. */
 const rowNow = (ctx, name) =>
 	ctx.evaluate(`((el) => ({
-		marks: ${SEEN}.map((mark) => mark.textContent),
+		marks: ${SEEN}.map((mark) => ${READS}),
 		icons: ${SEEN}.map((mark) => mark.querySelector('svg')?.getAttribute('class') ?? ''),
 		height: el.getBoundingClientRect().height,
 		bar: ${PICKER}.querySelector('.sheetsmith-compendium-picker-chosen').textContent,
 	}))(${row(name)})`);
-
-/** Press a row's checkbox and wait until it is chosen, or not: a tap's click comes a moment after the finger lifts. */
-async function tick(ctx, by, name, chosen) {
-	await by(ctx, boxOf(name), `the checkbox of ${name}`);
-	await until(
-		async () => (await ctx.evaluate(`${boxOf(name)}?.checked`)) === chosen,
-		OPEN_BOUND_MS,
-		`Pressing ${name} did not ${chosen ? 'choose' : 'take back'} it.`,
-	);
-}
 
 /** Add a record to a list by hand and name it, and return the note's bytes once written. */
 async function typeRecord(ctx, label, name) {
@@ -172,12 +172,12 @@ async function typeRecord(ctx, label, name) {
 	return settle(ctx, note);
 }
 
-/** The line of a row that says it is on the sheet, itself or by name. */
-const ON_THE_SHEET = /^(On the sheet( \d+ times)?(, and as .+)?|Same name on the sheet)$/;
+/** The label of a row that is on the sheet, itself or by name, whose words are fewer in a narrow window. */
+const ON_THE_SHEET = /^(On the sheet( \d+ times)?|Same name( on the sheet)?)$/;
 
 /**
  * Tick each of these rows in the open picker and then untick it. Each must turn
- * its line into a warning and be counted, and keep its height.
+ * its label into what it adds and be counted, and keep its height.
  */
 async function tickedWarns(ctx, by, names, shot) {
 	const rest = [];
@@ -188,17 +188,21 @@ async function tickedWarns(ctx, by, names, shot) {
 		ctx.expect(line >= 0, true, `${name} says it is on the sheet (${before.marks.join('; ')})`);
 		await tick(ctx, by, name, true);
 		const after = await rowNow(ctx, name);
-		ctx.expect(after.marks[line], `${before.marks[line]}, adds another`, `ticking ${name} warns`);
-		ctx.expect(after.icons[line] !== before.icons[line] && after.icons[line].includes('triangle'), true, `with the warning icon (${after.icons[line]})`);
+		ctx.expect(after.marks[line], 'Adds another', `ticking ${name} warns`);
+		ctx.expect(after.icons[line] !== before.icons[line] && after.icons[line].includes('plus'), true, `with an icon of its own (${after.icons[line]})`);
 		ctx.expect(after.height, before.height, `the row of ${name} keeps its height`);
 		ctx.expect(after.bar, `${at + 1} chosen, ${at + 1} already on the sheet`, 'the bar counts it');
 	}
-	const beside = await ctx.evaluate(`(() => {
-		const words = ${PICKER}.querySelector('.sheetsmith-compendium-picker-chosen').getBoundingClientRect();
-		const button = ${ADD}.getBoundingClientRect();
-		return words.right <= button.left && words.top < button.bottom && button.top < words.bottom && button.right <= innerWidth;
+	// Beside the buttons where there is room, and on a line of its own over them on a phone.
+	const clear = await ctx.evaluate(`(() => {
+		const words = ${part('chosen')}.getBoundingClientRect();
+		const review = ${part('review')}.getBoundingClientRect();
+		const add = ${ADD}.getBoundingClientRect();
+		return (words.right <= review.left || words.bottom <= review.top) && review.right <= add.left && add.right <= innerWidth;
 	})()`);
-	ctx.expect(beside, true, 'the count is beside the button');
+	ctx.expect(clear, true, 'the count and the two buttons are clear of each other');
+	const said = await ctx.evaluate(`${part('names')}.textContent`);
+	ctx.expect(names.every((name) => said.includes(name)), true, `the names of what is chosen follow the count (${said})`);
 	ctx.log(`shot: ${await ctx.shotOf(PICKER, shot)}`);
 	for (const [at, name] of names.entries()) {
 		await tick(ctx, by, name, false);
@@ -358,11 +362,10 @@ const steps = [
 			// For the phone half, in a list whose button no floating bar of the app's
 			// covers, where Long shadow is tied to the other entry already.
 			const before = await typeRecord(ctx, SPELLS, 'LANTERN WARD');
-			const SAME_NAME = ['Same name on the sheet'];
 			const marksOf = async (name) => (await rowNow(ctx, name)).marks.filter((said) => ON_THE_SHEET.test(said));
 
 			await openPicker(ctx, LOOSE);
-			ctx.expect(await marksOf('Cinder lash'), SAME_NAME, 'Cinder lash is marked by its name alone');
+			ctx.expect(await marksOf('Cinder lash'), ['Same name on the sheet'], 'Cinder lash is marked by its name alone');
 			await tickedWarns(ctx, clickAt, ['Lantern ward', 'Cinder lash'], 'again');
 			await press(ctx, 'Escape');
 			await shut(ctx);
@@ -370,7 +373,7 @@ const steps = [
 
 			await onPhone(ctx, async () => {
 				await openPicker(ctx, SPELLS, tapAt);
-				ctx.expect(await marksOf('Lantern ward'), SAME_NAME, 'Lantern ward is marked by its name alone');
+				ctx.expect(await marksOf('Lantern ward'), ['Same name'], 'Lantern ward is marked by its name alone');
 				await tickedWarns(ctx, tapAt, ['Tide step, the long way', 'Lantern ward'], 'again-phone');
 				await press(ctx, 'Escape');
 				await shut(ctx);
@@ -413,10 +416,18 @@ const steps = [
 			await onPhone(ctx, async () => {
 				const before = noteBytes(ctx, note);
 				await openPicker(ctx, SPELLS, tapAt);
-				const small = await ctx.evaluate(`[...${PICKER}.querySelectorAll(
-					'.sheetsmith-compendium-picker-check, .sheetsmith-compendium-picker-open, .sheetsmith-compendium-picker-add, .sheetsmith-compendium-picker-search, select'
-				)].filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.className)`);
-				ctx.expect(small, [], 'every control is at least 44px tall under a finger');
+				// Those that are drawn, since the filters are folded away until they are asked for.
+				const small = () =>
+					ctx.evaluate(`[...${PICKER}.querySelectorAll(
+						'.modal-content button, .sheetsmith-compendium-picker-check, .sheetsmith-compendium-picker-switch, .sheetsmith-compendium-picker-option, .sheetsmith-compendium-picker-search, summary'
+					)].filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().height < 44).map((el) => el.className || el.tagName)`);
+				ctx.expect(await small(), [], 'every control is at least 44px tall under a finger');
+				await tapAt(ctx, part('filter-toggle'), 'Filter');
+				await tapAt(ctx, part('filter-button'), 'the first filter');
+				await until(() => ctx.evaluate(`${part('option')}?.getClientRects().length > 0`), OPEN_BOUND_MS, 'The checkboxes did not open.');
+				ctx.expect(await small(), [], 'and so is every control of the filters');
+				await tapAt(ctx, part('back'), 'the way back to the list');
+				await until(() => ctx.evaluate(`${part('row')}?.getClientRects().length > 0`), OPEN_BOUND_MS, 'The list did not come back.');
 				await tapAt(ctx, SEARCH, 'Search');
 				await search(ctx, 'lash', ['Cinder lash']);
 				await tapAt(ctx, boxOf('Cinder lash'), 'the checkbox of Cinder lash');
@@ -496,7 +507,7 @@ const steps = [
 				'Nothing said the modifier was left out.',
 			);
 			ctx.log(said);
-			ctx.expect(said.includes(`${LOOSE} has no modifier field, so`), true, 'the notice says why');
+			ctx.expect(said.includes(`Left out, since ${LOOSE} has no modifier field.`), true, 'the notice says why');
 			await armorClassIs(ctx, 10, 'the left-out modifier changes nothing');
 			// Might is 6, and the oath adds half of it.
 			await pick(ctx, KNACKS, 'Salt oath');
@@ -524,7 +535,7 @@ const steps = [
 	},
 ];
 
-export const checks = steps.map(({ name, run }) => ({
+export const checks = [...steps, ...scaleChecks].map(({ name, run }) => ({
 	name,
 	async run(ctx) {
 		await asBuilt(ctx);

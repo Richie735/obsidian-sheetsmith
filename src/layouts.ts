@@ -153,9 +153,9 @@ export async function loadLayout(
 /**
  * Why a layout the folder does not hold cannot be acted on.
  *
- * One sentence over the two callers in this file — a promotion appending to a
- * layout, and a copy reading one — because both state the same fact about the
- * same folder, and
+ * One sentence for a promotion appending to a layout, a copy reading one, a sheet
+ * whose layout is gone, and the compendium picker's way to that layout, because
+ * all state the same fact about the same folder, and
  * `docs/PATTERNS.md` §1's one-step tier is that the only thing a guard test
  * over two copies of a sentence could assert is that they still read the same.
  * It names the folder for `noLayoutsMessage`'s reason: the folder is
@@ -169,17 +169,8 @@ export async function loadLayout(
  * named the stale layout still on screen, and a promotion draws the refusal
  * beside the cell. §4's own example is this shape: `max: 'con' is not defined on
  * this sheet` names both operands and leaves the fix to the surface.
- *
- * **A third spelling of this sentence stands inline in `view/sheet-view.ts`**,
- * feeding that missing-layout surface, and it should be this function's — one
- * line there plus an export here, byte-identical output, no test touched. Not
- * taken in this feature, which has no business in the sheet view; recorded here
- * rather than nowhere, and the row belongs in `docs/BACKLOG.md` § Patterns.
- * Until it moves, this stays unexported: `nameAlreadyDeclared` beside it is out
- * because the harness fakes a write and has to refuse it in the same words, and
- * an export with no importer is an invitation rather than a rule.
  */
-function layoutNotFound(name: string, folder: string): string {
+export function layoutNotFound(name: string, folder: string): string {
 	return `Layout "${name}" was not found in "${folder}".`;
 }
 

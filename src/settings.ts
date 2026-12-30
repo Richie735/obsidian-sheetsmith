@@ -4,6 +4,7 @@ import {
 	Setting,
 	SettingDefinitionItem,
 } from 'obsidian';
+import { TEXT } from './en';
 import { LAYOUT_EXTENSION } from './layouts';
 import SheetsmithPlugin from './main';
 import { LAYOUT_KEY } from './types';
@@ -362,7 +363,7 @@ export class SheetsmithSettingTab extends PluginSettingTab {
 				render: (setting) => {
 					setting.addButton((button) =>
 						button
-							.setButtonText('Open layout editor')
+							.setButtonText(TEXT.openLayoutEditor)
 							.setCta()
 							.onClick(() => void openLayoutEditor(this.plugin)),
 					);

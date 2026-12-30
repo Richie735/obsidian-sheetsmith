@@ -17,13 +17,15 @@
  * and a copy in each could only be held together by a test asserting they still
  * read alike (PATTERNS §1's policy tier).
  *
- * **Four texts now, and they share the sentence that matters.** The breakdown says
+ * **Five texts, in two wordings.** Four share the sentence that matters. The breakdown says
  * what a *number* is made of; `modifierOutcomeText` says what one *modifier* is
  * doing, and is what a line in the form reads; `modifierRowText` and
  * `modifierRowName` say what a *row* is doing, at the two depths a cell carries —
- * the `title` and the accessible name.
+ * the `title` and the accessible name. The fifth, `changeSentence`, is for a change
+ * no row has yet, in a compendium's preview: it says what the change *will do*, in
+ * words of its own, since there is nothing to work an outcome out on.
  *
- * **And each of them gains the typed case rather than a second builder for it.** A
+ * **And each of the four gains the typed case rather than a second builder for it.** A
  * part with no name is spelled by *what it does* — which is the outcome half these
  * four already share — so a breakdown line for a typed effect falls back to the
  * row's own label, and a row's `title` and accessible name spell it
@@ -68,6 +70,8 @@ import {
 	ModifierOutcome,
 	StateAccount,
 	StateShape,
+	TypedEffect,
+	ModifierContext,
 	BufferAccount,
 	ChoiceAccount,
 	ChoiceShape,
@@ -75,10 +79,10 @@ import {
 	ModifierGroup,
 	StoppedModifier,
 } from '../types';
-import { isNoteOnly } from '../parse/modifier-cell';
+import { groupTargetOf, isNoteOnly } from '../parse/modifier-cell';
 import { series } from '../parse/spelled';
 import { roundSum } from '../formula/expression';
-import { positionWord } from '../formula/modifier-states';
+import { positionWord, statePosition } from '../formula/modifier-states';
 import { optionWord } from '../formula/modifier-choices';
 import { nameText } from '../formula/name-label';
 
@@ -1028,6 +1032,92 @@ export function outcomeWords(outcome: ModifierOutcome): string {
 		: note === ''
 			? arithmetic
 			: `${arithmetic} and ${quoted(note)}`;
+}
+
+/** What a sheet calls the values, levels, options and groups a change may name. */
+export type ChangeNames = Pick<
+	ModifierContext,
+	'published' | 'targets' | 'states' | 'buffers' | 'choices' | 'groups'
+>;
+
+/** An amount that is a number and nothing else, or null for a formula. */
+function plainNumber(amount: string): number | null {
+	const text = amount.trim();
+	return /^[+-]?\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+}
+
+/** What a level's or a flag's amount is called, or the formula as it stands. */
+function statedPosition(shape: StateShape, operator: ModifierOperator, amount: string): string {
+	const text = amount.trim();
+	const read = text === 'true' ? true : text === 'false' ? false : plainNumber(text);
+	const found = read === null ? null : statePosition(shape, operator, read, '');
+	return found !== null && 'position' in found ? positionWord(shape, found.position) : text;
+}
+
+/** What a change's target is called, quoted as it is spelled where the sheet has no such value. */
+function targetWords({ target, column }: TypedEffect, names: ChangeNames | undefined): string {
+	const missing = (name: string): string => `"${name}"`;
+	const groups = groupTargetOf(target)?.groups;
+	if (groups !== undefined) {
+		return series(groups.map((name) => names?.groups?.find((group) => group.name === name)?.label ?? missing(`@${name}`)));
+	}
+	const state = names?.states?.find((one) => one.name === target && one.column === column);
+	if (state !== undefined) return state.label;
+	const buffer = names?.buffers?.find((one) => one.name === target);
+	if (buffer !== undefined) return buffer.called;
+	const known = [names?.published, names?.targets, names?.choices]
+		.flatMap((some) => some ?? [])
+		.find((one) => one.name === target);
+	return known?.label ?? missing(target);
+}
+
+/** What a change's amount does to its target: `adds 3 to Armor class (ward)`. */
+function deedWords(effect: TypedEffect, names: ChangeNames | undefined): string {
+	const { target, column, operator, option } = effect;
+	const amount = effect.amount.trim();
+	const on = targetWords(effect, names);
+	if (option !== undefined) {
+		const shape = names?.choices?.find((one) => one.name === target)?.shape;
+		return `sets ${on} to ${shape === undefined ? option : optionWord(shape, option)}`;
+	}
+	if (names?.buffers?.some((one) => one.name === target) === true) {
+		return `grants ${amount} temporary ${amount === '1' ? 'point' : 'points'} to ${on}`;
+	}
+	const shape = names?.states?.find((one) => one.name === target && one.column === column)?.shape;
+	const worth = shape === undefined ? amount : statedPosition(shape, operator, amount);
+	if (operator === 'override') return `sets ${on} to ${worth}`;
+	if (operator === 'upgrade') return `raises ${on} to at least ${worth}`;
+	const number = plainNumber(amount);
+	const typed = effect.bonusType === undefined ? '' : ` (${effect.bonusType})`;
+	const derived = effect.applies === 'result' ? ', to the derived number' : '';
+	return number !== null && number < 0
+		? `takes ${-number} from ${on}${typed}${derived}`
+		: `adds ${number ?? amount} to ${on}${typed}${derived}`;
+}
+
+/**
+ * What a change **will do**, as a sentence with no stop: `While active: adds 3 to
+ * Armor class (ward)`. The compendium's preview, its notice and what is left out
+ * all say it (`docs/features/compendium.md`, **The preview**).
+ *
+ * `outcomeWords` is what a change *came to* on a row that has it. This one has no
+ * row to work it out on, so a formula and a condition are said as they are
+ * written: any words for them could promise something they do not do.
+ */
+export function changeSentence(
+	effect: TypedEffect,
+	names: ChangeNames | undefined,
+	/** What has to be on for it, in a sentence, where something has. */
+	whileOn: string | null = null,
+): string {
+	const note = (effect.note ?? '').trim();
+	const deed = isNoteOnly(effect)
+		? `notes ${quoted(note)} on ${targetWords(effect, names)}`
+		: `${deedWords(effect, names)}${note === '' ? '' : ` and notes ${quoted(note)}`}`;
+	const when = (effect.when ?? '').trim();
+	const held = [...(whileOn === null ? [] : [`while ${whileOn}`]), ...(when === '' ? [] : [`when ${when}`])].join(', ');
+	const said = held === '' ? deed : `${held}: ${deed}`;
+	return said.charAt(0).toUpperCase() + said.slice(1);
 }
 
 /**

@@ -272,7 +272,7 @@ describe('a picked modifier is left out exactly when typing it would add a ?', (
 		expect(broken).toEqual([true, false]);
 
 		expect(picked(held, 'speed += -1', 0).said).toEqual([
-			'"speed += -1" cannot be worked out here: it would leave Spells with no value, so it was left out.',
+			'Takes 1 from Speed. Left out: it would leave Spells with no value.',
 		]);
 		expect(picked(held, 'speed += 1', 0).fields.Modifiers).toBe('speed += 1');
 	});
@@ -282,7 +282,7 @@ describe('a picked modifier is left out exactly when typing it would add a ?', (
 		const sheet = twoCards('6 + mod.self', '12 / speed', 'below');
 		expect(await compared(sheet, change)).toEqual({ change, breaks: true, leftOut: true });
 		expect(picked(sheet, change).said).toEqual([
-			'"speed += -6" cannot be worked out here: it would leave Swim with no value, so it was left out.',
+			'Takes 6 from Speed. Left out: it would leave Swim with no value.',
 		]);
 	});
 
@@ -300,7 +300,7 @@ describe('a picked modifier is left out exactly when typing it would add a ?', (
 		};
 		const note = `${sheet.note}\n## Paces\n\n\`\`\`sheet\nWALK: 1\nRUN: 2\nCLIMB: 3\n\`\`\`\n`;
 		expect(picked({ ...sheet, note }, 'speed += 2').said).toEqual([
-			'"speed += 2" cannot be worked out here: it would leave Paces · Run with no value, so it was left out.',
+			'Adds 2 to Speed. Left out: it would leave Paces · Run with no value.',
 		]);
 	});
 });
@@ -432,10 +432,10 @@ describe('entries chosen together', () => {
 	const LOOP = ['speed += swim', 'swim += climb', 'climb += speed'];
 
 	it.each([
-		['a pair', ['speed += swim', 'swim += speed'], 'always', ['B: "swim += speed"']],
-		['the pair the other way round', ['swim += speed', 'speed += swim'], 'always', ['B: "speed += swim"']],
-		['three that close a loop', LOOP, 'always', ['C: "climb += speed"']],
-		['three from another end', [...LOOP].reverse(), 'always', ['C: "speed += swim"']],
+		['a pair', ['speed += swim', 'swim += speed'], 'always', ['B: Adds speed to Swim']],
+		['the pair the other way round', ['swim += speed', 'speed += swim'], 'always', ['B: Adds swim to Speed']],
+		['three that close a loop', LOOP, 'always', ['C: Adds speed to Climb']],
+		['three from another end', [...LOOP].reverse(), 'always', ['C: Adds swim to Speed']],
 		// Written with the switch off, so nothing the first holds is in effect yet.
 		['a pair that waits on the switch', ['speed += swim', 'swim += speed'], 'while on', []],
 	] as const)('come to what picking them one after another does: %s', async (_what, changes, applies, short) => {
@@ -453,8 +453,8 @@ describe('entries chosen together', () => {
 		expect(said).toEqual(saidApart);
 		expect(said).toHaveLength(short.length);
 		short.forEach((start, at) => {
-			expect(said[at]?.startsWith(`${start} cannot be worked out here: it would leave `)).toBe(true);
-			expect(said[at]?.endsWith(' with no value, so it was left out.')).toBe(true);
+			expect(said[at]?.startsWith(`${start}. Left out: it would leave `)).toBe(true);
+			expect(said[at]?.endsWith(' with no value.')).toBe(true);
 		});
 		expect(together.view.contentEl.textContent).not.toContain('?');
 	});

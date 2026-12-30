@@ -121,6 +121,17 @@ export async function thenAlways(body, after) {
 	if (failure !== null) throw failure;
 }
 
+/** Run `body` with forced colors emulated, once the page says they are on, and end it whatever it threw. */
+export const inForcedColors = (ctx, body) =>
+	thenAlways(
+		async () => {
+			await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+			await until(() => ctx.evaluate(`matchMedia('(forced-colors: active)').matches`), OPEN_BOUND_MS, 'Forced colors did not come on.');
+			await body();
+		},
+		() => ctx.send('Emulation.setEmulatedMedia', { features: [] }),
+	);
+
 /**
  * Open a vault note as a sheet in a new tab, and wait for it to draw.
  *

@@ -152,7 +152,7 @@ describe('a pick that cannot be written', () => {
 			noun: 'Spell',
 			ties: [],
 			names: [],
-			convert: ({ tie, name }) => ({ tie, name, fields: {}, body: '', shown: [], said: [], changed: NO_CHANGES, mark: null }),
+			convert: ({ tie, name }) => ({ tie, name, fields: {}, body: '', shown: [], does: [], said: [], changed: NO_CHANGES, mark: null }),
 			together: (picks) => picks.map(({ record }) => record),
 			word: () => null,
 			add: (records) => added.push(...records),

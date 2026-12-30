@@ -142,6 +142,9 @@ const ALLOWED = [
 	// each thing left out: shared by Record set and the layout editor, whose
 	// reports and worked example read the rules a pick is written by.
 	"import { pickRecord } from './picked-record';",
+	// What is set up wrongly for a whole list that picks, and the counts the layout
+	// editor's report shares, so both say one sentence (`docs/features/compendium.md`).
+	"import { setupOf } from './picked-setup';",
 	"import { fitTier } from '../components/record-line-fit';",
 	// Which declared names a row gives no value, and why no condition reads one: the
 	// four components with rows owe the engine one answer in one wording (§1's policy tier).

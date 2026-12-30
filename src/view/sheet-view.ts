@@ -16,6 +16,8 @@ import { offerUndo } from '../ui/undo-notice';
 import {
 	appendModifierDefinition,
 	hasLayouts,
+	layoutFileFor,
+	layoutNotFound,
 	loadLayout,
 } from '../layouts';
 import { TEXT } from '../en';
@@ -71,6 +73,7 @@ import { FunctionLibrary } from '../formula/expression';
 import { SheetCompare } from './compare-session';
 import { compendiumContext, PickRefusal } from './compendium-context';
 import { openCompendiumEditor } from './compendium-editor-view';
+import { openLayoutEditorOn } from './open-layout-editor';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
 /**
@@ -751,7 +754,7 @@ export class SheetView extends TextFileView {
 			// repoint the character at a sheet its author did not build.
 			const folder = this.plugin.settings.layoutFolder;
 			renderMissingLayout(this.contentEl, {
-				message: `Layout "${note.layoutName}" was not found in "${folder}".`,
+				message: layoutNotFound(note.layoutName, folder),
 				folder,
 				hasLayouts: hasLayouts(this.app, folder),
 				onPick: () =>
@@ -806,6 +809,13 @@ export class SheetView extends TextFileView {
 							{ ...target, game: system },
 							{ note: file.path, component: id, leaf: this.leaf },
 						);
+					},
+					editList: () => {
+						const { layoutFolder } = this.plugin.settings;
+						const at = layoutFileFor(this.app, layoutFolder, note.layoutName);
+						if (at !== null) return () => void openLayoutEditorOn(this.plugin, at, id);
+						new Notice(layoutNotFound(note.layoutName, layoutFolder));
+						return null;
 					},
 				}),
 			};

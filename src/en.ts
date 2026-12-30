@@ -149,6 +149,10 @@ export const TEXT = {
 	newerVersionOf: 'Newer version of',
 	/** The switch of the picker and of the editor's table, which the import's page names. */
 	showReplacedEntries: 'Show replaced entries',
+	/** The picker's way back from **Review**, and the room its button keeps for these words. */
+	showAll: 'Show all',
+	/** The command, the settings tab's button, and the picker's for a list set up wrongly. */
+	openLayoutEditor: 'Open layout editor',
 	addKind: 'Add kind',
 	editCompendium: 'Edit compendium',
 	editThisKind: 'Edit this kind',

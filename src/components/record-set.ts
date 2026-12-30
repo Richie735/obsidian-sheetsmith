@@ -98,6 +98,8 @@ import {
 	FieldValue,
 	ModifierPush,
 	ModifierSource,
+	PickGroup,
+	PickGrouping,
 	ReadResult,
 	RESET_CONDITION_FIELD,
 	ResetBinding,
@@ -156,7 +158,8 @@ export type { RecordEntry, RecordField } from './record-fields';
 import { messageOf } from '../error-message';
 import { tieOf } from '../parse/compendium';
 import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
-import { PickedField, PickList, PickReaders, pickRecord, pickTogether, pickWord, reservedKeyProblem, sourceLine } from './picked-record';
+import { setupOf } from './picked-setup';
+import { convertPlain, PickedField, PickList, PickReaders, pickRecord, pickTogether, pickWord, reservedKeyProblem, sourceLine, takesEntryValue } from './picked-record';
 import { computedReading, isSortable, storedReading, textReading } from './sort-reading';
 import {
 	drawSortControl,
@@ -188,7 +191,7 @@ import {
 import { flagText, isFlagSet } from './stored-flag';
 import { element } from '../ui/element';
 import { drawSelectFace } from '../ui/select-face';
-import { countOf, nounInSentence } from '../ui/noun-in-sentence';
+import { countOf, nounInSentence, pluralInSentence } from '../ui/noun-in-sentence';
 import { showPopover } from '../ui/popover';
 import { revealWhenTruncated } from '../ui/truncation';
 
@@ -471,6 +474,7 @@ function pickList(config: RecordSetConfig): PickList {
 		noun: recordNoun(config),
 		fields: config.fields ?? [],
 		template: typeof config.compendiumBody === 'string' ? config.compendiumBody : '',
+		...(grouping !== null && 'field' in grouping ? { groupedBy: grouping.field.key } : {}),
 		...(grouping !== null && 'field' in grouping && fieldType(grouping.field) === 'text'
 			? { group: { key: grouping.field.key, limit: GROUP_NAME_LIMIT } }
 			: {}),
@@ -558,6 +562,38 @@ function groupName(
 		return levelName(field, Number(key));
 	}
 	return `${fieldLabel(field)} ${key}`;
+}
+
+/**
+ * How this list groups what it picks, or undefined where no compendium field says
+ * which group an entry would land in: it is then every entry's group.
+ *
+ * **The group is `groupReading`'s, on what the value would be stored as**, so a
+ * heading in the picker is where the record lands.
+ */
+function pickGrouping(
+	list: PickList,
+	/** The groups the sheet draws now, whose spelling a new record's goes under. */
+	drawn: readonly RecordGroup<RecordEntry>[],
+	start: RecordGroup<RecordEntry> | null,
+): PickGrouping | undefined {
+	const field = list.fields.find(({ key }) => key === list.groupedBy);
+	if (field?.from === undefined || !takesEntryValue(field)) return undefined;
+	const named = (group: RecordGroup<RecordEntry>, order: number): PickGroup => ({ key: group.key, name: groupName(field, group), order });
+	return {
+		field: field.from,
+		fills: field.key,
+		of: (value) => {
+			const { stored } = value === undefined ? { stored: null } : convertPlain(field, value, list.group);
+			const reading = groupReading(field, stored === null ? {} : { [field.key]: stored }, null);
+			// What a text key would head as Other is Other's, as `groupRecords` has it.
+			const [one] = groupRecords([null], () => reading);
+			const key = one?.key ?? OTHER_KEY;
+			const held = drawn.find((group) => group.key === key);
+			return named(held ?? { key, label: reading?.label, members: [] }, key === OTHER_KEY ? Infinity : (reading?.order ?? 0));
+		},
+		...(start === null ? {} : { start: named(start, 0) }),
+	};
 }
 
 /** Group names a sample text field cycles through, by record. */
@@ -1511,6 +1547,62 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 						{ alphabetical: fieldType(groupField.field) === 'text' },
 					);
 		/**
+		 * Open the picker for this list, on one of its groups where the press was on
+		 * that group's heading, or null where this list picks nothing here.
+		 */
+		const { compendium } = context;
+		const picks = pickList(config);
+		const pickFrom = kindOf(config) === '' || compendium === undefined ? null : (start: RecordGroup<RecordEntry> | null): void => {
+			// Everything the picker asks, it asks of a copy of the sheet as it is now.
+			const sheet = compendium.trial(config.id);
+			const holding = (added: readonly RecordEntry[]): RecordSetData => ({
+				records: { ...[...records, ...added] },
+			});
+			/** What a record is judged on, where the list holds `made` as well. */
+			const readersOf = (trial: SheetTrial, made: readonly RecordEntry[] = []): PickReaders => ({
+				modifiers: trial.modifiers,
+				worked: (record) => trial.worked(holding([...made, record])),
+				drawn: (record) => trial.holding(holding([...made, record])),
+				stoppedBy: (record, without) =>
+					trial.stoppedBy(holding([...made, record]), holding([...made, without])),
+			});
+			const readers = readersOf(sheet);
+			const group = pickGrouping(picks, groups ?? [], start);
+			compendium.pick({
+				kind: kindOf(config),
+				noun,
+				ties: records.map((record) => tieOf(record.fields)).filter((tie) => tie !== null),
+				names: records.filter((record) => tieOf(record.fields) === null).map(({ name }) => name),
+				convert: (entry, source, covered) => pickRecord(entry, source, picks, readers, covered),
+				together: (chosen, source) =>
+					pickTogether(chosen, source, picks, (picked) => {
+						const made = picked.map(({ name, fields: held, body }) => ({ name, fields: held, body, error: null }));
+						return readersOf(sheet.holding(holding(made)), made);
+					}),
+				word: (field, value) => pickWord(field, value, picks),
+				...(group === undefined ? {} : { group }),
+				check: (tally, source) => setupOf(tally, source, picks, readers.modifiers),
+				add: (picked) => {
+					if (picked.length === 0) return;
+					awaitingAdd = { id: config.id, held: records.length, picked: picked.map(({ tie }) => tie) };
+					if (groupField !== null) {
+						// Each group one lands in opens, so nothing added is out of sight.
+						const landed = picked.map(({ fields: held }) => groupReading(groupField.field, held, null)?.key ?? OTHER_KEY);
+						for (const key of new Set(landed)) context.onToggleGroup?.(key, false);
+					}
+					context.onChange({
+						records: {},
+						added: picked.map(({ name, fields: held, body, tie }) => ({ name, fields: held, body, tie })),
+					});
+				},
+			});
+		};
+		/** Whether the groups' headings have a + of their own, all but Other's: only where picking could fill a group. */
+		const startsOnGroup =
+			pickFrom !== null &&
+			pickGrouping(picks, [], null) !== undefined &&
+			(groups ?? []).some(({ key }) => key !== OTHER_KEY);
+		/**
 		 * What a text field offers as it is typed: each group's first-seen
 		 * spelling, in header order, without Other. Names in use on this
 		 * character in this list and nothing wider, whether or not a group is
@@ -1699,57 +1791,14 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		 * list names a kind and the host has a compendium to offer. A list with
 		 * neither draws the foot it always drew.
 		 */
-		const { compendium } = context;
-		if (kindOf(config) !== '' && compendium !== undefined) {
+		if (pickFrom !== null) {
 			const foot = element('div', 'sheetsmith-record-foot', box);
 			foot.appendChild(add);
 			const pick = element('button', 'sheetsmith-record-add sheetsmith-record-pick', foot);
 			markWriteOnly(pick, 'remove');
 			pick.type = 'button';
 			element('span', 'sheetsmith-record-add-label', pick, 'From compendium');
-			const list = pickList(config);
-			pick.addEventListener('click', () => {
-				// Everything the picker asks, it asks of a copy of the sheet as it is now.
-				const sheet = compendium.trial(config.id);
-				const holding = (added: readonly RecordEntry[]): RecordSetData => ({
-					records: { ...[...records, ...added] },
-				});
-				/** What a record is judged on, where the list holds `made` as well. */
-				const readersOf = (trial: SheetTrial, made: readonly RecordEntry[] = []): PickReaders => ({
-					modifiers: trial.modifiers,
-					worked: (record) => trial.worked(holding([...made, record])),
-					drawn: (record) => trial.holding(holding([...made, record])),
-					stoppedBy: (record, without) =>
-						trial.stoppedBy(holding([...made, record]), holding([...made, without])),
-				});
-				const readers = readersOf(sheet);
-				compendium.pick({
-					kind: kindOf(config),
-					noun,
-					ties: records.map((record) => tieOf(record.fields)).filter((tie) => tie !== null),
-					names: records.filter((record) => tieOf(record.fields) === null).map(({ name }) => name),
-					convert: (entry, source) => pickRecord(entry, source, list, readers),
-					together: (picks, source) =>
-						pickTogether(picks, source, list, (picked) => {
-							const made = picked.map(({ name, fields: held, body }) => ({ name, fields: held, body, error: null }));
-							return readersOf(sheet.holding(holding(made)), made);
-						}),
-					word: (field, value) => pickWord(field, value, list),
-					add: (picked) => {
-						const [first] = picked;
-						if (first === undefined) return;
-						awaitingAdd = { id: config.id, held: records.length, picked: picked.map(({ tie }) => tie) };
-						if (groupField !== null) {
-							const key = groupReading(groupField.field, first.fields, null)?.key ?? OTHER_KEY;
-							context.onToggleGroup?.(key, false);
-						}
-						context.onChange({
-							records: {},
-							added: picked.map(({ name, fields: held, body, tie }) => ({ name, fields: held, body, tie })),
-						});
-					},
-				});
-			});
+			pick.addEventListener('click', () => pickFrom(null));
 		}
 
 		/*
@@ -1953,6 +2002,19 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			);
 			said.id = `sheetsmith-record-group-count-${config.id}-${ordinal}`;
 			toggle.setAttribute('aria-describedby', said.id);
+			// Other's too, which has none: its count then lines up with the others'.
+			if (startsOnGroup) section.classList.add('sheetsmith-record-group-picks');
+			if (startsOnGroup && group.key !== OTHER_KEY) {
+				// Beside the heading and over its end, not in it: a press on the heading
+				// folds the group, a snapshot lets that press through, and all the text in
+				// a heading is its name.
+				const more = element('button', 'sheetsmith-record-group-pick', section);
+				markWriteOnly(more, 'remove');
+				more.type = 'button';
+				more.setAttribute('aria-label', `Add ${name} ${pluralInSentence(noun)} from compendium`);
+				setIcon(more, 'plus');
+				more.addEventListener('click', () => pickFrom?.(group));
+			}
 
 			const body = element('div', 'sheetsmith-record-group-body', section);
 			body.id = `sheetsmith-record-group-${config.id}-${ordinal}`;

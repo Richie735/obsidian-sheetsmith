@@ -131,6 +131,13 @@ export function rowsOf(records: readonly SourceValue[], name: Steps | null): rea
 	return rows;
 }
 
+/**
+ * Whether so few of a field's values fit it that the field is the wrong one, and not
+ * the values: more than half do not. An import's match and a list filled from a
+ * compendium both ask.
+ */
+export const isWrongField = (fit: number, held: number): boolean => fit * 2 < held;
+
 /** What was worked out of each row already: a page asks for the same at every change. */
 const tallies = new WeakMap<readonly SourceValue[], Map<KindFieldType, Tally>>();
 

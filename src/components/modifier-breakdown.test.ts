@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { definitionView, outcomeView } from '../test/modifier-views';
+import { parseModifierPart } from '../parse/modifier-cell';
 import {
+	changeSentence,
+	ChangeNames,
 	MODIFIED_CLASS,
 	modifierAccount,
 	modifierBreakdown,
@@ -1014,5 +1017,65 @@ describe('a value\'s notes (docs/features/modifier-notes.md)', () => {
 		expect(modifierOutcomeText('abilities.STR += 1 note: Strong', outcome)).toBe(
 			'Abilities · STR — +1 and "Strong"\nAbilities · STR cannot show a note yet.',
 		);
+	});
+});
+
+/* What a picked modifier will do, for the compendium's preview (`docs/features/compendium.md`, **The preview**). */
+describe('changeSentence', () => {
+	const parts = (component: string) => ({ component }) as never;
+	const NAMES: ChangeNames = {
+		published: [
+			{ name: 'armor_class', label: 'Armor class', parts: parts('Armor class') },
+			{ name: 'speed', label: 'Speed', parts: parts('Speed') },
+			{ name: 'stealth_bonus', label: 'Stealth', parts: parts('Stealth') },
+		],
+		targets: [],
+		states: [
+			{
+				name: 'stealth',
+				label: 'Stealth',
+				parts: parts('Stealth'),
+				shape: { flag: false, positions: 4, words: ['Untrained', 'Trained', 'Skilled', 'Expert'], label: 'Stealth' },
+			},
+			{ name: 'inspired', label: 'Inspiration', parts: parts('Inspiration'), shape: { flag: true, positions: 2, words: ['off', 'on'], label: 'Inspiration' } },
+		],
+		buffers: [{ name: 'hp.temp', label: 'Hit points · Temporary', parts: parts('Hit points'), called: 'Hit points' }],
+		choices: [{ name: 'size', label: 'Size', parts: parts('Size'), shape: { label: 'Size', options: [{ value: 'lg', label: 'Large' }] } }],
+		groups: [{ name: 'saves', label: 'Saving throws', members: [] } as never],
+	};
+	const said = (text: string, whileOn: string | null = null): string => {
+		const part = parseModifierPart(text);
+		if (part.kind !== 'typed') throw new Error(text);
+		return changeSentence(part.effect, NAMES, whileOn);
+	};
+
+	it.each<[string, string, (string | null)?]>([
+		['armor_class += 3 as ward', 'While active: adds 3 to Armor class (ward)', 'active'],
+		['armor_class += 3', 'Adds 3 to Armor class'],
+		['speed += -2', 'Takes 2 from Speed'],
+		['armor_class = 18', 'Sets Armor class to 18'],
+		['armor_class >= 15', 'Raises Armor class to at least 15'],
+		['stealth = 3', 'Sets Stealth to Expert'],
+		['stealth >= 3', 'Raises Stealth to at least Expert'],
+		['inspired = true', 'Sets Inspiration to on'],
+		['size = option: lg', 'Sets Size to Large'],
+		['hp.temp += 5', 'Grants 5 temporary points to Hit points'],
+		['hp.temp += 1', 'Grants 1 temporary point to Hit points'],
+		['@saves += 1', 'Adds 1 to Saving throws'],
+		['armor_class += 2 to result', 'Adds 2 to Armor class, to the derived number'],
+		['stealth_bonus += 1 note: in dim light', 'Adds 1 to Stealth and notes "in dim light"'],
+		['stealth_bonus += note: in dim light', 'Notes "in dim light" on Stealth'],
+		['armor_class += floor(abilities.MIG / 2)', 'Adds floor(abilities.MIG / 2) to Armor class'],
+		['armor_class += 3 when abilities.MIG >= 3', 'When abilities.MIG >= 3: adds 3 to Armor class'],
+		['armor_class += 3 when abilities.MIG >= 3', 'While active, when abilities.MIG >= 3: adds 3 to Armor class', 'active'],
+		['armor += 2', 'Adds 2 to "armor"'],
+		['@moves += 2', 'Adds 2 to "@moves"'],
+	])('says %s as: %s', (text, words, whileOn = null) => {
+		expect(said(text, whileOn)).toBe(words);
+	});
+
+	it('quotes every name where there is no sheet to ask', () => {
+		const part = parseModifierPart('armor_class += 3');
+		expect(part.kind === 'typed' ? changeSentence(part.effect, undefined) : '').toBe('Adds 3 to "armor_class"');
 	});
 });

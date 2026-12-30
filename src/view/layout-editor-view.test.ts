@@ -4,7 +4,7 @@ import {
 	LayoutEditorView,
 	VIEW_TYPE_LAYOUT_EDITOR,
 } from './layout-editor-view';
-import { openLayoutEditor } from './open-layout-editor';
+import { openLayoutEditor, openLayoutEditorOn } from './open-layout-editor';
 import { SHEET_DESTINATION } from '../editor/layout-editor';
 import { Layout, serialiseLayout } from '../parse/layout';
 import { SheetView } from './sheet-view';
@@ -1061,6 +1061,33 @@ describe('opening the pane cold', () => {
 		expect(app.workspace.leaves.at(-1)?.viewStates).toEqual([
 			{ type: VIEW_TYPE_LAYOUT_EDITOR, active: true, state: {} },
 		]);
+	});
+});
+
+describe('opening the pane on one component', () => {
+	const fileOf = (app: App, name: string) => app.vault.getFileByPath(pathOf(name)) as never;
+
+	it('selects it in the tab already on that layout, and opens no other', async () => {
+		const app = await vault();
+		const pane = await paneOn(app, 'Beta');
+		await openLayoutEditorOn(fakePlugin(app), fileOf(app, 'Beta'), 'hit_points');
+		await tick();
+		expect(app.workspace.getLeavesOfType(VIEW_TYPE_LAYOUT_EDITOR)).toHaveLength(1);
+		expect(pane.getEphemeralState().selection).toBe('hit_points');
+		expect(app.workspace.activeLeaf).toBe(app.workspace.leaves[0]);
+	});
+
+	it('leaves a tab on another layout as it is and opens a new one, out of JSON mode', async () => {
+		const app = await vault();
+		const pane = await posed(app);
+		const plugin = fakePlugin(app);
+		plugin.jsonLayouts.add(pathOf('Alpha'));
+		await openLayoutEditorOn(plugin, fileOf(app, 'Alpha'), 'hit_points');
+		expect(pane.getState()).toEqual({ file: pathOf('Beta') });
+		expect(app.workspace.leaves.at(-1)?.viewStates).toEqual([
+			{ type: VIEW_TYPE_LAYOUT_EDITOR, active: true, state: { file: pathOf('Alpha') } },
+		]);
+		expect(plugin.jsonLayouts.has(pathOf('Alpha'))).toBe(false);
 	});
 });
 

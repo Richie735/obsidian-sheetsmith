@@ -1,6 +1,7 @@
 # Compendium
 
 Status: shipped (the full design, approved by the owner on 2026-12-23, not the smallest version)
+Amendment, the picker for hundreds of entries: shipped (the full design, approved by the owner on 2026-12-29, not the smallest version)
 Board card: a player picks spells, feats, items and abilities from a compendium
 kept in the vault, instead of typing each record by hand. This is run 1 of 4: the
 file format, the field mapping and the picker for Record sets. The four runs ship
@@ -55,6 +56,13 @@ The layout editor chooses the system and the kind. Every other new key is typed 
 **It misses three of the brief's requirements**, each of which the full design meets:
 Q2, since the sheet says nothing when a record's entry or book is gone; and the picker's filters.
 Q8, since only a missing system or kind is reported, not a missing field or an unmatched name.
+
+## Smallest version of the picker amendment
+
+*For the amendment alone, and not what was built: the owner took the full design.*
+Filters that take several values, in one row; groups with counts; one-line rows with the label, bar and band; the title.
+It meets the rows in view, Levels 1 to 3 together, and telling entries on the sheet apart.
+**It gives up** the + on a sheet's heading, modifiers in words, the line for the whole list, and Review, so **Chosen only** stays.
 
 ## Design
 
@@ -712,8 +720,25 @@ never drawn without its mark, so no mark arrives late, moves a row or is taken b
 
 **Only drawing grows badly, so the design caps it.** The picker draws at most 100
 rows, with **Show 100 more** under them. Its speed while typing then does not depend
-on the size of the compendium. Parsing is shown rather than hidden: the modal opens
+on the size of the compendium. *The amendment adds two passes when the picker opens: the group of
+each different value, and the check of the list's setup. Both are measured on the 34,000 entries,
+slowed as above, and recorded below.* Parsing is shown rather than hidden: the modal opens
 at once with "Reading the compendium…" and yields between files.
+
+**The two passes, measured** on this Mac in headless Chrome, the middle of five fresh openings,
+with a third of the entries carrying two modifiers. The last column was measured on the same
+computer slowed six times, not on a phone:
+
+| Step | 1,500 entries | The same, slowed six times | 34,000 entries | The same, slowed six times |
+| --- | --- | --- | --- | --- |
+| The group of each different value | 0.2 ms | 1.4 ms | 2.3 ms | 20 ms |
+| The check of the list's setup | 0.8 ms | 8 ms | 26 ms | 238 ms |
+| The check, where every entry's Range and Cost differ | not measured | not measured | 51 ms | 326 ms |
+
+**The check of the list's setup runs whole, before the first rows**, while the window says it is
+reading. That is the owner's decision. It is within a frame at 1,500 entries and longer than one at
+34,000, and it still comes first: it decides whether there are headings, and which faults the rows leave
+out. Run after the first rows, it would move them and take marks back.
 
 ### Q7. Modifiers the Record set cannot take
 
@@ -722,11 +747,15 @@ The reason appears in the preview before the pick, and in the notice after it.
 
 | Case | What is written | What the player is told |
 | --- | --- | --- |
-| No modifier field | The record without them | Spells has no modifier field, so "armor += 2 as ward" was left out. |
-| "While on" and no switch | The record without that one | "armor += 2 as ward" applies while on, and Spells has no field that turns picked modifiers on, so it was left out. |
-| The sheet has no such value | The modifier, as a part of the cell | The sheet has no value called "armor", so "armor += 2 as ward" changes nothing. |
-| The value exists but takes no modifiers | The modifier, as a part of the cell | Armor class does not take modifiers, so "armor_class += 2 as ward" changes nothing. |
-| The amount or condition cannot be worked out here | The record without that one | The formula's own sentence, then "so it was left out". |
+| No modifier field | The record without them | Adds 2 to Armor class (ward). Left out, since Spells has no modifier field. |
+| "While on" and no switch | The record without that one | While on: adds 2 to Armor class (ward). Left out, since Spells has no field that turns picked modifiers on. |
+| The sheet has no such value | The modifier, as a part of the cell | Adds 2 to "armor" (ward). This changes nothing, since the sheet has no value called "armor". |
+| The value exists but takes no modifiers | The modifier, as a part of the cell | Adds 2 to Armor class (ward). This changes nothing, since Armor class does not take modifiers. |
+| The amount or condition cannot be worked out here | The record without that one | The change in words, then "Left out:" and the formula's own sentence |
+
+*These sentences are the amendment's. What shipped quotes the change as it is written in the
+note, `"armor += 2 as ward" was left out`. The cases, and what is written, do not change.* How
+each change is said is under **The preview**, below.
 
 - **The third and fourth are written because they are harmless and stay marked.** §5 lets
   such a push change nothing, and the record's own modifier popover already says so. It
@@ -869,118 +898,336 @@ here and the first texts are in this file's history.
 
 ### The picker
 
+*Amended for a compendium of hundreds of entries. Text that says
+**drawn** follows the owner's two pictures, which show a desktop in the dark theme.*
+
 **From compendium** sits beside **Add spell** in the list's foot and wears the same
 clothes. **Add spell** is unchanged, bytes included. The button is drawn when the
 Record set names a kind and the host offers the service. It is a write control, so a
-snapshot and compare draw none.
+snapshot and compare draw none. A grouped list has a second way in, the **+** on a group's
+heading (below).
 
 **It opens an Obsidian `Modal`**, on the Snapshots modal's precedent, since a suggest
 modal chooses one thing. From the top:
 
-1. The title, **Add spells from Emberfall**. It is **Add spells** until the files are read,
-   and where the system is missing.
-2. **Search**, over names, ignoring case and accents. Every word must match.
-3. **Filters**: a menu for Book, then one per `filter` field, listing the values
-   found, in the sheet's words (below). **Chosen only**, disabled until something
-   is chosen and drawn from the start, so the first tick moves no row. **Show replaced entries**, off,
-   drawn only where some exist.
-4. **The list**, by name. A row is a checkbox and a button holding the name, the book
-   and the filter fields' values. The book is always there, so two entries with one
-   name can be told apart.
-5. **The count**, `Showing 100 of 342`, and **Show 100 more**.
-6. **A bar that stays in view**: `3 chosen` and **Add 3 spells**. With none chosen they
-   read `None chosen` and **Add spells**, which is disabled. Where some of the chosen are on
-   the sheet already it says so, `2 chosen, 1 already on the sheet` (below), and the words
-   wrap rather than push the button off the line.
+1. **The title**, **Add spells**, with a small muted **from Emberfall** after it on the same
+   line. It is **Add spells** alone until the files are read, and where the system is missing.
+   The window is named by both. The line keeps clear of the close button at every width and
+   wraps before it would run under it.
+2. **Search**, which says **Search spells**. It reads names, ignoring case and accents, and
+   every word must match.
+3. **The filters**, one row of small buttons, then the count and **Clear** at the row's end.
+4. **The list**, in groups, the only part that scrolls. Search, the filters and the bar stay.
+   Above the first group, and scrolling away with it, are the lines that not every compendium
+   has: what is set up wrongly for the whole list, **Show replaced entries**, and the problems
+   in the files.
+5. **The foot of the list**: `Showing 100 of 320` and **Show 100 more** while there are more,
+   and **Write a new spell** always.
+6. **The bar**: `4 chosen` and their names, **Review**, and **Add 4 spells**.
 
-**A mapped field uses the layout's words, in the row and in the filter menu.** Where a
-filter field fills a field of this list it takes that field's name, and where it fills a
-level field its values read as the level's names: the menu lists Spark, First and
-Second, in that order, and never 0, 1 and 2. A value that does not convert, and a field
-that fills nothing, keep the compendium's own words. **A bare number on a row takes its
-field's name**, **Rank 1**, since a 1 alone says nothing. A level that shows its name is
-left as it is, and the menu, which has the name over it, lists numbers alone. The host learns the words by asking
-the component (`word`, below), once for each different value.
+**One arrangement for a wide window and one for a narrow one.** The window is 800px wide where
+the app has room. The narrow arrangement starts where the window itself is under 600px, so a
+split desktop window gets it too and nothing asks which device it is. A wide window is at most
+720px tall, as today. On a phone it takes all the height the app gives it.
 
-**The preview opens under its row** when the row's button is pressed, and one is open
-at a time. It draws the record as it will be written: its name, its fields in the
-layout's words, its prose, and every sentence from Q3 and Q7. One arrangement serves
-every width, and nothing needs hovering or dragging. Pressing a row scrolls the list as
-far as it takes to show the preview while its row stays in view.
+#### The filters
 
-**A search brings the results up** past the filters where those leave the list less than
-half the room, as they do over a phone's keyboard. Changing a filter goes back to the top.
+One button for each `filter` field in the kind's order, then **Book**, as drawn. A field the
+list is grouped by has one too, whether or not the kind offers it as a filter. The + on a
+sheet's heading needs it (below).
 
-**Marks on a row**, each in words as well as an icon:
+- **A button opens a list of checkboxes under it**, each value the entries hold, in the sheet's
+  words (below). An entry matches a filter that has *any* of the ticked values, and is listed
+  when it matches *every* filter that is set. An entry with no value matches no set filter.
+- **Each tick filters at once**, and the list of checkboxes stays open. One is open at a time.
+  It stays where it opened while its button's words change, and scrolls where it is long.
+- **A set filter shows its values** and has an accent border, as drawn: **Level: 1st, 2nd**.
+  Past two it counts the rest: **Level: 1st, 2nd and 3 more**. The words are the sign. The
+  border only helps the eye.
+- **The row wraps** where set filters make it too long. Nothing in it is hidden.
+- **The count** reads `320 spells` with nothing set, and `104 of 320` once a search or a filter
+  leaves something out, as drawn. The second number is what the list holds with nothing set, so
+  replaced entries count in it only while they are shown.
+- **Clear** is there while a search or a filter is set. It empties both and puts focus in
+  Search. **Show replaced entries** stays as it was, as today.
 
-- **On the sheet**, or **On the sheet 3 times**, where records in this list hold its
-  tie. It can still be chosen.
-- **Same name on the sheet**, where a record of this list with no tie has the entry's name,
-  ignoring case and outer spaces, however many do. It is a hint and nothing more: it
-  writes no tie and changes no record. Where the entry itself is on the sheet the row says
-  only that. A record tied to another entry of the same name is no match, whether or not
-  that entry still exists, since its tie says what it is. A `Compendium entry` line that
-  names no entry at all is not a tie, here as everywhere.
-- **On the sheet as Ember lash (Core rules)**, where they hold the tie of an entry this
-  one replaced, directly or through a chain. One entry can replace several: it names each
-  one the list holds, once, as in **On the sheet as Cinder lash (Core rules, revised) and
-  Ember lash (Core rules)**. Where the list also holds the entry itself, it reads **On the
-  sheet, and as Ember lash (Core rules)**. Where the old book is absent its name is
-  unknown, so it reads **On the sheet as core-rules/ember-lash**.
-- **Replaced by Cinder lash (Core rules, revised)**, on a replaced entry, or **Replaced by
-  Tide step (Core rules, revised) and Tide step, the long way (My table)**. Three or more
-  read `A, B and C` (`series` in `parse/spelled.ts`). The book is in brackets because names
-  and books may hold commas.
-- **What is wrong**, where the preview has a sentence to say. It comes from the same list
-  of sentences the preview and the notice show, so the three cannot disagree:
+**In a narrow window they fold behind Filter**, a button beside Search, on the compendium
+editor's precedent (`editor/compendium-entry-table.ts`). It says how many are set, **Filter
+(2)**. Pressed, the filters take the place of the list and the bar: a full-width button for
+each, whose checkboxes open in place under it, then **Clear** and **Show 104 spells**, which
+stay at the foot. That button counts as the boxes are ticked, and goes back to the list. There
+is one set of filters in the window, and the stylesheet decides where it lies.
 
-  | What the preview reports | On the row |
+#### The groups
+
+**Entries are listed as the sheet would list them: by the list's Group by, then by name, then
+by book.** The heading is where the record would land, since one function decides both
+(`groupReading` in `record-set.ts`). So an entry with no level goes under the first level, and
+one with no text value under **Other**, which is last.
+
+- **A heading** is the group's name and a muted count, across the full width of the list, as
+  drawn. It stays at the top of the list until the next one takes its place. A long name is cut
+  with an ellipsis and shown whole on hover. The row under it reads the same. Its band, and the
+  ground of a preview, are the window's own fill a little toward the text: the theme's second
+  surface is that same fill on a phone in the default dark theme, where neither could be seen.
+- **The count is every entry the filters leave in the group**, drawn or not, so `50` stays `50`
+  while the page ends inside the group. **Show 100 more** goes on under the same heading and
+  draws no second one. A page is still 100 rows. Headings are not counted in it.
+- **A group with no entries left has no heading.**
+- **There are no headings, and the list is by name and then book**, in each of these cases:
+
+  | Group by | Why |
   | --- | --- |
-  | A field left blank | **Range left blank** |
-  | A maximum written whose count is left blank | **Uses count left blank** |
-  | A number moved to its limit | **Uses moved to its limit of 5** |
-  | A modifier left out | **1 modifier left out**, or **2 modifiers left out** |
-  | A modifier that changes nothing | **1 modifier changes nothing**, or **2 modifiers change nothing** |
+  | Not set, or naming a field that cannot group | The sheet draws no groups either |
+  | A field no compendium field fills, or one the kind does not have | Every entry would land in one group |
+  | A field whose values do not fit it (below) | The same, and the line above the list says so |
 
-  With more than one, the row names the first and counts the rest: **Range left blank and 1
-  more**. The first is the preview's first sentence: fields in the list's order, then
-  maximums written as formulas, then modifiers in the entry's order. Modifiers with the
-  same outcome are counted together, wherever they come, and the number after "and" is of
-  the sentences left.
+- **Adding writes in the list's order**, so in a grouped list that is now by group and then by
+  name.
 
-**Picking again is warned about, never blocked**, since some entries are taken more than
-once. There is no question to answer.
+#### A row
 
-| The row says | Its name | Once ticked, with the warning icon and at full contrast | The bar counts it |
+A row is a checkbox and a button holding everything else. **In a wide window it is one line**,
+in columns that line up down the list: the name, the label where it has one, up to three
+filter fields, the book, and an arrow that points right while closed and down while open.
+
+- **The three fields are the first three filter fields in the kind's order**, leaving out the
+  grouped one. The owner took this rule knowing that it departs from the drawing, which shows
+  School, Casting time and Classes and skips Components. No rule about the data gives that, and
+  this one gives School, Casting time and Components. Moving Components below Classes in the
+  game's file gives the drawing, and gives the compendium editor's table the same columns. That
+  move is by hand today (`docs/features/compendium-entry-editor.md`, its cuts).
+- **There are no column headings**, as drawn. So a bare number and a yes or no still take their
+  field's name, **Rank 1**.
+- **A long value is cut with an ellipsis**, as drawn, and the preview says it whole. **A name is
+  never cut.** It wraps, since two entries may differ only at the end of their names.
+- **The book is always there**, so two entries with one name can be told apart.
+
+**In a narrow window a row is the name and one short line under it**: the same fields and the
+book with a dot between, on every row and across all of it. The fields are cut first and the book
+keeps its room.
+
+- **The label is at the right of the name's line**, as in a wide window. Where the name leaves it
+  no room it has a line of its own, between the two. At 380 wide each label stands beside an
+  ordinary name. At 320 wide most take the line of their own.
+- **Same name on the sheet reads Same name**, so that it has that room. The window's own width
+  decides, as for everything here, and never the device. What a screen reader hears keeps the full
+  words at every width: the description of the checkbox and of the button, and the message for a tick.
+- **The label is never broken inside itself at 380**, and a name that fits one line stays on one.
+
+**A mapped field uses the layout's words, in the row and in the filter.** Where a filter field
+fills a field of this list it takes that field's name, and where it fills a level field its
+values read as the level's names: the filter lists Spark, First and Second, in that order, and
+never 0, 1 and 2. A value that does not convert, and a field that fills nothing, keep the
+compendium's own words. The host learns the words by asking the component (`word`, below),
+once for each different value.
+
+**The room this leaves**, worked out from the pictures before it was built. In the app 12 whole
+rows are in view at 1280 by 800, and 8 on a phone at 380 by 800:
+
+| | Wide, 720px tall | Phone, 380 by 800 |
+| --- | --- | --- |
+| Title, Search, filters | 132px | 110px |
+| The bar | 53px | 96px |
+| One heading | 28px | 28px |
+| A row | 35px | 52px |
+| **Whole rows in view** | about 14 | about 9, with the phone's own bars taken off |
+
+#### Entries on the sheet
+
+**One label a row, in one column of a wide window.** It sits at the right of the name, before
+the first field. With it come an edge bar at the row's start and a light band, as drawn.
+
+| The row | Label | Its name | Once ticked |
 | --- | --- | --- | --- |
-| On the sheet | Muted | **On the sheet, adds another** | Yes |
-| On the sheet 2 times | Muted | **On the sheet 2 times, adds another** | Yes |
-| Same name on the sheet | Muted | **Same name on the sheet, adds another** | Yes |
-| On the sheet as Ember lash (Core rules) | As usual, since it may be an upgrade | The same words | No |
-| On the sheet, and as Ember lash (Core rules) | Muted | **On the sheet, and as Ember lash (Core rules), adds another** | Yes |
-| Both "as Ember lash" and "Same name" | Muted | Two lines, each by its own row above | Once |
+| Its tie is in this list | A check, **On the sheet**, or **On the sheet 3 times** | Muted | A plus, **Adds another** |
+| A record with no tie has its name | An equals sign, **Same name on the sheet**, or **Same name** in a narrow window | Muted | A plus, **Adds another** |
+| Neither | None | As usual | None |
 
-- **Unticking puts the line back.** The name stays muted while the row is ticked. Muted is
-  the theme's muted color, at least 4.5:1, and never the only sign: the line says it.
-- **A tick changes no row's height**, at any width, text size or length of name. Each line
-  is laid out both ways at once and shows one, so the room for the longer is always there.
-  The line runs under the chevron, which sits beside the name alone, so `Same name
-  on the sheet, adds another` fits one line at 375 and up, and leaves no blank line under the
-  shorter. A longer line, or a narrower screen, can still leave one.
-- **The bar counts every chosen row**, those a search or a filter hides included. With none
-  on the sheet already it reads `2 chosen`.
-- **A screen reader hears one message for a tick**: the warning, then the count, as in `On
-  the sheet, adds another. 2 chosen, 1 already on the sheet`. The words in the bar are not
-  a live region, so the count is not said twice. The checkbox is described by what the row
-  says of the sheet and by what a pick would leave out, with a stop between two lines: `On
-  the sheet as Tide step (Core rules). Same name on the sheet`. So both are heard before the
-  tick as well, and the words stay the same after it.
+- **On the sheet, the bar, band and label are green. Ticked, the bar and label are amber**, over
+  the accent band every ticked row has. A ticked row that is not on the sheet has the accent
+  band and no bar. The words, the icon and the bar carry the meaning without the color.
+- **The colors are the theme's `--text-success` and `--text-warning`**, which Obsidian's default
+  theme sets to its green and its orange. The plugin already uses the second in this preview,
+  though UI.md §1 does not list it. So *named* colors stay the form tint's alone, and §1 gains
+  these two among its state colors, for these marks.
+- **They are mixed as §1 has it**: the band and the label's fill toward `--background-primary`,
+  and the bar and the label's text toward `--text-normal`, as the tint's edge is. The bar must
+  reach 3:1 and the text 4.5:1, on the band and on a ticked row, in the default theme and ITS
+  Theme, light and dark. The shares come out of that measurement and are recorded in §1.
+  *Turned down:* the accent and neutral grounds. They need no measuring and leave §1 alone, but
+  then only the label tells the two marks apart in a quick skim.
+- **Same name** means what it did: a hint, ignoring case and outer spaces, that writes no tie
+  and changes no record. Where the entry itself is on the sheet the row says only that. A record
+  tied to another entry of the same name is no match, whether or not that entry still exists. A
+  `Compendium entry` line that names no entry at all is not a tie, here as everywhere.
+- **Picking again is warned about, never blocked**, since some entries are taken more than once.
 
-**Adding** closes the modal and appends every chosen record in one write, in the
-list's order, to the note as it stands then. The first new record takes focus and
-scrolls into view, without selecting its name, which is already a real one. The live
-region says `3 spells added`. Where anything was left out, a notice lists it by
-record.
+**Everything longer goes on a line of its own under the row's line**, with its icon, at every
+width. Few entries have one:
+
+| Line | When | Once ticked |
+| --- | --- | --- |
+| **On the sheet as Ember lash (Core rules)** | The list holds the tie of an entry this one replaced, directly or through a chain. It names each once: **as Cinder lash (Core rules, revised) and Ember lash (Core rules)**. Where the old book is absent it gives the tie: **as core-rules/ember-lash** | The warning icon and full contrast |
+| **Replaced by Cinder lash (Core rules, revised)** | A replaced entry. Several read `A, B and C` (`series` in `parse/spelled.ts`). The book is in brackets because names and books may hold commas | The same |
+| **What is wrong with it**, below | The preview has a sentence to say that is not said above the list | The same |
+
+- **"As Ember lash" alone gives no label, bar, band or muted name**, and the count of those
+  already on the sheet leaves it out. The entry may be an upgrade.
+- **Several can sit on one row.** The label comes first and each line follows in this order.
+  What was one line, **On the sheet, and as Ember lash (Core rules)**, is now the label **On
+  the sheet** and the line **On the sheet as Ember lash (Core rules)**.
+- **A tick changes no row's height**, at any width, text size or length of name. The label is
+  laid out both ways in one place and shows one, so the room for the longer is always there. So
+  is the first line of the table above.
+- **Muted is the theme's muted color**, raised on the band as UI.md §1 has it. It is never the
+  only sign.
+- **In forced colors** the band goes and every color is the system's. The bar is a border, so it
+  stays, and it is drawn on these rows alone: a transparent border on the others would show
+  there. The label has a border too. A ticked row is told by its box and **Adds another**.
+
+**What is wrong**, for a single entry. It comes from the same list of sentences the preview and
+the notice show, so the three cannot disagree:
+
+| What the preview reports | On the row |
+| --- | --- |
+| A field left blank | **Range left blank** |
+| A maximum written whose count is left blank | **Uses count left blank** |
+| A number moved to its limit | **Uses moved to its limit of 5** |
+| A modifier left out | **1 modifier left out**, or **2 modifiers left out** |
+| A modifier that changes nothing | **1 modifier changes nothing**, or **2 modifiers change nothing** |
+
+With more than one, the row names the first and counts the rest: **Range left blank and 1
+more**. The first is the preview's first sentence: fields in the list's order, then maximums
+written as formulas, then modifiers in the entry's order. Modifiers with the same outcome are
+counted together, wherever they come, and the number after "and" is of the sentences left.
+
+#### What is set up wrongly for the whole list
+
+**A fault of the layout is said once, above the first group**, with an
+**Open layout editor** button. The rows then leave it out, and count only what else is wrong
+with them. The preview and the notice after Add still say it for each entry, except a field the
+kind lost, which is no entry's and which the line above the list says.
+
+| Fault | The line |
+| --- | --- |
+| A field's values do not fit it | Range takes a number, and 312 of the 320 spells that have one hold something else. It is left blank on those. |
+| None of its values fits it | Range takes a number, and all 320 spells that have one hold something else. It is left blank on those. |
+| It fills from a field the kind lost | Q8's own sentence: Spell has no field called "casting", so Casting time stays blank. |
+| No modifier field | Q8's own: 41 spells carry modifiers, and this list has no modifier field. |
+| No switch for "while on" | Q8's own: 12 spells carry modifiers that apply while on, and this list has no field that turns them on. |
+| A name no value answers | 34 spells change "armor", which this sheet has no value for, so those modifiers change nothing. |
+
+- **It is judged without converting an entry.** Each different value of a mapped field is tried
+  once in the function that converts it, `convertPlain`, which needs no sheet. Modifiers are
+  counted from what the file says, and each different name they change is looked up once. So the
+  test *converts no more entries of a large compendium than it draws* stands as it is.
+- **A field does not fit when more than half of the entries that have a value for it would be
+  left blank.** An import calls a match wrong at the same half
+  (`docs/features/compendium-import.md`). At half or under, the field is right and some values
+  are odd, so each of those stays on its row.
+- *Turned down:* **judging the types alone.** It needs no pass over the values, but it calls a text
+  field into a number wrong where every text is `30`, and misses the likeliest fault, level names
+  that do not match. **Counting on the drawn rows** says it late, with a number that grows by the page.
+- **From two entries up.** One affected entry is a single entry, and stays on its row.
+- **Not judged here**: a maximum written as a formula, a number moved to its limit, and a
+  modifier that does not work out. Each needs the sheet, or is right for the field. Level names
+  that are one off still cannot be detected (Q3).
+- **Open layout editor** closes the picker and opens this layout with this list selected. It
+  reuses a tab already on this layout, and otherwise opens a new one, in the visual editor even
+  where that layout was last left as JSON, since only there can the list be selected. Where the
+  layout's file is gone it says so, and the picker stays with its choices. With entries chosen it
+  asks first, as **Open in compendium editor** does: `Open the layout editor? The 2 spells you
+  chose are not added.`
+
+#### The preview
+
+**It opens under its row** when the row's button is pressed, and one is open at a time. From
+the top, as drawn:
+
+1. The sentences for what is left out or changed, from Q3 and Q7.
+2. **The record's fields**, side by side, each name over its value, in the layout's words. The
+   grouped field is left out, since its heading says it. **Book** comes last. *This gives the
+   drawing: Level is the group, and School and Classes are not fields of that list.*
+3. **What the entry says beyond the record's fields**, on one muted line: `Also in the
+   compendium: School Abjuration · Classes Cleric, Wizard`. It holds the filter fields that fill
+   nothing here. *Not drawn.* A row cuts these values short, and without the line a finger has
+   no way to read the rest (UI.md §7).
+4. Each modifier that will work, in words, with an accent rule at its start. One that is left
+   out or changes nothing is in the first list, with its reason.
+5. The prose, and **Open in compendium editor** as quiet text. On a phone that button keeps its
+   edge, since there it reads as a line of text.
+
+**Modifiers in words.** One function says a change, for the preview, for the sentences of Q7 and
+for the notice. It sits beside `outcomeWords` in `components/modifier-breakdown.ts`, which
+already says what a modifier *came to* and has no sentence for what one *will do*. The words
+for a level, an option and a grant are the ones that module uses.
+
+| The change | In words |
+| --- | --- |
+| `armor_class += 3 as ward when Active` | While active: adds 3 to Armor class (ward) |
+| `armor_class += 3` | Adds 3 to Armor class |
+| `speed += -2` | Takes 2 from Speed |
+| `armor_class = 18` | Sets Armor class to 18 |
+| `armor_class >= 15` | Raises Armor class to at least 15 |
+| A level, a flag or an option | Sets Stealth to Expert |
+| Temporary points | Grants 5 temporary points to Hit points |
+| A group, `@saves += 1` | Adds 1 to Saving throws |
+| On the result and not the value | Adds 2 to Armor class, to the derived number |
+| With a note | Adds 1 to Stealth and notes "in dim light" |
+| A note alone | Notes "in dim light" on Stealth |
+| A formula | Adds floor(abilities.MIG / 2) to Armor class |
+| Its own condition, then both | When abilities.MIG >= 3: adds…, and While active, when abilities.MIG >= 3: adds… |
+| A name the sheet does not have | Adds 2 to "armor" |
+
+- **A value is called what the sheet calls it**, its published label. The switch is its field's
+  label in a sentence, so **Active** gives "While active".
+- **A formula and a condition stay formulas**, in the sheet's names. Putting one in words could
+  say something it does not do.
+- **The note is written as before**, `armor_class += 3 as ward when Active`. Only what is said
+  changes.
+
+**Pressing a row scrolls the list** as far as it takes to show the preview while its row stays
+in view, below the heading that covers the top of the list. **A search brings the results up**
+past the lines above the first group where those leave the list less than half the room.
+Changing a filter goes back to the top.
+
+#### The bar, and Review
+
+**The bar counts what is chosen and names it**, in the list's order, as drawn: `4 chosen · Bless,
+Lantern ward, Shield, Aid`. **Where some of them are on the sheet already it says so**: `4 chosen, 1
+already on the sheet · Bless, Lantern ward, …`. *The drawing shows `1 chosen · Fire Bolt` for such
+an entry, and the owner kept the count.* The second count is of
+the rows whose label was **On the sheet** or **Same name on the sheet** before the tick.
+
+- **The names are cut first, and the counts never.** The names have what room the counts leave on
+  their line, and end in an ellipsis. Review has them whole.
+- **It counts every chosen row**, those a search or a filter hides included. With none it reads
+  `None chosen`, **Review** is disabled and so is **Add spells**.
+- **In a narrow window the words have a line of their own** over the two buttons. At 320 wide the
+  longer count leaves room for a few letters of a name, or for none.
+- **No tick moves a row**, neither the first nor the one that brings the second count. The line is
+  there from the start, and it never grows. Behind the words the longest counts this list could
+  reach are laid out unseen, every entry chosen and every one on the sheet already, across the whole
+  line. The names do not wrap and take no part in the height. So where a narrow window or large
+  text puts those counts on two lines, the room for two is there before anything is ticked. This is
+  the label's own way of keeping its room, and it holds in a wide window too.
+
+**Review shows only what is chosen**, whatever the search and the filters say, a replaced entry
+included. It replaces **Chosen only**.
+
+- **Search and the filters give way to one line**: `4 chosen, 1 already on the sheet`. The
+  groups, rows, labels and previews are as in the list, with the counts of what is chosen.
+- **The button then reads Show all**, and focus stays on it. Pressed again, the list is as it
+  was left: its search, filters, pages and place.
+- **Unticking a row there leaves it in its place** until **Show all**, so a slip can be taken
+  back and nothing moves under a finger. **Show all** is never disabled, so with nothing left
+  ticked there is still a way back.
+
+**Adding** closes the modal and appends every chosen record in one write, in the list's order,
+to the note as it stands then. The first new record takes focus and scrolls into view, without
+selecting its name, which is already a real one. The live region says `3 spells added`. Where
+anything was left out, a notice lists it by record.
 
 **What changed while the picker was open** decides whether the pick is written:
 
@@ -992,22 +1239,86 @@ record.
 | The layout edited, or the note now names another | Nothing written, and a notice says the layout changed, so open the picker again. The preview was made for the old one |
 | The compendium's files | Written as the preview showed it |
 
-**Keyboard.** Focus starts in Search where there is a hardware keyboard. Every control
-is a tab stop. The down arrow leaves Search for the first row, the arrows move
-between rows, Space chooses, Enter opens the preview, Mod+Enter adds from anywhere,
-and Escape closes. Focus on a row or a checkbox is a 2px outline in the accent, which
-forced colors keep. **Touch:** every row, checkbox and button is at least 44px tall on
-a coarse pointer, and the bar stays above the on-screen keyboard.
+#### The + on a sheet's group heading
 
-**Empty and failed states.**
+**It opens the picker filtered to that group**: from **2nd**, Level is set to 2nd. It sits at
+the end of the heading, after the count, as drawn. Its name is **Add 2nd spells from
+compendium**.
 
-- Nothing matches: `No spells match.` with **Clear filters**.
-- The kind has no entries: `Emberfall has no spells yet.`
-- The files have faults: `2 problems in this compendium`, a disclosure above the list
-  naming each. The good entries are listed as usual.
-- The system or kind is missing: the sentence from Q8, and no list. A player has nothing
-  there to choose from, so it says where: `Put its folder back, or choose another in the
-  layout editor.` and `Choose one it has for this list, in the layout editor.`
+- **It is a write control on From compendium's own terms**: drawn where that is, and in no
+  snapshot or compare. It is a button beside the heading and not in it. A press on the heading
+  folds the group, a snapshot lets that press through, and a heading's name is all the text in
+  it.
+- **There is none on Other, and none where no compendium field fills the grouped field.** A + there
+  would promise a group it cannot give. Whether the kind *offers* that field as a filter cannot be asked here: a
+  sheet reads no compendium file when it opens (Q5). It does not need to be, since the picker
+  always has a filter for the grouped field.
+- **Other keeps the room of a + empty where another heading of the list has one**, so its count lines up
+  with theirs. The room is padding: nothing there can be pressed, reached or heard. A list with no +
+  keeps none.
+- **The filter ticks every value that lands in the group**, so a group typed as `Fighter` takes
+  the entries that say `fighter` too. Where none does, the group's own name is ticked and the
+  list says `No spells match.`
+- **It is a start, not a limit.** **Clear** shows everything. The title does not change.
+- A folded group has it too, and opens when a record is added to it. Closing the picker returns
+  focus to the + that opened it.
+
+#### Keyboard, touch and a screen reader
+
+**Focus starts in Search** where there is a hardware keyboard. The order is what is drawn, from
+the top.
+
+| Key | What it does |
+| --- | --- |
+| Down arrow in Search | The first row |
+| Up and down on a row | The next row, past any heading. From the first row, Search. From the last, **Show 100 more** |
+| Space on a row | Chooses it |
+| Enter on a row | Opens the preview |
+| Enter or Space on a filter | Opens its checkboxes, with focus on the first ticked one, or the first |
+| Up and down in the checkboxes | The next one. Space ticks it. Tab past the last closes them |
+| Mod+Enter | Adds, from anywhere |
+| Escape | Closes one thing: the checkboxes, then a narrow window's filters, then the picker |
+
+- **The rows are one stop for Tab**, or two: the checkbox and the button of the row last used.
+  Each row was two stops of its own, so a hundred rows put **Review** two hundred presses away.
+  Headings are not stops, since nothing on them can be pressed.
+- **Focus goes back to what opened a thing**: a filter's checkboxes to its button, the narrow
+  filters to **Filter**. A press outside the checkboxes closes them and keeps its own focus.
+- **Escape needs a keymap scope of its own** while something is open. The app's keymap hears a
+  key on the window before any listener here (SPEC §13), and its own Escape would close the
+  picker. `app.keymap.pushScope` is the public way,
+  and the stub the tests use gains it. So the checkboxes are drawn in the window
+  and are not `ui/anchored-panel.ts`, whose Escape listens on the document.
+- **Focus is a 2px outline, the accent mixed half and half with the text's color**, which forced colors
+  keep, on a row's checkbox or on its button, as drawn. The accent alone is under 3:1 on a ticked row
+  in the default light theme and in ITS Theme's dark one.
+- **Touch:** every row, checkbox, filter and button is at least 44px tall on a coarse pointer,
+  the + 44px wide, and the bar stays above the on-screen keyboard.
+
+**A screen reader hears one message for a tick**, the same as today: the warning, then the
+count, as in `On the sheet, adds another. 2 chosen, 1 already on the sheet`. It is fuller than
+the label, which has the row beside it. The bar shows the same two counts and is not a live
+region, so they are not said twice. The checkbox is described by what the row says of the sheet and by what a pick
+would leave out, with a stop between two, and those words stay the same after the tick.
+
+- **A filter's tick is one message**, the count: `104 of 320 spells`.
+- **A filter button** says whether it is open, and its name is what it shows, values included.
+  Its checkboxes are a group with the field's name.
+- **A heading** is a heading, with the count after it as `50 spells`. The rows under it are a
+  list named by it.
+- **A row's name** is the entry's, then its fields and its book.
+
+#### Empty and failed states
+
+| State | What is shown |
+| --- | --- |
+| Reading | The title without its game, Search, and `Reading the compendium…` |
+| The files could not be read | One sentence with the reason, and no list |
+| The system or kind is missing | The sentence from Q8, and no list. It says where to fix it: `Put its folder back, or choose another in the layout editor.` and `Choose one it has for this list, in the layout editor.` |
+| The kind has no entries | `Emberfall has no spells yet.` and **Write a new spell** |
+| Nothing matches | `No spells match.` with **Clear filters**, and **Write a new spell** |
+| The files have faults | `2 problems in this compendium`, opening to a line for each. The good entries are listed as usual |
+| **Show replaced entries** | A checkbox above the first group, off, drawn only where some exist |
 
 ### Who asks and who answers
 
@@ -1018,6 +1329,17 @@ Nothing outside Record set learns that it exists, and Record set never sees a fi
   a `convert` function that turns an
   entry into a record with its sentences, a `word` function that gives a field's or a
   value's name in the layout, and an `add` function that takes the chosen records.
+- **The amendment adds two optional members to the request, and the picker still never learns
+  what a Record set is.** `group` names the compendium field that groups the list, turns one of
+  its values into a group's key, name and place, and says which group to start on. It is absent
+  where the list cannot be grouped. `check` takes each mapped field's different values with their
+  counts, and the modifiers' names, and returns the lines for above the list. What it covered is
+  passed to `convert`, which leaves it out of the row's words.
+- **The + on a heading makes the same request**, with the group to start on. Nothing between
+  the component and the picker changes for it.
+- **The host gains one optional function that opens the layout editor on a component**, beside
+  the one that opens an entry. `view/open-layout-editor.ts` takes the layout and the component to
+  select. Without it the line above the list has no button.
 - **`context.compendium.trial(id)`** draws a copy of the sheet for the component with that
   id, made when the button is pressed. `convert` asks it everything, and the sheet on screen
   nothing (Q7). `together` turns the chosen entries into records at Add.
@@ -1045,6 +1367,14 @@ Nothing outside Record set learns that it exists, and Record set never sees a fi
 | `src/compendiums.ts` | Find, read, cache and invalidate. The only module that touches the vault. |
 | `src/components/picked-record.ts` | Convert an entry for a list of record fields (Q3, Q7). |
 | `src/compendium-picker.ts` | The modal. |
+| `src/compendium-picker-filters.ts` | The filter buttons, their checkboxes and the narrow arrangement. *Amendment.* |
+| `src/compendium-picker-groups.ts` | The order entries are listed in, and the group each is under. *Amendment.* |
+| `src/compendium-picker-marks.ts` | What the list already holds of an entry, as a row shows it and as it is heard. *Amendment.* |
+| `src/compendium-picker-row.ts` | One row. *Amendment.* |
+| `src/compendium-picker-preview.ts` | What opens under a row. *Amendment.* |
+| `src/compendium-tally.ts` | What the entries hold between them, counted once from the file. *Amendment.* |
+| `src/components/picked-setup.ts` | What is set up wrongly for the whole list, in words. Pure. The counts the layout editor reports move here, so both say one sentence. *Amendment.* |
+| `src/components/modifier-breakdown.ts` | Gains the sentence for what a modifier will do. *Amendment.* |
 | `src/editor/switch-change.ts` | What a change to the switch field does to records already picked, in words. Pure. Its texts are `docs/features/field-change-conditions.md`'s now. |
 | `src/editor/compendium-field.ts` | The Layout panel's section, the kind menu and the reports. |
 
@@ -1102,12 +1432,17 @@ In the settings tab, a row after **Character folder**:
 | --- | --- | --- |
 | `compendiumFolder` | Compendium folder | Each folder in here is one game's compendium. A layout names a game, so moving this folder without its contents leaves "From compendium" with nothing to offer. Characters keep what they picked. |
 
+**The amendment adds no key.** The groups come from the list's **Group by**, and the filters and
+columns from the kind's own `filter` fields.
+
 ## Data and file model
 
 - **The note** gains no new syntax. A picked record is a `###` heading, a `sheet`
   block with the converted fields in the layout's order and then the tie, and the
   body. A field with no value writes no line, and one filled in later goes below the
   tie, as `writeFenced` does today.
+- **The amendment changes no byte of a record.** It changes the order several are written in, which
+  is now the picker's: by group and then by name where the list is grouped.
 - **Constraint 2.** Mapped values, the converted name and modifiers are checked for a
   wikilink before they reach a fence. A name goes in the heading, where a link is
   legal, and keeps it.
@@ -1126,6 +1461,10 @@ In the settings tab, a row after **Character folder**:
   (`docs/features/compendium-entry-editor.md`).
 
 ## Acceptance criteria
+
+*The amendment redraws the picker, so each criterion it changes was unticked and proved again. Its own
+criteria are in the last list, **The picker amendment**. What was checked in the app was checked in one
+full run of `vault:check -- compendium` on 2026-12-30, which passed whole and put every file back.*
 
 ### Held by tests
 
@@ -1153,11 +1492,12 @@ In the settings tab, a row after **Character folder**:
       entry itself there too.
 - [x] `compendium-picker.test.ts`: an entry on the sheet once, or more than once, has its name
       marked as muted and can be chosen. `styles.test.ts` holds the muted color.
-- [x] `compendium-picker.test.ts`: ticking each row of the warning table gives its words and
-      the warning icon, unticking puts them back, and "as Ember lash" keeps its words and its
-      name. `styles.test.ts` holds that both ways of a line share one place.
-- [x] `compendium-picker.test.ts`: the bar counts the rows on the sheet and the same-name
-      rows, not replaced versions, and counts a chosen row a search hides.
+- [x] `compendium-picker.test.ts`: ticking each row of the label table gives **Adds another** and
+      its icon, unticking puts the label back, and "as Ember lash" keeps its words and its
+      name. `styles.test.ts` holds that both ways of a label share one place.
+- [x] `compendium-picker.test.ts`: the bar, a tick's message and the top of Review count the rows
+      on the sheet and the same-name rows, not replaced versions, and count a chosen row a search
+      hides.
 - [x] `compendium-picker.test.ts`: "Same name" ignores case, outer spaces in either file and how
       an accent is encoded, tells an accented letter from a plain one, reads the same for
       two records, gives way to "On the sheet", and is not given by a record tied to another
@@ -1239,8 +1579,8 @@ In the settings tab, a row after **Character folder**:
       re-read of only the changed file after each of the four vault events.
 - [x] `compendium-picker.test.ts`: with 34,000 entries no more than 100 rows are drawn
       before **Show 100 more**, whatever is typed.
-- [x] `compendium-picker.test.ts`: search, each filter, both switches, every mark, each
-      empty and failed state, and choices surviving a change of filter.
+- [x] `compendium-picker.test.ts`: search, each filter, Review, **Show replaced entries**, every
+      mark, each empty and failed state, and choices surviving a change of filter.
 - [x] `compendium-picker.test.ts`: a filter mapped to a level field lists the level's names
       in level order, and its rows say Spark and not 0. An unmapped one is unchanged.
 - [x] `compendium-picker.test.ts`: the whole pick is made with keys alone and with clicks
@@ -1272,24 +1612,13 @@ In the settings tab, a row after **Character folder**:
 
 ### Held by the harness
 
-Each in light and dark, and at phone width (380, `platform: 'phone'`):
+Each in light and dark, and at phone width (380, `platform: 'phone'`).
 
-- [ ] `compendium-picker`: the list with every mark, two chosen, and the bar in view.
-      *Shows four of the five marks. "Same name on the sheet" is in `compendium-picker-again`.*
-- [x] `compendium-picker-focused`, in light, dark and forced colors, at desktop width only: the
-      keyboard on a ticked row's checkbox, its outline in view.
-- [x] `compendium-picker-preview`: Lantern ward open, showing its modifier and a value
-      left out.
-- [x] `compendium-picker-several`: a row naming the first thing wrong and counting the rest,
-      and a bare number under its field's name.
-- [ ] `compendium-picker-again`, and in forced colors at desktop width: a muted row, a ticked
-      one, a same-name one, one of each other row of the warning table, and the bar's count
-      beside its button.
-      *At phone width the list ends partway through Tide step, so its lines and the "On the
-      sheet, and as…" row are below the fold. The desktop view shows every row.*
-- [x] `compendium-picker-empty` and `compendium-picker-problems`.
-- [x] `sheet-record-set-compendium`: the foot with both buttons and the sort button, and
-      an opened record with each of the source lines. At 380 nothing is clipped.
+**The picker's views and the sheet's are not here.** For the amendment the owner chose the real app
+over the harness, on 2026-12-29. What they held is under **The picker amendment**, below, in
+`vault:check`. The harness keeps the code that drew them, and its pictures of the picker prove
+nothing here.
+
 - [x] `editor-switch-warning`: the rename question over the editor.
 - [ ] `editor-compendium`: the Layout panel's section, and a Record set's fields with one
       report of each kind.
@@ -1327,8 +1656,149 @@ Each in light and dark, and at phone width (380, `platform: 'phone'`):
 ### Checked by the owner
 
 - [ ] On a real phone: open the picker, search and add. Say whether it feels fast, since
-      nothing here measured one.
+      nothing here measured one, and whether the bar stays above the keyboard.
 - [ ] Whether `.json` files reach a second device with **Sync all other types** on.
+
+### The picker amendment
+
+By tests, in `compendium-picker.test.ts` unless another file is named:
+
+- [x] Levels 1 to 3 ticked together list the entries of all three. A second filter narrows them, and
+      an entry with no value matches no set filter.
+- [x] A filter's button shows none, one, two, and two and a count. The count reads `320 spells` and
+      `104 of 320`, and **Clear** empties the search and the filters and not **Show replaced entries**.
+- [x] Entries are in the sheet's own group order and then by name, no level goes under the first level,
+      and no text goes under Other. Each row of the "no headings" table lists by name.
+- [x] A heading counts what the filters leave, before and after **Show 100 more**, and a group cut by
+      a page has one heading. No more than 100 rows are drawn.
+- [x] A row has the first three filter fields without the grouped one, then the book, with none, one, two
+      and five filter fields.
+- [x] Every row of both mark tables, and a row with the label and all three lines, in that order.
+- [x] The bar reads `4 chosen · ` and the names, in the list's order, with none on the sheet already, and
+      `4 chosen, 1 already on the sheet · ` and the names with one. Unticking that one takes the second
+      count away.
+- [x] Review shows every chosen entry, whatever is filtered or replaced, keeps an unticked one, and **Show all** brings back the filters, pages and place.
+- [x] `picked-setup.test.ts`: each fault gives one line with its counts for 2, 7 and 320 entries. A field
+      that fits none of them says **all**, for 2 as for 320, and one that fits some says how many. One
+      entry gives none, and exactly half unfit gives none. The rows then say only what else is wrong, and
+      the preview and the notice still say it.
+- [x] *converts no more entries of a large compendium than it draws* passes unchanged, with a group
+      and a wrong mapping.
+- [x] `modifier-breakdown.test.ts` holds every row of the words table, and a value named as the sheet does.
+      `picked-record.test.ts` holds that the note's bytes are as before.
+- [x] `record-set.test.ts`: the + is on each heading but Other, on none where nothing fills the grouped
+      field, and in no snapshot, compare or trial. Other keeps its room only beside a heading that has one,
+      with no control or name in it. From 2nd it asks for 2nd, folds nothing, and a
+      heading's name is unchanged.
+- [x] Every row of the keys table. Escape closes one thing at a time, and focus goes back to what opened it.
+- [x] One live message for a tick, and one for a filter.
+- [x] **Open layout editor** selects the list, asks first where entries are chosen, and is absent where
+      the host does not offer it.
+- [x] `styles.test.ts`: the label's two ways share one place, the name on the sheet is muted, a name
+      wraps, and the edge bar is a border on the marked rows alone. In the bar at the foot the counts
+      are never cut, the names are, and the unseen longest counts share the line's place. A narrow window
+      alone leaves out the end of **Same name on the sheet**, and `compendium-picker-row.test.ts` holds that
+      it is described whole.
+
+By `npm run vault:check -- compendium`, in the real app. **Nothing here is checked or pictured in the
+harness**, and what the app cannot show is listed after these as not run. Its pictures,
+in `vault-check/out/shots/`, are the ones for the design review and for the owner. *Desktop* is a
+window emulated at 1280 by 800. *Phone* is the app's own phone mode at 380 by 800 with touch on
+(`onPhone`), and 320 where it says so. *In the four themes* is the default theme and ITS Theme, light
+and dark (`withThemeMatrix`). **A** is the first fixture below and **B** the second.
+
+What it does:
+
+- [x] B: tick 1st, 2nd and 3rd under Level. The count is right and three headings are there. Add two, and
+      the note gains exactly those, in the list's order.
+- [x] B, on desktop and phone: press + on **2nd**. The picker opens with Level set to 2nd. Close it, and
+      focus is on that +.
+- [x] B, its second list: the fault is said once, and **Open layout editor** opens on that list.
+- [x] B: at least 10 whole rows are in view on desktop and 8 on a phone, counted by the check from their
+      boxes and not by eye. The app's phone mode already leaves 93px of that screen for a notch and a home
+      bar (59 and 34), so 8 rows at 380 by 800 allow for them.
+- [x] B, on desktop and on a phone at 380 and 320: the bar's height, and every drawn row's place and
+      height, are the same before the first tick, after it, after the tick that brings
+      `1 already on the sheet`, and after one on a row of the same name.
+- [x] B, on a phone at 380 and 320, with one of the chosen on the sheet: the two counts are whole, the
+      names end in an ellipsis or are gone, and both buttons are in view.
+- [x] B, on desktop and on a phone at 380 and 320, with a long game name put into its `system.json` for
+      the step: no word of the title is under the close button.
+- [x] B, in the four themes: the label's text reads at least 4.5:1 and the edge bar at least 3:1, on the
+      band and on a ticked row. So does the muted text of a heading and of a preview, at 4.5:1, on a
+      ground that is not the window's own fill.
+- [x] B, in the four themes on desktop and phone: the label is on one line, and so is a name of ordinary
+      length. On desktop and on a phone at 380 every label is beside its name. On a phone **Same name on
+      the sheet** reads **Same name**, its description keeps the full words, and the book is whole. At 320
+      a label beside its name or under it is whole too. **Filter** is 8px clear of the close button.
+- [x] B, the grouped sheet, in the four themes on desktop and phone: the count on **Other** lines up with
+      the other headings' counts.
+
+What it pictures, in the four themes on desktop and phone unless it says otherwise:
+
+- [x] B, the list as it opens, with a heading, and one row each of on the sheet, same name, and ticked.
+- [x] B, every row of both mark tables, with **Show replaced entries** on and four ticked. A search
+      brings them together, since their names share a word. At rest and ticked can be told apart.
+- [x] B, a filter's checkboxes open, and then two filters set. On a phone, the filters in place of the
+      list.
+- [x] B, Review with four chosen and one of them on the sheet.
+- [x] B, a preview with a modifier in words and the `Also in the compendium` line, and again on a ticked
+      row with the keyboard on its button.
+- [x] B, its second list: the line above the list, and a row with a bare number under its field's
+      name, **Level 1**. Then its first list: a row naming the first thing wrong and counting the
+      rest, **Cost left blank and 1 more**.
+- [x] A, with Range made a number in the layout for the step: Lantern ward open, with its modifier in
+      words and Range left out.
+- [x] A, nothing matches: search "moonrise". A, the problems list open: `broken.json` is its one problem.
+      B, its third list: a kind with no entries.
+- [x] A, with `core-rules.json` taken away for the step: the sheet's foot with both buttons and the sort
+      button, and an opened record with each source line. On a phone nothing is clipped.
+- [x] B, the grouped sheet with the + on its headings, and scrolled to **Other**, which has none.
+- [x] B, the end of the first page: `Showing 100 of 320` and **Show 100 more**. And, at 320 wide, the bar
+      with four chosen and one of them on the sheet.
+- [x] B, on desktop only: the keyboard on a ticked row's checkbox, its outline in view, in the four
+      themes and in forced colors. The outline of a row's box and of its button reads at least 3:1 on a
+      plain, a marked and a ticked row.
+- [x] B, the marked rows in forced colors, on desktop and phone: on the sheet, same name and ticked can
+      be told apart, only marked rows have an edge bar, and the label and Search keep a border. Forced colors
+      is emulated (`Emulation.setEmulatedMedia`, as `snapshot-compare.mjs` does), once, in the theme
+      the vault has, since the mode takes the colors over.
+
+**Not run, and why.** None of these falls back to the harness:
+
+- **A real system's own contrast colors**, such as a Windows contrast theme. The emulation draws one
+  set of system colors, on this Mac.
+- **The bar above a phone's on-screen keyboard.** Phone mode opens none. The owner sees it on a real
+  phone (**Checked by the owner**).
+- **Safari's engine, a real notch and home bar.** Phone mode is Chromium. It leaves the room they take,
+  and shows neither.
+
+By reading:
+
+- [ ] `site/guide/compendium.md` describes this window. The page has no pictures of it.
+
+**Checks that exist and change**, so a reviewer can tell a change from a loss:
+
+| Where | Which | Why |
+| --- | --- | --- |
+| `compendium-picker.test.ts`, and its helpers `rows`, `row`, `menu`, `filter` and `marks` | "names the noun and the compendium…", "says more than one of them as its noun is made plural" | The title |
+| | "filters by book and by each filter field…", "keeps the compendium's own words…", "says when nothing matches…" | Checkboxes for menus |
+| | "never draws more than a page…" | The count's words |
+| | "warns once ticked and stops once unticked", "counts every chosen row that is there…" | The label, and the names after the bar's counts |
+| | "keeps choices through every filter, and shows them alone when asked", "shows a chosen replaced entry among the chosen…" | Review |
+| | "brings the results up after a search…" | The filters no longer scroll |
+| | "opens one entry at a time…", "lists by record what was left out" | The preview, and Q7's words |
+| | "is made with keys alone" | One stop for the rows |
+| `picked-record.test.ts`, `sheet-trial.test.ts` | Each that quotes a modifier in a sentence | Q7's words |
+| `styles.test.ts` | "a compendium mark that has to be seen" | The label in place of the line, with the same rules held |
+| `vault-check/checks/compendium.mjs` | The tick's words, the three picks, the broken file, the phone pick and the four themes | The label and its icon, the names after the bar's counts, and the row |
+| `vault-check/compendium-drive.mjs` | `row(name, book)`, which finds a book at the start of a row's details | The book is now last. `safe-entry-text.mjs` and `compendium-entry-editor.mjs` use it too, and must still pass |
+| `vault-check/compendium-drive.mjs` | `onPhone`, which is 380 wide | It takes a width, for 320 |
+| `harness/compendium-pane.ts` | None | Nothing is added or deleted. It is changed only where it would stop compiling, so its picker states may show less than they did |
+
+**These must pass as they are**: "converts no more entries of a large compendium than it draws", "is
+drawn from the top in turns…", "says the warning and the count aloud in one message…" and "listens for
+no hover and no drag".
 
 ### The vault fixture
 
@@ -1349,7 +1819,46 @@ hand: each check reads the files as built, and the runner puts the copy back.
   out. The record tied to `gone` says its entry is missing. Salt oath raises Armor
   class by 3.
 
+**A second fixture, for the amendment**, called B above. The first, A, stays small and has no Group by,
+so it also checks the list by name. B is made by a script beside the first
+(`vault-check/compendium-scale-fixture.mjs`), so nothing is typed by hand and no real game's text is
+used. Its counts are fixed, so a check can name them. The one feature's checks open both characters,
+as `muted-text-contrast.mjs` opens three.
+
+- **An invented game** with 320 spells in two books, those replaced not counted. 24 are cantrips, 50 are
+  1st and 54 are 2nd. Its fields are Level, School, Casting time, Components and Classes, all filters,
+  then Cost, Range and text. Cost is text and holds a number in every spell but one.
+- **That one spell** costs `varies`, and has a modifier that reads a name the sheet does not have. Both
+  faults are its alone, so they stay on its row.
+- **A second kind, Charm, with no entries.**
+- **A layout of its own** with three lists. **Spells** is grouped by Level, whose names are Cantrip and
+  1st to 9th, and its Cost is a number. **Spells set up wrongly** has no Group by, nothing filling
+  Level, and a Range that is a number. **Charms** picks charms.
+- **A character** holding, for the marks: a spell picked once, one picked twice, one typed by hand under
+  a spell's name, one tied to an entry the second book replaces, one tied to both an entry and the one
+  it replaced, and one typed under the name of a spell whose older version is held. The spells they
+  mark share a word in their names, so one search shows them all. Then one record with a level no name
+  stands for, so the sheet has an **Other**.
+
+**What a step changes for itself** and the runner puts back: Range as a number in A's layout, A's
+`core-rules.json` taken away, and a long name in B's `system.json`.
+
 ## Docs edits `/land-it` writes
+
+**For the amendment:**
+
+- `docs/UI.md` §1 gains `--text-success` and `--text-warning` with their measured shares, the 6%
+  ground and the half and half focus outline. §9's row for the picker is rewritten, and gains the
+  multi-value filter and the + on a group's heading.
+- `docs/PATTERNS.md` §2 gains the new modules. SPEC §4.1 lists neither modules nor the members of a
+  request, so it is as it was, and §4.2's Record set entry says where a + is.
+- `docs/features/record-set-groups.md` says a heading may hold a +, and where.
+- `docs/BACKLOG.md`: the row on text kept at two sites loses **Open layout editor**, which is in `en.ts`.
+- `site/guide/compendium.md`, its **Pick** section and what it says a filter field gives: a button with
+  checkboxes and a column, not a menu. `site/components/record-set.md` gains the +.
+
+**For the feature as it shipped:**
+
 
 `docs/features/starter-layouts.md` is left alone.
 
@@ -1437,6 +1946,17 @@ Before these, one fix of its own: `fix: Stop a Pool's window listeners outliving
 7. `docs: Record the compendium`. The edits above, the guide page and the Record set
    page.
 
+**The amendment's**, after those. It was planned as nine and landed as four. The filters, the groups,
+the marks, the words and Review were built as one rework of the window, and splitting it afterwards
+would have meant versions of the code that nobody had run:
+
+1. `feat: Pick from hundreds of compendium entries`. The window, the sentences for a modifier,
+   `picked-setup.ts` and the way to the layout editor.
+2. `feat: Add from a group's heading`. The +.
+3. `test: Check the picker with 320 entries in the vault`. The second fixture, `onPhone`'s width, and
+   the checks and pictures. No harness views.
+4. `docs: Describe the new picker`. The edits above, and this document.
+
 ## Deliberately not doing
 
 **Later runs, by the brief:** an editor for entries (run 2,
@@ -1467,3 +1987,13 @@ accepts today and which then stops that record from being read.
 - **Tying a hand-typed record to the entry whose name it shares.** That is identity by name.
   The picker only says the name is there.
 - **Showing the button in the layout editor's preview**, which has no compendium service.
+
+**Cut from the amendment:**
+
+- **Choosing the columns for one list.** They follow the kind's own order. A setting for them would be a
+  new key.
+- **A search inside a filter's checkboxes, and a count beside each value.**
+- **Column headings, and sorting by a column.** The list has one order, the sheet's.
+- **Folding a group in the picker.** The Level filter does that job.
+- **Putting a formula or a condition in words.**
+- **Remembering filters for the next time.** Each opening starts clear, or on the heading's group.

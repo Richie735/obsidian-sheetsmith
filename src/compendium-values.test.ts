@@ -51,6 +51,21 @@ describe('filterValuesOf', () => {
 	});
 });
 
+describe('filterValuesOf, for a list with groups', () => {
+	it('reads the grouped field whether or not it is offered, a list of several as one value', () => {
+		const { fields } = filterValuesOf({ ...RELIC, fields: [field('tags', 'list', false), field('rank', 'number')] }, [CLOCK, KEY], undefined, 'tags');
+		expect(fields.map(({ label, options }) => [label, options])).toEqual([
+			['Tags', ['brass, loud']],
+			['Rank', ['2', '10']],
+		]);
+	});
+
+	it('hands back each value a word was for, two that share one among them', () => {
+		const { fields } = filterValuesOf(RELIC, [CLOCK, KEY], (id) => (id === 'rank' ? { text: 'Any' } : null));
+		expect(fields[0]).toMatchObject({ options: ['Any'], called: [[10, 'Any'], [2, 'Any']] });
+	});
+});
+
 describe('optionsOf', () => {
 	it('puts words by name, a number in one by its size', () => {
 		expect(optionsOf(['Book 10', 'Book 2', 'Book 10'])).toEqual(['Book 2', 'Book 10']);

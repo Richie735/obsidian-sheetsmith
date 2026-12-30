@@ -336,6 +336,15 @@ That is allowed: the box is the placement.
 - **Headers are one per non-empty group and span the list's full width.** A list
   with one group still draws its header, so a header does not appear and disappear
   with the data under the reader's cursor.
+- **A header may hold a +, since `docs/features/compendium.md`** (**The + on a sheet's
+  group heading**). It is there where the list picks from a compendium and one of the
+  compendium's fields fills the grouped field, on every header but **Other**, and it opens
+  the picker on that group. It is a button in the group's section beside the `h3`, drawn
+  over the end of the header row after the count. So the header's name, its description and
+  its one press route are as above, and a press on the + folds nothing. The header keeps the
+  +'s room as padding. **Other** keeps the same room, empty, where another header has a +, so
+  its count lines up with theirs. A list with no + keeps none. It is a write control, so a
+  snapshot and compare draw none.
 
 ### The group's name
 
@@ -820,7 +829,9 @@ implementation and every round of findings.
   placement.
 - **Table.** Its rows are a uniform grid with aggregates, and a column sum across
   groups would change what a sum means.
-- **Hand order, dragging a record to another group, one Add per group.**
+- **Hand order, dragging a record to another group, one Add per group.** The + of a list
+  that picks from a compendium is not that **Add**: it opens the picker, and a record typed by
+  hand still starts from the list's foot.
 - **A header-name setting.** A number key's header is `<field name> <n>`, and a
   named header is a `level` key.
 - **Sticky group headers.**

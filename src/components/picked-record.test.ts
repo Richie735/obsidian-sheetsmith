@@ -209,8 +209,9 @@ describe('the entry picked whole', () => {
 			'Level: First',
 			'Casting time: 1 action',
 			'Range: Self',
-			'Modifiers: armor_class += 2 as ward when Active',
 		]);
+		// The modifier is said apart, in words, though the note holds it as it always did.
+		expect(record.does).toEqual(['While active: adds 2 to Armor class (ward)']);
 		expect(record.body).toBe(
 			'A pane of warm light hangs between you and harm.\n\n**Stronger casts.** The light also covers one ally beside you.\n\n*Ash, Tide*',
 		);
@@ -243,7 +244,7 @@ describe('a modifier the list cannot take whole', () => {
 		const layout = withFields([{ key: 'Active', type: 'toggle', whileOn: true }]);
 		expect(modified(layout, WARD)).toMatchObject({
 			fields: {},
-			said: ['Spells has no modifier field, so "armor_class += 2 as ward" was left out.'],
+			said: ['While active: adds 2 to Armor class (ward). Left out, since Spells has no modifier field.'],
 		});
 	});
 
@@ -256,7 +257,7 @@ describe('a modifier the list cannot take whole', () => {
 			const { fields: held, said } = modified(withFields(fields), [...WARD, change('armor_class += 1')]);
 			expect(held).toEqual({ Modifiers: 'armor_class += 1' });
 			expect(said).toEqual([
-				'"armor_class += 2 as ward" applies while on, and Spells has no field that turns picked modifiers on, so it was left out.',
+				'While on: adds 2 to Armor class (ward). Left out, since Spells has no field that turns picked modifiers on.',
 			]);
 		}
 	});
@@ -268,14 +269,14 @@ describe('a modifier the list cannot take whole', () => {
 		]);
 		expect(modified(layout, WARD)).toMatchObject({
 			fields: {},
-			said: ['"armor_class += 2 as ward" applies while on, and no formula can read "In use", so it was left out.'],
+			said: ['While in use: adds 2 to Armor class (ward). Left out, since no formula can read "In use".'],
 		});
 	});
 
 	it('writes one for a value the sheet does not have, and says it changes nothing', () => {
 		expect(modified(emberfallLayout(), [change('armor += 2 as ward')])).toMatchObject({
 			fields: { Modifiers: 'armor += 2 as ward' },
-			said: ['The sheet has no value called "armor", so "armor += 2 as ward" changes nothing.'],
+			said: ['Adds 2 to "armor" (ward). This changes nothing, since the sheet has no value called "armor".'],
 		});
 	});
 
@@ -286,7 +287,7 @@ describe('a modifier the list cannot take whole', () => {
 		});
 		expect(modified(layout, [change('armor_class += 2 as ward')])).toMatchObject({
 			fields: { Modifiers: 'armor_class += 2 as ward' },
-			said: ['Armor class does not take modifiers, so "armor_class += 2 as ward" changes nothing.'],
+			said: ['Adds 2 to Armor class (ward). This changes nothing, since Armor class does not take modifiers.'],
 		});
 	});
 
@@ -299,7 +300,7 @@ describe('a modifier the list cannot take whole', () => {
 		const { fields, said } = modified(layout, [change(text)]);
 		expect(fields).toEqual({});
 		expect(said).toHaveLength(1);
-		expect(said[0]).toMatch(/^"armor_class \+= .+" cannot be worked out here: .+, so it was left out\.$/);
+		expect(said[0]).toMatch(/dds .+ to Armor class\. Left out: .+[^.]\.$/);
 	});
 
 	it('is left out where it holds a Templater command', () => {
@@ -324,7 +325,7 @@ describe('a modifier the list cannot take whole', () => {
 		expect(modified(emberfallLayout(), [change(text, 'while on')])).toMatchObject({
 			fields: {},
 			said: [
-				`"${text}" cannot be worked out here: its condition reads "nowhere", and nothing on this sheet is called that, so it was left out.`,
+				'While active, when nowhere >= 3: adds 2 to Armor class. Left out: its condition reads "nowhere", and nothing on this sheet is called that.',
 			],
 		});
 	});
@@ -367,18 +368,24 @@ describe('a modifier the list cannot take whole', () => {
 			});
 
 		it.each(['always', 'while on'] as const)('is left out through another value, %s', (applies) => {
-			for (const text of ['armor_class += speed', 'armor_class += 1 when speed >= 99', 'armor_class += speed when abilities.MIG >= 99']) {
+			for (const [text, words, when] of [
+				['armor_class += speed', 'adds speed to Armor class', ''],
+				['armor_class += 1 when speed >= 99', 'adds 1 to Armor class', 'when speed >= 99'],
+				['armor_class += speed when abilities.MIG >= 99', 'adds speed to Armor class', 'when abilities.MIG >= 99'],
+			] as const) {
 				const { fields, said } = modified(withSpeed(), [change(text, applies)]);
 				expect(fields, text).toEqual({});
-				expect(said).toEqual([
-					`"${text}" cannot be worked out here: it would leave Armor class and Speed with no value, so it was left out.`,
-				]);
+				const held = [applies === 'while on' ? 'while active' : '', when].filter((one) => one !== '').join(', ');
+				expect(said[0]?.toLowerCase()).toBe(
+					`${held === '' ? '' : `${held}: `}${words}. Left out: it would leave Armor class and Speed with no value.`.toLowerCase(),
+				);
+				expect(said).toHaveLength(1);
 			}
 		});
 
 		it('names the value where it reads it itself', () => {
 			expect(modified(emberfallLayout(), [change('armor_class += armor_class', 'while on')]).said).toEqual([
-				'"armor_class += armor_class" cannot be worked out here: it reads "armor_class", the value it changes, so it was left out.',
+				'While active: adds armor_class to Armor class. Left out: it reads "armor_class", the value it changes.',
 			]);
 		});
 
@@ -448,7 +455,7 @@ describe('a modifier the list cannot take whole', () => {
 			const { fields, said } = modified(wide(), [change(`armor_class += ${amount}`)]);
 			expect(fields).toEqual({});
 			expect(said).toHaveLength(1);
-			expect(said[0]).toContain(`"armor_class += ${amount}" cannot be worked out here: ${why}`);
+			expect(said[0]).toContain(`Adds ${amount} to Armor class. Left out: ${why}`);
 		});
 
 		it.each([
@@ -460,7 +467,7 @@ describe('a modifier the list cannot take whole', () => {
 			for (const applies of ['always', 'while on'] as const) {
 				const { fields, said } = modified(wide(), [change(`armor_class += 1 when ${when}`, applies)]);
 				expect(fields).toEqual({});
-				expect(said).toEqual([`"armor_class += 1 when ${when}" cannot be worked out here: ${why}, so it was left out.`]);
+				expect(said).toEqual([`${applies === 'always' ? 'When' : 'While active, when'} ${when}: adds 1 to Armor class. Left out: ${why}.`]);
 			}
 		});
 
@@ -468,7 +475,7 @@ describe('a modifier the list cannot take whole', () => {
 			const text = '@moves += if(abilities.MIG >= 99, speed, 1)';
 			expect(modified(wide(), [change(text)])).toMatchObject({
 				fields: {},
-				said: [`"${text}" cannot be worked out here: it reads "speed", the value it changes, so it was left out.`],
+				said: ['Adds if(abilities.MIG >= 99, speed, 1) to Moves. Left out: it reads "speed", the value it changes.'],
 			});
 			expect(modified(wide(), [change('@moves += if(abilities.MIG >= 99, armor_class, 1)')]).said).toEqual([]);
 		});
@@ -514,7 +521,7 @@ describe('a modifier the list cannot take whole', () => {
 				const { fields, said } = modified(layout, [change(`armor_class += ${whole}`)]);
 				expect(fields).toEqual({});
 				expect(said).toHaveLength(1);
-				return said[0]?.replace(`"armor_class += ${whole}" cannot be worked out here: `, '');
+				return said[0]?.replace(`Adds ${whole} to Armor class. Left out: `, '');
 			});
 			expect(given[0]).toContain(why);
 			expect(given[1]).toBe(given[0]);

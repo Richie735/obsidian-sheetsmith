@@ -1,16 +1,20 @@
 /*
- * The compendium picker as a check drives it, and the app's own phone emulation
- * around a check: what `checks/compendium.mjs` and
- * `checks/compendium-entry-editor.mjs` both need, held once so the two agree
- * about where a row and its box are.
+ * The compendium picker as a check drives it, and the two windows a check is run
+ * in, the app's own phone emulation among them: what every check that opens the
+ * picker needs, held once so they agree about where a row and its box are.
  */
 
-import { clickAt, LABELS, OPEN_BOUND_MS, press, ROOT, setMobileEmulation, tapAt, until, wait } from './drive.mjs';
+import { clickAt, LABELS, OPEN_BOUND_MS, press, ROOT, selectAll, setMobileEmulation, tapAt, type, until, wait } from './drive.mjs';
 import { pressSaid, seenNow, STOP_WATCH, watched } from './press-watch.mjs';
 
 export const PICKER = "document.querySelector('.sheetsmith-compendium-picker-modal')";
-export const SEARCH = `${PICKER}?.querySelector('.sheetsmith-compendium-picker-search')`;
-export const ADD = `${PICKER}?.querySelector('.sheetsmith-compendium-picker-add')`;
+
+/** A part of the open picker, by the end of its class. */
+export const part = (name) => `${PICKER}?.querySelector('.sheetsmith-compendium-picker-${name}')`;
+export const partsOf = (name) => `[...(${PICKER}?.querySelectorAll('.sheetsmith-compendium-picker-${name}') ?? [])]`;
+
+export const SEARCH = part('search');
+export const ADD = part('add');
 
 /** An expression yielding a component's element on the opened sheet, by its label. */
 export const component = (label) =>
@@ -34,11 +38,47 @@ export async function sourceOf(ctx, label, at) {
 }
 
 /** A row of the open picker, by its entry's name and, where two share one, its book. */
-export const row = (name, book = '') =>
-	`[...(${PICKER}?.querySelectorAll('.sheetsmith-compendium-picker-row') ?? [])].find((el) =>
-		el.querySelector('.sheetsmith-compendium-picker-name')?.textContent === ${JSON.stringify(name)} &&
-		el.querySelector('.sheetsmith-compendium-picker-detail')?.textContent.startsWith(${JSON.stringify(book)}))`;
+export const row = (name, book = null) => {
+	const held = (what, text) => `el.querySelector('.sheetsmith-compendium-picker-${what}')?.textContent === ${JSON.stringify(text)}`;
+	return `${partsOf('row')}.find((el) => ${held('name', name)}${book === null ? '' : ` && ${held('book', book)}`})`;
+};
 export const boxOf = (name, book) => `${row(name, book)}?.querySelector('input')`;
+
+/** The marks of a row, `el`, that are seen, of those laid out both as they rest and as they are once ticked. */
+export const SEEN = `[...el.querySelectorAll('.sheetsmith-compendium-picker-mark')].filter((mark) => getComputedStyle(mark).visibility === 'visible')`;
+
+/** What a mark, `mark`, reads as: its words without the ones a narrow window leaves out. */
+export const READS = `[...mark.lastElementChild.childNodes].filter((part) => part.nodeType === 3 || getComputedStyle(part).display !== 'none').map((part) => part.textContent).join('')`;
+
+/** Every row as it reads: the entry's name, and what it is marked with. */
+export const rows = (ctx) =>
+	ctx.evaluate(`${partsOf('row')}.map((el) => ({
+		name: el.querySelector('.sheetsmith-compendium-picker-name').textContent,
+		marks: ${SEEN}.map((mark) => ${READS}),
+	}))`);
+
+export const namesOf = (found) => found.map(({ name }) => name);
+
+/** Type a search over whatever Search holds, with Search already focused. */
+export async function search(ctx, text, expected) {
+	await selectAll(ctx);
+	await type(ctx, text);
+	await until(
+		async () => JSON.stringify(namesOf(await rows(ctx))) === JSON.stringify(expected),
+		OPEN_BOUND_MS,
+		`Searching "${text}" did not leave ${expected.join(', ')}.`,
+	);
+}
+
+/** Press a row's checkbox and wait until it is chosen, or not: a tap's click comes a moment after the finger lifts. */
+export async function tick(ctx, by, name, chosen) {
+	await by(ctx, boxOf(name), `the checkbox of ${name}`);
+	await until(
+		async () => (await ctx.evaluate(`${boxOf(name)}?.checked`)) === chosen,
+		OPEN_BOUND_MS,
+		`Pressing ${name} did not ${chosen ? 'choose' : 'take back'} it.`,
+	);
+}
 
 const LISTED = `${PICKER}?.querySelector('.sheetsmith-compendium-picker-row') != null`;
 
@@ -85,16 +125,37 @@ export async function tabUntil(ctx, focused, what, { shift = false, most = 120 }
 	throw new Error(`${what} was not reached in ${most} presses of Tab.`);
 }
 
-/** Run `each` on the app's own phone emulation at 380 wide with touch on, and put the app back whatever it threw. */
+/** Run `each` in a window emulated at `width` by `height` with a pointer, and give the app its own back. */
+export async function onDesktop(ctx, each, { width = 1280, height = 800 } = {}) {
+	try {
+		await ctx.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+		await wait(500);
+		await each();
+	} finally {
+		await ctx.send('Emulation.clearDeviceMetricsOverride', {}).catch(() => undefined);
+		await wait(500);
+	}
+}
+
+/** Give the emulated phone a screen this wide. */
+export async function phoneScreen(ctx, width = 380) {
+	await ctx.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 3, mobile: true });
+	await wait(500);
+}
+
+/**
+ * Run `each` on the app's own phone emulation at 380 by 800 with touch on, and put
+ * the app back whatever it threw. A check that wants another width asks
+ * `phoneScreen` for it inside, since going in and out reloads the app.
+ */
 export async function onPhone(ctx, each) {
 	let failure = null;
 	let switched = false;
 	try {
 		switched = true;
 		await setMobileEmulation(ctx, true);
-		await ctx.send('Emulation.setDeviceMetricsOverride', { width: 380, height: 800, deviceScaleFactor: 3, mobile: true });
 		await ctx.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-		await wait(500);
+		await phoneScreen(ctx);
 		// The reload took the runner's handle on its tab, which `open` adopts again.
 		await ctx.open();
 		await each();
