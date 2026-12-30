@@ -11275,6 +11275,71 @@ body {
 	outline-offset: -2px;
 }
 
+/* **A + over the heading's end** (`docs/features/compendium.md`, **The + on a
+   sheet's group heading**), beside the heading in the tree and drawn on it, since a
+   press on the heading folds the group. Placed and not in the flow, so a group of
+   aligned columns has no cell for it to take. **Other** has none and keeps its room,
+   so the counts line up. */
+.sheetsmith-record-group-picks {
+	position: relative;
+}
+
+.sheetsmith-view .sheetsmith-record-group-picks > .sheetsmith-record-group-heading {
+	padding-inline-end: calc(var(--sheetsmith-inline-control, 1.6em) + var(--size-4-2));
+}
+
+.sheetsmith-view .sheetsmith-record-group-pick {
+	/* A composed ground: muted reads the raised muted (tokens.css). */
+	--text-muted: var(--sheetsmith-muted-raised);
+	position: absolute;
+	top: var(--size-2-2);
+	inset-inline-end: var(--size-2-2);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--sheetsmith-inline-control, 1.6em);
+	height: var(--sheetsmith-inline-control, 1.6em);
+	min-height: 0;
+	margin: 0;
+	border: none;
+	border-radius: var(--radius-s);
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+.sheetsmith-view .sheetsmith-record-group-pick:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.sheetsmith-view .sheetsmith-record-group-pick:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.sheetsmith-view .sheetsmith-record-group-pick .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* 44px each way under a finger (UI.md §7), and the heading as tall as that. */
+@media (pointer: coarse) {
+	.sheetsmith-view .sheetsmith-record-group-picks > .sheetsmith-record-group-heading {
+		min-height: 44px;
+		padding-inline-end: 48px;
+	}
+
+	.sheetsmith-view .sheetsmith-record-group-pick {
+		top: 0;
+		inset-inline-end: 0;
+		width: 44px;
+		height: 44px;
+	}
+}
+
 /* The siblings' pattern, one token: the hairlines the grouping rests on go to
    `--text-muted`, so the box that says which records belong to which header does
    not fade at higher contrast. */
@@ -14056,6 +14121,7 @@ body {
 .sheetsmith-view .sheetsmith-passport-part-remove.sheetsmith-passport-part-remove,
 .sheetsmith-view .sheetsmith-passport-add.sheetsmith-passport-add,
 .sheetsmith-view .sheetsmith-record-group-toggle.sheetsmith-record-group-toggle,
+.sheetsmith-view .sheetsmith-record-group-pick.sheetsmith-record-group-pick,
 .sheetsmith-view .sheetsmith-record-disclosure.sheetsmith-record-disclosure,
 .sheetsmith-view .sheetsmith-record-modifier.sheetsmith-record-modifier,
 .sheetsmith-view .sheetsmith-record-remove.sheetsmith-record-remove,

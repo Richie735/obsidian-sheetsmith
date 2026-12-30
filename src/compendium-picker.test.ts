@@ -456,6 +456,31 @@ describe('the groups', () => {
 		expect(headings()).toEqual(['Second 5']);
 	});
 
+	/** Press the + on a group of the sheet's own. */
+	const openFrom = async (group: string, note: string, given: Parameters<typeof openEmberfall>[1]): Promise<void> => {
+		const sheet = await openEmberfall(note, given);
+		sheet.section('spells').querySelector<HTMLButtonElement>(`[aria-label="Add ${group} spells from compendium"]`)?.click();
+		await settled();
+	};
+
+	it('start on the one asked from, with every spelling that lands in it ticked, and say nothing of it aloud', async () => {
+		await openFrom('WARD', character('\n## Spells\n\n### Mine\n\n```sheet\nCasting time: WARD\n```\n'), {
+			layout: listed('spells', { groupBy: 'Casting time' }),
+			files: files(ABJURING, MENDING, UNPLACED, at('e', 'Bar', { casting: 'Ward' })),
+		});
+		expect(boxes('Casting time').filter(({ box }) => box.checked).map(({ said }) => said).sort()).toEqual(['Ward', 'ward']);
+		expect([total(), names(), headings()]).toEqual(['2 of 4', ['Bar', 'Zeal'], ['WARD 2']]);
+		expect(text('.sheetsmith-compendium-picker-status')).toBe('');
+	});
+
+	it('start on one nothing lands in with its own name ticked, which says why the list is empty', async () => {
+		await openFrom('Second', character('\n## Spells\n\n### High\n\n```sheet\nLevel: 2\n```\n'), { layout: BY_LEVEL, files: files(ABJURING, MENDING) });
+		expect([face('Level').textContent, total(), names(), headings()]).toEqual(['Level: Second', '0 of 2', [], []]);
+		expect(text('.sheetsmith-compendium-picker-none')).toContain('No spells match.');
+		pressModalButton('Clear');
+		expect([face('Level').textContent, total()]).toEqual(['Level', '2 spells']);
+	});
+
 	it('are left out of a row\'s preview, and another field filled from the same one is not', async () => {
 		await openPicker(character(), {
 			layout: listed('spells', {

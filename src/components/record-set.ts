@@ -191,7 +191,7 @@ import {
 import { flagText, isFlagSet } from './stored-flag';
 import { element } from '../ui/element';
 import { drawSelectFace } from '../ui/select-face';
-import { countOf, nounInSentence } from '../ui/noun-in-sentence';
+import { countOf, nounInSentence, pluralInSentence } from '../ui/noun-in-sentence';
 import { showPopover } from '../ui/popover';
 import { revealWhenTruncated } from '../ui/truncation';
 
@@ -1597,6 +1597,11 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 				},
 			});
 		};
+		/** Whether the groups' headings have a + of their own, all but Other's: only where picking could fill a group. */
+		const startsOnGroup =
+			pickFrom !== null &&
+			pickGrouping(picks, [], null) !== undefined &&
+			(groups ?? []).some(({ key }) => key !== OTHER_KEY);
 		/**
 		 * What a text field offers as it is typed: each group's first-seen
 		 * spelling, in header order, without Other. Names in use on this
@@ -1997,6 +2002,19 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			);
 			said.id = `sheetsmith-record-group-count-${config.id}-${ordinal}`;
 			toggle.setAttribute('aria-describedby', said.id);
+			// Other's too, which has none: its count then lines up with the others'.
+			if (startsOnGroup) section.classList.add('sheetsmith-record-group-picks');
+			if (startsOnGroup && group.key !== OTHER_KEY) {
+				// Beside the heading and over its end, not in it: a press on the heading
+				// folds the group, a snapshot lets that press through, and all the text in
+				// a heading is its name.
+				const more = element('button', 'sheetsmith-record-group-pick', section);
+				markWriteOnly(more, 'remove');
+				more.type = 'button';
+				more.setAttribute('aria-label', `Add ${name} ${pluralInSentence(noun)} from compendium`);
+				setIcon(more, 'plus');
+				more.addEventListener('click', () => pickFrom?.(group));
+			}
 
 			const body = element('div', 'sheetsmith-record-group-body', section);
 			body.id = `sheetsmith-record-group-${config.id}-${ordinal}`;

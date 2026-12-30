@@ -4319,6 +4319,7 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-passport-part-remove',
 		'sheetsmith-passport-add',
 		'sheetsmith-record-group-toggle',
+		'sheetsmith-record-group-pick',
 		'sheetsmith-record-disclosure',
 		'sheetsmith-record-modifier',
 		'sheetsmith-record-remove',
