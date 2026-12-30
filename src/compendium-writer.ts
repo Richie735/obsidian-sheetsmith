@@ -67,6 +67,7 @@ import {
 	isJsonObject,
 	JsonObject,
 	newBookText,
+	newEmptyBook,
 	notUtf8,
 	openBook,
 	openBookKinds,
@@ -116,6 +117,12 @@ export interface SaveRequest extends EntryAddress {
 export type Saved = { state: 'saved'; book: BookName; id: string; file: string; entry: JsonObject; spelled: Spelling | undefined };
 
 export type SaveOutcome = Saved | Changed | Gone | Refused | Failed;
+
+export interface BookMade {
+	state: 'saved';
+	book: BookName;
+	file: string;
+}
 
 /** How many times a file that changes while it is being saved is read again. */
 const ATTEMPTS = 3;
@@ -202,6 +209,16 @@ export class CompendiumWriter {
 		if (first === undefined) return unreadInTheWay(system, book.id)[0]?.file ?? this.newFile(folder, book);
 		const withKind = files.filter(({ kinds }) => kinds.some((one) => tieKey(one) === tieKey(kind)));
 		return (withKind[0] ?? first).file;
+	}
+
+	/** Make a book with nothing in it, which is the user's. */
+	makeBook(system: string, name: string): Promise<BookMade | Refused | Failed> {
+		return this.inFile<BookMade>({ system, book: { id: '', name }, newBook: true }, (opened) => {
+			// Afresh with each read, since a book may have come with its id meanwhile.
+			const book = this.newBook(opened, name);
+			const inside = this.fileFor(opened, book, '');
+			return Promise.resolve({ create: { path: `${opened.folder}/${inside}`, text: newEmptyBook(book), marks: book }, done: { state: 'saved', book, file: inside } });
+		});
 	}
 
 	/** Write what was typed in one entry, and nothing else in its file. */

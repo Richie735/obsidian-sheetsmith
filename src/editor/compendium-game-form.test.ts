@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CompendiumDrafts, deviceStorage } from '../compendium-drafts';
-import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM } from '../test/compendium-example';
+import { EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM } from '../test/compendium-example';
 import { answer, countWrites, EditorTab, enter, heldReads, openEditorTab, undo } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { lastNotice } from '../test/notice';
 import { Notice } from '../test/obsidian-stub';
 import { fakePlugin } from '../test/plugin';
-import { WIDE_FILES } from '../test/wide-compendium';
 
 const box = (tab: EditorTab, name: string): HTMLInputElement =>
 	tab.page().querySelector<HTMLInputElement>(`[aria-label="Allow editing, ${name}"]`)!;
@@ -20,50 +19,13 @@ beforeEach(() => {
 });
 afterEach(() => document.body.replaceChildren());
 
-it('lists each book with its files', async () => {
-	const more = { ...CORE_RULES, entries: [{ id: 'more', kind: 'spell', name: 'More' }] };
-	const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'core-rules-more.json': more } });
+it('has the name, whether it may be edited and what was deleted lately, and no book', async () => {
+	const tab = await openEditorTab({ games: ['emberfall'] });
 	await tab.choose('Game settings');
-	const books = Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-books > li')).map((one) =>
-		Array.from(one.querySelectorAll('.sheetsmith-compendium-editor-row-text > *')).map((part) => part.textContent),
-	);
-	expect(books).toContainEqual(['Core rules', 'Read-only · 4 spells, 3 replaced · 2 knacks', 'core-rules.json', 'core-rules-more.json']);
-	expect(books).toContainEqual(['My table', '1 spell · 1 knack', 'homebrew/my-table.json']);
-	expect(box(tab, 'My table').checked).toBe(true);
-	expect(box(tab, 'Core rules').checked).toBe(false);
-});
-
-it('says of each book what it holds, and whether any of it is still used', async () => {
-	const holds = async (files: typeof EMBERFALL_FILES, book: string): Promise<string | null | undefined> => {
-		const tab = await openEditorTab({ files });
-		await tab.choose('Game settings');
-		return Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-books > li')).find((one) => one.textContent?.startsWith(book) === true)?.textContent;
-	};
-	expect(await holds(EMBERFALL_FILES, 'Core rulesRead')).toContain('Read-only · 3 spells, all replaced · 2 knacks');
-	expect(await holds(WIDE_FILES, 'Blank pages')).toContain('No entries yet');
-});
-
-it('allows a book once the question is answered, takes it back at once, and writes no file', async () => {
-	const tab = await openEditorTab();
-	const writes = countWrites(tab.app);
-	await tab.choose('Game settings');
-	box(tab, 'Core rules').click();
-	await settled();
-	expect(document.querySelector('.modal')?.textContent).toContain(
-		'Allow editing Core rules? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
-	);
-	await answer('Cancel');
-	expect(box(tab, 'Core rules').checked).toBe(false);
-	box(tab, 'Core rules').click();
-	await settled();
-	await answer('Allow editing');
-	expect(box(tab, 'Core rules').checked).toBe(true);
-	expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table', 'emberfall/core-rules']);
-	box(tab, 'Core rules').click();
-	await settled();
-	expect(box(tab, 'Core rules').checked).toBe(false);
-	expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
-	expect(writes).toEqual([]);
+	expect(tab.page().querySelector('[data-field="name"]')).not.toBeNull();
+	expect(Array.from(tab.page().querySelectorAll('input[type="checkbox"]'), (one) => one.getAttribute('aria-label'))).toEqual(['Allow editing, Emberfall']);
+	expect(Array.from(tab.page().querySelectorAll('h4'), (one) => one.textContent)).toEqual(['Deleted lately']);
+	expect(tab.page().textContent).not.toMatch(/Books|Core rules|My table/);
 });
 
 it('keeps what was deleted lately over a restart', async () => {

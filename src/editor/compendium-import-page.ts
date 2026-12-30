@@ -38,7 +38,6 @@ const NEW = '';
 const GONE_SHOWN = 5;
 
 /** What is said where something has no name yet: at its field, and at the top. */
-const NAME_THE_BOOK = 'Give the book a name.';
 const NAME_THE_KIND = 'Give the kind a name, such as spell or item.';
 const CHOOSE_THE_NAME = 'Choose which field is the name.';
 
@@ -183,7 +182,7 @@ export class ImportPage implements Page, SessionView {
 	private wantsSaid({ book, opened, kind, name }: Standing): string | null {
 		const { bookName, gameName, kindName } = this.session;
 		if (book === null) {
-			if (bookName.trim() === '') return NAME_THE_BOOK;
+			if (bookName.trim() === '') return TEXT.nameTheBook;
 			if (opened === null && gameName.trim() === '') return NAME_THE_GAME;
 			if (kind === null && kindName.trim() === '') return NAME_THE_KIND;
 		}
@@ -255,7 +254,7 @@ export class ImportPage implements Page, SessionView {
 			void session.chooseBook(id === NEW ? null : id),
 		);
 		if (book === null) {
-			this.names.book = this.nameBox('Name of the new book', 'bookName', NAME_THE_BOOK);
+			this.names.book = this.nameBox('Name of the new book', 'bookName', TEXT.nameTheBook);
 			this.menu('Game', 'game', [...games.map(({ id, name }) => [id, name] as const), [NEW, 'New game…']], opened?.system.id ?? NEW, (id) =>
 				void session.chooseGame(id === NEW ? null : id),
 			);

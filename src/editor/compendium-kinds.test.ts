@@ -2,8 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CompendiumDrafts, deviceStorage, draftKey } from '../compendium-drafts';
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM } from '../test/compendium-example';
-import { EditorTab, enter, openEditorTab, unsavedRows } from '../test/compendium-editor-tab';
+import { EditorTab, enter, heard, openEditorTab, unsavedRows } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
+import { bookOf, booksOf, gameOf, TWELVE_BOOKS } from '../test/many-books';
 import { App, Notice } from '../test/obsidian-stub';
 import { fakePlugin } from '../test/plugin';
 import { TWENTY_KINDS } from '../test/wide-compendium';
@@ -14,8 +15,8 @@ import { TWENTY_KINDS } from '../test/wide-compendium';
  */
 
 /** Every row of it by its accessible name, or its words, in order. */
-const side = (tab: EditorTab): (string | null)[] =>
-	Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-line-row')).map((one) => one.getAttribute('aria-label') ?? one.textContent);
+const side = (tab: EditorTab): string[] =>
+	Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-line-row')).map((one) => one.getAttribute('aria-label') ?? heard(one));
 const current = (tab: EditorTab): (string | null)[] =>
 	Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-side [aria-current]')).map((one) => one.getAttribute('aria-label') ?? one.textContent);
 
@@ -28,7 +29,10 @@ afterEach(() => document.body.replaceChildren());
 describe('the kinds', () => {
 	it('are all there with their counts, and Add kind after them, with nothing pressed', async () => {
 		const tab = await openEditorTab();
-		expect(side(tab)).toEqual(['Spells, 4 entries', 'Knacks, 3 entries', 'Add kind', 'Books, 3']);
+		expect(side(tab)).toEqual([
+			'Spells, 4 entries', 'Knacks, 3 entries', 'Add kind',
+			'Books, see all', 'Core rules, revised, read-only, 3 entries', 'Core rules, read-only, 5 entries', 'My table, 2 entries', 'Import a book',
+		]);
 		expect(tab.el.querySelector('[data-key="kind spell"]')?.textContent).toBe('Spells4');
 		expect(current(tab)).toEqual(['Spells, 4 entries']);
 	});
@@ -69,27 +73,102 @@ describe('the kinds', () => {
 		expect(current(tab)).toEqual([]);
 	});
 
-	it('say how many of them are always to be in sight, three at most', async () => {
-		const held = (tab: EditorTab): string | undefined =>
-			tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-kinds-box')?.style.getPropertyValue('--sheetsmith-compendium-kinds');
-		expect(held(await openEditorTab())).toBe('2');
+	it('say how many of them are always to be in sight: three at most beside the rest, and eight on a screen of their own', async () => {
+		const held = (tab: EditorTab): string[] => {
+			const box = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-kinds-box');
+			return ['', '-narrow'].map((where) => box?.style.getPropertyValue(`--sheetsmith-compendium-kinds${where}`) ?? '');
+		};
+		expect(held(await openEditorTab())).toEqual(['2', '2']);
 		const many = await openEditorTab({ files: TWENTY_KINDS });
-		expect(held(many)).toBe('3');
+		expect(held(many)).toEqual(['3', '8']);
 		// What stays is no part of what scrolls.
 		expect(many.button('Add kind').closest('.sheetsmith-placed-scroller')).toBeNull();
 		expect(many.button('Charms, 0 entries').closest('.sheetsmith-placed-scroller')).not.toBeNull();
 	});
 });
 
-describe('the lines under them', () => {
-	it('open the books, at their heading', async () => {
+describe('the books', () => {
+	it('are under a heading, as the kinds are, that opens the page of them all', async () => {
 		const tab = await openEditorTab();
-		await tab.press('Books, 3');
-		expect(tab.view.getState()).toMatchObject({ shown: { page: 'game', at: 'books' } });
-		expect(document.activeElement?.textContent).toBe('Books');
-		expect(current(tab)).toEqual(['Books, 3']);
+		const headings = Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-side h4'));
+		expect(headings.map(heard)).toEqual(['Kinds', 'BooksSee all']);
+		expect(headings[1]?.firstElementChild).toBe(tab.button('Books, see all'));
 	});
 
+	/** The rows from the heading to **Import a book**. */
+	const books = (tab: EditorTab): string[] => side(tab).slice(side(tab).indexOf('Add kind') + 1);
+
+	it('are six where there are more, and the heading says how many there are', async () => {
+		const tab = await openEditorTab({ files: TWELVE_BOOKS, own: [] });
+		const six = ['01', '02', '03', '04', '05', '06'].map((at) => `Book ${at}, read-only, 1 entry`);
+		expect(books(tab)).toEqual(['Books, see all 12', ...six, 'Import a book']);
+		expect(heard(tab.button('Books, see all 12'))).toBe('BooksSee all 12');
+		expect(books(await openEditorTab({ files: gameOf(['Spell'], booksOf(6)), own: [] }))).toEqual(['Books, see all', ...six, 'Import a book']);
+	});
+
+	it('list the open one sixth where it is none of the first', async () => {
+		const tab = await openEditorTab({ files: TWELVE_BOOKS, own: [] });
+		await tab.press('Books, see all 12');
+		await tab.press('Book 12', tab.page());
+		expect(books(tab).slice(5)).toEqual(['Book 05, read-only, 1 entry', 'Book 12, read-only, 1 entry', 'Import a book']);
+		expect(current(tab)).toEqual(['Book 12, read-only, 1 entry']);
+		// Another takes its place back.
+		await tab.press('Book 02, read-only, 1 entry');
+		expect(books(tab)[6]).toBe('Book 06, read-only, 1 entry');
+	});
+
+	it('are the heading and Import a book alone where there are none', async () => {
+		const tab = await openEditorTab({ files: { 'system.json': EMBERFALL_SYSTEM } });
+		expect(books(tab)).toEqual(['Books, see all', 'Import a book']);
+	});
+
+	it('are one row for a book in two files, with one count, and each with its id where two have one name', async () => {
+		const two = { ...gameOf(['Spell'], { Core: { spell: 2 } }), 'core-more.sheetbook': { ...bookOf('Core', {}), entries: [{ id: 'more', kind: 'spell', name: 'More' }] } };
+		expect(books(await openEditorTab({ files: two, own: [] }))).toEqual(['Books, see all', 'Core, read-only, 3 entries', 'Import a book']);
+		const same = { ...gameOf(['Spell'], { Core: { spell: 2 } }), 'other.sheetbook': { book: { id: 'other', name: 'Core' }, entries: [] } };
+		expect(books(await openEditorTab({ files: same, own: [] }))).toEqual(['Books, see all', 'Core (core), read-only, 2 entries', 'Core (other), read-only, 0 entries', 'Import a book']);
+	});
+
+	it('open in one press, and only the row of the open one is current, over an entry of it too', async () => {
+		const tab = await openEditorTab();
+		await tab.press('Core rules, read-only, 5 entries');
+		expect(tab.el.querySelector('.sheetsmith-compendium-editor-entries h3')?.textContent).toBe('Core rules');
+		// Beside it on a wide tab, so the books can be walked with the keys.
+		expect(document.activeElement).toBe(tab.button('Core rules, read-only, 5 entries'));
+		expect(current(tab)).toEqual(['Core rules, read-only, 5 entries']);
+		tab.row('core-rules/ember-lash').click();
+		await settled();
+		expect(current(tab)).toEqual(['Core rules, read-only, 5 entries']);
+		await tab.press('Books, see all');
+		expect(current(tab)).toEqual(['Books, see all']);
+		expect(document.activeElement).toBe(tab.button('Books, see all'));
+		await tab.press('Knacks, 3 entries');
+		expect(current(tab)).toEqual(['Knacks, 3 entries']);
+	});
+
+	it('say what changes in them: a lock, a name and a count', async () => {
+		const tab = await openEditorTab({ files: gameOf(['Spell'], { Core: { spell: 2 } }), own: [] });
+		await tab.plugin.ownBooks.mark('emberfall', 'core');
+		await settled();
+		expect(books(tab)[1]).toBe('Core, 2 entries');
+		expect(tab.button('Core, 2 entries').querySelector('.sheetsmith-compendium-editor-line-lock')).toBeNull();
+		await tab.app.vault.modify(tab.file('core.sheetbook'), JSON.stringify({ ...bookOf('Core', { spell: 3 }), book: { id: 'core', name: 'Core, again' } }));
+		await settled();
+		expect(books(tab)[1]).toBe('Core, again, 3 entries');
+	});
+
+	it('begin an import, and go on with the one that was begun', async () => {
+		const tab = await openEditorTab();
+		await tab.press('Import a book');
+		expect(tab.page().querySelector('h3')?.textContent).toBe('Import from a file');
+		await tab.press('Knacks, 3 entries');
+		const { importing } = (tab.view as unknown as { editor: { importing: unknown } }).editor;
+		await tab.press('Import a book');
+		expect((tab.view as unknown as { editor: { importing: unknown } }).editor.importing).toBe(importing);
+	});
+});
+
+describe('the lines under them', () => {
 	it('list by name all that is not saved, whatever the filters say and whichever kind is open', async () => {
 		const tab = await openEditorTab({ games: ['emberfall'] });
 		await tab.open({ entry: 'my-table/long-tide-step' });

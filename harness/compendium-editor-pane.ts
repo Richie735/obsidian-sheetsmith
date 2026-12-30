@@ -14,11 +14,11 @@ import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../src/test/emberfal
 import { STRAY_TEXT } from '../src/test/entry-text-forms';
 import { TWENTY_KINDS, WIDE_FILES } from '../src/test/wide-compendium';
 import { showFile } from '../src/test/workspace';
-import { COMPENDIUM_IMPORT_STATES, importSpells, isImportState, mustShow, showImport, withoutGame } from './compendium-import-states';
+import { COMPENDIUM_IMPORT_STATES, isImportState, mustShow, showImport, withoutGame } from './compendium-import-states';
 
 /**
  * The left side and the table: `kinds` (a narrow tab's first screen), `table` (one
- * entry not saved), `only-replaced` (the file of a book whose spells are all
+ * entry not saved), `only-replaced` (a kind held to a book whose spells are all
  * replaced), `no-entries` and `no-kinds`, `filters` (the menus open, two set, and the
  * replaced ones shown), `unsaved` (its line open), `none-match`, `columns` (seven
  * filter fields), `twenty` (that many kinds, and one text not saved), `sorted` (400
@@ -33,13 +33,13 @@ import { COMPENDIUM_IMPORT_STATES, importSpells, isImportState, mustShow, showIm
  * name, a text and a list, and the way back to a sheet), `conflict` and `gone`
  * (the file changed under typed text), `refused` (a save that could not go in),
  * `empty` (no game), `focused` (Save, with the keyboard on it), `game` (the settings of the user's
- * own, with a book that was imported) and `game-read` (of one that is read-only), `new` (an entry in a book not made yet), `kind`
+ * own, with an entry deleted lately) and `game-read` (of one that is read-only), `new` (an entry in a book not made yet), `kind`
  * (one of somebody else's game that the user's book adds to, with a field removed), `kind-read` (the same with nothing of theirs),
  * `kind-add` (the same kind with a first field being added, which may still go into
  * another book, or into the game once it may be changed), `kind-new` (a new one, there too), `kind-saved` (that one, just saved), `kind-mine` (one of the user's
  * own game, with a type changed and a field added), `kind-next` (one with no entries, and what comes next), `new-game`, three of a file
  * selected in the file explorer, `file-broken`, `file-outside` (in no game's folder)
- * and `book` (the table on the one it holds), two of one that is not used,
+ * and `book` (the page of the one it holds), two of one that is not used,
  * `file-left-out` (another has its name) and `file-copy`, `copies` (the problems
  * open on a copied book and a copy of the game), and those of an import
  * (`compendium-import-states.ts`).
@@ -250,7 +250,8 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			break;
 		}
 		case 'only-replaced':
-			await showFile(tab.view, `${EMBERFALL_PATH}/core-rules.json`);
+			await toKind(tab, 'spell');
+			tab.el.querySelectorAll<HTMLSelectElement>('[data-key="menu book"]').forEach((one) => enter(one, 'core-rules'));
 			mustShow('are replaced by other entries.');
 			break;
 		case 'no-entries':
@@ -352,12 +353,11 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			tab.button('Save').focus();
 			break;
 		case 'game':
-			await importSpells(tab);
 			await tab.open({ entry: 'my-table/salt-oath' });
 			await tab.press('Delete');
 			await tab.choose('Game settings');
 			for (const notice of Array.from(document.querySelectorAll('.notice'))) notice.remove();
-			mustShow('From emberfall-spells.json');
+			mustShow('Deleted lately');
 			break;
 		case 'game-read':
 			await tab.choose('Game settings');

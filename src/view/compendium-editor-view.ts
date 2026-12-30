@@ -34,12 +34,21 @@ export interface BackTo {
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 function shownFrom(value: unknown): Shown {
-	const { page, tie, tag, id, path } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+	const { page, tie, tag, id, path, at } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+	// **Game settings** at its books, which were a list there before they had a page.
+	if (page === 'books' || (page === 'game' && at === 'books')) return { page: 'books' };
 	if (page === 'game' || page === 'import') return { page };
 	if (page === 'entry' && typeof tie === 'string') return { page, tie };
 	if (page === 'kind' && typeof id === 'string') return { page, id };
 	if (page === 'file' && typeof path === 'string') return { page, path };
 	return page === 'draft' && typeof tag === 'string' ? { page, tag } : { page: 'none' };
+}
+
+/** The book that is open, and its tab. */
+function openBookFrom(value: unknown): Pick<EditorState, 'openBook'> {
+	const { id, kind } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+	if (typeof id !== 'string') return {};
+	return { openBook: { id, ...(typeof kind === 'string' ? { kind } : {}) } };
 }
 
 /** The note a tab shows, whether or not its view is loaded yet. */
@@ -154,7 +163,7 @@ export class CompendiumEditorView extends ItemView {
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		await super.setState(state, result);
-		const { game, shown, back, kind, book, entries, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
+		const { game, shown, back, kind, book, openBook, entries, file } = (typeof state === 'object' && state !== null ? state : {}) as Record<string, unknown>;
 		if (typeof back === 'object' && back !== null) {
 			const { note, component } = back as Record<string, unknown>;
 			if (typeof note === 'string' && typeof component === 'string') this.backTo = { note, component };
@@ -173,6 +182,7 @@ export class CompendiumEditorView extends ItemView {
 			shown: shownFrom(shown),
 			...(typeof kind === 'string' ? { kind } : {}),
 			...(typeof book === 'string' ? { book } : {}),
+			...openBookFrom(openBook),
 			...(entries === true ? { entries } : {}),
 		};
 		await this.editor?.restore(restored);

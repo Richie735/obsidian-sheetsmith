@@ -18,18 +18,17 @@ describe('what a selected file comes to', () => {
 		expect(await inGame('System.SHEETBOOK', { 'System.SHEETBOOK': EMBERFALL_SYSTEM })).toEqual(game);
 	});
 
-	it('is its book too where that has no entries, on the game\'s first kind, and its game where that has no kinds', async () => {
+	it('is its book too where that has no entries, and where its game has no kinds', async () => {
 		const files = { 'empty.sheetbook': { book: { id: 'empty', name: 'Empty' }, entries: [] } };
-		expect(await inGame('empty.sheetbook', files)).toEqual({ is: 'book', game: 'emberfall', book: 'empty', kind: 'spell' });
+		expect(await inGame('empty.sheetbook', files)).toEqual({ is: 'book', game: 'emberfall', book: 'empty' });
 		const bare = { 'system.json': { system: EMBERFALL_SYSTEM.system, kinds: [] } };
-		expect(await place(await bench({ ...files, ...bare }), `${EMBERFALL_PATH}/empty.sheetbook`)).toEqual({ is: 'game', game: 'emberfall' });
+		expect(await place(await bench({ ...files, ...bare }), `${EMBERFALL_PATH}/empty.sheetbook`)).toEqual({ is: 'book', game: 'emberfall', book: 'empty' });
 	});
 
-	it('is its book, on the first of the game\'s kinds that it has an entry of', async () => {
+	it('is its book, by either ending', async () => {
 		const its = { is: 'book', game: 'emberfall', book: 'my-table' };
-		expect(await inGame('homebrew/my-table.json')).toEqual({ ...its, kind: 'spell' });
-		const knacks = { ...MY_TABLE, entries: MY_TABLE.entries.filter(({ kind }) => kind === 'knack') };
-		expect(await inGame('homebrew/my-table.sheetbook', { 'homebrew/my-table.sheetbook': knacks })).toEqual({ ...its, kind: 'knack' });
+		expect(await inGame('homebrew/my-table.json')).toEqual(its);
+		expect(await inGame('homebrew/my-table.sheetbook', { 'homebrew/my-table.sheetbook': MY_TABLE })).toEqual(its);
 	});
 
 	it('is why, and how to fix it, for one that cannot be read', async () => {
