@@ -58,7 +58,8 @@ ways in from the picker and the layout editor (a command only).
 ### Q1. Which books are the user's own
 
 **The words are replaced** by `docs/features/compendium-editor-layout.md` (**The names**, **Read-only, said once**): the names of the two
-buttons, the sentence, the confirmation and **Yours** on a row. The rule, and which button leads, stand.
+buttons, the sentence, the confirmation and **Yours** on a row. The rule, and which button leads, stand. A book is allowed and
+taken back in the `[...]` menu of its own page, and no longer on the game's (**A book's page**).
 
 **A book is the user's own when they say so, or when this editor created it. The mark is
 kept in the plugin's settings, not in the file.** An unmarked book is read and never
@@ -334,7 +335,8 @@ is kept.
 ### The editor
 
 **Replaced** by `docs/features/compendium-editor-layout.md`: the picture, the list, the form's order, the game's page, the narrow
-tab, focus after opening, and the empty states. The field controls and what the head says stand.
+tab, focus after opening, and the empty states. The field controls and what the head says stand. The game's books have left
+its page: each has a page of its own, and one more page lists them all (**A book's page**, **The page of all books**).
 
 ```
 +-- Compendium editor -------------------------------------------------+

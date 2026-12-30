@@ -7847,10 +7847,13 @@ describe('the columns of the compendium editor\'s table', () => {
 });
 
 describe('what stays over the compendium editor\'s table', () => {
-	it('has an edge that the rows go under, in a color of the app\'s', () => {
+	it('has an edge only while rows are behind it, in room that is always there, and in forced colors no other', () => {
 		const rule = /\.sheetsmith-compendium-editor-search \{([^}]*)\}/.exec(CSS)?.[1] ?? '';
 		expect(rule).toContain('position: sticky;');
-		expect(rule).toContain('border-bottom: 1px solid var(--background-modifier-border);');
+		expect(rule).toContain('border-bottom: 1px solid transparent;');
+		// Its color and nothing else, so that nothing moves as it comes.
+		expect(/\.sheetsmith-compendium-editor-search\.is-stuck \{([^}]*)\}/.exec(CSS)?.[1]?.trim()).toBe('border-bottom-color: var(--background-modifier-border);');
+		expect(CSS).toMatch(/@media \(forced-colors: active\) \{\s*\.sheetsmith-compendium-editor-search:not\(\.is-stuck\) \{\s*border-bottom-color: Canvas;/);
 	});
 });
 

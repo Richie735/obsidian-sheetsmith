@@ -51,7 +51,7 @@ async function saved<D extends Draft, N, F, S extends Written>(
 		if (tag !== asked.tag || session.untouched) host.drafts.becomes(asked.tag, session.draft, session);
 		if (book !== null) {
 			host.drafts.savedTo(system, book.id);
-			if (asked.newBook === true) joinBook(host, asked, book);
+			if (asked.newBook === true) joinBook(host.drafts, system, asked.book?.name ?? '', book);
 		}
 		session.question = null;
 		session.standing = null;
@@ -204,13 +204,13 @@ async function deleting<D extends Draft, N, F, S extends Written>(session: FormS
 }
 
 /**
- * Everything else unsaved that was to make the same new book goes into the one
+ * Everything else unsaved that was to make a new book of this name goes into the one
  * just made, or saving each would make a book of its own.
  */
-function joinBook(host: PageHost, asked: Draft, book: BookName): void {
-	for (const other of host.drafts.every(asked.system)) {
-		if (other.newBook !== true || other.what === 'game' || other.book?.name.trim() !== asked.book?.name) continue;
+export function joinBook(drafts: PageHost['drafts'], system: string, name: string, book: BookName): void {
+	for (const other of drafts.every(system)) {
+		if (other.newBook !== true || other.what === 'game' || other.book?.name.trim() !== name) continue;
 		const { newBook: _, ...rest } = other;
-		host.drafts.keep({ ...rest, book });
+		drafts.keep({ ...rest, book });
 	}
 }

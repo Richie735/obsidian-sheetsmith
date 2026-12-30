@@ -56,6 +56,7 @@ import {
 	ReadResult,
 	showsOwnLabel,
 } from '../types';
+import { onTabArrows } from '../interaction/tab-keys';
 
 export interface TabSetConfig extends ComponentConfig {
 	type: 'tab-set';
@@ -241,13 +242,7 @@ export const tabSet: ComponentDefinition<TabSetConfig, TabSetData> = {
 			// a reader who expects it. One route in for the press itself: the
 			// keyboard's Enter and Space arrive at `click` by bubbling, which is
 			// why there is no key handler for them here (PATTERNS §6).
-			tab.addEventListener('keydown', (event: KeyboardEvent) => {
-				const step =
-					event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-				if (step === 0) return;
-				event.preventDefault();
-				open((index + step + tabs.length) % tabs.length, true);
-			});
+			onTabArrows(tab, index, tabs.length, (next) => open(next, true));
 		});
 
 		paint();

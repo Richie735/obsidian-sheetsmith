@@ -382,6 +382,11 @@ export function newBookText(book: BookName, entry: JsonObject, spelled?: Spellin
 	return newJson({ book: bookName(book), entries: [entry] }, { entries: { 0: spelled } });
 }
 
+/** The same with nothing in it yet: the empty list the reader asks every book for. */
+export function newEmptyBook(book: BookName): string {
+	return newJson({ book: bookName(book), entries: [] });
+}
+
 /** The same holding a kind, beside the empty list the reader asks every book for. */
 export function newBookOfKind(book: BookName, kind: JsonObject, spelled?: Spelling): string {
 	return newJson({ book: bookName(book), kinds: [kind], entries: [] }, { kinds: { 0: spelled } });

@@ -32,6 +32,7 @@ import { copyableName } from './copyable-name';
 import { typeOfValue } from '../parse/compendium-typed-kind';
 import { TYPE_SAID } from './compendium-kind-costs';
 import type { EntrySession } from './compendium-entry-session';
+import { bookOf } from './compendium-book-facts';
 import { unlessTyped } from './compendium-form-answers';
 import { FormField, LineContent } from './compendium-form-field';
 import { drawButton, heldName, saidModifiers, saidValue } from './compendium-page';
@@ -116,7 +117,7 @@ export function sayOfName(session: EntrySession, field: FormField): void {
 	const twin = system.entries.some(
 		({ tie, name: other, kind }) =>
 			tieKey(tie) !== self &&
-			tieKey(tie.slice(0, tie.indexOf('/'))) === tieKey(draft.book.id) &&
+			bookOf(tie) === tieKey(draft.book.id) &&
 			tieKey(kind) === tieKey(draft.kind) &&
 			one !== '' &&
 			other.toLowerCase() === one.toLowerCase(),

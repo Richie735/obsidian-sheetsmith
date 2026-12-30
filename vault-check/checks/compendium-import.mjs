@@ -28,13 +28,15 @@ import {
 	fill,
 	hand,
 	inApp,
+	openBooksPage,
 	openEntry,
 	openGame,
-	openGamePage,
 	opened,
+	pageRow,
 	pageSays,
 	pageText,
 	stateLine,
+	tableOpened,
 	toSheet,
 } from '../compendium-editor-drive.mjs';
 import { staged } from '../compendium-editor-state.mjs';
@@ -86,10 +88,12 @@ async function importFirst(ctx) {
 	await pageSays(ctx, `delete the folder ${MADE.name} in Sheetsmith compendiums`);
 }
 
-/** Press **Update from a file** on the book, and hand it one. */
+/** Press **Update from a file** on the book's page, reached from **Books**, and hand it one. */
 async function updateFrom(ctx, path) {
 	await openGame(ctx, MADE.name);
-	await openGamePage(ctx);
+	await openBooksPage(ctx);
+	await clickAt(ctx, pageRow(BOOK), `the row of ${BOOK}`);
+	await tableOpened(ctx, BOOK);
 	await clickAt(ctx, button('Update from a file'), 'Update from a file');
 	await handFrom(ctx, path);
 }

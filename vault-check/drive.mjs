@@ -354,9 +354,11 @@ export const CLICK_BOUND_MS = 10000;
 export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS, button = 'left', mod = false } = {}) {
 	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
 	const held = mod ? { modifiers: MOD } : {};
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, ...held });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 1, ...held });
-	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: 1, ...held });
+	await pressed(ctx, what, async () => {
+		await ctx.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, ...held });
+		await ctx.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 1, ...held });
+		await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: 1, ...held });
+	});
 }
 
 /**
@@ -367,8 +369,10 @@ export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS, 
  */
 export async function tapAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
 	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
-	await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-	await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await pressed(ctx, what, async () => {
+		await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+		await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	});
 }
 
 /**
@@ -403,6 +407,32 @@ export async function releaseAway(ctx) {
 	await ctx.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 2, y: 2, button: 'left', clickCount: 1 });
 }
 
+/** What the page heard since the pointer was last placed, for a press the app gave no answer to. */
+const HEARD = 'window.__sheetsmithVaultCheckHeard';
+
+/** Listen in the page for the press that comes next. It only listens, and stops by itself. */
+function hearNext() {
+	window.__sheetsmithVaultCheckHeard?.stop();
+	const said = [];
+	const stop = new AbortController();
+	for (const type of ['touchstart', 'mousedown', 'click']) {
+		window.addEventListener(type, ({ target }) => said.push(`${type} on ${[target.nodeName.toLowerCase(), ...(target.classList ?? [])].join('.')}`), { capture: true, passive: true, signal: stop.signal });
+	}
+	window.__sheetsmithVaultCheckHeard = { said, stop: () => stop.abort() };
+	setTimeout(() => stop.abort(), 60000);
+}
+
+/** Send a press, and where the app does not answer say in the error what the page heard of it. */
+async function pressed(ctx, what, send) {
+	try {
+		await send();
+	} catch (error) {
+		const said = await ctx.evaluate(`${HEARD}?.said ?? null`).catch(() => null);
+		error.message += `. It was the press on ${what}, of which the page ${said === null ? 'cannot say what it heard' : `heard ${said.join(', ') || 'nothing'}`}.`;
+		throw error;
+	}
+}
+
 /** Where `clickAt` and `hoverAt` put the pointer: the settled, uncovered centre of the element. */
 async function settledPoint(ctx, elementExpr, what, bound) {
 	let rect = null;
@@ -435,6 +465,7 @@ async function settledPoint(ctx, elementExpr, what, bound) {
 							const name = top ? top.tagName.toLowerCase() + (top.className ? '.' + String(top.className).trim().split(/\\s+/).join('.') : '') : 'nothing';
 							return resolve({ covered: name });
 						}
+						(${hearNext})();
 						resolve({ x, y });
 					}, 50);
 				})`).then((seen) => {
@@ -448,7 +479,7 @@ async function settledPoint(ctx, elementExpr, what, bound) {
 		);
 	} catch {
 		if (rect?.covered) throw new Error(`${what} is covered by ${rect.covered} for ${bound}ms.`);
-		if (await ctx.evaluate('document.hidden')) throw new Error(`${what} did not settle: the Obsidian window is hidden, so nothing draws.`);
+		await ctx.drawing?.require();
 		throw new Error(`${what} did not settle.`);
 	}
 	if (rect.missing) throw new Error(`No ${what}.`);
@@ -957,6 +988,9 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 /** How long the app may take to come back from a reload into or out of mobile emulation. */
 export const RELOAD_BOUND_MS = 45000;
 
+/** How long the page has to answer before it loads again. */
+const ANSWERED_MS = 50;
+
 /** The plugin, as a page expression. */
 export const PLUGIN = 'app.plugins.plugins.sheetsmith';
 
@@ -964,12 +998,17 @@ export const PLUGIN = 'app.plugins.plugins.sheetsmith';
 export async function reloadPlugin(ctx) {
 	await ctx.command('plugin:reload', { id: 'sheetsmith' });
 	await until(() => ctx.evaluate(`${PLUGIN}?._loaded === true`), RELOAD_BOUND_MS, 'The plugin did not load again after a reload.');
+	await ctx.drawing?.require();
 	await wait(1000);
 }
 
 /**
  * Run an expression that loads the app afresh, and wait until it answers again:
  * `{ took }` in ms, or `{ last }`, what it last said, where it did not in time.
+ * The run is told, through `ctx.reloaded`, which keeps the page drawing out of view.
+ *
+ * **The page answers first and loads again a moment later.** The answer goes out through
+ * that same page, so one asked for in the call itself could be lost with it.
  *
  * While it loads, the CLI's `dev:cdp` is not registered, so every call fails with
  * *Command "dev:cdp" not found*. A marker on `window` tells the reload from the
@@ -977,10 +1016,11 @@ export async function reloadPlugin(ctx) {
  * workspace's layout is ready and Sheetsmith is loaded.
  */
 async function loadedAgain(ctx, ask) {
-	await ctx.evaluate(`(() => { window.__sheetsmithBeforeReload = true; ${ask}; return true; })()`);
+	await ctx.evaluate(`(() => { window.__sheetsmithBeforeReload = true; setTimeout(() => { ${ask}; }, ${ANSWERED_MS}); return true; })()`);
 	const started = Date.now();
 	let last = 'no answer yet';
-	while (Date.now() - started < RELOAD_BOUND_MS) {
+	let took = null;
+	while (took === null && Date.now() - started < RELOAD_BOUND_MS) {
 		await wait(500);
 		try {
 			const state = await ctx.evaluate(`({
@@ -989,12 +1029,14 @@ async function loadedAgain(ctx, ask) {
 				mobile: app.isMobile === true,
 			})`);
 			last = JSON.stringify(state);
-			if (state.reloaded && state.ready) return { took: Date.now() - started };
+			if (state.reloaded && state.ready) took = Date.now() - started;
 		} catch (thrown) {
 			last = thrown.message;
 		}
 	}
-	return { last };
+	if (took === null) return { last };
+	await ctx.reloaded?.();
+	return { took };
 }
 
 /** Restart the app by its own command, once it has had time to save which tabs are open. */

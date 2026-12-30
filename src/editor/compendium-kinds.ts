@@ -1,12 +1,13 @@
 /*
  * The compendium editor's left side under the game: its kinds with how many entries
- * each has, **Add kind**, and a line each for its books, what is not saved and what
- * is wrong with its files (`docs/features/compendium-editor-layout.md`, **The left
- * side**).
+ * each has, **Add kind**, its books the same way, **Import a book**, and a line each
+ * for what is not saved and what is wrong with its files
+ * (`docs/features/compendium-editor-layout.md`, **The left side**).
  *
- * **A count is of the saved entries nothing replaces, in the whole game.** No
- * search, filter or **Show** changes it, so it says what is there and not what the
- * table happens to show.
+ * **A kind's count is of the saved entries nothing replaces, in the whole game**,
+ * and a book's is of all it holds (`compendium-book-facts.ts`). No search, filter or
+ * **Show** changes either, so each says what is there and not what the table happens
+ * to show.
  *
  * **Only the kinds scroll**, so that **Add kind** and the lines under it stay in
  * sight under any number of them. The stylesheet does that, from how many there are.
@@ -14,22 +15,32 @@
 
 import { setIcon } from 'obsidian';
 import type { CompendiumDrafts, Draft } from '../compendium-drafts';
+import type { OwnBooks } from '../compendium-own';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
 import { CompendiumSystem, isReplaced, problemText, tieKey } from '../parse/compendium';
 import { grouped, pluralOf } from '../ui/noun-in-sentence';
+import { BookFacts, factsOfBooks, kindSaid, LISTED, listedBooks, nameApart } from './compendium-book-facts';
 import { entriesOf } from './compendium-import-said';
+import { bookRowKey } from './compendium-open-book';
 import { drawButton, focusedKey, focusKey, keyOf, Shown } from './compendium-page';
 import { drawLost, drawUnsaved, unsavedSaid } from './compendium-unsaved';
 
 export interface KindsHost {
 	drafts: CompendiumDrafts;
+	own: Pick<OwnBooks, 'has'>;
 	openKind: (id: string) => void;
 	addKind: () => void;
+	openBook: (id: string) => void;
+	/** Show every book. */
 	books: () => void;
+	importBook: () => void;
 	open: (shown: Shown) => void;
 	/** The kind whose table, entry or page is shown, by its id. */
 	kind: () => string | null;
+	/** The book that is open, by its id, and whether what is shown is its page or was opened from it. */
+	book: () => string | null;
+	onBook: () => boolean;
 	shown: () => Shown;
 }
 
@@ -64,6 +75,7 @@ export function drawGone(into: HTMLElement, gone: string, wrong: readonly string
 export class Kinds {
 	private says: KindsSays = { opened: null, gone: null, wrong: [], drafts: [] };
 	private counts: ReadonlyMap<string, number> = new Map();
+	private books: readonly BookFacts[] = [];
 	/** What was drawn last, so that nothing is drawn again that says the same. */
 	private drew = '';
 	/** The disclosures that are open. */
@@ -78,6 +90,7 @@ export class Kinds {
 	draw(says: KindsSays): void {
 		this.says = says;
 		this.counts = says.opened === null ? new Map() : countsOf(says.opened.system);
+		this.books = says.opened === null ? [] : factsOfBooks(says.opened.system);
 		this.paint();
 	}
 
@@ -104,9 +117,9 @@ export class Kinds {
 
 	private paint(): void {
 		const { into, says: { opened, gone, wrong, drafts }, host, counts } = this;
-		const current = [host.kind(), host.shown().page === 'game', keyOf(host.shown())];
+		const current = [host.kind(), host.book(), host.onBook(), keyOf(host.shown())];
 		const now = JSON.stringify([
-			opened === null ? null : [opened.system.name, opened.system.kinds.map(({ id, name }) => [id, name, counts.get(id)]), opened.system.books.length],
+			opened === null ? null : [opened.system.name, opened.system.kinds.map(({ id, name }) => [id, name, counts.get(id)]), this.books.map(({ book, count }) => [book.id, book.name, count, host.own.has(opened.system.id, book.id)])],
 			gone, wrong, unsavedSaid(drafts, opened), host.drafts.lost, this.problems, current,
 		]);
 		if (now === this.drew) return;
@@ -115,17 +128,13 @@ export class Kinds {
 		const at = into.querySelector('.sheetsmith-compendium-editor-kinds')?.scrollTop ?? 0;
 		into.empty();
 		if (gone !== null) drawGone(into.createDiv('sheetsmith-compendium-editor-on-narrow'), gone, wrong);
-		if (opened !== null) this.drawKinds(opened.system);
+		if (opened !== null) {
+			this.drawKinds(opened.system);
+			this.drawBooks(opened.system);
+		}
 		const kinds = into.querySelector('.sheetsmith-compendium-editor-kinds');
 		if (kinds !== null) kinds.scrollTop = at;
 		const lines = into.createDiv('sheetsmith-compendium-editor-lines');
-		if (opened !== null) {
-			const { length } = opened.system.books;
-			const books = this.drawLine(lines, 'Books', length, () => host.books());
-			books.setAttribute('aria-label', `Books, ${length}`);
-			books.dataset.key = 'books';
-			if (host.shown().page === 'game') books.setAttribute('aria-current', 'true');
-		}
 		if (drafts.length > 0) {
 			const details = this.drawFold(lines, 'unsaved', 'Unsaved', drafts.length);
 			drawUnsaved(details, drafts, opened, 'Unsaved', (shown) => host.open(shown));
@@ -148,20 +157,56 @@ export class Kinds {
 		// The two classes that say more is under its foot (`docs/UI.md` §9).
 		const box = into.createDiv('sheetsmith-compendium-editor-kinds-box sheetsmith-placed-scroll');
 		const list = box.createEl('ul', { cls: 'sheetsmith-compendium-editor-rows sheetsmith-compendium-editor-kinds sheetsmith-placed-scroller', attr: { 'aria-label': 'Kinds' } });
-		// How many rows are always to be in sight, for the stylesheet.
+		// How many rows are always to be in sight, for the stylesheet: beside the rest, and on a screen of their own.
 		box.style.setProperty('--sheetsmith-compendium-kinds', String(Math.min(kinds.length, 3)));
+		box.style.setProperty('--sheetsmith-compendium-kinds-narrow', String(Math.min(kinds.length, 8)));
 		for (const { id, name } of kinds) {
 			const count = counts.get(id) ?? 0;
 			const row = this.drawLine(list.createEl('li'), pluralOf(name), count, () => host.openKind(id));
-			row.setAttribute('aria-label', `${pluralOf(name)}, ${entriesOf(count)}`);
+			row.setAttribute('aria-label', kindSaid({ name }, count));
 			row.dataset.key = keyOf({ page: 'kind', id });
 			if (host.kind() !== null && tieKey(host.kind() ?? '') === tieKey(id)) row.setAttribute('aria-current', 'true');
 		}
-		const add = drawButton(into, '', () => host.addKind(), 'sheetsmith-compendium-editor-line-row sheetsmith-compendium-editor-add-kind');
-		const plus = add.createSpan({ cls: 'sheetsmith-compendium-editor-line-icon', attr: { 'aria-hidden': 'true' } });
-		setIcon(plus, 'plus');
-		add.createSpan({ text: TEXT.addKind });
-		add.dataset.key = 'add-kind';
+		this.drawCommand(TEXT.addKind, () => host.addKind()).dataset.key = 'add-kind';
+	}
+
+	/** The heading that opens the page of all books, a row for each that is listed, and **Import a book**. */
+	private drawBooks({ id: system, books: all }: CompendiumSystem): void {
+		const { into, host, books } = this;
+		// A heading as **Kinds** is, to who moves by headings and to a theme that draws them.
+		const title = into.createEl('h4', 'sheetsmith-compendium-editor-books-title');
+		const heading = drawButton(title, '', () => host.books(), 'sheetsmith-compendium-editor-line-row sheetsmith-compendium-editor-books-heading');
+		const more = books.length > LISTED ? ` ${grouped(books.length)}` : '';
+		heading.setAttribute('aria-label', `${TEXT.books}, see all${more}`);
+		heading.dataset.key = 'books';
+		heading.createSpan({ text: TEXT.books });
+		// Its arrow is the stylesheet's, as the plus sign of a command is.
+		heading.createSpan({ cls: 'sheetsmith-compendium-editor-see-all', text: `See all${more}` });
+		if (host.shown().page === 'books') heading.setAttribute('aria-current', 'true');
+		if (books.length > 0) {
+			const list = into.createEl('ul', { cls: 'sheetsmith-compendium-editor-rows', attr: { 'aria-label': TEXT.books } });
+			const called = nameApart(all);
+			const open = host.book();
+			for (const { book, count } of listedBooks(books, open)) {
+				const name = called(book);
+				const locked = !host.own.has(system, book.id);
+				const row = this.drawLine(list.createEl('li'), name, count, () => host.openBook(book.id));
+				if (locked) {
+					const lock = row.createSpan({ cls: 'sheetsmith-compendium-editor-line-icon sheetsmith-compendium-editor-line-lock', attr: { 'aria-hidden': 'true' } });
+					setIcon(lock, 'lock');
+					row.querySelector('.sheetsmith-compendium-editor-count')?.before(lock);
+				}
+				row.setAttribute('aria-label', [name, ...(locked ? ['read-only'] : []), entriesOf(count)].join(', '));
+				row.dataset.key = bookRowKey(book.id);
+				if (host.onBook() && open !== null && tieKey(open) === tieKey(book.id)) row.setAttribute('aria-current', 'true');
+			}
+		}
+		this.drawCommand(TEXT.importBook, () => host.importBook()).dataset.key = 'import-book';
+	}
+
+	/** A row that adds one to the list over it. Its plus sign is the stylesheet's, a letter among the names over it. */
+	private drawCommand(text: string, press: () => void): HTMLButtonElement {
+		return drawButton(this.into, text, press, 'sheetsmith-compendium-editor-line-row sheetsmith-compendium-editor-line-command');
 	}
 
 	/** A row of a name and a count. */

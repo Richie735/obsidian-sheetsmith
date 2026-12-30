@@ -69,8 +69,8 @@ at its old name with the new ending: `homebrew/my-table.json` comes back as `hom
 ### Q2. Selecting a file
 
 **The first two rows of the table below are replaced** by `docs/features/compendium-editor-layout.md` (**Ways in,
-and what each lands on**): the game's own file shows its first kind, and a book with no entries shows that too, with
-**Book** set.
+and what each lands on**): the game's own file shows its first kind, and a book's file opens the book's own page, on its
+first tab. A book with no entries opens there too, and its page says so.
 
 **How Obsidian does it**, read in the code of 1.16.2 (`openFile` and `recordHistory` are the same in 1.15.0; 1.9.0,
 our minimum, was not read):

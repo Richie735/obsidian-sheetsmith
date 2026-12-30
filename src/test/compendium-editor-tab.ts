@@ -104,7 +104,34 @@ function calledOf(one: HTMLElement, wide: boolean): string {
 	const label = one.getAttribute('aria-label');
 	if (label !== null) return label;
 	const hidden = `sheetsmith-compendium-editor-on-${wide ? 'narrow' : 'wide'}`;
-	return Array.from(one.childNodes, (node) => (node instanceof HTMLElement && node.classList.contains(hidden) ? '' : (node.textContent ?? ''))).join('');
+	return Array.from(one.childNodes, (node) => (node instanceof HTMLElement && (node.classList.contains(hidden) || node.getAttribute('aria-hidden') === 'true') ? '' : (node.textContent ?? ''))).join('');
+}
+
+/** What an element says to who does not see it: all of its text but what is hidden from them, such as an icon. */
+export function heard(el: Element): string {
+	const copy = el.cloneNode(true) as Element;
+	for (const hidden of Array.from(copy.querySelectorAll('[aria-hidden="true"]'))) hidden.remove();
+	return copy.textContent ?? '';
+}
+
+/** Open the app's menu behind a control, by the control's key, and answer what it offers. A ticked item ends in a tick. */
+export async function offers({ el }: Pick<EditorTab, 'el'>, key: string): Promise<readonly string[]> {
+	const button = el.querySelector<HTMLElement>(`[data-key="${key}"]`);
+	if (button === null) throw new Error(`nothing is "${key}"`);
+	button.focus();
+	button.click();
+	await settled();
+	if (Menu.open === null) throw new Error(`"${key}" opened no menu`);
+	return Menu.open.items.map(({ dom, checked }) => `${dom.querySelector('.menu-item-title')?.textContent ?? ''}${checked === true ? ' \u2713' : ''}`);
+}
+
+/** Choose in that menu. */
+export async function pick(tab: Pick<EditorTab, 'el'>, key: string, words: string): Promise<void> {
+	await offers(tab, key);
+	const item = Menu.open?.items.find(({ dom }) => dom.querySelector('.menu-item-title')?.textContent === words);
+	if (item === undefined) throw new Error(`"${key}" offers no "${words}"`);
+	item.dom.click();
+	await settled();
 }
 
 /** Every write the vault is asked for from now on, as `member path`. */

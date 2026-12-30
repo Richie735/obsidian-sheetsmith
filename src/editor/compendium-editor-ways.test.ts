@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM } from '../test/compendium-example';
-import { EditorTab, enter, openEditorTab, undo, unsavedRows } from '../test/compendium-editor-tab';
+import { chooseFile, EditorTab, enter, openEditorTab, restarted, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
+import { SPELLS, textOf } from '../test/import-example';
+import { bookOf, gameOf, TWELVE_BOOKS } from '../test/many-books';
 import { Notice } from '../test/obsidian-stub';
 import { WIDE_FILES } from '../test/wide-compendium';
 import { showFile } from '../test/workspace';
@@ -34,6 +36,9 @@ const select = async (tab: EditorTab, path: string): Promise<void> => {
 };
 const focused = (): string | null | undefined => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent;
 
+/** The rows of the left side that say they are what is open. */
+const currents = (tab: EditorTab): (string | null)[] => Array.from(tab.el.querySelectorAll('.sheetsmith-compendium-editor-side [aria-current]'), (one) => one.getAttribute('aria-label'));
+
 beforeEach(() => {
 	Notice.messages = [];
 	Notice.instances = [];
@@ -61,23 +66,29 @@ describe('the ways in', () => {
 		expect([shows(tab), names(tab)[0]]).toEqual(['kinds', 'Cinder lash']);
 	});
 
-	it('is a book\'s first kind for its file, with the menu that says so in sight', async () => {
+	it('is a book\'s page for its file, on its first tab, on a narrow tab too', async () => {
 		const tab = await openEditorTab({ wide: false });
 		await select(tab, 'core-rules.json');
 		expect(shows(tab)).toBe('entries');
-		expect(entries(tab).textContent).toContain('All 3 spells in Core rules are replaced by other entries.');
-		expect(entries(tab).textContent).not.toContain('No spells match.');
-		expect(key(tab, 'menu book').closest('[hidden]')).toBeNull();
-		expect((key(tab, 'menu book') as HTMLSelectElement).value).toBe('core-rules');
+		expect(entries(tab).querySelector('h3')?.textContent).toBe('Core rules');
+		expect(names(tab)).toEqual(['Ember lash', 'Lantern ward', 'Tide step']);
 		// The explorer keeps the focus.
 		expect(tab.el.contains(document.activeElement)).toBe(false);
 	});
 
+	it('is all of a book for one of its files, by whichever', async () => {
+		const files = { ...gameOf(['Spell', 'Relic'], { Core: { spell: 2 } }), 'core-more.sheetbook': { ...bookOf('Core', { relic: 1 }) } };
+		for (const path of ['core.sheetbook', 'core-more.sheetbook']) {
+			const tab = await openEditorTab({ files, own: [] });
+			await select(tab, path);
+			expect(Array.from(entries(tab).querySelectorAll('[role="tab"]'), (one) => one.getAttribute('aria-label'))).toEqual(['Spells, 2 entries', 'Relics, 1 entry']);
+		}
+	});
+
 	it.each([
-		['the game\'s own file', (tab: EditorTab) => select(tab, 'system.sheetbook'), ''],
-		['Edit compendium', (tab: EditorTab) => tab.open({}), ''],
-		['a book\'s file', (tab: EditorTab) => select(tab, 'core-rules.sheetbook'), 'core-rules'],
-	])('lets go of an old search and old filters by %s, and keeps Show and each kind\'s sort', async (_, enters, book) => {
+		['the game\'s own file', (tab: EditorTab) => select(tab, 'system.sheetbook')],
+		['Edit compendium', (tab: EditorTab) => tab.open({})],
+	])('lets go of an old search and old filters by %s, and keeps Show and each kind\'s sort', async (_, enters) => {
 		const tab = await openEditorTab({ files: WIDE_FILES });
 		key(tab, 'sort rank').click();
 		key(tab, 'sort rank').click();
@@ -89,16 +100,34 @@ describe('the ways in', () => {
 		entries(tab).scrollTop = 90;
 		await enters(tab);
 		await settled();
-		expect([search(tab).value, (key(tab, 'menu slot') as HTMLSelectElement).value, (key(tab, 'menu book') as HTMLSelectElement).value]).toEqual(['', '', book]);
+		expect([search(tab).value, (key(tab, 'menu slot') as HTMLSelectElement).value, (key(tab, 'menu book') as HTMLSelectElement).value]).toEqual(['', '', '']);
 		expect(names(tab)).toEqual(['Quiet bell', 'Salt compass', 'Brass tide clock', 'Moth lantern']);
 		expect([entries(tab).scrollTop, settings.replaced]).toEqual([0, true]);
 	});
 
-	it('is that a book has none, for the file of an empty one', async () => {
-		const tab = await openEditorTab({ files: WIDE_FILES });
+	it('is that a book has none, for the file of an empty one, in a game with no kinds too', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES, wide: false });
 		await select(tab, 'homebrew/blank-pages.sheetbook');
-		expect(entries(tab).textContent).toContain('Blank pages has no relics yet.');
-		expect(tab.has('Clear filters')).toBe(true);
+		expect([shows(tab), entries(tab).querySelector('h3')?.textContent]).toEqual(['entries', 'Blank pages']);
+		expect(entries(tab).textContent).toContain('Blank pages has no entries yet.');
+		await tab.app.vault.modify(tab.file('system.sheetbook'), JSON.stringify({ system: { id: 'emberfall', name: 'Emberfall' }, kinds: [] }));
+		await tab.open({});
+		await select(tab, 'homebrew/blank-pages.sheetbook');
+		expect([shows(tab), entries(tab).querySelector('h3')?.textContent]).toEqual(['entries', 'Blank pages']);
+		expect(entries(tab).textContent).toContain('Emberfall has no kinds yet. Add one, such as a spell or an item, to write entries.');
+		expect(tab.has('Add kind', entries(tab))).toBe(true);
+		await tab.press('Back to Emberfall');
+		expect(shows(tab)).toBe('kinds');
+	});
+
+	it('leaves what is set over the kinds alone by a book\'s file, which has settings of its own', async () => {
+		const tab = await openEditorTab();
+		enter(search(tab), 'cinder');
+		enter(key(tab, 'menu book') as HTMLSelectElement, 'core-revised');
+		await select(tab, 'core-rules.json');
+		expect([search(tab).value, names(tab)]).toEqual(['', ['Ember lash', 'Lantern ward', 'Tide step']]);
+		await tab.press('Spells, 4 entries');
+		expect([search(tab).value, (key(tab, 'menu book') as HTMLSelectElement).value]).toEqual(['cinder', 'core-revised']);
 	});
 
 	it('is the reason beside the game\'s kinds for a file that is not used', async () => {
@@ -331,12 +360,90 @@ describe('going back from the rest', () => {
 		await tab.press('Add kind');
 		await tab.press('Back to spells');
 		expect(focused()).toBe('Add kind');
-		await tab.press('Books, 3');
-		await tab.press('Back to spells');
-		expect(focused()).toBe('Books, 3');
 		await tab.choose('Game settings');
 		await tab.press('Back to spells');
 		expect(tab.el.contains(document.activeElement)).toBe(true);
+	});
+
+	it('is to the page of all books from an import begun there, and to what began it', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		await tab.press('Books, see all');
+		await tab.press('Import a book', tab.page());
+		await tab.press('Back to books');
+		expect([tab.page().querySelector('h3')?.textContent, (document.activeElement as HTMLElement).dataset.key]).toEqual(['Books', 'import-book']);
+		await tab.press('Import a book', tab.page());
+		await tab.press('Cancel');
+		expect([tab.page().querySelector('h3')?.textContent, (document.activeElement as HTMLElement).dataset.key]).toEqual(['Books', 'import-book']);
+	});
+
+	it('is to that page of the game an import begun there went into', async () => {
+		const tab = await openEditorTab();
+		await tab.app.vault.createFolder(`${COMPENDIUM_FOLDER}/Lantern court`);
+		await tab.app.vault.create(`${COMPENDIUM_FOLDER}/Lantern court/system.json`, JSON.stringify({ system: { id: 'lantern-court', name: 'Lantern court' }, kinds: [] }));
+		await settled();
+		await tab.press('Books, see all');
+		await tab.press('Import a book', tab.page());
+		await chooseFile(tab, textOf(SPELLS), 'emberfall-spells.json');
+		tab.type('game', 'lantern-court');
+		await settled();
+		await tab.press('Import 12 entries');
+		await tab.press('Back to books');
+		expect([tab.page().querySelector('h3')?.textContent, tab.page().textContent?.includes('1 book in Lantern court'), (document.activeElement as HTMLElement).dataset.key]).toEqual(['Books', true, 'import-book']);
+	});
+
+	it.each([
+		['the page of all books', 'Books, see all'],
+		['a book', 'My table, 2 entries'],
+	])('is to Add kind from a new one discarded over %s, and once saved to its own table', async (_, behind) => {
+		const tab = await openEditorTab({ games: ['emberfall'] });
+		await tab.press(behind);
+		await tab.press('Add kind');
+		tab.type('name', 'Vow');
+		await tab.press('Discard');
+		expect((document.activeElement as HTMLElement).dataset.key).toBe('add-kind');
+		expect(currents(tab)).toEqual([behind]);
+		await tab.press('Add kind');
+		tab.type('name', 'Vow');
+		await tab.press('Save');
+		expect(currents(tab)).toEqual(['Vows, 0 entries']);
+		await tab.press('Back to vows');
+		expect([entries(tab).querySelector('h3')?.textContent, currents(tab)]).toEqual(['Vows', ['Vows, 0 entries']]);
+	});
+
+	it('is to its own table from a new kind that was saved in another tab', async () => {
+		const tab = await openEditorTab({ games: ['emberfall'] });
+		await tab.press('My table, 2 entries');
+		await tab.press('Add kind');
+		tab.type('name', 'Vow');
+		const other = await openEditorTab({ app: tab.app, plugin: tab.plugin, files: null, games: ['emberfall'] });
+		unsavedRows(other)[0]?.click();
+		await settled();
+		await other.press('Save');
+		await settled();
+		expect(currents(tab)).toEqual(['Vows, 0 entries']);
+		await tab.press('Back to vows');
+		expect(entries(tab).querySelector('h3')?.textContent).toBe('Vows');
+	});
+
+	it('is to the book from a new kind begun on its page, in a game with none', async () => {
+		const tab = await openEditorTab({ files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [] }, 'core.sheetbook': bookOf('Core', {}) }, own: [], games: ['emberfall'] });
+		await tab.press('Core, read-only, 0 entries');
+		await tab.press('Add kind', entries(tab));
+		await tab.press('Discard');
+		expect([entries(tab).querySelector('h3')?.textContent, entries(tab).contains(document.activeElement), (document.activeElement as HTMLElement).dataset.key]).toEqual(['Core', true, 'add-kind']);
+		await tab.press('Add kind', entries(tab));
+		tab.type('name', 'Vow');
+		await tab.press('Save');
+		await tab.press('Back to Core');
+		expect(entries(tab).querySelector('h3')?.textContent).toBe('Core');
+	});
+
+	it('is to the table of the kind from the page of all books on a wide tab', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		await tab.press('Books, see all');
+		expect(tab.has('Relics, 4 entries')).toBe(true);
+		await tab.press('Relics, 4 entries');
+		expect(names(tab)).toHaveLength(4);
 	});
 
 	it('is to the kinds after a kind is deleted', async () => {
@@ -400,11 +507,94 @@ describe('on a narrow tab', () => {
 		expect(tab.has('Back to kinds')).toBe(false);
 	});
 
+	it('leads back from a book to the first screen, on its row, where it was opened from there', async () => {
+		const tab = await openEditorTab({ wide: false });
+		await tab.press('My table, 2 entries');
+		expect([shows(tab), focused()]).toEqual(['entries', 'My table']);
+		tab.row('my-table/long-tide-step').click();
+		await settled();
+		expect(shows(tab)).toBe('page');
+		await tab.press('Back to My table');
+		expect([shows(tab), document.activeElement === tab.row('my-table/long-tide-step')]).toEqual(['entries', true]);
+		await tab.press('Back to kinds');
+		expect([shows(tab), focused()]).toEqual(['kinds', 'My table, 2 entries']);
+	});
+
+	it('leads back from a book to the page of all books, on its row, where it was opened from there, and that to its heading', async () => {
+		const tab = await openEditorTab({ files: TWELVE_BOOKS, own: [], wide: false });
+		await tab.press('Books, see all 12');
+		expect([shows(tab), focused()]).toEqual(['page', 'Books']);
+		await tab.press('Book 12', tab.page());
+		expect([shows(tab), focused()]).toEqual(['entries', 'Book 12']);
+		tab.row('book-12/spell-1').click();
+		await settled();
+		await tab.press('Back to Book 12');
+		expect(document.activeElement).toBe(tab.row('book-12/spell-1'));
+		await tab.press('Back to books');
+		expect([shows(tab), focused(), (document.activeElement as HTMLElement).dataset.key]).toEqual(['page', 'Book 12', 'book book-12']);
+		await tab.press('Back to kinds');
+		expect([shows(tab), focused()]).toEqual(['kinds', 'Books, see all 12']);
+	});
+
+	it('leads back to that heading after a book the first screen lists too', async () => {
+		const tab = await openEditorTab({ files: TWELVE_BOOKS, own: [], wide: false });
+		await tab.press('Books, see all 12');
+		await tab.press('Book 01', tab.page());
+		await tab.press('Back to books');
+		expect((document.activeElement as HTMLElement).dataset.key).toBe('book book-01');
+		await tab.press('Back to kinds');
+		expect([shows(tab), focused()]).toEqual(['kinds', 'Books, see all 12']);
+	});
+
+	it('leads back to the first screen from a new kind begun there, after a restart too, whatever book was open', async () => {
+		const tab = await openEditorTab({ games: ['emberfall'], wide: false });
+		await tab.press('My table, 2 entries');
+		await tab.press('Back to kinds');
+		await tab.press('Add kind');
+		tab.type('name', 'Vow');
+		expect(tab.has('Back to kinds')).toBe(true);
+		const state = JSON.parse(JSON.stringify(tab.view.getState())) as Record<string, unknown>;
+		tab.plugin.compendiumDrafts.flush();
+		const again = await restarted(tab);
+		again.width(false);
+		await again.view.setState(state, { history: false });
+		await settled();
+		expect(again.page().querySelector('h3')?.textContent).toBe('Vow');
+		await again.press('Back to kinds');
+		expect(shows(again)).toBe('kinds');
+	});
+
+	it('leads back to the first screen from such a book after a restart, and lists it there', async () => {
+		const tab = await openEditorTab({ files: TWELVE_BOOKS, own: [], wide: false });
+		await tab.press('Books, see all 12');
+		await tab.press('Book 12', tab.page());
+		const state = JSON.parse(JSON.stringify(tab.view.getState())) as Record<string, unknown>;
+		const again = await openEditorTab({ app: tab.app, files: null, own: [], wide: false });
+		await again.view.setState(state, { history: false });
+		await settled();
+		expect([shows(again), entries(again).querySelector('h3')?.textContent]).toEqual(['entries', 'Book 12']);
+		await again.press('Back to kinds');
+		expect([shows(again), focused()]).toEqual(['kinds', 'Book 12, read-only, 1 entry']);
+	});
+
+	it('has the way back over a book with nothing in it, and over one that is gone', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES, wide: false });
+		await tab.press('Blank pages, read-only, 0 entries');
+		await tab.press('Back to kinds');
+		expect(focused()).toBe('Blank pages, read-only, 0 entries');
+		await tab.press('Blank pages, read-only, 0 entries');
+		await tab.app.vault.delete(tab.file('homebrew/blank-pages.sheetbook'));
+		await settled();
+		expect(entries(tab).textContent).toContain('Blank pages is no longer in Emberfall.');
+		await tab.press('Back to kinds');
+		expect(shows(tab)).toBe('kinds');
+	});
+
 	it('leads back to the kinds from what is of no kind', async () => {
 		const tab = await openEditorTab({ wide: false });
-		await tab.press('Books, 3');
+		await tab.press('Books, see all');
 		await tab.press('Back to kinds');
-		expect([shows(tab), focused()]).toEqual(['kinds', 'Books, 3']);
+		expect([shows(tab), focused()]).toEqual(['kinds', 'Books, see all']);
 		await tab.choose('Game settings');
 		await tab.press('Back to kinds');
 		expect(shows(tab)).toBe('kinds');

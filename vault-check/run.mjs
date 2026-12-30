@@ -13,9 +13,14 @@
  * the app's DOM or the note on disk, and every input is a real one.
  *
  * **What a run changes outside the vault's files is put back too** (`app-state.mjs`):
- * the app's settings, and the compendium editor's unsaved text, marks and tabs. By
- * the run itself however it ends, and by the next run, of any feature that has checks,
- * where this one was killed outright.
+ * the app's settings, whether its window is throttled out of view (`drawing.mjs`), and
+ * the compendium editor's unsaved text, marks and tabs. By the run itself however it
+ * ends, and by the next run, of any feature that has checks, where this one was killed
+ * outright.
+ *
+ * **It needs the window in view only as it starts**: from then on the window draws out of
+ * view too. A page that is loaded again brings it back into view, without the focus.
+ * Where it stops drawing all the same, or cannot be shown, the run ends and says so.
  *
  * Exit codes: 0 every check passed, 1 a check or the build failed, 2 the run
  * was refused (nothing was touched, but for putting back what a killed run left),
@@ -41,6 +46,7 @@ import { putSettingsBack } from './app-settings.mjs';
 import { describeHeld, partsIn, stateStore } from './app-state.mjs';
 import { editorTabs, heldOnly, putEditorBack } from './compendium-editor-state.mjs';
 import { connectCli, parseOutput, runCli } from './obsidian-cli.mjs';
+import { drawingGuard, draws, keepDrawing, keepDrawingOn, putThrottlingBack } from './drawing.mjs';
 import * as drive from './drive.mjs';
 import { expect } from './expectation.mjs';
 import { SHOWN_BOUND_MS, waitForShown } from './focus-wait.mjs';
@@ -147,6 +153,12 @@ async function putAppBack(session, ended = null) {
 		if (editor.full.length > 0) {
 			problems.push(`Not put back, since the device keeps no more unsaved texts: ${editor.full.join(', ')}. Save or discard others in the compendium editor and run again, which puts it back.`);
 		}
+	} catch (error) {
+		problems.push(error.message);
+	}
+	// Last: the rest may need the page to draw.
+	try {
+		await putThrottlingBack(session);
 	} catch (error) {
 		problems.push(error.message);
 	}
@@ -277,7 +289,7 @@ async function checkIdentity(store) {
 	// last reload or input, not the owner's click.
 	print('Window: waiting for it to be shown (focus is logged, not required)');
 	const seen = await waitForShown({
-		read: () => cli.evaluate('({ hidden: document.hidden, focused: document.hasFocus() })'),
+		read: async () => ({ draws: await draws(cli), focused: await cli.evaluate('document.hasFocus()') }),
 		log: (line) => print(`  window ${line}`),
 	});
 	if (!seen.shown) {
@@ -473,7 +485,22 @@ async function main() {
 		// Before a check opens a tab of its own among them.
 		editorTabs: await editorTabs(cli),
 	};
-	const ctx = { ...direct, send: gate(direct.send), evaluate: gate(direct.evaluate), command: gate(direct.command) };
+	const gated = { evaluate: gate(direct.evaluate), send: gate(direct.send) };
+	const drawing = drawingGuard(gated);
+	// The restore loads the page again where it leaves a phone's, and may need it to draw.
+	direct.reloaded = () => keepDrawingOn(direct, drawingGuard(direct));
+	const ctx = {
+		...direct,
+		...gated,
+		send: drawing.send,
+		command: gate(direct.command),
+		drawing,
+		// Told by whatever loads the page again, a phone's emulation included.
+		reloaded: async () => {
+			const rate = await keepDrawingOn(ctx, drawing);
+			print(`       after a reload: the window is shown, its throttling turned off again, and it draws ${rate} frames a second`);
+		},
+	};
 
 	// The guard, before anything can change: the whole vault's hashes, and a
 	// copy of every file the checks declared.
@@ -605,6 +632,7 @@ async function main() {
 
 	let failed = false;
 	try {
+		print(`Window: throttled out of view ${await keepDrawing(ctx)}, turned off for the run`);
 		await watchVault(ctx.evaluate);
 		print(`Events: watching the vault from ${new Date().toISOString()}`);
 		// The wait for the window can be long, and Hot Reload loads the plugin again as it is built.
@@ -620,6 +648,7 @@ async function main() {
 		}
 		print('Reload: plugin:reload id=sheetsmith');
 		await reload(ctx);
+		print(`Window: draws ${await drawing.require()} frames a second`);
 		pane = await drive.paneState(ctx);
 		mobile = mobileAtStart;
 		leafBaseline = await drive.listLeaves(ctx);
@@ -631,6 +660,7 @@ async function main() {
 			const checkStarted = Date.now();
 			await vaultPhase(ctx.evaluate, check.name);
 			print(`  ${new Date(checkStarted).toISOString()} start ${check.name}`);
+			await drawing.require();
 			const slug = check.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 			const checkCtx = {
 				...ctx,
@@ -656,6 +686,11 @@ async function main() {
 				await check.run(checkCtx);
 			} catch (thrown) {
 				error = thrown;
+			}
+			// Nothing after it could be trusted, so the run ends here and all is put back.
+			if (drawing.stopped) {
+				print(`FAIL ${check.name}: ${error?.message ?? 'it went on'}`);
+				throw new Error('Stopped here: the window has to be shown and to draw, and what comes next needs it.');
 			}
 			// Apart from the restore below, which has to run even if this cannot.
 			if (error !== null) {

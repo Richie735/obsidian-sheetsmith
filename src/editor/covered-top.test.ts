@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../test/obsidian-stub';
 import { openEditorTab } from '../test/compendium-editor-tab';
 import { WorkspaceLeaf } from '../test/obsidian-stub';
-import { createCoveredTop } from './covered-top';
+import { createCoveredTop, STUCK } from './covered-top';
 
 /** The window's own observer, saying what it was asked and calling back when told to. */
 class StubObserver {
@@ -71,6 +71,28 @@ describe('what covers the top of a scroller', () => {
 		covered.watch(first.scroller, null);
 		expect(said(first.scroller)).toBe('0px');
 		expect(StubObserver.made[0]?.observed.size).toBe(0);
+	});
+
+	it('marks its row while something is behind it, and not at rest or once it is another\'s', () => {
+		const { scroller, row } = part({ height: 40 });
+		let top = 30;
+		row.getBoundingClientRect = () => new DOMRect(0, top, 100, 40);
+		const covered = createCoveredTop(document.body);
+		const scrollTo = (to: number, at: number): boolean => {
+			scroller.scrollTop = to;
+			top = at;
+			scroller.dispatchEvent(new Event('scroll'));
+			return row.classList.contains(STUCK);
+		};
+		covered.watch(scroller, row);
+		expect([row.classList.contains(STUCK), scrollTo(10, 20), scrollTo(60, 0), scrollTo(0, 30)]).toEqual([false, false, true, false]);
+		// One that is drawn where the last one was scrolled to is marked at once.
+		scroller.scrollTop = 60;
+		const next = scroller.createDiv();
+		covered.watch(scroller, next);
+		expect(next.classList.contains(STUCK)).toBe(true);
+		covered.stop();
+		expect(scrollTo(60, 0)).toBe(false);
 	});
 
 	it('is measured once where the window has no observer', () => {

@@ -452,6 +452,10 @@ A file is taken for one entry where its root has a `name`, in any capitals, and 
 
 ### Q10. How the file is chosen
 
+**Where Update from a file is, is replaced** by `docs/features/compendium-editor-layout.md` (**A book's page**): it is on the
+imported book's own page, and so is the name of the file it came from. **Show the entries**, after an import, opens that
+page. **Import a book** is on the left side and on the page of all books too.
+
 **With the device's own file picker, and only that.** It reaches a file inside the vault too on a computer.
 Pasted text would mean copying megabytes on a phone, and a menu of vault files would list every other
 plugin's data.

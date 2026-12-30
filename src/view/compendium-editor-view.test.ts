@@ -287,12 +287,11 @@ describe('handed a file that was selected', () => {
 			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Cinder lash');
 		}],
 		['a book with no entries as one that has none', `${EMBERFALL_PATH}/empty.sheetbook`, (tab) => {
-			expect(tab.view.getState()).toMatchObject({ kind: 'spell', book: 'empty', entries: true });
-			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Empty has no spells yet.');
-			expect(tab.el.querySelector('.sheetsmith-compendium-editor-filters')?.hasAttribute('hidden')).toBe(false);
+			expect(tab.view.getState()).toMatchObject({ openBook: { id: 'empty' }, entries: true });
+			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Empty has no entries yet.');
 		}],
-		['the entries of a book, at its first kind', `${EMBERFALL_PATH}/homebrew/my-table.json`, (tab) => {
-			expect(tab.view.getState()).toMatchObject({ game: 'emberfall', shown: { page: 'none' }, kind: 'spell', book: 'my-table' });
+		['the page of a book, on its first tab', `${EMBERFALL_PATH}/homebrew/my-table.json`, (tab) => {
+			expect(tab.view.getState()).toMatchObject({ game: 'emberfall', shown: { page: 'none' }, openBook: { id: 'my-table', kind: 'spell' } });
 			expect(tab.view.getState()).not.toHaveProperty('file');
 			expect(tab.el.querySelector(LISTED)?.textContent).toContain('Tide step, the long way');
 			expect(tab.el.querySelector(LISTED)?.textContent).not.toContain('Ember lash');
@@ -331,7 +330,7 @@ describe('handed a file that was selected', () => {
 		expect(title(tab)).toBe('late.sheetbook');
 		await tab.app.vault.modify(tab.file('late.sheetbook'), JSON.stringify({ book: { id: 'late', name: 'Late' }, entries: [{ id: 'fog', kind: 'knack', name: 'Fog' }] }));
 		await settled();
-		expect(tab.view.getState()).toMatchObject({ kind: 'knack', book: 'late' });
+		expect(tab.view.getState()).toMatchObject({ openBook: { id: 'late', kind: 'knack' } });
 		expect(tab.el.querySelector(LISTED)?.textContent).toContain('Fog');
 	});
 

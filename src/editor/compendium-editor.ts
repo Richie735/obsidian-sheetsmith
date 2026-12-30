@@ -1,9 +1,9 @@
 /*
- * The compendium editor: a game's kinds, and beside them the entries of one or a
- * page (`docs/features/compendium-editor-layout.md`).
+ * The compendium editor: a game's kinds and books, and beside them the entries of
+ * one or a page (`docs/features/compendium-editor-layout.md`).
  *
- * What this owns is which game, which kind, which page, where the way back leads,
- * and when any of it is drawn again. The left side is `compendium-game-bar.ts`'s and
+ * What this owns is which game, which kind or book, which page, where the way back
+ * leads, and when any of it is drawn again. The left side is `compendium-game-bar.ts`'s and
  * `compendium-kinds.ts`'s, the entries are `compendium-entry-table.ts`'s, and each
  * page is a module of its own.
  *
@@ -13,7 +13,10 @@
  * becomes a page to read. So a change anywhere, here or on disk, ends in one
  * place.
  *
- * **On a narrow tab one of three shows at a time**: the kinds, a kind's entries, or a
+ * **A book is in the table's place and is no page** (`OpenBook`), so an entry opens
+ * over it and goes back to it as over a kind's table.
+ *
+ * **On a narrow tab one of three shows at a time**: the kinds, the entries, or a
  * page. Which one is a class, and whether the tab is narrow is the stylesheet's to
  * say, in a custom property of its own.
  */
@@ -22,6 +25,7 @@ import { Notice } from 'obsidian';
 import { Deleted, Draft, EntryDraft, entryTag, gameTag, isSaved, KindDraft, kindTag, newTag, versionTag } from '../compendium-drafts';
 import { FilePlace, placeOfFile } from '../compendium-file-place';
 import type { OpenSystem, SystemList } from '../compendiums';
+import { answersSearch, folded, searchWords } from '../compendium-list';
 import { messageOf } from '../error-message';
 import { HOMEBREW_BOOK } from '../compendium-own';
 import { EntryPlace, fileNow, isReplaced, kindIn, leftOut, leftOutIn, missingSystem, nameOnOneLine, problemText, tieKey } from '../parse/compendium';
@@ -31,6 +35,9 @@ import { EntryForm } from './compendium-entry-form';
 import { EntryPage, ReadEntry, versionOf } from './compendium-entry-page';
 import type { EntryStanding } from './compendium-entry-session';
 import { EntryTable, kindShown, TableSettings } from './compendium-entry-table';
+import { factsOfBook } from './compendium-book-facts';
+import { BooksPage } from './compendium-books-page';
+import { beginsWith, BOOK_MORE, bookRowKey, NEW, NEW_ENTRY, OpenBook, OpenBookState, tabKey } from './compendium-open-book';
 import { FilePage } from './compendium-file-page';
 import { GameBar } from './compendium-game-bar';
 import { GamePage } from './compendium-game-form';
@@ -53,6 +60,8 @@ export interface EditorState {
 	/** What the table is set to: a kind, and a book by its id folded. Absent where that is the first, and all of them. */
 	kind?: string;
 	book?: string;
+	/** The book whose page is in the table's place, and its tab. */
+	openBook?: OpenBookState;
 	/** That a narrow tab with no page showed the entries, and not the kinds. */
 	entries?: true;
 }
@@ -79,6 +88,14 @@ export interface EditorHost extends EditorServices {
 }
 
 const NOTHING: Shown = { page: 'none' };
+const BOOKS: Shown = { page: 'books' };
+
+/**
+ * Where something is opened from: what is beside the kinds, the left side, or an
+ * **Undo**, which may be pressed long after. What is of the open book goes back to
+ * it from each, and anything else only from the first.
+ */
+type OpenedFrom = 'here' | 'side' | 'undo';
 
 /** No page, so the entries show. */
 const NO_PAGE: Page = { shown: NOTHING, focus: () => undefined, destroy: () => undefined };
@@ -97,6 +114,12 @@ export class CompendiumEditor implements PageHost {
 	private game: string | null = null;
 	private showing: Shown = NOTHING;
 	private page: Page = NO_PAGE;
+	/** The book whose page is in the table's place, or null where a kind's entries are. */
+	private book: OpenBook | null = null;
+	/** Whether the page that is shown was opened from that book, and goes back to it at every width. */
+	private overBook = false;
+	/** The same of the page of all books, behind a page that is of no kind and no entry. */
+	private overBooks = false;
 	/** Whether a narrow tab with no page shows the entries, and not the kinds. */
 	private onEntries = false;
 	/** The control a page was opened from, by its key, for the way back. */
@@ -149,10 +172,10 @@ export class CompendiumEditor implements PageHost {
 					this.changed();
 					void this.refresh();
 				},
-				openNew: (tag) => this.show({ page: 'draft', tag }),
+				openNew: (tag) => this.go({ page: 'draft', tag }, 'side'),
 				newGame: () => this.newGame(),
-				startImport: () => this.startImport(),
-				settings: (at) => this.show({ page: 'game', ...(at === undefined ? {} : { at }) }),
+				startImport: () => this.beginImport({}, 'side'),
+				settings: (at) => this.go({ page: 'game', ...(at === undefined ? {} : { at }) }, 'side'),
 			},
 			this.side.createDiv('sheetsmith-compendium-editor-game'),
 		);
@@ -160,10 +183,15 @@ export class CompendiumEditor implements PageHost {
 			{
 				drafts: this.drafts,
 				openKind: (id) => this.openKind(id),
-				addKind: () => this.addKind(),
-				books: () => this.show({ page: 'game', at: 'books' }),
-				open: (shown) => this.show(shown),
+				addKind: () => this.beginKind('side'),
+				openBook: (id) => this.openBook(id),
+				books: () => this.seeBooks('side'),
+				importBook: () => this.beginImport({}, 'side'),
+				open: (shown) => this.go(shown, 'side'),
+				own: this.own,
 				kind: () => this.kindOpen,
+				book: () => this.book?.id ?? null,
+				onBook: () => this.book !== null && (this.overBook || this.showing.page === 'none'),
 				shown: () => this.showing,
 			},
 			this.side.createDiv('sheetsmith-compendium-editor-scroller'),
@@ -171,18 +199,22 @@ export class CompendiumEditor implements PageHost {
 		this.entries = this.root.createDiv('sheetsmith-compendium-editor-entries');
 		this.table = new EntryTable(
 			{
+				app: this.app,
 				drafts: this.drafts,
 				own: this.own,
-				settings: this.settings,
+				settings: () => this.book?.settings ?? this.settings,
+				book: () => this.book,
+				toTab: (kind) => this.toTab(kind),
+				seeBooks: () => this.seeBooks('here'),
 				shown: () => this.showing,
 				say: (sentence) => this.say(sentence),
 				open: (shown) => this.show(shown),
 				write: (kind, name) => this.write(kind, name),
 				addKind: () => this.addKind(),
 				newGame: () => this.newGame(),
-				startImport: () => this.startImport(),
+				startImport: (start) => this.startImport(start),
 				toKinds: () => this.toKinds(),
-				backWords: () => ({ wide: '', narrow: 'Back to kinds' }),
+				backWords: () => ({ wide: '', narrow: this.book?.fromBooks === true ? BACK_TO_BOOKS : this.backToFirst }),
 				sticks: (scroller, row) => this.covered.watch(scroller, row),
 			},
 			this.entries,
@@ -198,12 +230,13 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	get state(): EditorState {
-		const { settings: { kind, book }, onEntries } = this;
+		const { settings: { kind, book }, book: open, onEntries } = this;
 		return {
 			game: this.game,
 			shown: this.showing,
 			...(kind === null ? {} : { kind }),
 			...(book === '' ? {} : { book }),
+			...(open === null ? {} : { openBook: open.state }),
 			...(onEntries ? { entries: true as const } : {}),
 		};
 	}
@@ -217,8 +250,11 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	/** Show what the tab showed when Obsidian last had it. */
-	async restore({ game, shown, kind, book = '', entries }: EditorState): Promise<void> {
+	async restore({ game, shown, kind, book = '', openBook, entries }: EditorState): Promise<void> {
 		this.game = game;
+		this.book = openBook === undefined ? null : new OpenBook(openBook.id, this.settings.sorts, openBook.kind);
+		this.overBook = this.isOfKind(shown);
+		this.overBooks = false;
 		this.settings.toKind(kind ?? null);
 		this.settings.book = book;
 		this.onEntries = entries === true;
@@ -229,7 +265,7 @@ export class CompendiumEditor implements PageHost {
 	/** Show what was asked for from outside the tab. What was being typed is kept. */
 	async open({ game, entry, write, kind, import: importing }: EditorTarget): Promise<void> {
 		if (importing === true) {
-			this.startImport(game === null ? {} : { game });
+			this.beginImport(game === null ? {} : { game }, 'side');
 			return;
 		}
 		if (game === null) {
@@ -238,6 +274,8 @@ export class CompendiumEditor implements PageHost {
 		}
 		this.leaveTable();
 		this.switchTo(game);
+		// Nobody outside asks for one of a book, so all of it goes back to its kind.
+		this.leaveBook();
 		if (entry !== undefined) {
 			// Nothing that was set for something else may keep its row out of the table.
 			this.settings.clear();
@@ -267,6 +305,7 @@ export class CompendiumEditor implements PageHost {
 	 */
 	async openFile(path: string): Promise<void> {
 		this.leaveTable();
+		this.settleBehind({ page: 'file', path }, 'side');
 		this.showing = { page: 'file', path };
 		await this.refresh();
 		if (this.page === NO_PAGE) this.table.settle();
@@ -283,7 +322,7 @@ export class CompendiumEditor implements PageHost {
 	/** Move focus to what is shown: a page, the first entry, or the kinds where only those are. */
 	focus(): void {
 		if (this.showing.page !== 'none') this.page.focus(this.showing.page === 'game' ? this.showing.at : undefined);
-		else if (this.narrow && !this.showsEntries) this.kinds.focus(this.kindOpen);
+		else if (this.narrow && !this.showsEntries) this.focusSide();
 		else this.table.focusFirst();
 	}
 
@@ -298,8 +337,17 @@ export class CompendiumEditor implements PageHost {
 	/* --- What a page asks ---------------------------------------------------- */
 
 	show(shown: Shown, game = ''): void {
+		this.go(shown, 'here', game);
+	}
+
+	showAgain(shown: Shown, game = ''): void {
+		this.go(shown, 'undo', game);
+	}
+
+	private go(shown: Shown, from: OpenedFrom, game = ''): void {
 		this.leaveTable();
 		this.switchTo(game);
+		this.settleBehind(shown, from);
 		this.showing = shown;
 		this.follow();
 		const { showing } = this;
@@ -311,12 +359,64 @@ export class CompendiumEditor implements PageHost {
 		});
 	}
 
+	/**
+	 * Settle what is behind a page about to be shown, which is where its way back
+	 * leads. An entry and a kind's page are of a kind, and leave the book that is open
+	 * unless they were opened from it or are of it. Anything else leaves it there.
+	 */
+	private settleBehind(shown: Shown, from: OpenedFrom): void {
+		const { book, showing } = this;
+		/** From the book's own page, or from what was opened from that. */
+		const here = from === 'here' && (showing.page === 'none' || this.overBook);
+		if (!this.isOfKind(shown)) {
+			this.overBooks = showing.page === 'books' || this.overBooks;
+			this.overBook = book !== null && here;
+			if (showing.page === 'none') book?.rest();
+			return;
+		}
+		this.overBooks = false;
+		if (book === null) return;
+		const draft = shown.page === 'draft' ? this.draftBy(shown.tag) : null;
+		const tie = shown.page === 'entry' ? shown.tie : draft === null || draft.what !== undefined ? '' : `${draft.book.id}/`;
+		const its = book.holds(tie);
+		if (!here && !its) {
+			this.leaveBook();
+			return;
+		}
+		if (showing.page === 'none' || !here) book.rest();
+		this.overBook = true;
+		if (its && shown.page === 'entry') book.row = shown.tie;
+		if (its && !here && draft !== null && draft.what === undefined) this.beginInBook(book, draft.kind);
+	}
+
+	/** Whether what is shown is an entry or a kind's own page, saved or not, and no new kind. */
+	private isOfKind(shown: Shown): boolean {
+		if (shown.page === 'draft') return this.draftBy(shown.tag)?.what === undefined;
+		return shown.page === 'entry' || shown.page === 'kind';
+	}
+
+	/** Keep which button of a book's page a new entry was begun with, and open its kind's tab where there is one. */
+	private beginInBook(book: OpenBook, kind: string): void {
+		const facts = this.opened === null ? null : factsOfBook(this.opened.system, book.id);
+		if (facts === null) return;
+		book.began = beginsWith(facts, kind);
+		if (facts.held.some((one) => one.kind.id === kind)) book.toTab(kind);
+	}
+
+	/** The table is of a kind again, with what was set over it. */
+	private leaveBook(): void {
+		this.book = null;
+		this.overBook = this.overBooks = false;
+	}
+
 	moved(shown: Shown, game = ''): void {
 		this.switchTo(game);
 		if (shown.page === 'game' && this.page instanceof NewGameForm) {
 			this.madeGame(game);
 			return;
 		}
+		// What was new is a saved kind now, so it leads to its own table, unless it was begun from the page of the book that is open.
+		if (shown.page === 'kind' && !this.overBook) this.leaveBook();
 		this.showing = shown;
 		this.changed();
 		void this.refresh();
@@ -335,14 +435,21 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	start(draft: Draft): void {
+		this.begin(draft, 'here');
+	}
+
+	private begin(draft: Draft, from: OpenedFrom): void {
 		this.fresh = draft;
-		this.show({ page: 'draft', tag: draft.tag });
+		this.go({ page: 'draft', tag: draft.tag }, from);
 	}
 
 	leave(said?: string): void {
 		this.fresh = null;
 		// What is new was begun by **New spell** or **Add kind**, whichever page or row that was asked from.
-		if (this.showing.page === 'draft' && (this.page instanceof EntryForm || this.page instanceof KindForm)) this.from = null;
+		if (this.showing.page === 'draft') {
+			if (this.page instanceof EntryForm) this.from = null;
+			else if (this.page instanceof KindForm) this.from = 'add-kind';
+		}
 		if (said === undefined) {
 			this.goBack();
 			return;
@@ -357,24 +464,34 @@ export class CompendiumEditor implements PageHost {
 
 	/**
 	 * Go back by place, and not by what was seen before: an entry and a kind's page
-	 * lead to the kind's table, and anything else to the kinds, which a wide tab has
-	 * in sight beside the table.
+	 * lead to the kind's table, or to the book they were opened from, and anything
+	 * else to the kinds, which a wide tab has in sight beside the table.
 	 */
 	goBack(): void {
-		const { showing: was, page, from } = this;
+		const { showing: was, page, from, book } = this;
+		if (this.overBooks) {
+			this.toBooks(from);
+			return;
+		}
 		const isKind = page instanceof KindForm;
 		const isEntry = page instanceof EntryForm || was.page === 'entry';
+		const inBook = this.overBook ? book : null;
 		this.onEntries = this.leadsToEntries;
+		this.overBook = false;
 		this.showing = NOTHING;
 		this.changed();
+		if (inBook !== null && was.page === 'entry') this.showRow(inBook, was.tie);
 		this.drawHalves();
 		const focus = (): void => {
 			this.table.settle();
-			if (was.page === 'entry' && this.showsRows) this.table.returnTo(was.tie);
+			// To its heading, whichever row of it was open last.
+			if (was.page === 'books' && this.focusKey('books')) return;
+			if (inBook !== null) this.focusInBook(inBook, was, from);
+			else if (was.page === 'entry' && this.showsRows && book === null) this.table.returnTo(was.tie);
 			else if (from !== null && this.focusKey(from)) return;
 			else if (isEntry && this.focusKey('new')) return;
 			else if (isKind && was.page === 'draft' && this.focusKey('add-kind')) return;
-			else if (this.narrow && !this.showsEntries) this.kinds.focus(this.kindOpen);
+			else if (this.narrow && !this.showsEntries) this.focusSide();
 			else this.table.focusTitle();
 		};
 		this.from = null;
@@ -382,12 +499,12 @@ export class CompendiumEditor implements PageHost {
 		const { showing } = this;
 		void this.refresh().then(() => {
 			if (this.showing !== showing || this.closed) return;
-			if (was.page === 'kind' && this.opened !== null && kindIn(this.opened.system, was.id) === null) {
+			if (book === null && was.page === 'kind' && this.opened !== null && kindIn(this.opened.system, was.id) === null) {
 				// It was deleted, so its table is another kind's.
 				this.onEntries = false;
 				this.changed();
 				this.drawHalves();
-				this.kinds.focus(this.kindOpen);
+				this.focusSide();
 				return;
 			}
 			// What was left may be gone from under the focus.
@@ -395,37 +512,148 @@ export class CompendiumEditor implements PageHost {
 		});
 	}
 
-	/** Whether the way back from what is shown leads to a kind's entries, on a tab too narrow for the kinds beside them. */
+	/** An entry begun as the first of its kind in the book is what is gone back to, so no search made of another kind hides it. One begun by **New spell** leaves what was set. */
+	private showRow(book: OpenBook, tie: string): void {
+		if (book.began === null || book.began === NEW) return;
+		const entry = this.opened?.system.byTie.get(tieKey(tie));
+		if (entry === undefined || !book.holds(tie) || answersSearch(folded(entry.name), searchWords(book.settings.search))) return;
+		book.settings.clear();
+		this.drawTable();
+	}
+
+	/** The row a book's entry was opened from, or what else led away from its page. */
+	private focusInBook(book: OpenBook, was: Shown, from: string | null): void {
+		const { table } = this;
+		if (was.page === 'entry' && book.holds(was.tie)) table.returnTo(was.tie);
+		else if (book.began !== null) {
+			if (!table.focusKey(book.began) && !table.focusKey(BOOK_MORE)) table.focusTitle();
+		} else if (book.row !== null) table.returnTo(book.row);
+		else if (from === null || !this.focusKey(from)) table.focusTitle();
+	}
+
+	/** Whether the way back from what is shown leads to the entries, on a tab too narrow for the kinds beside them. */
 	private get leadsToEntries(): boolean {
 		const { showing, page, opened } = this;
 		if (opened === null || !this.showsRows) return false;
+		if (this.book !== null) return this.overBook;
 		if (showing.page === 'kind') return kindIn(opened.system, showing.id) !== null;
 		return showing.page === 'entry' || (showing.page === 'draft' && !(page instanceof KindForm) && !(page instanceof NewGameForm));
 	}
 
-	backWords(): BackWords {
+	/** What a narrow tab's way back to its first screen is called. */
+	private get backToFirst(): string {
 		const { opened } = this;
-		if (opened === null) return { wide: 'Back', narrow: 'Back' };
-		const { system } = opened;
-		const kind = kindShown(system, this.settings);
-		if (kind === null) return { wide: `Back to ${system.name}`, narrow: `Back to ${system.name}` };
-		const table = `Back to ${pluralInSentence(kind.name)}`;
-		return { wide: table, narrow: this.leadsToEntries ? table : 'Back to kinds' };
+		return opened !== null && opened.system.kinds.length === 0 ? `Back to ${opened.system.name}` : 'Back to kinds';
 	}
 
-	/** Show the kinds, from a narrow tab's entries, on the row of the one that was open. */
+	backWords(): BackWords {
+		const { opened, book, backToFirst } = this;
+		if (opened === null) return { wide: 'Back', narrow: 'Back' };
+		if (this.overBooks) return { wide: BACK_TO_BOOKS, narrow: BACK_TO_BOOKS };
+		if (this.showing.page === 'books') return { wide: backToFirst, narrow: backToFirst };
+		const kind = kindShown(opened.system, this.settings);
+		if (book === null && kind === null) return { wide: backToFirst, narrow: backToFirst };
+		const table = `Back to ${book?.name ?? pluralInSentence(kind?.name ?? '')}`;
+		return { wide: table, narrow: this.leadsToEntries ? table : backToFirst };
+	}
+
+	/** Go back from a narrow tab's entries: to the page of all books where that led to them, or to the row of the kind or the book that is open. */
 	private toKinds(): void {
+		if (this.book?.fromBooks === true) {
+			this.toBooks(bookRowKey(this.book.id));
+			return;
+		}
 		this.leaveTable();
 		this.onEntries = false;
 		this.changed();
 		this.drawHalves();
-		this.kinds.focus(this.kindOpen);
+		this.focusSide();
+	}
+
+	/** Focus the row of what is open, among the kinds and the books. */
+	private focusSide(): void {
+		if (this.book === null || !this.kinds.focusKey(bookRowKey(this.book.id))) this.kinds.focus(this.kindOpen);
+	}
+
+	/* --- Books ------------------------------------------------------------------- */
+
+	/** Show every book. On a wide tab whoever pressed the heading stays on it. */
+	private seeBooks(from: OpenedFrom): void {
+		const stays = from === 'side' && !this.narrow;
+		this.leaveTable();
+		this.showBooks();
+		void this.refresh().then(() => {
+			if (this.showing !== BOOKS || this.closed) return;
+			this.scroller.scrollTop = 0;
+			if (!stays) this.page.focus();
+		});
+	}
+
+	/** Go back to the page of all books, to a control of it by its key. */
+	private toBooks(key: string | null): void {
+		this.showBooks();
+		void this.refresh().then(() => {
+			if (this.showing !== BOOKS || this.closed || (key !== null && focusKey(this.beside, key))) return;
+			// What is on the left of it began that on a wide tab.
+			if (key === null || this.narrow || !(this.kinds.focusKey(key) || this.bar.focusKey(key))) this.page.focus();
+		});
+	}
+
+	private showBooks(): void {
+		this.leaveBook();
+		this.fresh = null;
+		this.showing = BOOKS;
+		this.changed();
+	}
+
+	/** Open a book's page. The one that is open stays as it is. */
+	private openBook(id: string, fromBooks = false): void {
+		this.leaveTable();
+		if (this.book === null || tieKey(this.book.id) !== tieKey(id)) this.takeBook(id);
+		if (this.book !== null) this.book.fromBooks = fromBooks;
+		this.showing = NOTHING;
+		this.overBook = this.overBooks = false;
+		this.fresh = null;
+		this.onEntries = true;
+		this.changed();
+		void this.refresh().then(() => {
+			if (this.closed || this.showing !== NOTHING) return;
+			this.table.settle();
+			// Beside its row on a wide tab, as a kind's.
+			if (this.narrow || fromBooks) this.table.focusTitle();
+		});
+	}
+
+	/** Open the page of a book that was just made, on what comes next: its first entry, or the first kind of a game with none. */
+	private openNewBook(id: string): void {
+		this.openBook(id, true);
+		void this.refresh().then(() => {
+			if (!this.closed && this.showing === NOTHING && !this.table.focusKey(NEW_ENTRY)) this.table.focusKey('add-kind');
+		});
+	}
+
+	/** Put a book in the table's place with nothing set, on its first tab or on the one that is asked for. */
+	private takeBook(id: string, kind: string | null = null): void {
+		this.book = new OpenBook(id, this.settings.sorts, kind);
+		this.overBook = this.overBooks = false;
+	}
+
+	/** Show another tab of the open book. The search stays. */
+	private toTab(kind: string): void {
+		this.book?.toTab(kind);
+		this.changed();
+		this.drawTable();
+		this.table.focusKey(tabKey(kind));
 	}
 
 	/** Show the entries of a kind. */
 	private openKind(id: string): void {
+		const { opened, settings } = this;
 		this.leaveTable();
-		this.settings.toKind(id);
+		this.leaveBook();
+		// The first may be open with none chosen, and then nothing set over it goes.
+		if (opened !== null && tieKey(kindShown(opened.system, settings)?.id ?? '') === tieKey(id)) settings.kind = id;
+		else settings.toKind(id);
 		this.showing = NOTHING;
 		this.fresh = null;
 		this.onEntries = true;
@@ -441,7 +669,11 @@ export class CompendiumEditor implements PageHost {
 	/** Keep where the table stands, where it is in sight, and which control was pressed, before a page takes its place. */
 	private leaveTable(): void {
 		if (this.showing.page === 'none' && (!this.narrow || this.showsEntries)) this.table.rest();
-		this.from = focusedKey(this.side) ?? focusedKey(this.entries) ?? (this.showing.page === 'none' ? null : this.from);
+		this.from =
+			focusedKey(this.side) ??
+			focusedKey(this.entries) ??
+			(this.showing.page === 'books' ? focusedKey(this.beside) : null) ??
+			(this.showing.page === 'none' || this.showing.page === 'books' ? null : this.from);
 	}
 
 	/** Focus a control beside the page by its key, where it is in sight. */
@@ -451,8 +683,12 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	startImport(start: ImportStart = {}): void {
+		this.beginImport(start, 'here');
+	}
+
+	private beginImport(start: ImportStart, from: OpenedFrom): void {
 		if (this.importing?.startsFrom(start) !== true) this.hold(new ImportSession(this, start, this.opened?.system.id ?? null));
-		this.show({ page: 'import' });
+		this.go({ page: 'import' }, from);
 	}
 
 	dropImport(): void {
@@ -466,30 +702,28 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	importedInto(game: string): void {
-		if (this.game === null || tieKey(this.game) !== tieKey(game)) this.moved(this.showing, game);
+		if (this.game !== null && tieKey(this.game) === tieKey(game)) return;
+		const { showing, overBooks, from } = this;
+		this.switchTo(game);
+		// Still by the way it came, which every game has: one begun on the page of all books goes back to this game's.
+		this.overBooks = overBooks;
+		this.from = from;
+		this.moved(showing);
 	}
 
 	showEntries(game: string, kind: string, book: string): void {
-		this.toEntries(game, kind, book);
-		this.changed();
-		void this.refresh().then(() => this.table.focusFirst());
-	}
-
-	/** Show the entries of one kind in one book, with the menu that says so in sight. */
-	private toEntries(game: string, kind: string, book: string): void {
 		this.switchTo(game);
-		const { settings } = this;
-		settings.toKind(kind);
-		settings.clear();
-		settings.book = tieKey(book);
-		settings.filtering = true;
+		this.takeBook(book, kind);
 		this.onEntries = true;
 		this.showing = NOTHING;
+		this.changed();
+		void this.refresh().then(() => this.table.focusFirst());
 	}
 
 	/** Show the game from its first kind, with nothing set before keeping an entry out. */
 	private toFirst(): void {
 		const { settings } = this;
+		this.leaveBook();
 		settings.toKind(null);
 		settings.clear();
 		this.onEntries = false;
@@ -592,7 +826,13 @@ export class CompendiumEditor implements PageHost {
 
 	/** The table behind a page is of the kind that page is of, since that is where the way back leads. */
 	private followKind({ system }: OpenSystem): void {
-		const { showing, page } = this;
+		const { showing, page, book } = this;
+		if (book !== null) {
+			// To the tab of one of its entries. What is not saved has no row in any.
+			const its = this.overBook && showing.page === 'entry' && book.holds(showing.tie) ? system.byTie.get(tieKey(showing.tie)) : undefined;
+			if (its !== undefined) book.settings.toKind(its.kind);
+			return;
+		}
 		if (showing.page === 'kind') this.settings.toKind(kindIn(system, showing.id)?.id ?? this.settings.kind);
 		else if (page instanceof EntryForm) this.settings.toKind(page.held.kind);
 		else if (showing.page === 'entry') this.settings.toKind(system.byTie.get(tieKey(showing.tie))?.kind ?? this.settings.kind);
@@ -645,17 +885,19 @@ export class CompendiumEditor implements PageHost {
 		return () => (page instanceof ImportPage && page.session === importing ? page.refresh() : this.mount(() => new ImportPage(this, this.beside, importing)));
 	}
 
-	/** Show what a selected file is: a game, the entries of a book, or the file itself where it is not used, over its game where it is in one's folder. */
+	/** Show what a selected file is: a game, a book, or the file itself where it is not used, over its game where it is in one's folder. */
 	private goTo(place: FilePlace, file: Shown): void {
 		if (place.is === 'unused') {
 			this.switchTo(place.game ?? '');
 			this.showing = file;
 			return;
 		}
-		if (place.is === 'book') this.toEntries(place.game, place.kind, place.book);
+		this.switchTo(place.game);
+		if (place.is === 'game') this.toFirst();
 		else {
-			this.switchTo(place.game);
-			this.toFirst();
+			this.takeBook(place.book);
+			this.onEntries = true;
+			this.showing = NOTHING;
 		}
 		this.changed();
 	}
@@ -684,6 +926,12 @@ export class CompendiumEditor implements PageHost {
 				page instanceof GamePage && tieKey(page.game) === tieKey(opened.system.id)
 					? page.refresh(opened, problem)
 					: this.mount(() => new GamePage(this, this.beside, opened, problem));
+		}
+		if (shown.page === 'books') {
+			return () =>
+				page instanceof BooksPage
+					? page.refresh(opened)
+					: this.mount(() => new BooksPage(this, this.beside, opened, { open: (id) => this.openBook(id, true), made: (id) => this.openNewBook(id) }));
 		}
 		if (shown.page === 'kind') return this.routeKind(opened, shown.id, shown);
 		if (shown.page === 'draft') {
@@ -798,14 +1046,15 @@ export class CompendiumEditor implements PageHost {
 		this.fresh = null;
 		this.from = null;
 		this.onEntries = false;
+		this.leaveBook();
 		this.settings.clear();
 		this.settings.toKind(null);
 	}
 
-	/** The kind the right side is of, by its id: its entries, one of them, or its own page. */
+	/** The kind the right side is of, by its id: its entries, one of them, or its own page. None where a book is open. */
 	private get kindOpen(): string | null {
-		const { opened, showing, page, settings } = this;
-		if (opened === null || showing.page === 'game' || showing.page === 'import' || showing.page === 'file') return null;
+		const { opened, showing, page, settings, book } = this;
+		if (opened === null || book !== null || ['game', 'books', 'import', 'file'].includes(showing.page)) return null;
 		if (showing.page === 'draft' && !(page instanceof EntryForm)) return null;
 		return kindShown(opened.system, settings)?.id ?? null;
 	}
@@ -881,7 +1130,7 @@ export class CompendiumEditor implements PageHost {
 
 	/** Whether there is a table of entries to go back to. */
 	private get showsRows(): boolean {
-		return this.opened !== null && this.opened.system.kinds.length > 0;
+		return this.opened !== null && (this.book !== null || this.opened.system.kinds.length > 0);
 	}
 
 	/** Which of the three a narrow tab shows. */
@@ -919,16 +1168,21 @@ export class CompendiumEditor implements PageHost {
 			: { book: bookName(book) };
 	}
 
-	/** A new entry of a kind, on its own page. */
+	/** A new entry of a kind, on its own page. One begun over a book that may be changed is to go into that one, whichever was saved to last. */
 	write(kind: string, name: string): void {
 		const { opened } = this;
 		if (opened === null) return;
-		this.settings.toKind(kind);
+		const over = this.overBook || this.showing.page === 'none' ? this.book : null;
+		const its = over === null || !this.own.has(opened.system.id, over.id) ? undefined : opened.system.books.find(({ id }) => over.holds(`${id}/`));
+		if (over === null) {
+			this.leaveBook();
+			this.settings.toKind(kind);
+		}
 		const draft: EntryDraft = {
 			tag: newTag(),
 			system: opened.system.id,
 			kind,
-			...this.bookToWrite(opened),
+			...(its === undefined ? this.bookToWrite(opened) : { book: bookName(its) }),
 			file: null,
 			id: null,
 			base: {},
@@ -936,6 +1190,7 @@ export class CompendiumEditor implements PageHost {
 		};
 		this.drafts.keep(draft, this);
 		this.start(draft);
+		if (over !== null) this.beginInBook(over, kind);
 	}
 
 	/** The user's own copy of somebody else's entry, naming what it replaces. */
@@ -967,13 +1222,17 @@ export class CompendiumEditor implements PageHost {
 
 	/** The form on a new kind. */
 	addKind(): void {
+		this.beginKind('here');
+	}
+
+	private beginKind(from: OpenedFrom): void {
 		const { opened } = this;
-		if (opened !== null) this.start(kindDraftOf(this, opened, newTag(), null));
+		if (opened !== null) this.begin(kindDraftOf(this, opened, newTag(), null), from);
 	}
 
 	/** The form on a new game. */
 	private newGame(): void {
-		this.start({ what: 'game', tag: newTag(), system: '', book: null, file: null, id: null, base: {}, typed: {} });
+		this.begin({ what: 'game', tag: newTag(), system: '', book: null, file: null, id: null, base: {}, typed: {} }, 'side');
 	}
 
 	private async bringBack(asked: Deleted, undoing: boolean): Promise<void> {
@@ -985,9 +1244,11 @@ export class CompendiumEditor implements PageHost {
 		}
 		this.say(said);
 		if (this.game === null || tieKey(this.game) !== tieKey(asked.system) || this.showing.page === 'game') return;
-		this.show(asked.what === 'kind' ? { page: 'kind', id: asked.id } : { page: 'entry', tie: `${asked.book.id}/${asked.id}` });
+		this.showAgain(asked.what === 'kind' ? { page: 'kind', id: asked.id } : { page: 'entry', tie: `${asked.book.id}/${asked.id}` });
 	}
 }
+
+const BACK_TO_BOOKS = 'Back to books';
 
 /** What a kind was in, as that is called now. */
 function wasIn({ system }: OpenSystem, { file, book }: KindDraft): string {

@@ -567,6 +567,11 @@ const ICONS: Readonly<Record<string, readonly IconShape[]>> = {
 		['path', { d: 'm2 2 20 20' }],
 	],
 	'chevron-right': [['path', { d: 'm9 18 6-6-6-6' }]],
+	// A book of the compendium editor that is read-only.
+	lock: [
+		['rect', { width: '18', height: '11', x: '3', y: '11', rx: '2', ry: '2' }],
+		['path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' }],
+	],
 	ellipsis: [
 		['circle', { cx: '12', cy: '12', r: '1' }],
 		['circle', { cx: '19', cy: '12', r: '1' }],
@@ -804,6 +809,7 @@ export class MenuItem {
 	private readonly titleEl: HTMLElement;
 	private callback: ((event: MouseEvent | KeyboardEvent) => unknown) | null = null;
 	disabled = false;
+	checked: boolean | null = null;
 	/** Recorded for a test to read. The double groups nothing by it (`Menu`). */
 	section: string | null = null;
 
@@ -839,6 +845,13 @@ export class MenuItem {
 
 	setWarning(isWarning: boolean): this {
 		this.dom.classList.toggle('is-warning', isWarning);
+		return this;
+	}
+
+	/** The app draws a tick after the title. */
+	setChecked(checked: boolean | null): this {
+		this.checked = checked;
+		this.dom.classList.toggle('mod-checked', checked === true);
 		return this;
 	}
 

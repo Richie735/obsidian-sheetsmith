@@ -61,7 +61,7 @@ async function type(tab: EditorTab, key: string, value: string): Promise<void> {
 }
 
 /** Import the twelve spells into the open game, so that there is a book to update. */
-export async function importSpells(tab: EditorTab): Promise<void> {
+async function importSpells(tab: EditorTab): Promise<void> {
 	await tab.choose('Import');
 	await choose(tab, SPELLS);
 	await tab.press('Import 12 entries');
@@ -87,8 +87,9 @@ async function move(tab: EditorTab, label: string, value: string): Promise<void>
 }
 
 async function update(tab: EditorTab, value: unknown, name: string): Promise<void> {
-	await tab.choose('Game settings');
-	await tab.press('Update from a file, Emberfall spells');
+	tab.el.querySelector<HTMLElement>('[data-key="book emberfall-spells"]')?.click();
+	await settled();
+	await tab.press('Update from a file');
 	await choose(tab, value, name);
 }
 

@@ -30,11 +30,13 @@ export interface EditorServices {
 	openLayoutEditor: () => void;
 }
 
-/** What is beside the kinds: a page, or none, which is the table of a kind's entries. */
+/** What is beside the kinds: a page, or none, which is the table of a kind's entries or of a book's. */
 export type Shown =
 	| { page: 'none' }
 	/** **Game settings**, and the heading of it to go to. */
 	| { page: 'game'; at?: GamePart }
+	/** Every book of the game. One of them has no page here: its table is in the kinds' place. */
+	| { page: 'books' }
 	| { page: 'entry'; tie: string }
 	| { page: 'kind'; id: string }
 	/** A file being imported, which the tab holds while it is open. */
@@ -45,7 +47,7 @@ export type Shown =
 	| { page: 'draft'; tag: string };
 
 /** What **Game settings** may be opened at. */
-export type GamePart = 'books' | 'deleted';
+export type GamePart = 'deleted';
 
 /** What finds the row or the button of a thing again: what it opens. */
 export function keyOf(shown: Shown): string {
@@ -96,6 +98,8 @@ export interface PageHost extends EditorServices {
 	backWords: () => BackWords;
 	/** Show something else, with focus on it: of `game`, or of the one that is open. */
 	show: (shown: Shown, game?: string) => void;
+	/** The same for what an Undo brought back, which goes back to the book that is open only where it is of that book. */
+	showAgain: (shown: Shown, game?: string) => void;
 	/** The page shows the same thing under another name, its draft having been saved. */
 	moved: (shown: Shown, game?: string) => void;
 	/** Open a form on something not in a file yet, nothing typed in it. */
@@ -117,7 +121,7 @@ export interface PageHost extends EditorServices {
 	dropImport: () => void;
 	/** An import finished, and the page of what it came to is shown: the kinds beside it are those of the game it went into. */
 	importedInto: (game: string) => void;
-	/** Show the entries of one kind in one book of a game. */
+	/** Show the page of a book of a game, on the entries it has of one kind. */
 	showEntries: (game: string, kind: string, book: string) => void;
 	/** What stays at the top of the page while it scrolls, just drawn, or nothing. */
 	sticks: (row: HTMLElement | null) => void;

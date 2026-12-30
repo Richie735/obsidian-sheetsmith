@@ -1,9 +1,11 @@
 /*
- * The runner's wait for the app's window to be shown, before it touches
+ * The runner's wait for the app's window to be in view, before it touches
  * anything (`docs/features/vault-check.md` § What one run does, step 1).
  *
- * **It refuses a hidden window only, and logs focus without acting on it.**
- * A hidden window does not paint, so a shot would be stale. Focus is read and
+ * **It refuses a window that draws nothing only, and logs focus without acting on it.**
+ * Before the runner turns its throttling off (`drawing.mjs`), one out of view draws no
+ * frame, so a shot would be stale. A frame is asked for, since what the page says of its
+ * own visibility is not that. Focus is read and
  * printed beside it, but `document.hasFocus()` read from outside the window
  * follows the last reload or the last input the page received, not the
  * owner's click: the owner activated the window by hand and both `dev:cdp`
@@ -23,12 +25,12 @@ export const SHOWN_POLL_MS = 2000;
 /** How long the run waits for it before refusing. */
 export const SHOWN_BOUND_MS = 120000;
 
-/** Whether one reading, `{ hidden, focused }`, is a window a check may run in: shown, whatever its focus. */
-export const isShown = (reading) => reading.hidden === false;
+/** Whether one reading, `{ draws, focused }`, is a window a check may run in: one that draws, whatever its focus. */
+export const isShown = (reading) => reading.draws === true;
 
 /** A reading as the line the runner logs. */
 export const describeReading = (reading, elapsed) =>
-	`${(elapsed / 1000).toFixed(1)}s hidden ${reading.hidden}, focused ${reading.focused}`;
+	`${(elapsed / 1000).toFixed(1)}s draws ${reading.draws}, focused ${reading.focused}`;
 
 /**
  * Read the window until it is shown, every `every` ms for up to `bound` ms,

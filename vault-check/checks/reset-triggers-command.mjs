@@ -197,7 +197,7 @@ export const checks = [
 						const split = app.workspace.rightSplit;
 						const s = split.containerEl.getBoundingClientRect();
 						const round = (box) => box && [box.x, box.y, box.width, box.height].map(Math.round);
-						return { label: round(r), split: round(s), collapsed: split.collapsed, animations: split.containerEl.getAnimations().map((a) => a.playState), viewport: [innerWidth, innerHeight], hidden: document.hidden, active: app.workspace.activeLeaf === ${leaf} };
+						return { label: round(r), split: round(s), collapsed: split.collapsed, animations: split.containerEl.getAnimations().map((a) => a.playState), viewport: [innerWidth, innerHeight], active: app.workspace.activeLeaf === ${leaf} };
 					})()`);
 					ctx.log(`sidebar geometry at the failed press: ${JSON.stringify(geometry)}`);
 					throw error;

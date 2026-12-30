@@ -21,6 +21,7 @@ import { TEXT } from '../en';
 import { nameOnOneLine, tieKey } from '../parse/compendium';
 import { BookName, bookName } from '../parse/compendium-edit';
 import { drawSelectFace } from '../ui/select-face';
+import { nameApart } from './compendium-book-facts';
 import { FormField } from './compendium-form-field';
 import { drawMenu } from './compendium-modifier-form';
 import { drawNameBox } from './compendium-name-box';
@@ -175,7 +176,7 @@ function drawBookMenu(menuOf: BookMenu, into: HTMLElement): BookField {
 		key: 'book-name',
 		name: () => making,
 		typed: () => true,
-		none: 'Give the book a name.',
+		none: TEXT.nameTheBook,
 		onName: (name) => {
 			making = name;
 			menuOf.make(host.writer.newBook(opened, name), true);
@@ -185,7 +186,7 @@ function drawBookMenu(menuOf: BookMenu, into: HTMLElement): BookField {
 		check,
 		paint: () => {
 			paintMenu();
-			naming.say('hint', takenSaid(menuOf, making));
+			naming.say('hint', takenSaid(host, opened, making));
 		},
 	};
 }
@@ -193,17 +194,11 @@ function drawBookMenu(menuOf: BookMenu, into: HTMLElement): BookField {
 /** What a choice that marks a book starts with. No id holds a space. */
 const MARK = 'mark ';
 
-/** What each book is called in a menu: its name, and its id where another there has that name too. */
-function nameApart(books: readonly BookName[]): (book: BookName) => string {
-	const key = ({ name }: BookName): string => name.trim().toLowerCase();
-	return (book) => (books.filter((one) => key(one) === key(book)).length > 1 ? `${book.name} (${book.id})` : book.name);
-}
-
 /** Why a new book's id is not its name, where that is taken. */
-function takenSaid({ host, opened }: BookMenu, name: string): string | null {
+export function takenSaid({ writer }: Pick<PageHost, 'writer'>, opened: OpenSystem, name: string): string | null {
 	const { system } = opened;
 	const taken = system.books.find((one) => one.name.toLowerCase() === name.trim().toLowerCase());
 	return taken === undefined
 		? null
-		: `${system.name} already has a book called ${taken.name}. This one is saved as ${host.writer.newBook(opened, name).id}.`;
+		: `${system.name} already has a book called ${taken.name}. This one is saved as ${writer.newBook(opened, name).id}.`;
 }

@@ -10,8 +10,9 @@
  *
  * **It holds one of each thing the table has to show**: a kind whose plural is its
  * name, one with no columns and one with too many, one of four hundred entries and
- * one of none, a book replaced in part and one with nothing in it. No check reads it,
- * so it is free to be changed by hand and built again.
+ * one of none, a book replaced in part and one with nothing in it.
+ * `checks/compendium-editor-layout.mjs` counts what is in it, so a change here
+ * changes that too.
  */
 
 import { buildFixture, isCommand } from './compendium-fixture.mjs';

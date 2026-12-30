@@ -137,6 +137,12 @@ export const TEXT = {
 	/** The game's page, and the last heading on it, each a line of that menu too. */
 	gameSettings: 'Game settings',
 	deletedLately: 'Deleted lately',
+	/** The page of a game's books: its title, the heading of the left side that opens it, and its ways to one more. */
+	books: 'Books',
+	newBook: 'New book',
+	importBook: 'Import a book',
+	/** Said wherever a book's name is asked for and there is none. */
+	nameTheBook: 'Give the book a name.',
 	/**
 	 * The ways into an import (`docs/features/compendium-import.md`): the line
 	 * under **New game** in that menu and the button in the empty states, the command,

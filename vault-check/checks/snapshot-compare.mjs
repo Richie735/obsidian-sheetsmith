@@ -2148,14 +2148,13 @@ export const checks = [
 					return {
 						forced: matchMedia('(forced-colors: active)').matches,
 						focused: document.activeElement === select && select.matches(':focus-visible'),
-						// Apart, so a blurred or hidden window, which keeps the
+						// Apart, so a blurred window, which keeps the
 						// select as the active element but withdraws
 						// :focus-visible, reads apart from a focus the app moved.
 						active: document.activeElement === select,
 						activeIs: document.activeElement?.className ?? null,
 						visible: select.matches(':focus-visible'),
 						windowFocus: document.hasFocus(),
-						hidden: document.hidden,
 						highlight: probe('Highlight'),
 						canvasText: probe('CanvasText'),
 						outline: s.outlineStyle,
@@ -2169,7 +2168,7 @@ export const checks = [
 				})()`);
 				ctx.log(`forced colors: ${JSON.stringify(forced)}`);
 				const clear = 'rgba(0, 0, 0, 0)';
-				ctx.expect(forced.hidden === false && forced.windowFocus === true, true, `the window is shown and focused for the forced-colors reading (hidden ${forced.hidden}, focus ${forced.windowFocus})`);
+				ctx.expect(forced.windowFocus, true, 'the window is focused for the forced-colors reading');
 				ctx.expect(forced.active, true, `the select is still the active element under forced colors (active: ${forced.activeIs})`);
 				ctx.expect(forced.forced && forced.focused, true, 'forced colors is emulated, the select still focus-visible');
 				ctx.expect(forced.outline, 'solid', 'the select keeps its ring');

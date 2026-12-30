@@ -28,6 +28,20 @@ export async function outside(ctx, path, bytes) {
 /** Make the runner's sheet the active tab. */
 export const toSheet = (ctx) => ctx.evaluate('(() => { app.workspace.setActiveLeaf(window.__sheetsmithVaultCheck.leaf, { focus: true }); return true; })()');
 
+/** Every file of a fixture, `built` by its vault path, as built, whatever has been tried on the vault's copy since. */
+export async function asBuilt(ctx, built) {
+	await until(
+		() => ctx.evaluate(`${JSON.stringify(Object.keys(built))}.every((path) => app.vault.getFileByPath(path) !== null)`),
+		OPEN_BOUND_MS,
+		'The app does not have every fixture file; build the fixture as the header says.',
+	);
+	for (const [path, bytes] of Object.entries(built)) {
+		if (noteBytes(ctx, path).equals(bytes)) continue;
+		ctx.log(`${path} was changed since the fixture was built; this check reads it as built`);
+		await outside(ctx, path, bytes);
+	}
+}
+
 /* --- The editor ------------------------------------------------------------- */
 
 export const EDITOR = `app.workspace.getLeavesOfType(${JSON.stringify(TAB)})[0]?.view.containerEl`;
@@ -47,6 +61,12 @@ export const namesListed = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendiu
 /** The row of a kind on the left, by the kind's name, whose plural here is always one more letter. */
 export const kindRow = (kind) =>
 	`${found('.sheetsmith-compendium-editor-line-row[data-key^="kind "]')}.find((el) => el.offsetParent !== null && el.firstElementChild.textContent === ${JSON.stringify(`${kind}s`)})`;
+/** A book's row on the left, by its id. The page of all books has one of the same key (`pageKeyed`). */
+export const bookRow = (id) => `${found(`.sheetsmith-compendium-editor-side [data-key="book ${id}"]`)}.find((el) => el.offsetParent !== null)`;
+/** What has a key on the page that is open, beside the left side. */
+export const pageKeyed = (key) => `${found(`.sheetsmith-compendium-editor-page [data-key="${key}"]`)}.find((el) => el.offsetParent !== null)`;
+/** A book's name on the page of all books. */
+export const pageRow = (name) => `${found('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-entry')}.find((el) => el.offsetParent !== null && el.textContent === ${JSON.stringify(name)})`;
 /** What is wrong with the game's files, as the left side lists it. */
 export const problemsListed = (ctx) => ctx.evaluate(`${found('.sheetsmith-compendium-editor-wrongs li')}.map((el) => el.textContent).join(' | ')`);
 export const titleIs = (name) => `${EDITOR}?.querySelector('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-title')?.textContent === ${JSON.stringify(name)}`;
@@ -74,20 +94,39 @@ export async function openGame(ctx, name) {
 	await until(() => ctx.evaluate(`${found('.sheetsmith-compendium-editor-line-row[data-key^="kind "]')}.length > 0`), OPEN_BOUND_MS, 'The editor listed no kinds.');
 }
 
-/** Show the left side, which a narrow tab has one or two ways back from. */
-async function toKinds(ctx, by) {
+/** Show the left side, which a narrow tab has up to three ways back from. */
+export async function toKinds(ctx, by = clickAt) {
 	const back = keyed('back');
-	for (let left = 2; left > 0 && !(await ctx.evaluate(`${keyed('games')} !== undefined`)); left--) {
+	for (let left = 3; left > 0 && !(await ctx.evaluate(`${keyed('games')} !== undefined`)); left--) {
 		await by(ctx, back, 'the way back');
 		await wait(300);
 	}
 }
 
+/** Whether what is over the table says this: a kind in the plural, or a book's name. */
+export const tableIs = (title) =>
+	`${found('.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-title')}.some((el) => el.offsetParent !== null && el.textContent === ${JSON.stringify(title)})`;
+export const tableOpened = (ctx, title) => until(() => ctx.evaluate(tableIs(title)), OPEN_BOUND_MS, `The entries of ${title} did not show.`);
+
 /** Show the entries of a kind, by its row. */
 export async function openKind(ctx, kind, by = clickAt) {
 	await toKinds(ctx, by);
 	await by(ctx, kindRow(kind), `the row of ${kind}`);
-	await until(() => ctx.evaluate(`${found('.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-title')}.some((el) => el.offsetParent !== null && el.textContent === ${JSON.stringify(`${kind}s`)})`), OPEN_BOUND_MS, `The entries of ${kind} did not show.`);
+	await tableOpened(ctx, `${kind}s`);
+}
+
+/** Show a book that the left side lists, by its row there. */
+export async function openBook(ctx, id, name, by = clickAt) {
+	await toKinds(ctx, by);
+	await by(ctx, bookRow(id), `the row of ${name}`);
+	await tableOpened(ctx, name);
+}
+
+/** Show the page of all books. */
+export async function openBooksPage(ctx, by = clickAt) {
+	await toKinds(ctx, by);
+	await by(ctx, keyed('books'), 'Books');
+	await opened(ctx, 'Books');
 }
 
 /** Open the page of a kind, from over its entries. */
@@ -207,6 +246,22 @@ export async function openGamePage(ctx) {
 	await moreOption(ctx, 'Game settings');
 	await opened(ctx, 'Game settings');
 }
+
+/* --- Under a finger -------------------------------------------------------------- */
+
+/** Hold every control in sight to the height a finger needs. A row of a table is pressed anywhere, so the row is measured and not the button that names it. */
+export const expectTall = async (ctx, where) =>
+	ctx.expect(
+		await ctx.evaluate(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
+			.filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
+		[],
+		`every control of ${where} is at least 44px tall under a finger`,
+	);
+
+export const expectFits = async (ctx, where) =>
+	ctx.expect(await ctx.evaluate(`((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)(${EDITOR})`), true, `nothing of ${where} scrolls sideways`);
+
+/* --- An import, and a press that is watched ---------------------------------------- */
 
 /** Hand the page of an import a file of this name and these bytes, as the device's picker would. */
 export async function hand(ctx, name, bytes) {

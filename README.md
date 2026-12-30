@@ -97,7 +97,7 @@ Sheetsmith makes no network requests and collects no data. Beyond the note or la
 - **A JSON file you choose**, when you import one into a compendium. It can be outside your vault. It is read on your device and sent nowhere, and only the entries you import are written, with the file's name and how its fields matched.
 - **The clipboard**, in the layout editor, when you copy or paste a component or a layout.
 
-It writes to the compendium folder only when you save or delete a game, a kind or an entry in the compendium editor, put back one you deleted there, import a file, or run **Convert JSON compendium files**, which renames them. Text you have not saved there, and the last 20 things you deleted, are kept on your device, outside the vault.
+It writes to the compendium folder only when you save or delete a game, a kind or an entry in the compendium editor, make a new book there, put back something you deleted there, import a file, or run **Convert JSON compendium files**, which renames them. Text you have not saved there, and the last 20 things you deleted, are kept on your device, outside the vault.
 
 Prose fields use the deprecated `execCommand('insertText')` to auto-close brackets and continue lists, because it is the only write that keeps the field's undo history.
 

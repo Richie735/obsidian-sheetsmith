@@ -25,14 +25,18 @@ Each field has three parts:
 
 ### Find your way around
 
-The game is at the top, and its **Kinds** are listed under it, each with how many entries it has. **Add kind** is always below them. Select a kind to see its entries in a table. On a narrow screen the kinds and the table take turns, and the arrow beside the search leads back.
+The game is at the top, and its **Kinds** and its **Books** are listed under it, each with how many entries it has. **Add kind** is below the kinds, and **Import a book** below the books. Select a kind to see its entries in a table, or a book to see everything in it. On a narrow screen the lists and the table take turns, and the arrow beside the search leads back.
 
 - **Select a heading** to sort by it, and again to turn it round. **Filter** holds a menu for the book, one for each filter field, and **Sort by**. On a narrow screen, the line above the table says what it is sorted by, such as `400 creatures, by Level`.
-- **Search** and the menus stay as you set them while you go through the kinds. Selecting the game's or a book's file in the file explorer clears them.
+- **Search** and the menus stay as you set them while you go through the kinds. Selecting the game's file in the file explorer clears them. A book has a search and menus of its own.
 - **Edit fields**, above the table, opens the kind itself: its name and its fields.
 - **Replaced entries are hidden and counted**, such as `4 spells · 3 replaced hidden`. Select **Show** to see them.
-- **Books** lists the game's books, on the page **Game settings**. The three dots beside the game's name open it too. The game's name is there, and what you deleted lately.
+- **The three dots beside the game's name** hold **Game settings**, where the game's name is, and what you deleted lately.
 - **Unsaved** and **Problems** are there only when there is something to list. Select one to open it.
+
+**A book opens to its own page.** Its name is at the top, with whether it is read-only, the file it was imported from and how many entries it holds. Under that is a tab for each kind it has entries of. A book shows every entry in it. One that something else replaces is there too, and says by what, such as `Replaced by My table`. The number beside a book counts those, and the number beside a kind does not. The left and right arrow keys move along the tabs. An entry you open from a book leads back to the same place in that book. Selecting a book's file in the file explorer opens the same page.
+
+**Select the heading Books** for a table of all of them: their files, how many entries of each kind each holds, what it replaces in other books, and whether you can edit it. Up to six books are listed under the kinds. With more, the heading says how many there are, such as **See all 12**, and the book you have open is always one of the six.
 
 **From the layout editor**, **New game** is beside the **Compendium** menu when you have no game yet, and **Edit compendium** once you have one. **Edit this kind** is beside **Pick from compendium**, on a Record set that names a kind.
 
@@ -54,7 +58,7 @@ If somebody has already typed up the spells or monsters of your game as a JSON f
 4. Look at the example. Each row shows one thing the file says and what will be written of it, and its menu says where that goes: one of the kind's fields, a new field, or **Leave out**. **Next** shows another entry.
 5. Select **Import**, which counts the entries, such as **Import 319 entries**.
 
-The page after it says what was left out and why, and beside it are the kinds of the game the entries went into. In a game of your own the new kind and its fields go into the game's own file, `system.sheetbook`. In any other they go into the imported book.
+The page after it says what was left out and why, and beside it are the kinds of the game the entries went into. In a game of your own the new kind and its fields go into the game's own file, `system.sheetbook`. In any other they go into the imported book. **Show the entries** opens the book.
 
 ### Change an imported entry
 
@@ -62,7 +66,7 @@ An imported book is read-only, since a newer copy of the file replaces what it h
 
 ### Update it later
 
-When a newer copy of the file comes out, select **Books**, and then **Update from a file** on the book. It uses the same match as last time, and says first how many entries are new, changed and not in the file.
+When a newer copy of the file comes out, open the book and select **Update from a file**. It uses the same match as last time, and says first how many entries are new, changed and not in the file.
 
 - **What you added to an entry stays**, such as its modifiers. Names, and the fields the import fills, are replaced.
 - **Entries the new file does not have are kept**, unless you turn on the switch above their names, such as **Remove the 2 entries that are not in this file**.
@@ -97,6 +101,10 @@ The book alone is enough where the game is not yours. In a game of your own, the
 
 The first entry you save makes a book for it, called **Homebrew** unless you name it otherwise. Later entries go into the book you used last.
 
+**From a book's page**, **New spell** saves into that book. The button is named for the open tab. For a kind the book has no entries of yet, select the three dots on its page, and then the kind, such as **New relic**. Both are there only for a book you can edit. For any other, choose **Allow editing** under the three dots first.
+
+**To make a book first**, select the heading **Books**, then **New book**, and give it a name. It is empty at first. Select **New entry** on its page to write the first one.
+
 **From a sheet**, open **From compendium** and select **Write a new spell** under the list. **Open in compendium editor**, in an entry's preview, opens that entry. The sheet's tab stays as it was, and a **Back to** button at the top of the editor, named for the character, returns to it.
 
 **Nothing is written until you save.** Saving changes that one thing in its file and leaves the rest of the file exactly as it was. No save or delete in the editor changes a character or a layout.
@@ -126,7 +134,9 @@ You can always edit a book the editor made for you, too. For one whose file you 
 
 - open one of its entries and select **Allow editing**,
 - choose **Allow editing** and the book's name under **Change** when you write a new entry, which offers it for a book in a folder called `homebrew`, or
-- select **Books**, and turn on **Allow editing** beside the book.
+- open the book, select the three dots on its page, and choose **Allow editing**.
+
+To take it back, choose **Allow editing** again under the three dots on the book's page.
 
 **Allow it only for what you write.** Saving then changes the file, and if someone sends you a newer copy of that file, replacing it loses what you changed.
 
@@ -169,7 +179,7 @@ For a game's folder, Sheetsmith takes the one named for the game as the original
 
 ## Leave without saving
 
-What you typed is kept when you open something else, close the tab or close Obsidian. It is listed under **Unsaved**, below the kinds, whichever kind you are looking at. Select it to go on, then **Save**, or select **Discard** to drop it. A new game that is not saved is in the menu of games.
+What you typed is kept when you open something else, close the tab or close Obsidian. It is listed under **Unsaved**, below the books, whatever you are looking at. Select it to go on, then **Save**, or select **Discard** to drop it. A new game that is not saved is in the menu of games.
 
 Unsaved text and what you deleted stay on this device. They are never synced, and clearing Obsidian's data removes them.
 

@@ -44,7 +44,7 @@ async function bringBack(session: Offering, draft: Draft): Promise<void> {
 	}
 	const back = became === null ? draft : ({ ...became, typed: typedOver(draft, became.base) } as Draft);
 	if (opened === null || !isSaved(back, opened.system)) drafts.keep(back);
-	host.show(shownOf(back), back.system);
+	host.showAgain(shownOf(back), back.system);
 }
 
 /** Say that an Undo did nothing, and why. `again` offers it once more, where what it holds is nowhere else. */
