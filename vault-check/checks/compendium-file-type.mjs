@@ -36,16 +36,18 @@ import {
 	makeNewGame,
 	namesListed,
 	newEntry,
+	openBooksPage,
 	openEntry,
 	openGame,
-	openGamePage,
 	opened,
 	outside,
+	pageRow,
 	pageSays,
 	pageText,
 	problemsListed,
 	save,
 	saveNew,
+	tableOpened,
 	titleIs,
 	toSheet,
 } from '../compendium-editor-drive.mjs';
@@ -98,6 +100,7 @@ const shown = (ctx) =>
 			type: leaf?.view.getViewType() ?? null,
 			title: root?.querySelector('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-title')?.textContent ?? null,
 			kind: root?.querySelector('[data-key^="kind "][aria-current]')?.firstElementChild.textContent ?? null,
+			over: root?.querySelector('.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-title')?.textContent ?? null,
 			book: root?.querySelector('[data-key="menu book"]')?.selectedOptions[0]?.textContent ?? null,
 		};
 	})(${ACTIVE})`);
@@ -115,8 +118,9 @@ async function shows(ctx, wanted, how) {
 	);
 	return last;
 }
-const showsGame = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', book: 'All' }, how);
-const showsBook = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', book: 'Homebrew' }, how);
+const showsGame = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', over: 'Spells', book: 'All' }, how);
+/** The book's page, which is no kind's and has no menu of books. */
+const showsBook = (ctx, how) => shows(ctx, { title: null, kind: null, over: 'Homebrew', book: null }, how);
 
 const editors = (ctx) => ctx.evaluate(`app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).length`);
 const closeEditors = (ctx) => ctx.evaluate(`(() => { app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).forEach((leaf) => leaf.detach()); return true; })()`);
@@ -204,7 +208,9 @@ async function importAndUpdate(ctx) {
 	await opened(ctx, 'Imported 3 entries');
 	const before = await settle(ctx, MADE.imported);
 	await openGame(ctx, MADE.name);
-	await openGamePage(ctx);
+	await openBooksPage(ctx);
+	await clickAt(ctx, pageRow('Sparks'), 'the row of Sparks');
+	await tableOpened(ctx, 'Sparks');
 	await clickAt(ctx, button('Update from a file'), 'Update from a file');
 	await hand(ctx, IMPORTED, NEXT);
 	await clickAt(ctx, button('Update'), 'Update');
@@ -215,7 +221,7 @@ async function importAndUpdate(ctx) {
 
 const steps = [
 	{
-		name: 'explorer: a game made here is listed, and each of its files opens its entries',
+		name: 'explorer: a game made here is listed, its own file opens its entries, and a book its page',
 		async run(ctx) {
 			await makeGame(ctx);
 			await withExplorer(ctx, async () => {

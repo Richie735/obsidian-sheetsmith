@@ -71,6 +71,9 @@ export function pressSeen(find, opened, most) {
 	};
 }
 
+/** Whether the control got the click so far, and what got one instead. The watch stays on. */
+export const CLICK_HEARD = '(({ click }) => ({ hit: click.hits > 0, went: click.before }))(window.__sheetsmithVaultCheckPress)';
+
 /** Take the watch off, in the page. */
 export const STOP_WATCH = '(window.__sheetsmithVaultCheckPress?.stop(), true)';
 

@@ -22,11 +22,14 @@ import { join } from 'node:path';
 
 import {
 	addField,
+	asBuilt,
 	boxIn,
 	button,
 	chooseBook,
 	EDITOR,
 	entryRow,
+	expectFits,
+	expectTall,
 	fill,
 	found,
 	keyed,
@@ -92,20 +95,6 @@ export const fixtures = Object.keys(BUILT);
 export const created = [MADE.system, MADE.book];
 
 /* --- Files ----------------------------------------------------------------- */
-
-/** Every fixture file as built, whatever has been tried on the vault's copy since. */
-async function asBuilt(ctx) {
-	await until(
-		() => ctx.evaluate(`${JSON.stringify(fixtures)}.every((path) => app.vault.getFileByPath(path) !== null)`),
-		OPEN_BOUND_MS,
-		'The app does not have every fixture file; build the fixture as the header says.',
-	);
-	for (const [path, bytes] of Object.entries(BUILT)) {
-		if (noteBytes(ctx, path).equals(bytes)) continue;
-		ctx.log(`${path} was changed since the fixture was built; this check reads it as built`);
-		await outside(ctx, path, bytes);
-	}
-}
 
 /** `bytes` with one run of them, there once, as another. */
 function swapped(bytes, from, to) {
@@ -750,26 +739,16 @@ const steps = [
 		async run(ctx) {
 			await onPhone(ctx, async () => {
 				await openEditor(ctx);
-				const small = async (where) =>
-					ctx.expect(
-						// A row of the table is pressed anywhere, so the row is measured and not the button that names it.
-						await ctx.evaluate(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
-							.filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
-						[],
-						`every control of ${where} is at least 44px tall under a finger`,
-					);
-				const fits = async (where) =>
-					ctx.expect(await ctx.evaluate(`((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)(${EDITOR})`), true, `nothing of ${where} scrolls sideways`);
-				await small('the kinds');
-				await fits('the kinds');
+				await expectTall(ctx, 'the kinds');
+				await expectFits(ctx, 'the kinds');
 				ctx.log(`shot: ${await ctx.shotOf('document.body', 'kinds')}`);
 				await openKind(ctx, 'Spell', tapAt);
-				await small('the entries');
-				await fits('the entries');
+				await expectTall(ctx, 'the entries');
+				await expectFits(ctx, 'the entries');
 				ctx.log(`shot: ${await ctx.shotOf('document.body', 'entries')}`);
 				await addKnack(ctx, tapAt, 'Tapped oath');
-				await small('a form');
-				await fits('a form');
+				await expectTall(ctx, 'a form');
+				await expectFits(ctx, 'a form');
 				ctx.log(`shot: ${await ctx.shotOf('document.body', 'form')}`);
 				const toEntries = async () => {
 					await tapAt(ctx, keyed('back'), 'the way back');
@@ -981,7 +960,7 @@ export const checks = steps.map(({ name, run, own = OWN }) => ({
 	name,
 	async run(ctx) {
 		await staged(ctx, own.map((book) => `${SYSTEM}/${book}`), async () => {
-			await asBuilt(ctx);
+			await asBuilt(ctx, BUILT);
 			const changed = (await run(ctx)) ?? {};
 			expectBytes(noteBytes(ctx, LAYOUT), BUILT[LAYOUT], 'the layout is byte-identical');
 			expectBytes(noteBytes(ctx, note), changed.note ?? BUILT[NOTE], "the character's note changed only where it was typed in");
