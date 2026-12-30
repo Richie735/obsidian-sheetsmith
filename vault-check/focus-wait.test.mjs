@@ -26,12 +26,12 @@ function standIn(script) {
 	};
 }
 
-const SHOWN_FOCUSED = { hidden: false, focused: true };
-const SHOWN_BLURRED = { hidden: false, focused: false };
-const HIDDEN = { hidden: true, focused: false };
+const SHOWN_FOCUSED = { draws: true, focused: true };
+const SHOWN_BLURRED = { draws: true, focused: false };
+const HIDDEN = { draws: false, focused: false };
 
 describe('a window a check may run in', () => {
-	it('is a shown one, focused or not', () => {
+	it('is one that draws, focused or not', () => {
 		expect(isShown(SHOWN_FOCUSED)).toBe(true);
 		expect(isShown(SHOWN_BLURRED)).toBe(true);
 		expect(isShown(HIDDEN)).toBe(false);
@@ -45,27 +45,27 @@ describe('the shown wait', () => {
 		expect(SHOWN_BOUND_MS).toBe(120000);
 	});
 
-	it('passes at once on a shown window whose focus reads false, and logs the focus', async () => {
+	it('passes at once on a window that draws, whose focus reads false, and logs the focus', async () => {
 		const { options, lines } = standIn([SHOWN_BLURRED]);
 		const done = await waitForShown(options);
 		expect(done.shown).toBe(true);
 		expect(done.readings).toHaveLength(1);
-		expect(lines).toEqual(['0.0s hidden false, focused false']);
+		expect(lines).toEqual(['0.0s draws true, focused false']);
 	});
 
-	it('waits out a hidden window, logging every reading', async () => {
+	it('waits out a window that draws nothing, logging every reading', async () => {
 		const { options, lines } = standIn([HIDDEN, HIDDEN, SHOWN_FOCUSED]);
 		const done = await waitForShown(options);
 		expect(done.shown).toBe(true);
 		expect(done.readings.map((one) => one.elapsed)).toEqual([0, 2000, 4000]);
 		expect(lines).toEqual([
-			'0.0s hidden true, focused false',
-			'2.0s hidden true, focused false',
-			'4.0s hidden false, focused true',
+			'0.0s draws false, focused false',
+			'2.0s draws false, focused false',
+			'4.0s draws true, focused true',
 		]);
 	});
 
-	it('refuses a window still hidden at the bound, with a last reading taken at the bound itself', async () => {
+	it('refuses a window that draws nothing yet at the bound, with a last reading taken at the bound itself', async () => {
 		const { options } = standIn([HIDDEN]);
 		const done = await waitForShown(options);
 		expect(done.shown).toBe(false);
@@ -80,6 +80,6 @@ describe('the shown wait', () => {
 	});
 
 	it('words a reading with its elapsed seconds', () => {
-		expect(describeReading(SHOWN_BLURRED, 12345)).toBe('12.3s hidden false, focused false');
+		expect(describeReading(SHOWN_BLURRED, 12345)).toBe('12.3s draws true, focused false');
 	});
 });

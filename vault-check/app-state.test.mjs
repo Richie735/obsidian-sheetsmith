@@ -91,9 +91,10 @@ describe('the file it is held in', () => {
 		expect(
 			describeHeld({
 				settings: { promptDelete: {} },
+				throttling: { was: true },
 				compendium: { put: [], keys: { [draftKey(0)]: '{"typed":{"name":"Test"}}', [DELETED_KEY]: '[{"tag":"a","name":"Gone"}]' }, tabs: [{}, {}] },
 			}),
-		).toBe("the setting promptDelete, unsaved text (Test), deleted entries (Gone), what is marked as yours, 2 of the compendium editor's tabs");
+		).toBe("the setting promptDelete, the throttling of Obsidian's window, unsaved text (Test), deleted entries (Gone), what is marked as yours, 2 of the compendium editor's tabs");
 	});
 });
 

@@ -1,6 +1,6 @@
 # Vault check
 
-Status: shipped (the full design, approved by the owner on 2026-12-03, because checks 3 and 4 are where the real app is most likely to differ from the harness). The pilot ran on 2026-12-03; its results are below.
+Status: shipped (the full design, approved by the owner on 2026-12-03, because checks 3 and 4 are where the real app is most likely to differ from the harness). The pilot ran on 2026-12-03; its results are below. Since 2026-12-30 a run keeps the window drawing while it is out of view (**A window that is out of view**).
 Board card: the owner's brief: a runner that checks a feature in the real
 Obsidian app against the throwaway test vault rather than in the harness, piloted
 on Record set text fields. If the pilot holds, a later session retires the
@@ -82,7 +82,9 @@ vault-check/
                      runs in, applied without writing the vault (below)
   contrast.mjs       the colour reader every contrast check uses, off computed
                      styles, and its dropdown application, closed and open
-  focus-wait.mjs     the preflight's wait for the window to be shown
+  focus-wait.mjs     the preflight's wait for the window to draw
+  drawing.mjs        the window kept drawing out of view, its throttling put back,
+                     and the run ended where it does not draw all the same
   vault-guard.test.mjs
   obsidian-cli.test.mjs
   checks/
@@ -199,6 +201,48 @@ only 3 works, the runner brings Obsidian forward and prints a line saying it did
 The answer goes under **Pilot results** below, which settles whether the runner
 can run while the owner works.
 
+**That answer was for a window that still drew, and one out of view may not.** The
+next section has what the runner does about it.
+
+### A window that is out of view
+
+Electron throttles a page whose window is out of view: it draws no frames, no
+resize observer fires, and a press is answered late or not at all. Measured by the
+owner in the test vault, at 380 by 800 with touch on:
+
+| The page | It draws | A tap is heard |
+| --- | --- | --- |
+| Loaded with the window shown, throttling then turned off, then hidden | About 120 frames a second | Within about 45ms |
+| Loaded with the window hidden, throttling turned off after | The same at first, and 0 or 1 once a phone's size and touch are on | 1.3 to 2s late |
+
+Turning it off once more did not help the second. Showing the window first did. So
+(`drawing.mjs`):
+
+- **A run turns the throttling off** (`setBackgroundThrottling(false)`) before it
+  builds, and puts back what it found at the end.
+- **After every load of the page** the window is shown without the focus
+  (`showInactive`), waited for until it is in view and draws, and only then is the
+  throttling turned off again. A page starts throttled whatever the app says of it.
+- **Drawing is told by the rate of frames**, and by nothing the page says of itself:
+  `document.visibilityState` can say hidden of a page that draws. Under 30 frames a
+  second, counted over 250ms and once more over 1s, is not drawing. One frame is no
+  proof, since a slowed page still draws about one a second.
+- **The rate is read** after each reload of the plugin, before each check, after each
+  load of the page, once a phone's size or touch is set, and where a press or a tap
+  gets no answer or what it aims at does not settle.
+- **Where it is too low the run stops**, and everything is put back: `the window
+  stopped drawing`, or `the window could not be shown after the page was loaded again`.
+  No later check is run, since nothing it said could be trusted.
+- **A press with no answer also says what the page heard of it**, so one that never
+  reached the page is told from one the page did nothing with.
+
+**Known gap: between two runs.** A run waits for the window to draw before it turns the
+throttling off, and puts it back at its end. So if another window covers Obsidian
+between two runs, the next one waits two minutes and is then refused. Bring Obsidian
+to the front, or keep its window on top, for a row of them.
+
+`drawing.test.mjs` holds `drawing.mjs` without the app, and `focus-wait.test.mjs` the wait.
+
 ### What one run does
 
 1. **Refuse unless the vault is the test vault.** `SHEETSMITH_TEST_VAULT` holds
@@ -216,10 +260,11 @@ can run while the owner works.
      (§ An interrupted run);
    - `vault-check/out/` holds a backup from a run that never restored, and the
      vault's files are not as that run found them (§ An interrupted run);
-   - the app's window is not shown within 120s (`focus-wait.mjs`). Once the
-     vault is known to be the test vault, the runner reads `document.hidden`
-     and `document.hasFocus()` through `dev:cdp` every 2s and prints each
-     reading as a `window` line, but refuses only a hidden window. Focus is
+   - the app's window does not draw within 120s (`focus-wait.mjs`). Once the
+     vault is known to be the test vault, the runner counts its frames and reads
+     `document.hasFocus()` through `dev:cdp` every 2s and prints each
+     reading as a `window` line, but refuses only a window that draws fewer than
+     30 frames a second. Focus is
      logged and never refused on: `document.hasFocus()` read from outside the
      window follows the last reload or input, not the owner's click (the
      owner activated the window by hand and both `dev:cdp` and `obsidian
@@ -255,6 +300,7 @@ can run while the owner works.
    - The manifest is taken at the start of the run, so the fixed Skills ranks
      (below) are the baseline the moment the dev has made the edit.
 3. **Build and reload.**
+   - Turn the window's throttling off first (§ A window that is out of view).
    - Run `npm run build`. Stop on a non-zero exit.
    - Clear errors with `dev:errors clear`.
    - Run `plugin:reload id=sheetsmith`.
@@ -264,7 +310,7 @@ can run while the owner works.
      `.hotreload`.
    - Fail if `dev:errors` is not empty.
 4. **Run each check in order.** Before the first, read the open Sheetsmith
-   leaves (`leaves.mjs`). Each check:
+   leaves (`leaves.mjs`). Each check, once the window is seen to draw:
    - opens the note in a new tab (`open path=… newtab`), or adopts the
      runner's own tab where a reload of the app restored it under a lost
      handle (its leaf id is kept in session storage);
@@ -283,7 +329,7 @@ can run while the owner works.
 
    Restoring after every check means a check that writes cannot change what the
    next one reads, and one failure cannot cascade. A check that throws counts as
-   failed, and the run goes on to the next.
+   failed, and the run goes on to the next, unless the window stopped drawing.
 5. **Report.**
    - One line per check: `PASS` or `FAIL`, the check's name, its seconds and, on
      a failure, what it read against what it expected.
@@ -294,7 +340,7 @@ can run while the owner works.
    - This happens in a `finally`, and on `SIGINT` and `SIGTERM`, once every call
      already on its way to the app is over.
    - Put back what the run changed of the app, after the files and before the
-     hashes (§ An interrupted run).
+     hashes, the window's throttling last of it (§ An interrupted run).
    - Undo any emulation the run set, close any modal it left open, and restore
      the pane width.
    - Close any tab the run opened, the sweep included, so a run stopped midway
@@ -316,7 +362,7 @@ can run while the owner works.
 A check may change what no file of the vault holds: a setting of Obsidian's own
 (`withAppSetting`), and what the compendium editor keeps, which is its unsaved
 text on the device, the marks in the plugin's `data.json` and its open tabs
-(`staged`). `vault-check/out/app-state.json` holds what was there, whole, from
+(`staged`). Every run changes one more, whether the window is throttled out of view. `vault-check/out/app-state.json` holds what was there, whole, from
 before the first change until it was read back from the app. It is written under
 another name and renamed, so a kill while writing leaves the last whole one.
 
@@ -405,6 +451,9 @@ a check never spells out raw CDP:
   - Restore the original size in the runner's `finally`.
 - **Screenshots.** `Page.captureScreenshot` with a `clip` set to the component's
   rect.
+- **Loading the app again**, for a restart or in and out of a phone's emulation. The
+  page answers the call first and loads again 50ms later, since the answer goes out
+  through that same page and could be lost with it.
 
 ### The first consumer: `checks/record-set-text-fields.mjs`
 
@@ -470,10 +519,12 @@ Untrained.
 - When the run is refused, nothing has been touched, the debugger's attached
   state included, but for what a killed run left of the app, which is put back
   first. The run prints a sentence naming the failed condition and exits 2.
-- When the build fails, the runner restores (nothing was changed yet), prints the
+- When the build fails, the runner restores (only the throttling was changed), prints the
   build's own output and exits 1.
 - When the CLI returns `Error:` mid-check, that check fails with the CLI line, and
   the run goes on to the next check and then to the restore.
+- When the window stops drawing, that check fails, no other is run, and the run goes
+  on to the restore and exits 1.
 - When the restore of the files fails, the run exits 3. The backup stays in
   `vault-check/out/backup/` and the next run is refused until it is dealt with.
   When that of the app does, `vault-check/out/app-state.json` stays, and the next
@@ -665,6 +716,8 @@ test vault open and another app in front for every run.
     and a relaunch would close the owner's running app.
   - The open risk is closed for this machine: `requestAnimationFrame` ran 4ms
     after it was asked and a `ResizeObserver` 7ms, in the background window.
+    *It was open again for a window out of view, and is closed by
+    § A window that is out of view.*
     Check 4's strip is a container query and its widths are read with
     `getBoundingClientRect`, and it passed.
 - **Whether `vault=<name>` opens a closed vault: not measured.** The CLI knows

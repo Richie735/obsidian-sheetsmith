@@ -1,7 +1,7 @@
 /*
  * What a run changes that no file backup holds, kept on disk until it is back:
- * Obsidian's own settings, and what the compendium editor keeps on the device,
- * unsaved text included. The vault's files are `backupStore`'s (`vault-guard.mjs`).
+ * Obsidian's own settings, whether its window is throttled out of view, and what the
+ * compendium editor keeps on the device, unsaved text included. The vault's files are `backupStore`'s (`vault-guard.mjs`).
  *
  * **Saved whole before the first change, and dropped only once it was read back
  * from the app.** So wherever a run ends, killed outright included, either nothing
@@ -11,8 +11,8 @@
  * Obsidian in between, so what is there is compared with what the run itself left,
  * and what is neither that nor what was saved is somebody's, and is never lost.
  *
- * Pure Node: no Obsidian, no CLI. `app-settings.mjs` and `compendium-editor-state.mjs`
- * ask the app and change it.
+ * Pure Node: no Obsidian, no CLI. `app-settings.mjs`, `drawing.mjs` and
+ * `compendium-editor-state.mjs` ask the app and change it.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -37,14 +37,14 @@ const BEAT_MS = 1000;
 const LANDS_MS = 3000;
 
 /** What a run can have to put back. The file goes with the last of them. */
-const PARTS = ['settings', 'compendium'];
+const PARTS = ['settings', 'throttling', 'compendium'];
 
 /** Which of them a file has. */
 export const partsIn = (state) => PARTS.filter((part) => part in state);
 
 /**
- * The file a run keeps what it found in: `settings` and `compendium`, each there only
- * while it has something to put back, beside what the run says of itself in `about`.
+ * The file a run keeps what it found in: each of `PARTS`, there only while it has
+ * something to put back, beside what the run says of itself in `about`.
  *
  * **Its time is when the run was last alive**, touched every second while it holds
  * anything, which is what tells a run's text from text typed after it was killed.
@@ -231,12 +231,13 @@ export function tabsBeyond(tabs, others) {
 }
 
 /** What a file holds, in words, for whoever has to decide about it. */
-export function describeHeld({ settings = {}, compendium }) {
+export function describeHeld({ settings = {}, throttling, compendium }) {
 	const { keys = {}, tabs = [], put = null } = compendium ?? {};
 	const drafts = DRAFTS.filter((key) => key in keys).map((key) => nameOf(parsed(keys[key])));
 	const deleted = (deletedIn(keys[DELETED]) ?? []).map(nameOf);
 	return [
 		...Object.keys(settings).map((key) => `the setting ${key}`),
+		...(throttling === undefined ? [] : ["the throttling of Obsidian's window"]),
 		...(drafts.length > 0 ? [`unsaved text (${drafts.join(', ')})`] : []),
 		...(deleted.length > 0 ? [`deleted entries (${deleted.join(', ')})`] : []),
 		...(put === null ? [] : ['what is marked as yours']),

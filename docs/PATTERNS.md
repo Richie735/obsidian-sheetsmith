@@ -455,9 +455,11 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    refuse, back up, restore, verify. What a check changes of
                    the app outside the vault's files goes through the saved
                    state the same way (app-state.mjs): a setting of the app
-                   through app-settings.mjs, and what the compendium editor
-                   keeps through compendium-editor-state.mjs, never put back
-                   from memory alone. It knows no component,
+                   through app-settings.mjs, whether its window is throttled
+                   out of view through drawing.mjs, and what the compendium
+                   editor keeps through compendium-editor-state.mjs, never put
+                   back from memory alone. drawing.mjs also stops a run whose
+                   window does not draw. It knows no component,
                    and finds one by what every component carries. A helper
                    two checks share (a click, a key press, a wait) lives in
                    vault-check/drive.mjs, so a check does not grow its own.

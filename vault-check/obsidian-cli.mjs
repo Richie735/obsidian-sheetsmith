@@ -42,6 +42,9 @@ const CALL_TIMEOUT_MS = 30000;
  */
 const QUIET_AFTER_OUTPUT_MS = 2000;
 
+/** A call the app gave no answer to in time. */
+export class NoAnswer extends Error {}
+
 /** The CLI's own failure lines, as printed on its first line with exit code 0. */
 export function failureLine(stdout) {
 	const first = stdout.trimStart().split('\n', 1)[0].trimEnd();
@@ -117,7 +120,7 @@ export function runCli(args, { vault = null, timeout = CALL_TIMEOUT_MS } = {}) {
 			fn();
 		};
 		const deadline = setTimeout(
-			() => finish(() => reject(new Error(`obsidian ${name}: printed nothing within ${timeout / 1000}s`))),
+			() => finish(() => reject(new NoAnswer(`obsidian ${name}: printed nothing within ${timeout / 1000}s`))),
 			timeout,
 		);
 		child.stdout.setEncoding('utf8');
