@@ -39,6 +39,7 @@ import {
 	EntryModifier,
 	EntryValue,
 	FieldValue,
+	PickCovered,
 	PickedEntry,
 	PickedRecord,
 	PickSource,
@@ -51,6 +52,7 @@ import {
 } from '../types';
 import { fencedLinkRefusal } from './fenced-link';
 import { levelCount, levelName } from './level-ring';
+import { changeSentence } from './modifier-breakdown';
 import {
 	fieldLabel,
 	fieldType,
@@ -82,6 +84,8 @@ export interface PickList {
 	template: string;
 	/** The text field the list groups by, and the longest name it takes. */
 	group?: { key: string; limit: number };
+	/** The key of the field the list groups by, whatever its type. */
+	groupedBy?: string;
 }
 
 /** The sheet a pick is judged on. */
@@ -100,7 +104,7 @@ export interface PickReaders extends Pick<SheetReaders, 'modifiers'> {
 }
 
 /** What one value becomes in one field: what is written, and what is said. */
-interface Converted {
+export interface Converted {
 	/** Null where nothing is written. */
 	stored: string | null;
 	said: string | null;
@@ -113,8 +117,11 @@ const NOTHING: Converted = { stored: null, said: null };
 /** What a sentence about a modifier comes to, which a row counts by. */
 type ModifierFate = 'left out' | 'idle';
 
-/** A sentence for the preview, with what a row says of it: its own words, or a modifier's fate. */
-type Said = { text: string } & ({ mark: string } | { fate: ModifierFate });
+/**
+ * A sentence for the preview, with what a row says of it: its own words, or a
+ * modifier's fate. `once` is whether the line over the whole list has said it.
+ */
+type Said = { text: string; once?: (covered: PickCovered) => boolean } & ({ mark: string } | { fate: ModifierFate });
 
 /**
  * The first thing said, in a row's few words, and how many more there are. In
@@ -224,7 +231,7 @@ function levelFor(field: RecordField, value: EntryValue): number | null {
  * What a value becomes in a field that needs nothing worked out, which is every
  * one but a count whose maximum the record holds as a formula.
  */
-function convertPlain(
+export function convertPlain(
 	field: PickedField,
 	value: EntryValue,
 	group: PickList['group'],
@@ -280,7 +287,7 @@ function convertPlain(
 }
 
 /** Whether a value is a maximum to be read as a formula: text that is no number. */
-function isFormulaMaximum(field: RecordField, value: EntryValue): value is string {
+export function isFormulaMaximum(field: RecordField, value: EntryValue): value is string {
 	return recordsOwnMax(field) && typeof value === 'string' && value.trim() !== '' && numberOf(value) === null;
 }
 
@@ -326,20 +333,26 @@ export function shownText(field: RecordField, stored: string): string {
 	return fieldType(field) === 'level' ? levelName(field, Number(stored)) : stored;
 }
 
-/** Why this sheet has nowhere for a change to land, or null where it has. */
-function nowhereToLand(
-	effect: TypedEffect,
-	modifiers: NonNullable<PickReaders['modifiers']>,
-): string | null {
-	const grouped = groupTargetOf(effect.target);
-	const missing = (name: string): string => `The sheet has no value called "${name}"`;
+/** The name in a change's target that this sheet has no value for, or null where it has each. */
+export function missingName(target: string, modifiers: ModifierContext): string | null {
+	const grouped = groupTargetOf(target);
 	if (grouped !== null) {
 		const unknown = grouped.groups.find(
 			(name) => !(modifiers.groups ?? []).some((group) => group.name === name),
 		);
-		return unknown === undefined ? null : missing(`@${unknown}`);
+		return unknown === undefined ? null : `@${unknown}`;
 	}
+	const { published, targets, states = [], buffers = [], choices = [], noteTargets = [] } = modifiers;
+	const known = [published, targets, states, buffers, choices, noteTargets].some((names) => names.some((one) => one.name === target));
+	return known ? null : target;
+}
+
+/** Why this sheet has nowhere for a change to land, or null where it has. */
+function nowhereToLand(effect: TypedEffect, modifiers: ModifierContext): string | null {
+	const missing = missingName(effect.target, modifiers);
+	if (missing !== null) return `the sheet has no value called "${missing}"`;
 	const { target } = effect;
+	if (groupTargetOf(target) !== null) return null;
 	const takes = [
 		modifiers.targets,
 		modifiers.states ?? [],
@@ -348,8 +361,7 @@ function nowhereToLand(
 		...(effect.amount.trim() === '' && effect.option === undefined ? [modifiers.noteTargets ?? []] : []),
 	].some((names) => names.some((one) => one.name === target));
 	if (takes) return null;
-	const known = modifiers.published.find((one) => one.name === target);
-	return known === undefined ? missing(target) : `${known.label} does not take modifiers`;
+	return `${modifiers.published.find((one) => one.name === target)?.label ?? target} does not take modifiers`;
 }
 
 /**
@@ -431,17 +443,18 @@ function stopsAValue(
 	return null;
 }
 
-/** An entry's modifiers as parts of a cell, and a sentence for each that is not all it says. */
+/** An entry's modifiers as parts of a cell, with what each will do, or why it will not. */
 function convertModifiers(
 	modifiers: readonly EntryModifier[],
 	list: PickList,
 	/** The record with its switch on, and this in its modifier field. */
 	holding: (cell: string) => RecordEntry,
 	readers: PickReaders,
-): { parts: readonly string[]; said: readonly Said[] } {
+): { parts: readonly string[]; does: readonly string[]; said: readonly Said[] } {
 	const parts: string[] = [];
+	const does: string[] = [];
 	const said: Said[] = [];
-	const leaveOut = (text: string): void => void said.push({ text, fate: 'left out' });
+	const leaveOut = (text: string, once?: Said['once']): void => void said.push({ text, fate: 'left out', ...(once === undefined ? {} : { once }) });
 	const holds = list.fields.some((field) => fieldType(field) === 'modifier');
 	const toggle = switchOf(list.fields);
 	// A computed field that does not work out here is a name all the same.
@@ -450,13 +463,13 @@ function convertModifiers(
 		...list.fields.filter((field) => fieldType(field) === 'computed').map(({ key }) => key),
 	]);
 	for (const { effect: made, applies } of modifiers) {
-		const change = spellTypedEffect(made);
-		const out = 'so it was left out.';
+		const whileOn = applies === 'while on' ? nounInSentence(toggle === undefined ? 'on' : fieldLabel(toggle)) : null;
+		const change = changeSentence(made, readers.modifiers, whileOn);
 		if (!holds) {
-			leaveOut(`${list.label} has no modifier field, so "${change}" was left out.`);
+			leaveOut(`${change}. Left out, since ${list.label} has no modifier field.`, (covered) => covered.modifiers);
 			continue;
 		}
-		const refused = refusedText(change, 'A modifier', 'it was left out');
+		const refused = refusedText(spellTypedEffect(made), 'A modifier', 'it was left out');
 		if (refused !== null) {
 			leaveOut(refused);
 			continue;
@@ -464,11 +477,11 @@ function convertModifiers(
 		let effect = made;
 		if (applies === 'while on') {
 			if (toggle === undefined) {
-				leaveOut(`"${change}" applies while on, and ${list.label} has no field that turns picked modifiers on, ${out}`);
+				leaveOut(`${change}. Left out, since ${list.label} has no field that turns picked modifiers on.`, (covered) => covered.switched);
 				continue;
 			}
 			if (!isName(toggle.key)) {
-				leaveOut(`"${change}" applies while on, and no formula can read "${toggle.key}", ${out}`);
+				leaveOut(`${change}. Left out, since no formula can read "${toggle.key}".`);
 				continue;
 			}
 			const asked = (effect.when ?? '').trim();
@@ -494,16 +507,25 @@ function convertModifiers(
 				readers,
 			);
 		if (why !== null) {
-			leaveOut(`"${change}" cannot be worked out here: ${clause(why)}, ${out}`);
+			leaveOut(`${change}. Left out: ${clause(why)}.`);
 			continue;
 		}
 		parts.push(spellTypedEffect(effect));
 		// Written all the same: it does no harm, the record's own popover says so,
 		// and it starts working if the layout gains the value.
 		const idle = readers.modifiers === undefined ? null : nowhereToLand(effect, readers.modifiers);
-		if (idle !== null) said.push({ text: `${idle}, so "${change}" changes nothing.`, fate: 'idle' });
+		if (idle === null) {
+			does.push(change);
+			continue;
+		}
+		const missing = readers.modifiers === undefined ? null : missingName(effect.target, readers.modifiers);
+		said.push({
+			text: `${change}. This changes nothing, since ${idle}.`,
+			fate: 'idle',
+			once: (covered) => missing !== null && covered.names.has(missing),
+		});
 	}
-	return { parts, said };
+	return { parts, does, said };
 }
 
 /**
@@ -522,12 +544,18 @@ export function pickRecord(
 	source: PickSource,
 	list: PickList,
 	readers: PickReaders,
+	covered?: PickCovered,
 ): PickedRecord {
 	const found = new Map<string, string>();
 	const said: Said[] = [];
 	const keep = (field: RecordField, { stored, said: text, mark }: Converted): void => {
 		if (stored !== null) found.set(field.key, stored);
-		if (text !== null) said.push({ text, mark: mark ?? `${fieldLabel(field)} left blank` });
+		if (text === null) return;
+		said.push({
+			text,
+			mark: mark ?? `${fieldLabel(field)} left blank`,
+			once: (by) => stored === null && by.fields.has(field.key),
+		});
 	};
 	const draft = (): RecordEntry => ({
 		name: entry.name,
@@ -566,7 +594,7 @@ export function pickRecord(
 	if (holder !== undefined && modifiers.parts.length > 0) {
 		found.set(holder.key, spellParts(modifiers.parts));
 	}
-	const written = list.fields.filter((field) => found.has(field.key));
+	const written: readonly PickedField[] = list.fields.filter((field) => found.has(field.key));
 	const name = safeName(entry.name);
 	const body = entryBody(list.template, source.kind, entry.values);
 	return {
@@ -577,14 +605,14 @@ export function pickRecord(
 		shown: [
 			// The row above still shows the file's own spelling.
 			...(name.text === entry.name ? [] : [{ label: 'Name', text: name.text }]),
-			...written.map((field) => ({
-				label: fieldLabel(field),
-				text: shownText(field, found.get(field.key) ?? ''),
-			})),
+			...written
+				.filter((field) => field !== holder)
+				.map((field) => ({ label: fieldLabel(field), text: shownText(field, found.get(field.key) ?? ''), key: field.key })),
 		],
+		does: modifiers.does,
 		said: said.map(({ text }) => text),
 		changed: changesTogether(name.changes, body.changes),
-		mark: markOf(said),
+		mark: markOf(covered === undefined ? said : said.filter(({ once }) => once?.(covered) !== true)),
 	};
 }
 

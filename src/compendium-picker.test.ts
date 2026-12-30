@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CompendiumPicker } from './compendium-picker';
-import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM } from './test/compendium-example';
+import { CompendiumPicker, PickerOptions } from './compendium-picker';
+import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM } from './test/compendium-example';
 import { character } from './test/compendium-sheet';
 import { STRAY_NOTES, STRAY_TEXT, STRAY_TEXT_SAFE } from './test/entry-text-forms';
 import { EMBERFALL_LAYOUT_PATH, EMBERFALL_PATH, openEmberfall, OpenedSheet, settled } from './test/emberfall-vault';
@@ -63,14 +63,20 @@ const one = (selector: string): HTMLElement => {
 const text = (selector: string, into: ParentNode = openModal()): string =>
 	into.querySelector(selector)?.textContent ?? '';
 
-/** Every row drawn, as `Name | book and values`. */
+/** What a row's columns say, the empty ones left out. */
+const columns = (row: HTMLElement): string[] =>
+	Array.from(row.querySelectorAll('.sheetsmith-compendium-picker-value, .sheetsmith-compendium-picker-book'))
+		.map((column) => column.textContent ?? '')
+		.filter((said) => said !== '');
+/** Every row drawn, as `Name | fields · book`. */
 const rows = (): string[] =>
-	all('.sheetsmith-compendium-picker-row').map((row) => `${text('.sheetsmith-compendium-picker-name', row)} | ${text('.sheetsmith-compendium-picker-detail', row)}`);
+	all('.sheetsmith-compendium-picker-row').map((row) => `${text('.sheetsmith-compendium-picker-name', row)} | ${columns(row).join(' · ')}`);
+const names = (): string[] => all('.sheetsmith-compendium-picker-name').map((name) => name.textContent ?? '');
 
 function row(name: string, book = ''): HTMLElement {
 	const found = all('.sheetsmith-compendium-picker-row').find(
 		(each) =>
-			text('.sheetsmith-compendium-picker-name', each) === name && text('.sheetsmith-compendium-picker-detail', each).startsWith(book),
+			text('.sheetsmith-compendium-picker-name', each) === name && (book === '' || text('.sheetsmith-compendium-picker-book', each) === book),
 	);
 	if (found === undefined) throw new Error(`no row for ${name}`);
 	return found;
@@ -94,12 +100,21 @@ const icons = (name: string, book = ''): string[] =>
 	);
 const muted = (name: string, book = ''): boolean =>
 	row(name, book).classList.contains('sheetsmith-compendium-picker-here');
+/** The bar's counts, and those with the names after them. */
 const chosen = (): string => text('.sheetsmith-compendium-picker-chosen');
+const bar = (): string => text('.sheetsmith-compendium-picker-tally');
 const box = (name: string, book = ''): HTMLInputElement =>
 	row(name, book).querySelector<HTMLInputElement>('input') as HTMLInputElement;
 const opener = (name: string, book = ''): HTMLButtonElement =>
 	row(name, book).querySelector<HTMLButtonElement>('button') as HTMLButtonElement;
 const count = (): string => text('.sheetsmith-compendium-picker-count');
+/** How many the list holds, and how many the filters leave. */
+const total = (): string => text('.sheetsmith-compendium-picker-total');
+/** Each heading, as `Name count`. */
+const headings = (): string[] =>
+	all('.sheetsmith-compendium-picker-heading').map(
+		(heading) => `${text('.sheetsmith-compendium-picker-heading-name', heading)} ${text('.sheetsmith-compendium-picker-heading-count', heading)}`,
+	);
 
 function search(value: string): void {
 	const field = one('.sheetsmith-compendium-picker-search') as HTMLInputElement;
@@ -107,16 +122,26 @@ function search(value: string): void {
 	field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function menu(label: string): HTMLSelectElement {
-	const found = all('.sheetsmith-compendium-picker-filter').find((each) => text('label', each) === label);
+const menus = (): string[] => all('.sheetsmith-compendium-picker-options').map((each) => each.getAttribute('aria-label') ?? '');
+function menu(label: string): HTMLElement {
+	const found = all('.sheetsmith-compendium-picker-filter')[menus().indexOf(label)];
 	if (found === undefined) throw new Error(`no filter called ${label}`);
-	return found.querySelector('select') as HTMLSelectElement;
+	return found;
 }
-const options = (label: string): string[] => Array.from(menu(label).options).map((option) => option.text);
-function filter(label: string, value: string): void {
-	const select = menu(label);
-	select.value = value;
-	select.dispatchEvent(new Event('change', { bubbles: true }));
+/** A filter's button, which opens and closes its checkboxes. */
+const face = (label: string): HTMLButtonElement => menu(label).querySelector('button') as HTMLButtonElement;
+/** Its checkboxes, opened where they are not. */
+function boxes(label: string): { said: string; box: HTMLInputElement }[] {
+	if (face(label).getAttribute('aria-expanded') !== 'true') face(label).click();
+	return Array.from(menu(label).querySelectorAll('label')).map((each) => ({
+		said: each.textContent ?? '',
+		box: each.querySelector('input') as HTMLInputElement,
+	}));
+}
+const options = (label: string): string[] => boxes(label).map(({ said }) => said);
+/** Tick these values of a filter and no other. */
+function filter(label: string, ...values: string[]): void {
+	for (const { said, box } of boxes(label)) if (box.checked !== values.includes(said)) box.click();
 }
 
 const toggle = (label: string): HTMLElement | undefined =>
@@ -139,17 +164,34 @@ const listed = (id: string, more: Record<string, unknown>): unknown => ({
 	components: EMBERFALL_LAYOUT.components.map((each) => (each.id === id ? { ...each, ...more } : each)),
 });
 
+/** The spells grouped by level, as a real sheet has them. */
+const BY_LEVEL = listed('spells', { groupBy: 'Level' });
+/** A book of this many spells, at the three levels in turn. */
+const many = (length: number): Record<string, unknown> => ({
+	'system.json': EMBERFALL_SYSTEM,
+	'many.json': {
+		book: { id: 'many', name: 'Many' },
+		entries: Array.from({ length }, (_, at) => ({
+			id: `s${at}`,
+			kind: 'spell',
+			name: `Spell ${String(at).padStart(3, '0')}`,
+			fields: { level: at % 3, casting: '1 action' },
+		})),
+	},
+});
+
 describe('the list', () => {
 	it('names the noun and the compendium, and lists by name with replaced entries left out', async () => {
 		await openPicker();
 		expect(text('.modal-title')).toBe('Add spells from Emberfall');
 		expect(rows()).toEqual([
-			'Cinder lash | Core rules, revised · Spark · 1 action · Ash',
-			'Lantern ward | Core rules, revised · First · 1 reaction · Ash, Tide',
-			'Tide step | Core rules, revised · Second · 1 action · Tide',
-			'Tide step, the long way | My table · Second · 1 action · Tide',
+			'Cinder lash | Spark · 1 action · Ash · Core rules, revised',
+			'Lantern ward | First · 1 reaction · Ash, Tide · Core rules, revised',
+			'Tide step | Second · 1 action · Tide · Core rules, revised',
+			'Tide step, the long way | Second · 1 action · Tide · My table',
 		]);
-		expect(count()).toBe('4 spells');
+		expect(headings()).toEqual([]);
+		expect(total()).toBe('4 spells');
 	});
 
 	it('says more than one of them as its noun is made plural', async () => {
@@ -178,7 +220,7 @@ describe('the list', () => {
 		flip('Show replaced entries');
 		expect(rows()).toHaveLength(7);
 		expect(marks('Ember lash')).toEqual(['Replaced by Cinder lash (Core rules, revised)']);
-		expect(marks('Tide step', 'Core rules ·')).toEqual([
+		expect(marks('Tide step', 'Core rules')).toEqual([
 			'Replaced by Tide step (Core rules, revised) and Tide step, the long way (My table)',
 		]);
 		flip('Show replaced entries');
@@ -196,7 +238,7 @@ describe('the list', () => {
 			},
 		});
 		flip('Show replaced entries');
-		expect(marks('Tide step', 'Core rules ·')).toEqual([
+		expect(marks('Tide step', 'Core rules')).toEqual([
 			'Replaced by Third step (More), Tide step (Core rules, revised) and Tide step, the long way (My table)',
 		]);
 	});
@@ -216,38 +258,33 @@ describe('the list', () => {
 		search('ASH eclat');
 		expect(rows()).toEqual(['Éclat of Ash | More']);
 		search('step long');
-		expect(rows().map((each) => each.split(' |')[0])).toEqual(['Tide step, the long way']);
+		expect(names()).toEqual(['Tide step, the long way']);
 	});
 
 	it('filters by book and by each filter field, in the sheet\'s words and the levels\' order', async () => {
 		await openPicker();
-		expect(all('.sheetsmith-compendium-picker-filter label').map((label) => label.textContent)).toEqual([
-			'Book',
-			'Level',
-			'Casting time',
-			'Paths',
-		]);
-		expect(options('Level')).toEqual(['All', 'Spark', 'First', 'Second']);
-		expect(options('Paths')).toEqual(['All', 'Ash', 'Tide']);
+		expect(menus()).toEqual(['Level', 'Casting time', 'Paths', 'Book']);
+		expect(options('Level')).toEqual(['Spark', 'First', 'Second']);
+		expect(options('Paths')).toEqual(['Ash', 'Tide']);
 		filter('Level', 'Second');
-		expect(rows().map((each) => each.split(' |')[0])).toEqual(['Tide step', 'Tide step, the long way']);
+		expect(names()).toEqual(['Tide step', 'Tide step, the long way']);
 		filter('Book', 'My table');
-		expect(rows().map((each) => each.split(' |')[0])).toEqual(['Tide step, the long way']);
-		filter('Book', '');
-		filter('Level', '');
+		expect(names()).toEqual(['Tide step, the long way']);
+		filter('Book');
+		filter('Level');
 		filter('Paths', 'Ash');
-		expect(rows().map((each) => each.split(' |')[0])).toEqual(['Cinder lash', 'Lantern ward']);
+		expect(names()).toEqual(['Cinder lash', 'Lantern ward']);
 	});
 
 	it('keeps the compendium\'s own words for a field that fills nothing here', async () => {
 		await openPicker(character(), { layout: listed('spells', { fields: [{ key: 'Range', type: 'text', from: 'range' }] }) });
-		expect(options('Level')).toEqual(['All', '0', '1', '2']);
-		expect(rows()[0]).toBe('Cinder lash | Core rules, revised · Level 0 · 1 action · Ash');
+		expect(options('Level')).toEqual(['0', '1', '2']);
+		expect(rows()[0]).toBe('Cinder lash | Level 0 · 1 action · Ash · Core rules, revised');
 	});
 
 	it('names the field of a bare number, and of nothing that reads as words', async () => {
 		await openPicker(character(), {}, 'knacks');
-		expect(rows()).toContain('Ward training | Core rules · Rank 1');
+		expect(rows()).toContain('Ward training | Rank 1 · Core rules');
 		expect(options('Rank')).toContain('1');
 	});
 
@@ -260,7 +297,7 @@ describe('the list', () => {
 		expect(text('.sheetsmith-compendium-picker-none span')).toBe('No spells match.');
 		pressModalButton('Clear filters');
 		expect(rows()).toHaveLength(4);
-		expect(menu('Level').value).toBe('');
+		expect(face('Level').textContent).toBe('Level');
 		expect(one('.sheetsmith-compendium-picker-none').hidden).toBe(true);
 	});
 
@@ -289,11 +326,226 @@ describe('the list', () => {
 		expect(all('.sheetsmith-compendium-picker-row')).toHaveLength(200);
 		expect(document.activeElement).toBe(all('.sheetsmith-compendium-picker-row')[100]?.querySelector('input'));
 		search('00012');
-		expect(count()).toBe('1 spell');
+		expect([count(), total()]).toEqual(['', '1 of 34,000']);
 	}, 30000);
 });
 
+describe('the filters', () => {
+	it('lists the entries of every value ticked, and of every filter set', async () => {
+		await openPicker(character(), {
+			files: { ...EMBERFALL_FILES, 'bare.json': { book: { id: 'bare', name: 'Bare' }, entries: [{ id: 'bare', kind: 'spell', name: 'Bare' }] } },
+		});
+		expect(names()).toContain('Bare');
+		filter('Level', 'Spark', 'First', 'Second');
+		// It has no level, so no level ticked is its own.
+		expect(names()).toEqual(['Cinder lash', 'Lantern ward', 'Tide step', 'Tide step, the long way']);
+		filter('Casting time', '1 action');
+		expect(names()).toEqual(['Cinder lash', 'Tide step', 'Tide step, the long way']);
+		filter('Paths', 'Ash');
+		expect(names()).toEqual(['Cinder lash']);
+	});
+
+	it('names two values on a filter\'s button and counts the rest', async () => {
+		await openPicker(character(), { layout: listed('spells', { fields: [{ key: 'Range', type: 'text', from: 'range' }] }), files: many(6) });
+		const said: string[] = [];
+		for (const values of [[], ['1'], ['2', '0'], ['0', '1', '2']]) {
+			filter('Level', ...values);
+			said.push(face('Level').textContent ?? '');
+		}
+		expect(said).toEqual(['Level', 'Level: 1', 'Level: 0, 2', 'Level: 0, 1 and 1 more']);
+		expect(menu('Level').classList.contains('sheetsmith-compendium-picker-set')).toBe(true);
+		filter('Level');
+		expect(menu('Level').classList.contains('sheetsmith-compendium-picker-set')).toBe(false);
+	});
+
+	it('says how many are left of how many, and Clear leaves the replaced entries shown', async () => {
+		const clear = (): HTMLElement => one('.sheetsmith-compendium-picker-clear');
+		await openPicker();
+		expect([total(), clear().hidden]).toEqual(['4 spells', true]);
+		flip('Show replaced entries');
+		expect([total(), clear().hidden]).toEqual(['7 spells', true]);
+		search('tide');
+		filter('Book', 'My table');
+		expect([total(), clear().hidden]).toEqual(['1 of 7', false]);
+		clear().click();
+		expect([total(), clear().hidden, face('Book').textContent, document.activeElement]).toEqual([
+			'7 spells',
+			true,
+			'Book',
+			one('.sheetsmith-compendium-picker-search'),
+		]);
+		expect(toggle('Show replaced entries')?.querySelector('input')?.checked).toBe(true);
+	});
+
+	it('says a filter aloud in one message, and nothing as the window opens', async () => {
+		await openPicker(character(), { files: many(6), layout: BY_LEVEL });
+		const status = one('.sheetsmith-compendium-picker-status');
+		expect([status.getAttribute('role'), status.textContent]).toEqual(['status', '']);
+		const said: string[] = [];
+		const setText = status.setText.bind(status);
+		status.setText = (words) => {
+			setText(words);
+			said.push(status.textContent ?? '');
+		};
+		filter('Level', 'First');
+		expect(said).toEqual(['2 of 6 spells']);
+		filter('Level');
+		expect(said).toEqual(['2 of 6 spells', '6 spells']);
+		expect(one('.sheetsmith-compendium-picker-total').closest('[aria-live], [role="status"]')).toBeNull();
+	});
+});
+
+it('says aloud what each page comes to, the last one too', async () => {
+	await openPicker(character(), { files: many(230) });
+	const said = (): string => text('.sheetsmith-compendium-picker-status');
+	pressModalButton('Show 100 more');
+	expect([said(), count()]).toEqual(['Showing 200 of 230', 'Showing 200 of 230']);
+	pressModalButton('Show 30 more');
+	expect([said(), count()]).toEqual(['230 spells', '']);
+});
+
+describe('the groups', () => {
+	const at = (id: string, name: string, fields: Record<string, unknown>) => ({ id, kind: 'spell', name, fields });
+	const files = (...entries: unknown[]): Record<string, unknown> => ({
+		'system.json': EMBERFALL_SYSTEM,
+		'some.json': { book: { id: 'some', name: 'Some' }, entries },
+	});
+	const [ABJURING, MENDING] = [at('a', 'Zeal', { level: 1, casting: 'ward' }), at('b', 'Amend', { level: 0, casting: 'Mend' })];
+	const UNPLACED = at('c', 'Middle', {});
+
+	it('are the sheet\'s own levels in their order, by name within each, and no level is the first', async () => {
+		await openPicker(character(), { layout: BY_LEVEL, files: files(ABJURING, MENDING, UNPLACED, at('d', 'Calm', { level: 1 })) });
+		expect(headings()).toEqual(['Spark 2', 'First 2']);
+		expect(names()).toEqual(['Amend', 'Middle', 'Calm', 'Zeal']);
+		// The heading says the level, so no row does.
+		expect(rows()[0]).toBe('Amend | Mend · Some');
+	});
+
+	it('are a text\'s own words by name, in the sheet\'s spelling, with Other last', async () => {
+		await openPicker(`${character()}\n## Spells\n\n### Mine\n\n\`\`\`sheet\nCasting time: WARD\n\`\`\`\n`, {
+			layout: listed('spells', { groupBy: 'Casting time' }),
+			files: files(ABJURING, MENDING, UNPLACED),
+		});
+		expect(headings()).toEqual(['Mend 1', 'WARD 1', 'Other 1']);
+		expect(names()).toEqual(['Amend', 'Zeal', 'Middle']);
+	});
+
+	it.each<[string, Record<string, unknown>]>([
+		['nothing is grouped', {}],
+		['Group by names no field', { groupBy: 'Nowhere' }],
+		['Group by names a field that cannot group', { groupBy: 'Active' }],
+		['no compendium field fills it', { groupBy: 'Level', fields: [{ key: 'Level', type: 'level', levels: ['Spark', 'First'] }] }],
+		['the kind has no such field', { groupBy: 'Level', fields: [{ key: 'Level', type: 'level', levels: ['Spark', 'First'], from: 'gone' }] }],
+		['its values do not fit it', { groupBy: 'Level', fields: [{ key: 'Level', type: 'level', levels: ['Spark', 'First'], from: 'casting' }] }],
+	])('are none, and the list is by name, where %s', async (_why, more) => {
+		await openPicker(character(), { layout: listed('spells', more), files: files(ABJURING, MENDING, UNPLACED) });
+		expect(headings()).toEqual([]);
+		expect(names()).toEqual(['Amend', 'Middle', 'Zeal']);
+	});
+
+	it('count what the filters leave, whatever a page has drawn, and head a group once', async () => {
+		await openPicker(character(), { layout: BY_LEVEL, files: many(450) });
+		expect(headings()).toEqual(['Spark 150']);
+		expect([all('.sheetsmith-compendium-picker-row').length, count()]).toEqual([100, 'Showing 100 of 450']);
+		pressModalButton('Show 100 more');
+		expect(headings()).toEqual(['Spark 150', 'First 150']);
+		expect(all('.sheetsmith-compendium-picker-row')).toHaveLength(200);
+		search('04');
+		expect(headings()).toEqual(['Spark 4', 'First 6', 'Second 5']);
+		filter('Level', 'Second');
+		expect(headings()).toEqual(['Second 5']);
+	});
+
+	it('are left out of a row\'s preview, and another field filled from the same one is not', async () => {
+		await openPicker(character(), {
+			layout: listed('spells', {
+				groupBy: 'Level',
+				fields: [{ key: 'Level', type: 'level', levels: ['Spark', 'First', 'Second'], from: 'level' }, { key: 'Slot', type: 'number', from: 'level' }],
+			}),
+		});
+		opener('Lantern ward').click();
+		expect(all('.sheetsmith-compendium-picker-field').map((field) => field.textContent)).toEqual(['Slot1', 'BookCore rules, revised']);
+	});
+
+	it('are headings, each naming the list of its rows and saying what it counts', async () => {
+		await openPicker(character(), { layout: BY_LEVEL, files: many(6) });
+		const [first] = all('.sheetsmith-compendium-picker-heading');
+		expect(first?.tagName).toBe('H3');
+		// The number on screen is left out of what is heard, which says what it counts.
+		expect(first?.querySelector('.sheetsmith-compendium-picker-heading-count')?.getAttribute('aria-hidden')).toBe('true');
+		expect(first?.querySelector('.sheetsmith-sr-only')?.textContent).toBe(' 2 spells');
+		expect(all('.sheetsmith-compendium-picker-rows')[0]?.getAttribute('aria-labelledby')).toBe(first?.id);
+	});
+});
+
+describe('the columns of a row', () => {
+	it.each([
+		[0, 'Zeal | Some'],
+		[1, 'Zeal | a · Some'],
+		[2, 'Zeal | a · b · Some'],
+		[5, 'Zeal | a · b · c · Some'],
+	])('are the first three of %i filter fields, then the book', async (offered, said) => {
+		const ids = ['a', 'b', 'c', 'd', 'e'];
+		await openPicker(character(), {
+			files: {
+				'system.json': {
+					...EMBERFALL_SYSTEM,
+					kinds: [
+						{
+							id: 'spell',
+							name: 'Spell',
+							// The grouped one comes first and takes no column.
+							fields: [{ id: 'level', name: 'Level', type: 'number', filter: true }, ...ids.map((id, at) => ({ id, name: id.toUpperCase(), type: 'text', filter: at < offered }))],
+						},
+					],
+				},
+				'some.json': {
+					book: { id: 'some', name: 'Some' },
+					entries: [{ id: 'z', kind: 'spell', name: 'Zeal', fields: { level: 1, ...Object.fromEntries(ids.map((id) => [id, id])) } }],
+				},
+			},
+			layout: BY_LEVEL,
+		});
+		expect(rows()).toEqual([said]);
+		expect(menus()).toEqual(['Level', ...ids.slice(0, offered).map((id) => id.toUpperCase()), 'Book']);
+		// Every row is named by all of it, the box and the button alike.
+		const heard = said.replace(' | ', ', ').replaceAll(' · ', ', ');
+		expect([box('Zeal').getAttribute('aria-label'), opener('Zeal').getAttribute('aria-label')]).toEqual([heard, heard]);
+	});
+
+	it('keep their places where an entry has no value for one', async () => {
+		const [first, ...rest] = CORE_RULES.entries;
+		await openPicker(character(), {
+			files: { 'system.json': EMBERFALL_SYSTEM, 'core-rules.json': { ...CORE_RULES, entries: [{ ...first, fields: { paths: ['Ash'] } }, ...rest] } },
+		});
+		const said = Array.from(row('Ember lash').querySelectorAll('.sheetsmith-compendium-picker-value')).map((one) => one.textContent);
+		expect(said).toEqual(['', '', 'Ash']);
+	});
+});
+
 describe('what a row says', () => {
+	it('puts the label first, then what it replaced, what replaced it, and what is wrong', async () => {
+		await openPicker(holding(spell('A', 'core-rules/ember-lash'), spell('B', 'core-revised/cinder-lash')), {
+			files: {
+				...EMBERFALL_FILES,
+				'core-revised.json': {
+					...CORE_REVISED,
+					entries: CORE_REVISED.entries.map((entry) =>
+						entry.id === 'cinder-lash' ? { ...entry, modifiers: [{ change: 'armor += luck', applies: 'always' }] } : entry,
+					),
+				},
+				'more.json': { book: { id: 'more', name: 'More' }, entries: [{ id: 'l', kind: 'spell', name: 'Last lash', replaces: 'core-revised/cinder-lash' }] },
+			},
+		});
+		flip('Show replaced entries');
+		const lines = ['On the sheet as Ember lash (Core rules)', 'Replaced by Last lash (More)', '1 modifier left out'];
+		expect(marks('Cinder lash')).toEqual(['On the sheet', ...lines]);
+		expect(icons('Cinder lash')).toEqual(['check', 'history', 'arrow-right', 'alert-triangle, warns']);
+		box('Cinder lash').click();
+		expect(marks('Cinder lash')).toEqual(['Adds another', ...lines]);
+		expect(icons('Cinder lash')).toEqual(['plus', ...lines.map(() => 'alert-triangle, warns')]);
+	});
+
 	it('counts the records already holding its tie', async () => {
 		await openPicker(
 			holding(
@@ -312,7 +564,7 @@ describe('what a row says', () => {
 		expect(marks('Cinder lash')).toEqual(['On the sheet as Ember lash (Core rules)']);
 		picker()?.close();
 		await openPicker(holding(spell('Old', 'core-rules/ember-lash'), spell('New', 'core-revised/cinder-lash')));
-		expect(marks('Cinder lash')).toEqual(['On the sheet, and as Ember lash (Core rules)']);
+		expect(marks('Cinder lash')).toEqual(['On the sheet', 'On the sheet as Ember lash (Core rules)']);
 	});
 
 	it('names each entry it replaced that the list holds, through a chain', async () => {
@@ -342,9 +594,16 @@ describe('what a row says', () => {
 		expect(marks('Cinder lash')).toEqual([]);
 		picker()?.close();
 		await openPicker(character(), { layout: listed('spells', { fields: [{ key: 'Range', type: 'number', from: 'range' }] }) });
-		expect(marks('Lantern ward')).toEqual(['Range left blank and 1 more']);
+		// Range is wrong for the whole list, which the line over it says once.
+		expect(marks('Lantern ward')).toEqual(['1 modifier left out']);
 		opener('Lantern ward').click();
 		expect(all('.sheetsmith-compendium-said li')).toHaveLength(2);
+		picker()?.close();
+		const { 'core-rules.json': _gone, 'homebrew/my-table.json': _too, ...files } = EMBERFALL_FILES;
+		await openPicker(character(), {
+			files: { ...files, 'odd.json': { book: { id: 'odd', name: 'Odd' }, entries: [{ ...CORE_RULES.entries[1], fields: { level: 7 }, modifiers: [{ change: 'armor += luck', applies: 'always' }] }] } },
+		});
+		expect(marks('Lantern ward', 'Odd')).toEqual(['Level left blank and 1 more']);
 	});
 });
 
@@ -358,8 +617,11 @@ describe('the preview', () => {
 			'LevelFirst',
 			'Casting time1 reaction',
 			'RangeSelf',
-			'Modifiersarmor_class += 3 as ward when Active',
+			'BookCore rules, revised',
 		]);
+		expect(text('.sheetsmith-compendium-picker-does', preview())).toBe('While active: adds 3 to Armor class (ward)');
+		// Paths fills nothing here, and its row cuts it short.
+		expect(text('.sheetsmith-compendium-picker-also', preview())).toBe('Also in the compendium: Paths Ash, Tide');
 		expect(text('.sheetsmith-compendium-picker-prose', preview())).toBe('Warm light flares as a blow lands.\n\n*Ash, Tide*');
 		expect(opener('Lantern ward').getAttribute('aria-expanded')).toBe('true');
 		opener('Cinder lash').click();
@@ -373,7 +635,7 @@ describe('the preview', () => {
 		await openPicker(character(), { layout: listed('spells', { fields: [{ key: 'Range', type: 'text', from: 'range' }] }) });
 		opener('Lantern ward').click();
 		expect(text('.sheetsmith-compendium-said')).toBe(
-			'Spells has no modifier field, so "armor_class += 3 as ward" was left out.',
+			'While on: adds 3 to Armor class (ward). Left out, since Spells has no modifier field.',
 		);
 	});
 
@@ -447,6 +709,22 @@ it('converts no more entries of a large compendium than it draws', async () => {
 	press(sheet);
 	await settled();
 	expect(count()).toContain('of 1,004');
+	expect(made.mock.calls.length).toBeGreaterThan(0);
+	expect(made.mock.calls.length).toBeLessThanOrEqual(all('.sheetsmith-compendium-picker-row').length);
+});
+
+it('converts no more of them where the list is grouped and one of its fields is filled wrongly', async () => {
+	const entries = Array.from({ length: 1000 }, (_, at) => ({ id: `e${at}`, kind: 'spell', name: `Entry ${at}`, fields: { level: at % 3, casting: '1 action', text: STRAY_TEXT } }));
+	const layout = listed('spells', {
+		groupBy: 'Level',
+		fields: [{ key: 'Level', type: 'level', levels: ['Spark', 'First', 'Second'], from: 'level' }, { key: 'Range', type: 'number', from: 'casting' }],
+	});
+	const sheet = await openEmberfall(character(), { layout, files: { ...EMBERFALL_FILES, 'many.json': { book: { id: 'many', name: 'Many' }, entries } } });
+	const made = vi.spyOn(safe, 'safeText');
+	press(sheet);
+	await settled();
+	expect(headings()).toEqual(['Spark 335']);
+	expect(text('.sheetsmith-compendium-picker-faults li')).toContain('Range takes a number, and all 1,004 spells');
 	expect(made.mock.calls.length).toBeGreaterThan(0);
 	expect(made.mock.calls.length).toBeLessThanOrEqual(all('.sheetsmith-compendium-picker-row').length);
 });
@@ -572,6 +850,7 @@ describe('a page that takes longer than a frame', () => {
 describe('an entry on the sheet already', () => {
 	const LONG = 'Tide step, the long way';
 	const on = (name: string, tie: string): string => spell(name, tie);
+	const AS_EMBER = 'On the sheet as Ember lash (Core rules)';
 
 	it('mutes its name, says so, and can still be chosen', async () => {
 		const sheet = await openPicker(holding(on('Mine', 'core-revised/lantern-ward')));
@@ -586,51 +865,39 @@ describe('an entry on the sheet already', () => {
 	});
 
 	it.each([
-		['once', [on('A', 'core-revised/cinder-lash')], ['On the sheet'], ['On the sheet, adds another'], true],
-		[
-			'twice',
-			[on('A', 'core-revised/cinder-lash'), on('B', 'core-revised/cinder-lash')],
-			['On the sheet 2 times'],
-			['On the sheet 2 times, adds another'],
-			true,
-		],
-		[
-			'as what it replaced',
-			[on('A', 'core-rules/ember-lash')],
-			['On the sheet as Ember lash (Core rules)'],
-			['On the sheet as Ember lash (Core rules)'],
-			false,
-		],
+		['once', [on('A', 'core-revised/cinder-lash')], ['On the sheet'], ['Adds another'], true],
+		['twice', [on('A', 'core-revised/cinder-lash'), on('B', 'core-revised/cinder-lash')], ['On the sheet 2 times'], ['Adds another'], true],
+		['as what it replaced', [on('A', 'core-rules/ember-lash')], [AS_EMBER], [AS_EMBER], false],
 		[
 			'itself and as what it replaced',
 			[on('A', 'core-rules/ember-lash'), on('B', 'core-revised/cinder-lash')],
-			['On the sheet, and as Ember lash (Core rules)'],
-			['On the sheet, and as Ember lash (Core rules), adds another'],
+			['On the sheet', AS_EMBER],
+			['Adds another', AS_EMBER],
 			true,
 		],
-		['by name', [spell('Cinder lash')], ['Same name on the sheet'], ['Same name on the sheet, adds another'], true],
+		['by name', [spell('Cinder lash')], ['Same name on the sheet'], ['Adds another'], true],
 		[
 			'by name and as what it replaced',
 			[spell('Cinder lash'), on('A', 'core-rules/ember-lash')],
-			['On the sheet as Ember lash (Core rules)', 'Same name on the sheet'],
-			['On the sheet as Ember lash (Core rules)', 'Same name on the sheet, adds another'],
+			['Same name on the sheet', AS_EMBER],
+			['Adds another', AS_EMBER],
 			true,
 		],
 	])('warns once ticked and stops once unticked: %s', async (_how, held, resting, ticked, counts) => {
 		await openPicker(holding(...held));
 		const icon = icons('Cinder lash');
+		expect(icon).toEqual(resting.map((said) => (said === AS_EMBER ? 'history' : said.startsWith('Same') ? 'equal' : 'check')));
 		expect([marks('Cinder lash'), muted('Cinder lash')]).toEqual([resting, counts]);
-		expect(icon.some((one) => one.includes('warns'))).toBe(false);
 		box('Cinder lash').click();
 		expect([marks('Cinder lash'), muted('Cinder lash')]).toEqual([ticked, counts]);
-		expect(icons('Cinder lash')).toEqual(ticked.map(() => 'alert-triangle, warns'));
-		expect(chosen()).toBe(counts ? '1 chosen, 1 already on the sheet' : '1 chosen');
+		expect(icons('Cinder lash')).toEqual(ticked.map((said) => (said === AS_EMBER ? 'alert-triangle, warns' : 'plus')));
+		expect(bar()).toBe(counts ? '1 chosen, 1 already on the sheet · Cinder lash' : '1 chosen · Cinder lash');
 		// Drawn again by a search, it still warns.
 		search('cinder');
 		expect(marks('Cinder lash')).toEqual(ticked);
 		box('Cinder lash').click();
 		expect([marks('Cinder lash'), icons('Cinder lash')]).toEqual([resting, icon]);
-		expect(chosen()).toBe('None chosen');
+		expect(bar()).toBe('None chosen');
 	});
 
 	it('counts every chosen row that is there, those a search hides included', async () => {
@@ -638,15 +905,21 @@ describe('an entry on the sheet already', () => {
 			holding(on('A', 'core-revised/lantern-ward'), spell(LONG), on('B', 'core-rules/ember-lash')),
 		);
 		box('Tide step').click();
-		expect(chosen()).toBe('1 chosen');
+		expect(bar()).toBe('1 chosen · Tide step');
 		box('Lantern ward').click();
-		expect(chosen()).toBe('2 chosen, 1 already on the sheet');
+		// In the list's order, and not the order they were ticked in.
+		expect(bar()).toBe('2 chosen, 1 already on the sheet · Lantern ward, Tide step');
 		search('long way');
 		box(LONG).click();
-		expect(chosen()).toBe('3 chosen, 2 already on the sheet');
+		expect(bar()).toBe(`3 chosen, 2 already on the sheet · Lantern ward, Tide step, ${LONG}`);
 		search('cinder');
 		box('Cinder lash').click();
 		expect(chosen()).toBe('4 chosen, 2 already on the sheet');
+		search('lantern');
+		box('Lantern ward').click();
+		search('long way');
+		box(LONG).click();
+		expect(bar()).toBe('2 chosen · Cinder lash, Tide step');
 	});
 
 	it('ignores case in a same name, and says it once for any number of them', async () => {
@@ -759,28 +1032,53 @@ describe('an entry on the sheet already', () => {
 });
 
 describe('choosing', () => {
+	const review = (): HTMLButtonElement => one('.sheetsmith-compendium-picker-review') as HTMLButtonElement;
+
 	it('keeps choices through every filter, and shows them alone when asked', async () => {
 		await openPicker();
-		/** Whether **Chosen only** is hidden, and whether it is off. */
-		const only = (): unknown[] => [toggle('Chosen only')?.hidden, toggle('Chosen only')?.querySelector('input')?.disabled];
-		expect(only()).toEqual([false, true]);
-		expect((modalButton('Add spells')).disabled).toBe(true);
+		expect([review().textContent, review().disabled, modalButton('Add spells').disabled]).toEqual(['Review', true, true]);
 		box('Lantern ward').click();
 		search('cinder');
 		box('Cinder lash').click();
 		search('');
 		expect([box('Lantern ward').checked, box('Cinder lash').checked, box('Tide step').checked]).toEqual([true, true, false]);
-		expect(text('.sheetsmith-compendium-picker-chosen')).toBe('2 chosen');
-		flip('Chosen only');
-		expect(rows()).toHaveLength(2);
-		// Unticking moves nothing under the finger, and takes no control away.
+		search('tide');
+		review().focus();
+		review().click();
+		expect(names()).toEqual(['Cinder lash', 'Lantern ward']);
+		expect(text('.sheetsmith-compendium-picker-reviewed')).toBe('2 chosen');
+		expect([one('.sheetsmith-compendium-picker-head-line').hidden, one('.sheetsmith-compendium-picker-filters').hidden]).toEqual([true, true]);
+		expect([document.activeElement, review().textContent]).toEqual([review(), 'Show all']);
+		// Unticking moves nothing under the finger, and takes no way back away.
 		box('Lantern ward').click();
 		box('Cinder lash').click();
-		expect(rows()).toHaveLength(2);
-		expect(only()).toEqual([false, false]);
-		flip('Chosen only');
-		expect(rows()).toHaveLength(4);
-		expect(only()).toEqual([false, true]);
+		expect(names()).toHaveLength(2);
+		expect([bar(), review().disabled]).toEqual(['None chosen', false]);
+		box('Cinder lash').click();
+		expect(bar()).toBe('1 chosen · Cinder lash');
+		review().click();
+		expect([names(), review().textContent]).toEqual([['Tide step', 'Tide step, the long way'], 'Review']);
+		search('');
+		expect([box('Lantern ward').checked, box('Cinder lash').checked]).toEqual([false, true]);
+	});
+
+	it('goes back from Review to the filters, the pages and the place it left', async () => {
+		await openPicker(character(), { files: many(250), layout: BY_LEVEL });
+		filter('Level', 'Spark', 'First');
+		search('spell');
+		pressModalButton('Show 67 more');
+		const before = { rows: rows(), headings: headings(), count: count(), total: total() };
+		expect(before.rows).toHaveLength(167);
+		row('Spell 003').querySelector('input')?.click();
+		const scroller = one('.sheetsmith-compendium-picker-scroller');
+		scroller.scrollTop = 1200;
+		review().click();
+		expect([headings(), rows().length, scroller.scrollTop]).toEqual([['Spark 1'], 1, 0]);
+		box('Spell 003').click();
+		expect(headings()).toEqual(['Spark 0']);
+		review().click();
+		expect({ rows: rows(), headings: headings(), count: count(), total: total() }).toEqual(before);
+		expect([scroller.scrollTop, face('Level').textContent, box('Spell 003').checked]).toEqual([1200, 'Level: Spark, First', false]);
 	});
 
 	it('shows a chosen replaced entry among the chosen once replaced ones are hidden again', async () => {
@@ -788,8 +1086,9 @@ describe('choosing', () => {
 		flip('Show replaced entries');
 		box('Ember lash').click();
 		flip('Show replaced entries');
-		flip('Chosen only');
-		expect(rows()).toHaveLength(1);
+		review().click();
+		expect(names()).toEqual(['Ember lash']);
+		expect(marks('Ember lash')).toEqual(['Replaced by Cinder lash (Core rules, revised)']);
 	});
 
 	it('adds everything chosen in one write, in the list\'s order, after what the note holds', async () => {
@@ -825,9 +1124,198 @@ describe('choosing', () => {
 			fragments.push((result.value as DocumentFragment).textContent ?? '');
 		}
 		expect(fragments).toEqual([
-			'Lantern ward: Spells has no modifier field, so "armor_class += 3 as ward" was left out.',
+			'Lantern ward: While on: adds 3 to Armor class (ward). Left out, since Spells has no modifier field.',
 		]);
 		expect(spells(sheet.text())).toEqual(['Cinder lash', 'Lantern ward']);
+	});
+});
+
+describe('the keys', () => {
+	const focused = (): Element | null => document.activeElement;
+	/** Escape as the app hears it: the last scope pushed has it, and with none the picker closes. */
+	const escape = (): void => {
+		const own = (picker() as unknown as { app: { keymap: { scopes: Scope[] } } }).app.keymap.scopes.at(-1);
+		if (own === undefined) picker()?.close();
+		else own.press([], 'Escape');
+	};
+
+	it('go from Search down the rows, past a heading, to Show more, and back', async () => {
+		await openPicker(character(), { layout: BY_LEVEL, files: many(101) });
+		const [first, second] = all('.sheetsmith-compendium-picker-row');
+		key('ArrowDown');
+		expect(focused()).toBe(first?.querySelector('input'));
+		key('ArrowDown');
+		expect(focused()).toBe(second?.querySelector('input'));
+		key('ArrowUp');
+		key('ArrowUp');
+		expect(focused()).toBe(one('.sheetsmith-compendium-picker-search'));
+		const [spark, next] = all('.sheetsmith-compendium-picker-group');
+		(spark?.querySelector('.sheetsmith-compendium-picker-row:last-child input') as HTMLElement).focus();
+		key('ArrowDown');
+		expect(focused()).toBe(next?.querySelector('input'));
+		all('.sheetsmith-compendium-picker-row input').at(-1)?.focus();
+		key('ArrowDown');
+		expect(focused()).toBe(modalButton('Show 1 more'));
+	});
+
+	it('stop once at the rows for Tab: the box and the button of the one last used', async () => {
+		await openPicker();
+		const stops = (): string[] =>
+			all('.sheetsmith-compendium-picker-row')
+				.filter((each) => Array.from(each.querySelectorAll('input, button')).every((control) => (control as HTMLElement).tabIndex === 0))
+				.map((each) => text('.sheetsmith-compendium-picker-name', each));
+		expect(stops()).toEqual(['Cinder lash']);
+		key('ArrowDown');
+		key('ArrowDown');
+		expect(stops()).toEqual(['Lantern ward']);
+		opener('Tide step').click();
+		expect(stops()).toEqual(['Tide step']);
+		search('lash');
+		expect(stops()).toEqual(['Cinder lash']);
+	});
+
+	it('make the row they reach the stop for Tab, from Search and from Show more, wherever it was', async () => {
+		await openPicker(character(), { files: many(130) });
+		const [first] = all('.sheetsmith-compendium-picker-row input') as HTMLInputElement[];
+		const stop = (): Element[] => all('.sheetsmith-compendium-picker-row input').filter((each) => each.tabIndex === 0);
+		opener('Spell 050').click();
+		one('.sheetsmith-compendium-picker-search').focus();
+		key('ArrowDown');
+		expect([focused(), stop()]).toEqual([first, [first]]);
+		opener('Spell 050').click();
+		pressModalButton('Show 30 more');
+		expect([focused(), stop()]).toEqual([box('Spell 100'), [box('Spell 100')]]);
+	});
+
+	it('open a filter on its first ticked value, move through it, and leave it by Tab', async () => {
+		await openPicker();
+		face('Level').click();
+		const [spark, first, second] = boxes('Level').map(({ box }) => box);
+		expect(focused()).toBe(spark);
+		key('ArrowUp');
+		expect(focused()).toBe(spark);
+		key('ArrowDown');
+		expect(focused()).toBe(first);
+		first?.click();
+		// Each tick filters at once, and the checkboxes stay.
+		expect([names(), face('Level').getAttribute('aria-expanded')]).toEqual([['Lantern ward'], 'true']);
+		face('Level').click();
+		expect([face('Level').getAttribute('aria-expanded'), focused()]).toEqual(['false', face('Level')]);
+		face('Level').click();
+		expect(focused()).toBe(first);
+		second?.focus();
+		key('ArrowDown');
+		expect(focused()).toBe(second);
+		key('Tab');
+		face('Casting time').focus();
+		expect([face('Level').getAttribute('aria-expanded'), focused()]).toEqual(['false', face('Casting time')]);
+	});
+
+	it('keep one filter open at a time, and a press elsewhere closes it and keeps its own focus', async () => {
+		await openPicker();
+		const open = (): string[] => menus().filter((label) => face(label).getAttribute('aria-expanded') === 'true');
+		face('Level').click();
+		face('Paths').click();
+		expect(open()).toEqual(['Paths']);
+		one('.sheetsmith-compendium-picker-search').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		one('.sheetsmith-compendium-picker-search').focus();
+		expect([open(), focused()]).toEqual([[], one('.sheetsmith-compendium-picker-search')]);
+	});
+
+	it('close one thing for each Escape: the checkboxes, the narrow filters, then the picker', async () => {
+		await openPicker();
+		const fold = one('.sheetsmith-compendium-picker-filter-toggle');
+		const filling = (): boolean => one('.modal').classList.contains('sheetsmith-compendium-picker-filtering');
+		expect(fold.textContent).toBe('Filter');
+		fold.click();
+		filter('Level', 'First');
+		filter('Paths', 'Ash');
+		expect([filling(), fold.textContent, text('.sheetsmith-compendium-picker-back')]).toEqual([true, 'Filter (2)', 'Show 1 spell']);
+		escape();
+		expect([filling(), focused()]).toEqual([true, face('Paths')]);
+		escape();
+		expect([filling(), focused(), modalIsOpen()]).toEqual([false, fold, true]);
+		fold.click();
+		one('.sheetsmith-compendium-picker-back').click();
+		expect([filling(), focused(), names()]).toEqual([false, fold, ['Lantern ward']]);
+		escape();
+		expect(modalIsOpen()).toBe(false);
+	});
+
+	it('leave no scope of theirs behind where the picker closes with something open', async () => {
+		const { app } = await openPicker();
+		face('Level').click();
+		expect(app.keymap.scopes).toHaveLength(1);
+		picker()?.close();
+		expect(app.keymap.scopes).toEqual([]);
+	});
+});
+
+describe('what is set up wrongly for the whole list', () => {
+	const NUMBERED = listed('spells', { fields: [{ key: 'Range', type: 'number', from: 'range' }, { key: 'Modifiers', type: 'modifier' }] });
+	const lines = (): (string | null)[] => all('.sheetsmith-compendium-picker-faults li').map((line) => line.textContent);
+
+	it('is said once over the list, and no row says it again', async () => {
+		await openPicker(character(), { layout: NUMBERED });
+		expect(lines()).toEqual(['Range takes a number, and all 4 spells that have one hold something else. It is left blank on those.']);
+		expect(names().flatMap((name) => marks(name))).toEqual(['1 modifier left out']);
+		opener('Tide step').click();
+		expect(text('.sheetsmith-compendium-said')).toContain('Range');
+	});
+
+	it('is still said of each entry once it is added', async () => {
+		await openPicker(character(), { layout: NUMBERED });
+		box('Tide step').click();
+		box('Cinder lash').click();
+		const made = vi.spyOn(globalThis as unknown as { createFragment: (build: (into: DocumentFragment) => void) => DocumentFragment }, 'createFragment');
+		pressModalButton('Add 2 spells');
+		await settled();
+		const said = made.mock.results.map(({ value }) => (value as DocumentFragment).textContent ?? '').join();
+		expect(said).toContain('Cinder lash: "Near" is not a number, so Range is left blank.');
+		expect(said).toContain('Tide step: ');
+	});
+
+	it('keeps the picker and its choices where the layout is gone, and says so', async () => {
+		const sheet = await openPicker(character(), { layout: NUMBERED });
+		box('Tide step').click();
+		const file = sheet.app.vault.getFileByPath(EMBERFALL_LAYOUT_PATH);
+		if (file === null) throw new Error('no layout');
+		vi.spyOn(sheet.app.vault, 'getFileByPath').mockReturnValue(null);
+		pressModalButton('Open layout editor');
+		expect(Notice.messages).toEqual(['Layout "Emberfall" was not found in "Sheetsmith layouts".']);
+		expect([document.querySelectorAll('.modal').length, chosen()]).toEqual([1, '1 chosen']);
+	});
+
+	it('is nothing where nothing is', async () => {
+		await openPicker();
+		expect(all('.sheetsmith-compendium-picker-faults')).toEqual([]);
+	});
+
+	it('opens the layout editor on the list, and asks first where entries are chosen', async () => {
+		const sheet = await openPicker(character(), { layout: NUMBERED });
+		const set: unknown[] = [];
+		vi.spyOn(sheet.app.workspace, 'getLeaf').mockImplementation(
+			() => ({ setViewState: (state: unknown, more: unknown) => Promise.resolve(void set.push(state, more)) }) as never,
+		);
+		box('Tide step').click();
+		pressModalButton('Open layout editor');
+		const asked = Array.from(document.querySelectorAll<HTMLElement>('.modal')).at(-1);
+		expect(asked?.textContent).toContain('Open the layout editor? The spell you chose is not added.');
+		expect(set).toEqual([]);
+		Array.from(asked?.querySelectorAll('button') ?? []).find((button) => button.textContent === 'Open editor')?.click();
+		await settled();
+		expect(modalIsOpen()).toBe(false);
+		expect(set).toEqual([expect.objectContaining({ state: { file: EMBERFALL_LAYOUT_PATH } }), { selection: 'spells' }]);
+	});
+
+	it('offers no way there where whoever opened the picker has none', async () => {
+		const sheet = await openPicker(character(), { layout: NUMBERED });
+		const { options } = picker() as unknown as { options: PickerOptions };
+		picker()?.close();
+		new CompendiumPicker(sheet.app as never, { ...options, editList: undefined }).open();
+		await settled();
+		expect(lines()).toHaveLength(1);
+		expect(all('.sheetsmith-compendium-picker-edit-list')).toEqual([]);
 	});
 });
 

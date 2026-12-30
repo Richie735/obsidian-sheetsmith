@@ -2976,14 +2976,24 @@ export interface PickedRecord {
 	/** What the fence holds, by field key, in the layout's order. */
 	fields: Readonly<Record<string, string>>;
 	body: string;
-	/** The same fields as a preview reads them: the sheet's words for each. */
-	shown: readonly { label: string; text: string }[];
+	/** The same fields as a preview reads them, in the sheet's words, its modifiers apart. */
+	shown: readonly ShownField[];
+	/** A sentence for each modifier that was written and does something. */
+	does: readonly string[];
 	/** A sentence for each thing left out, changed, or written to no effect. */
 	said: readonly string[];
 	/** What was made safe in the name and the body, which leaves nothing out. */
 	changed: TextChanges;
-	/** `said` in the few words a row has room for, or null where it is empty. */
+	/** `said` in the few words a row has room for, or null where it has nothing the whole list was not told. */
 	mark: string | null;
+}
+
+/** One field of a picked record, as a preview draws it. */
+export interface ShownField {
+	label: string;
+	text: string;
+	/** Its key in the list, absent for the record's name. */
+	key?: string;
 }
 
 /** A field's or a value's word on the sheet. */
@@ -2999,6 +3009,69 @@ export interface ChosenEntry {
 	record: PickedRecord;
 }
 
+/** The group a picked record lands in. */
+export interface PickGroup {
+	key: string;
+	/** What the sheet heads it with. */
+	name: string;
+	/** Its place among the others. Groups that share one go by their key. */
+	order: number;
+}
+
+/** How a list groups its records, for a picker that lists entries the same way. */
+export interface PickGrouping {
+	/** The compendium field that fills the grouped one. */
+	field: string;
+	/** The key of the field it fills. Another may be filled from the same one. */
+	fills: string;
+	/** Where a value of it lands, or an entry that has none. */
+	of(value: EntryValue | undefined, source: PickSource): PickGroup;
+	/** The group to start on, where a reader asked from one. */
+	start?: PickGroup;
+}
+
+/** One different value of a compendium field, and how many entries hold it. */
+export interface ValueTally {
+	value: EntryValue;
+	entries: number;
+}
+
+/** What a list's entries hold between them, counted once from the file and converted by nobody. */
+export interface EntryTally {
+	/** How many entries there are. */
+	entries: number;
+	/** Each different value of each field that fills one here, by the compendium field's id. */
+	values: ReadonlyMap<string, readonly ValueTally[]>;
+	/** How many carry a modifier. */
+	carrying: number;
+	/** How many carry one that says "while on". */
+	switched: number;
+	/** By each name a modifier changes, in this layout's names, how many entries change it: with any modifier, and with one that always applies. */
+	changed: ReadonlyMap<string, { entries: number; always: number }>;
+}
+
+/** What is set up wrongly for every entry of a list, which its rows then leave out. */
+export interface PickSetup {
+	/** A sentence for each fault of the layout. */
+	lines: readonly string[];
+	/** Whether the grouped field is one of them, so its groups would say nothing. */
+	ungrouped: boolean;
+	/** What the lines said, for `convert`. */
+	covered: PickCovered;
+}
+
+/** What was said once for a whole list. */
+export interface PickCovered {
+	/** The fields, by their key, whose values do not fit them. */
+	fields: ReadonlySet<string>;
+	/** Whether the list has no modifier field. */
+	modifiers: boolean;
+	/** Whether it has no switch for "while on". */
+	switched: boolean;
+	/** The names a modifier changes that the sheet has no value for. */
+	names: ReadonlySet<string>;
+}
+
 /** What a component asks for when a reader picks records for it. */
 export interface PickRequest {
 	/** The kind of entry it takes, by id. */
@@ -3009,8 +3082,15 @@ export interface PickRequest {
 	ties: readonly string[];
 	/** The names of its records that hold no tie, for a hint that an entry's name is there. */
 	names: readonly string[];
-	/** The record an entry becomes here. The preview and the write both use it. */
-	convert(entry: PickedEntry, source: PickSource): PickedRecord;
+	/**
+	 * The record an entry becomes here. The preview and the write both use it.
+	 * `covered` is what was said once for the whole list, which its mark leaves out.
+	 */
+	convert(entry: PickedEntry, source: PickSource, covered?: PickCovered): PickedRecord;
+	/** How the list groups its records. Absent where it does not, or no compendium field says by what. */
+	group?: PickGrouping;
+	/** What is set up wrongly for the whole list. */
+	check?(tally: EntryTally, source: PickSource): PickSetup;
 	/**
 	 * What this list calls a compendium field, or a value of one, or null where
 	 * it fills nothing here and keeps the compendium's own word.

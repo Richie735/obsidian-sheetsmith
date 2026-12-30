@@ -417,6 +417,17 @@ export class Scope {
 
 /** Which modifiers mean "somewhere else" is the app's rule; this is its shape. */
 export class Keymap {
+	/** The scopes pushed and not taken off again, the last of them the one that hears a key. */
+	scopes: Scope[] = [];
+
+	pushScope(scope: Scope): void {
+		this.scopes.push(scope);
+	}
+
+	popScope(scope: Scope): void {
+		this.scopes = this.scopes.filter((held) => held !== scope);
+	}
+
 	static isModEvent(event?: { metaKey?: boolean; ctrlKey?: boolean } | null): boolean {
 		return event?.metaKey === true || event?.ctrlKey === true;
 	}
@@ -2491,6 +2502,11 @@ export class WorkspaceLeaf {
 		return view === null ? { type: 'empty' } : { type: view.getViewType(), state: view.getState() };
 	}
 
+	/** What is not kept with the workspace, handed to the view here, as the app hands it. */
+	setEphemeralState(state: unknown): void {
+		this.view?.setEphemeralState(state);
+	}
+
 	/** Show a file in the view its extension has: here a note, in the app's markdown view. */
 	async openFile(file: TFile): Promise<void> {
 		await this.setViewState({ type: 'markdown', state: { file: file.path } });
@@ -2978,6 +2994,7 @@ export class ViewRegistry {
 export class App {
 	/** The app's own chords, the parent a view's `Scope` is built on. */
 	scope = new Scope();
+	keymap = new Keymap();
 	viewRegistry = new ViewRegistry();
 	vault = new Vault();
 	workspace = new Workspace(this);

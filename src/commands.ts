@@ -52,7 +52,7 @@ function announce(outcome: Replayed | Promise<Replayed>, sentence: string): void
 export function registerCommands(plugin: SheetsmithPlugin): void {
 	plugin.addCommand({
 		id: 'open-layout-editor',
-		name: 'Open layout editor',
+		name: TEXT.openLayoutEditor,
 		callback: () => void openLayoutEditor(plugin),
 	});
 

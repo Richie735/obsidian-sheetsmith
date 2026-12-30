@@ -13,7 +13,7 @@
 
 import type { CompendiumEntry } from './parse/compendium';
 import type { EntryReading } from './parse/entry-order';
-import { valueText } from './parse/entry-template';
+import { entryValueKey, valueText } from './parse/entry-template';
 import type { CompendiumKind, EntryValue, KindField } from './types';
 
 /** What a value is called, and its place among the others where it has one. */
@@ -31,6 +31,8 @@ export interface FilterField {
 	label: string;
 	/** Each different value the entries hold, as a menu lists them. */
 	options: readonly string[];
+	/** Each different value, by what it is called. */
+	called: readonly (readonly [value: EntryValue, word: string])[];
 }
 
 /** One entry's values, a field at a time in the fields' order. */
@@ -49,17 +51,22 @@ export function filterValuesOf(
 	kind: CompendiumKind,
 	entries: readonly CompendiumEntry[],
 	wordOf: WordOf = () => null,
+	/**
+	 * The field the list is grouped by, by its id, which is read whether or not its
+	 * kind offers it. A list of several is one value of it, as the group's name is.
+	 */
+	groupedBy?: string,
 ): { fields: readonly FilterField[]; values: readonly FilterValues[] } {
-	const fields = kind.fields.filter((field) => field.filter);
+	const fields = kind.fields.filter((field) => field.filter || field.id === groupedBy);
 	/** Each different value's words, asked for once. */
-	const known = fields.map(() => new Map<string, ValueWord>());
+	const known = fields.map(() => new Map<ReturnType<typeof entryValueKey>, ValueWord & { value: EntryValue }>());
 	const word = (at: number, value: EntryValue): string => {
 		const [field, its] = [fields[at], known[at]];
 		if (field === undefined || its === undefined) return valueText(value);
-		const key = `${typeof value} ${valueText(value)}`;
+		const key = entryValueKey(value);
 		let found = its.get(key);
 		if (found === undefined) {
-			found = wordOf(field.id, value) ?? { text: valueText(value), ...(typeof value === 'number' ? { order: value } : {}) };
+			found = { value, ...(wordOf(field.id, value) ?? { text: valueText(value), ...(typeof value === 'number' ? { order: value } : {}) }) };
 			its.set(key, found);
 		}
 		return found.text;
@@ -69,7 +76,7 @@ export function filterValuesOf(
 		const words = fields.map((field, at) => {
 			const value = entry.values.get(field.id);
 			if (value === undefined) return [];
-			return typeof value === 'object' ? value.map((one) => word(at, one)) : [word(at, value)];
+			return typeof value === 'object' && field.id !== groupedBy ? value.map((one) => word(at, one)) : [word(at, value)];
 		});
 		return {
 			words,
@@ -83,8 +90,14 @@ export function filterValuesOf(
 	});
 	return {
 		fields: fields.map((field, at) => {
-			const orders = new Map([...(known[at]?.values() ?? [])].map(({ text, order }) => [text, order]));
-			return { field, label: labels[at] ?? field.name, options: optionsOf(values.flatMap(({ words }) => words[at] ?? []), orders) };
+			const different = [...(known[at]?.values() ?? [])];
+			const orders = new Map(different.map(({ text, order }) => [text, order]));
+			return {
+				field,
+				label: labels[at] ?? field.name,
+				options: optionsOf([...orders.keys()], orders),
+				called: different.map(({ value, text }) => [value, text] as const),
+			};
 		}),
 		values,
 	};

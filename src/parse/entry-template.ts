@@ -32,6 +32,14 @@ export function valueText(value: EntryValue): string {
 }
 
 /**
+ * What two equal values share, for a map of the different ones. A list is keyed by
+ * its words, and marked so that a text of the same words is not it.
+ */
+export function entryValueKey(value: EntryValue): string | number | boolean {
+	return typeof value === 'object' ? `\u0000${valueText(value)}` : value;
+}
+
+/**
  * The template with each named field's value in place.
  *
  * A line naming a field with no value goes, and the blank lines it leaves

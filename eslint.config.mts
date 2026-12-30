@@ -357,6 +357,12 @@ export default defineConfig(
 								 */
 								'!./picked-record',
 								/*
+								 * **What is set up wrongly for a whole list that picks**, on
+								 * `picked-record.ts`'s own terms: one component imports it,
+								 * and the layout editor says the same sentences.
+								 */
+								'!./picked-setup',
+								/*
 								 * **The one sentence a fenced component says about a
 								 * wikilink**, shared by Record set and Passport. Added on
 								 * `embed-rule.ts`'s own terms and for the same tier: a

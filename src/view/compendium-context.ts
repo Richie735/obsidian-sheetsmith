@@ -81,6 +81,8 @@ export interface CompendiumHost {
 	refusal: () => Promise<PickRefusal | null>;
 	/** Open the compendium editor, on what a picker opened here asks for. */
 	edit?: (target: PickerEdit) => void;
+	/** Open the layout editor on the list a picker was opened from. */
+	editList?: () => (() => void) | null;
 }
 
 export function compendiumContext(host: CompendiumHost): CompendiumContext {
@@ -110,6 +112,7 @@ export function compendiumContext(host: CompendiumHost): CompendiumContext {
 				folder: compendiums.folder,
 				open: () => compendiums.open(system),
 				...(host.edit === undefined ? {} : { edit: host.edit }),
+				...(host.editList === undefined ? {} : { editList: host.editList }),
 			}).open(),
 		source: async (tie) => tieSource(tie, system, await compendiums.open(system)),
 		trial: host.trial,

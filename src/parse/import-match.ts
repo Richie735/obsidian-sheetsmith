@@ -16,7 +16,7 @@ import type { CompendiumKind, KindField, KindFieldType } from '../types';
 import { freeId, idFromName, sameByName } from './compendium-id';
 import type { ImportKey } from './import-key';
 import { samePlace } from './import-lists';
-import { placeLabel, SourceRow, tallyOf } from './import-rows';
+import { isWrongField, placeLabel, SourceRow, tallyOf } from './import-rows';
 import { placeKey, PROSE_KEYS, Steps } from './import-value';
 
 /**
@@ -100,7 +100,7 @@ function byName(rows: readonly SourceRow[], fields: readonly KindField[], says: 
 			const field = fields.find((one) => !filled.has(one.id) && says(row, one) === how);
 			if (field === undefined) continue;
 			const { fit } = tallyOf(row.values, field.type);
-			if (fit * 2 < row.values.length) match.set(key, { to: 'out', tooFew: { field: field.name, fit } });
+			if (isWrongField(fit, row.values.length)) match.set(key, { to: 'out', tooFew: { field: field.name, fit } });
 			else {
 				match.set(key, { to: 'field', id: field.id });
 				filled.add(field.id);

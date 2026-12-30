@@ -19,7 +19,9 @@ import {
 	takesEntryValue,
 	workedExample,
 } from '../components/picked-record';
+import { modifiersUnheld } from '../components/picked-setup';
 import { fieldLabel, fieldType } from '../components/record-fields';
+import { carriersOf } from '../compendium-tally';
 import { isName } from '../formula/expression';
 import {
 	modifierTargetSource,
@@ -34,7 +36,6 @@ import { groupTargetOf } from '../parse/modifier-cell';
 import { parseModifierGroups } from '../parse/modifier-groups';
 import { series } from '../parse/spelled';
 import { CompendiumKind, ComponentConfig, EntryValue } from '../types';
-import { countOf } from '../ui/noun-in-sentence';
 import { walkLayout } from '../view/grid-cells';
 
 /** The text a component holds in its one field of this sort, or `''` where it holds none. */
@@ -68,13 +69,6 @@ export function offeredEntries(
 	return system.entries.filter(
 		(entry) => tieKey(entry.kind) === tieKey(kind) && !isReplaced(system, entry.tie),
 	);
-}
-
-/** Why a field a compendium fills stays blank, or null where it does not. */
-export function missingField(kind: CompendiumKind, field: PickedField): string | null {
-	const { from } = field;
-	if (from === undefined || kind.fields.some((one) => one.id === from)) return null;
-	return `${kind.name} has no field called "${from}", so ${fieldLabel(field)} stays blank. Choose another, or clear it.`;
 }
 
 /** A sentence for each field a template names and its kind does not have. */
@@ -113,30 +107,13 @@ export function switchProblems(fields: readonly PickedField[]): readonly string[
 	return said;
 }
 
-/** How many entries carry a modifier this list cannot take, or null where it takes each. */
+/** How many of these entries carry a modifier a list of these fields cannot take, or null where it takes each. */
 export function modifierCount(
 	kind: CompendiumKind,
 	entries: readonly CompendiumEntry[],
 	fields: readonly PickedField[],
 ): string | null {
-	const counted = (found: number, what: string, lacks: string, fix: string): string | null => {
-		if (found === 0) return null;
-		return `${countOf(found, kind.name)} ${found === 1 ? 'carries' : 'carry'} ${what}, and this list has no ${lacks}. ${fix}`;
-	};
-	if (!fields.some((field) => fieldType(field) === 'modifier')) {
-		const carrying = entries.filter((entry) => entry.modifiers.length > 0);
-		return counted(carrying.length, 'modifiers', 'modifier field', 'Add a modifier field to keep them.');
-	}
-	if (switchOf(fields) !== undefined) return null;
-	const switched = entries.filter((entry) =>
-		entry.modifiers.some((modifier) => modifier.applies === 'while on'),
-	);
-	return counted(
-		switched.length,
-		'modifiers that apply while on',
-		'field that turns them on',
-		'Add a toggle and tick "Turns picked modifiers on" to keep them.',
-	);
+	return modifiersUnheld(kind, carriersOf(entries), fields);
 }
 
 /** Where a value comes when the most telling one is wanted first. */
