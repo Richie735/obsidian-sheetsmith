@@ -21,7 +21,7 @@ Each field has three parts:
 
 - **Field name** is what a reader sees.
 - **Holds** is **Text**, **Number**, **Yes or no**, **List** (several short texts) or **Long text** (markdown of any length, links included).
-- **Offer as a filter** gives the field a menu when someone picks from the compendium, and a column in the editor's table of entries.
+- **Offer as a filter** gives the field a button of checkboxes when someone picks from the compendium, and a column in the editor's table of entries. The first three, leaving out the one the list is grouped by, also have a column in the list a player picks from.
 
 ### Find your way around
 
@@ -187,11 +187,19 @@ In the layout editor, open the layout's own settings, the top row of the tree, a
 
 ## Pick
 
-Select **From compendium** at the foot of the list. Search by name, narrow the list with the menus, and tick what you want. Select a row to read the record as it will be written. Then select **Add**, which counts what you chose, such as **Add 3 spells**.
+Select **From compendium** at the foot of the list. Tick what you want, then select **Add**, which counts what you chose, such as **Add 3 spells**. Select a row to read the record as it will be written.
 
-- An entry already in the list says **On the sheet**. You can still add it again, for something a character may take more than once. Ticking it warns you, as in **On the sheet, adds another**, and the bar counts it: **2 chosen, 1 already on the sheet**.
-- **Same name on the sheet** means a record you typed by hand has that entry's name. It is only a hint: the record stays as you wrote it, and adding the entry makes a second one.
-- A warning says what an entry would lose or change here, such as **Range left blank** or **1 modifier left out**. Select its row to read why.
+**Find an entry** with **Search**, which reads names, and with the buttons under it. Each button opens a list of checkboxes, and you can tick several: **Level: 1st, 2nd** lists the spells of both levels. The count beside them, such as **104 of 320**, says how many are left, and **Clear** empties the search and the buttons. On a phone the buttons are behind **Filter**.
+
+**The list is in the order of your sheet.** Where the Record set has a **Group by** that the compendium fills, the entries are under the same headings the records will be, such as **1st** and **2nd**. On the sheet, each of those headings has a **+** that opens the list with that level already ticked. **Other** has none.
+
+**Check what you chose** with **Review**, at the foot of the window. It lists those alone, whatever you have searched for since, and **Show all** goes back.
+
+- An entry already in the list says **On the sheet**. You can still add it again, for something a character may take more than once. Ticking it changes the label to **Adds another**, and the foot of the window counts it: **2 chosen, 1 already on the sheet**.
+- **Same name on the sheet** means a record you typed by hand has that entry's name. It is only a hint: the record stays as you wrote it, and adding the entry makes a second one. On a phone it reads **Same name**.
+- A warning on a row says what that entry would lose or change here, such as **Range left blank**. Where there is more than one thing, it counts the rest: **Cost left blank and 1 more**. Select the row to read them all.
+- A line above the list says what is set up wrongly for the whole list, such as a field that takes a number while most of the entries hold text. **Open layout editor** goes to that list, where you put it right.
+- An opened row says each modifier in words, such as **While active: adds 3 to Armor class (ward)**. **Also in the compendium** lists what the entry says that no field of your list takes.
 - An opened record ends with a line saying where it came from. In the note that is the `Compendium entry` line in the record's block. Delete the line and the record keeps everything else.
 
 ## Let an entry change a number
@@ -264,7 +272,7 @@ Sheetsmith compendiums/
 
 - **`id`** is the name the files and the layout use for it. Choose it once and keep it: the ids are what a character remembers. **`name`** is what a reader sees, and you can change it whenever you like.
 - **`type`** is one of `text`, `number`, `toggle` (`true` or `false`), `list` (several short texts) and `prose` (markdown of any length, links included).
-- **`"filter": true`** gives the field a menu in the picker, and a column in the editor's table.
+- **`"filter": true`** gives the field a button of checkboxes in the picker, and a column in the editor's table. The first three, in the order the file has them and leaving out the one the list is grouped by, also have a column in the picker.
 
 ### A book and its entries
 
