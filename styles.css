@@ -1837,14 +1837,6 @@ body {
 	max-width: 100%;
 }
 
-.sheetsmith-compendium-editor-filter {
-	display: flex;
-	flex: 1 1 110px;
-	flex-direction: column;
-	gap: var(--size-2-1);
-	min-width: 0;
-}
-
 /* Every inherited button property set here, for the row's reason below, and past the
    padding a tablet gives every button. */
 .modal.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter-button {
@@ -1904,7 +1896,9 @@ body {
 	box-shadow: var(--shadow-s);
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-option {
+/* A value in an open list, in the compendium editor too. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-option,
+.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-option {
 	padding: var(--size-2-2) var(--size-4-2);
 	color: var(--text-normal);
 	cursor: pointer;
@@ -20050,6 +20044,7 @@ body {
 @container sheetsmith-compendium-editor (min-width: 720px) {
 	.sheetsmith-compendium-editor {
 		--sheetsmith-compendium-wide: 1;
+		--sheetsmith-compendium-sorted-out: none;
 	}
 
 	.sheetsmith-compendium-editor.sheetsmith-compendium-editor .sheetsmith-compendium-editor-side {
@@ -20120,7 +20115,7 @@ body {
 	flex: 0 0 auto;
 }
 
-.sheetsmith-compendium-editor-filter label,
+.sheetsmith-compendium-editor-sort label,
 .sheetsmith-compendium-editor-field label {
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
@@ -20579,21 +20574,170 @@ body {
 	flex: 0 0 auto;
 }
 
+/* What is under the head: the search, the filters, the line and the rows. While a list
+   is open it stays as high as was scrolled to, whatever a tick leaves. */
+.sheetsmith-compendium-editor-listing {
+	min-height: var(--sheetsmith-compendium-held, 0);
+}
+
+/* **Behind Filter on a narrow tab**, one under another, and each list in place under its
+   button, as in the picker's narrow window. */
 .sheetsmith-compendium-editor-filters {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	gap: var(--size-4-2);
+	display: none;
+	flex-direction: column;
+	gap: var(--size-2-3);
 	margin-block: var(--size-4-2);
 }
 
+.sheetsmith-compendium-editor-filters.sheetsmith-compendium-editor-filtering {
+	display: flex;
+}
+
 .sheetsmith-compendium-editor-filter {
-	flex: 1 1 130px;
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* The app's own button, but for words that may take a second line. Its edge is there
+   always, so that one that is set is no wider. */
+.sheetsmith-compendium-editor-filter-button {
+	width: 100%;
+	max-width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	justify-content: flex-start;
+	border: 1px solid transparent;
+	font-weight: var(--font-normal);
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* Never the only sign of it: the button's words are the values it is set to. */
+.sheetsmith-compendium-editor-set > .sheetsmith-compendium-editor-filter-button {
+	border-color: var(--interactive-accent);
+}
+
+.sheetsmith-compendium-editor-options {
+	margin-top: var(--size-2-1);
+	padding: var(--size-2-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-primary);
+}
+
+.sheetsmith-compendium-editor-sort {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-1);
+	min-width: 0;
 	max-width: 240px;
 }
 
-.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-switch {
-	flex: 1 0 100%;
+/* **On a wide tab the filters are at the right of the search where all of them fit
+   beside 200px of it**, and otherwise under it from the left, which is what wrapping one
+   item under another does: the search asks for 200px and the filters for one line. They
+   stay with the search as the rows scroll, each on its own, since on a narrow tab only
+   the search does; how far down, `editor/covered-top.ts` measures. */
+@container sheetsmith-compendium-editor (min-width: 720px) {
+	/* A tick that leaves no more than fits would take the scrollbar with it, and the
+	   buttons, which go by the right edge, would move. */
+	.sheetsmith-compendium-editor-entries {
+		scrollbar-gutter: stable;
+	}
+
+	/* Its lines at the top, where it is held higher than they are. */
+	.sheetsmith-compendium-editor-listing {
+		display: flex;
+		flex-wrap: wrap;
+		align-content: flex-start;
+		gap: 0 var(--size-4-2);
+	}
+
+	.sheetsmith-compendium-editor-listing > * {
+		flex: 1 0 100%;
+		min-width: 0;
+	}
+
+	.sheetsmith-compendium-editor-listing > .sheetsmith-compendium-editor-search {
+		flex: 1 1 200px;
+	}
+
+	/* Their buttons at the foot: beside the search it is as high as that, and they are
+	   on its line, and under it nothing is added over them. */
+	.sheetsmith-compendium-editor-listing > .sheetsmith-compendium-editor-filters {
+		position: sticky;
+		top: var(--sheetsmith-sticks-at, 0);
+		z-index: 1;
+		display: flex;
+		flex: 0 1 auto;
+		flex-flow: row wrap;
+		align-content: flex-end;
+		align-items: center;
+		max-width: 100%;
+		margin: 0;
+		padding-bottom: var(--size-4-2);
+		border-bottom: 1px solid transparent;
+		background-color: var(--background-primary);
+	}
+
+	/* Where there is only the name to sort by, and nothing to filter by. */
+	.sheetsmith-compendium-editor-listing > .sheetsmith-compendium-editor-filters.sheetsmith-compendium-editor-on-narrow {
+		display: none;
+	}
+
+	.sheetsmith-compendium-editor-listing > .sheetsmith-compendium-editor-filters.is-stuck {
+		border-bottom-color: var(--background-modifier-border);
+	}
+
+	/* Rows go behind the gap between the two as well. */
+	.sheetsmith-compendium-editor-filters.is-beside::before {
+		position: absolute;
+		inset-block: 0 -1px;
+		inset-inline-end: 100%;
+		width: var(--size-4-2);
+		border-bottom: inherit;
+		background-color: inherit;
+		content: '';
+	}
+
+	/* While its list is open one keeps the size it had, so no tick moves any of them. */
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-filter-button {
+		width: var(--sheetsmith-filter-held-width, auto);
+		min-height: var(--sheetsmith-filter-held-height, var(--input-height));
+	}
+
+	/* Over the headings, under its button. */
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-options {
+		position: absolute;
+		z-index: 2;
+		top: var(--sheetsmith-picker-options-top, 100%);
+		left: var(--sheetsmith-picker-options-left, 0);
+		width: max-content;
+		min-width: 160px;
+		max-width: 320px;
+		max-height: min(320px, var(--sheetsmith-picker-options-room, 320px));
+		overflow-y: auto;
+		border-color: var(--background-modifier-border-hover);
+		box-shadow: var(--shadow-s);
+	}
+
+	.sheetsmith-compendium-editor-sort {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--size-2-3);
+	}
+
+	.sheetsmith-compendium-editor-sort label {
+		flex: 0 0 auto;
+	}
+}
+
+/* A border that is transparent is drawn there. */
+@media (forced-colors: active) {
+	.sheetsmith-compendium-editor-filters:not(.is-stuck) {
+		border-bottom-color: Canvas;
+	}
 }
 
 .sheetsmith-compendium-editor-search > button[aria-expanded='true'] {
@@ -20633,7 +20777,9 @@ body {
 
 /* **How many columns fit goes by the table's own width**, which is the tab's without
    the kinds beside it. The line over it is as wide, and says what the table is sorted
-   by where that has no column. */
+   by where that has no column, and so is what holds **Sort by**, which is there on a wide
+   tab while any column has no heading. */
+.sheetsmith-compendium-editor-listing,
 .sheetsmith-compendium-editor-shows,
 .sheetsmith-compendium-editor-found {
 	container-type: inline-size;
@@ -20820,6 +20966,10 @@ body {
 	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) :is(.sheetsmith-compendium-editor-under-1, .sheetsmith-compendium-editor-under-book) {
 		display: none;
 	}
+
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-sort-1 {
+		display: var(--sheetsmith-compendium-sorted-out, flex);
+	}
 }
 
 @container sheetsmith-compendium-table (min-width: 550px) {
@@ -20834,6 +20984,10 @@ body {
 	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-2 {
 		display: none;
 	}
+
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-sort-2 {
+		display: var(--sheetsmith-compendium-sorted-out, flex);
+	}
 }
 
 @container sheetsmith-compendium-table (min-width: 660px) {
@@ -20847,6 +21001,10 @@ body {
 
 	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-3 {
 		display: none;
+	}
+
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-sort-3 {
+		display: var(--sheetsmith-compendium-sorted-out, flex);
 	}
 }
 
@@ -20867,6 +21025,10 @@ body {
 	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-4 {
 		display: none;
 	}
+
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-sort-4 {
+		display: var(--sheetsmith-compendium-sorted-out, flex);
+	}
 }
 
 @container sheetsmith-compendium-table (min-width: 880px) {
@@ -20877,9 +21039,13 @@ body {
 	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-5 {
 		display: none;
 	}
+
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-sort-5 {
+		display: var(--sheetsmith-compendium-sorted-out, flex);
+	}
 }
 
-.sheetsmith-compendium-editor-filter select,
+.sheetsmith-compendium-editor-sort select,
 .sheetsmith-compendium-editor-field select {
 	width: 100%;
 	text-overflow: ellipsis;
@@ -20887,6 +21053,11 @@ body {
 
 .sheetsmith-compendium-editor-switch {
 	cursor: pointer;
+}
+
+/* It says what the table shows, as the filters over it do. */
+.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-switch {
+	color: var(--text-normal);
 }
 
 .sheetsmith-compendium-editor :is(.sheetsmith-compendium-editor-scroller, .sheetsmith-compendium-editor-entries) p {
@@ -21918,9 +22089,16 @@ body {
 	scroll-margin-top: calc(var(--sheetsmith-covered-top, 0px) + var(--size-4-2));
 }
 
+/* On a wide tab the filters are in view already, and the boxes scroll in a list. */
+@container sheetsmith-compendium-editor (min-width: 720px) {
+	.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filters.sheetsmith-compendium-editor-filters :is(button, select, input) {
+		scroll-margin-top: 0;
+	}
+}
+
 /* **Under a finger** (UI.md §7): every row, box, menu and button at least 44px. */
 @media (pointer: coarse) {
-	.sheetsmith-compendium-editor-pane :is(button, select, summary, input[type='search'], .sheetsmith-compendium-editor-switch),
+	.sheetsmith-compendium-editor-pane :is(button, select, summary, input[type='search'], .sheetsmith-compendium-editor-switch, .sheetsmith-compendium-editor-option),
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row,
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-scroller .sheetsmith-compendium-editor-line-row,
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table thead button,
@@ -21929,6 +22107,17 @@ body {
 	.sheetsmith-compendium-editor-pane .sheetsmith-grow > textarea,
 	.sheetsmith-compendium-editor-pane .sheetsmith-grow::after {
 		min-height: 44px;
+	}
+
+	/* As high without a button as with one, so the first tick, which brings **Clear
+	   filters**, moves no row. */
+	.sheetsmith-compendium-editor-shows {
+		min-height: 44px;
+	}
+
+	/* No lower while its list is open, which holds it at the height it had. */
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-filter-button {
+		min-height: max(44px, var(--sheetsmith-filter-held-height, 0px));
 	}
 
 	.sheetsmith-compendium-editor-kinds-box {

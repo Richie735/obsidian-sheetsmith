@@ -57,9 +57,10 @@ import { putBackDeleted } from './compendium-put-back';
 export interface EditorState {
 	game: string | null;
 	shown: Shown;
-	/** What the table is set to: a kind, and a book by its id folded. Absent where that is the first, and all of them. */
+	/** The kind the table is of. Absent where that is the first. */
 	kind?: string;
-	book?: string;
+	/** The books it is of, by their ids folded: one alone, or a list of several. Absent where it is of all. */
+	book?: string | readonly string[];
 	/** The book whose page is in the table's place, and its tab. */
 	openBook?: OpenBookState;
 	/** That a narrow tab with no page showed the entries, and not the kinds. */
@@ -215,7 +216,8 @@ export class CompendiumEditor implements PageHost {
 				startImport: (start) => this.startImport(start),
 				toKinds: () => this.toKinds(),
 				backWords: () => ({ wide: '', narrow: this.book?.fromBooks === true ? BACK_TO_BOOKS : this.backToFirst }),
-				sticks: (scroller, row) => this.covered.watch(scroller, row),
+				sticks: (scroller, row, filters) => this.covered.watch(scroller, row, filters),
+				narrow: () => this.narrow,
 			},
 			this.entries,
 		);
@@ -230,19 +232,26 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	get state(): EditorState {
-		const { settings: { kind, book }, book: open, onEntries } = this;
+		const { settings: { kind, books }, book: open, onEntries } = this;
+		const [book, ...others] = books;
 		return {
 			game: this.game,
 			shown: this.showing,
 			...(kind === null ? {} : { kind }),
-			...(book === '' ? {} : { book }),
+			...(book === undefined ? {} : { book: others.length === 0 ? book : books }),
 			...(open === null ? {} : { openBook: open.state }),
 			...(onEntries ? { entries: true as const } : {}),
 		};
 	}
 
+	/** The tab has another size. */
+	resized(): void {
+		this.table.resized();
+	}
+
 	destroy(): void {
 		this.closed = true;
+		this.table.destroy();
 		for (const stop of this.stops) stop();
 		this.covered.stop();
 		this.page.destroy();
@@ -250,13 +259,13 @@ export class CompendiumEditor implements PageHost {
 	}
 
 	/** Show what the tab showed when Obsidian last had it. */
-	async restore({ game, shown, kind, book = '', openBook, entries }: EditorState): Promise<void> {
+	async restore({ game, shown, kind, book = [], openBook, entries }: EditorState): Promise<void> {
 		this.game = game;
 		this.book = openBook === undefined ? null : new OpenBook(openBook.id, this.settings.sorts, openBook.kind);
 		this.overBook = this.isOfKind(shown);
 		this.overBooks = false;
 		this.settings.toKind(kind ?? null);
-		this.settings.book = book;
+		this.settings.books = typeof book === 'string' ? [book] : book;
 		this.onEntries = entries === true;
 		this.showing = shown.page === 'import' && this.importing === null ? NOTHING : shown;
 		await this.refresh();

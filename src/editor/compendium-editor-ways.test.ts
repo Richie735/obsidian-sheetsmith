@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM } from '../test/compendium-example';
-import { chooseFile, EditorTab, enter, openEditorTab, restarted, undo, unsavedRows } from '../test/compendium-editor-tab';
+import { chooseFile, EditorTab, enter, openEditorTab, restarted, tick, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { SPELLS, textOf } from '../test/import-example';
 import { bookOf, gameOf, TWELVE_BOOKS } from '../test/many-books';
@@ -95,12 +95,12 @@ describe('the ways in', () => {
 		const { settings } = (tab.view as unknown as { editor: { settings: { replaced: boolean } } }).editor;
 		settings.replaced = true;
 		enter(search(tab), 'zzz');
-		enter(key(tab, 'menu slot') as HTMLSelectElement, 'Belt');
-		enter(key(tab, 'menu book') as HTMLSelectElement, 'bestiary');
+		tick(tab, 'slot', 'Belt');
+		tick(tab, '/book', 'Bestiary');
 		entries(tab).scrollTop = 90;
 		await enters(tab);
 		await settled();
-		expect([search(tab).value, (key(tab, 'menu slot') as HTMLSelectElement).value, (key(tab, 'menu book') as HTMLSelectElement).value]).toEqual(['', '', '']);
+		expect([search(tab).value, key(tab, 'filter slot').textContent, key(tab, 'filter /book').textContent]).toEqual(['', 'Slot', 'Book']);
 		expect(names(tab)).toEqual(['Quiet bell', 'Salt compass', 'Brass tide clock', 'Moth lantern']);
 		expect([entries(tab).scrollTop, settings.replaced]).toEqual([0, true]);
 	});
@@ -123,11 +123,11 @@ describe('the ways in', () => {
 	it('leaves what is set over the kinds alone by a book\'s file, which has settings of its own', async () => {
 		const tab = await openEditorTab();
 		enter(search(tab), 'cinder');
-		enter(key(tab, 'menu book') as HTMLSelectElement, 'core-revised');
+		tick(tab, '/book', 'Core rules, revised');
 		await select(tab, 'core-rules.json');
 		expect([search(tab).value, names(tab)]).toEqual(['', ['Ember lash', 'Lantern ward', 'Tide step']]);
 		await tab.press('Spells, 4 entries');
-		expect([search(tab).value, (key(tab, 'menu book') as HTMLSelectElement).value]).toEqual(['cinder', 'core-revised']);
+		expect([search(tab).value, key(tab, 'filter /book').textContent]).toEqual(['cinder', 'Book: Core rules, revised']);
 	});
 
 	it('is the reason beside the game\'s kinds for a file that is not used', async () => {
@@ -231,18 +231,24 @@ describe('the game a tab starts on', () => {
 });
 
 describe('going back from an entry', () => {
-	it('is to the same row, scroll, sort, search, filters and number of rows', async () => {
-		const tab = await openEditorTab({ files: WIDE_FILES });
+	it('is to the same row, scroll, sort, search, filters, Show and number of rows', async () => {
+		const { entries: [, one] } = WIDE_FILES['bestiary.sheetbook'] as { entries: { id: string; name: string }[] };
+		const newer = { book: { id: 'newer', name: 'Newer' }, entries: [{ ...one, id: 'newer-one', replaces: `bestiary/${one?.id}` }] };
+		const tab = await openEditorTab({ files: { ...WIDE_FILES, 'newer.sheetbook': newer } });
 		await tab.press('Creatures, 400 entries');
 		enter(search(tab), 'e');
 		await tab.press('Filter');
-		enter(key(tab, 'menu habitat') as HTMLSelectElement, '');
+		for (const level of ['0', '1', '2', '3', '4', '5', '6']) tick(tab, 'level', level);
+		tick(tab, '/book', 'Bestiary');
+		key(tab, 'replaced').click();
 		key(tab, 'sort level').click();
 		key(tab, 'sort level').click();
 		key(tab, 'more').click();
 		await settled();
 		const was = names(tab);
 		expect(was).toHaveLength(200);
+		const said = entries(tab).querySelector('.sheetsmith-compendium-editor-shows')?.textContent;
+		expect(said).toContain('1 of them replaced');
 		const row = entries(tab).querySelectorAll<HTMLElement>('.sheetsmith-compendium-editor-entry')[150];
 		const tie = row?.dataset.key ?? '';
 		entries(tab).scrollTop = 4321;
@@ -256,6 +262,10 @@ describe('going back from an entry', () => {
 		expect(search(tab).value).toBe('e');
 		expect(entries(tab).querySelector('[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
 		expect(key(tab, 'filter').getAttribute('aria-expanded')).toBe('true');
+		expect([key(tab, 'filter level').textContent, key(tab, 'filter /book').textContent]).toEqual(['Level: 0, 1 and 5 more', 'Book: Bestiary']);
+		expect([entries(tab).querySelector('.sheetsmith-compendium-editor-shows')?.textContent, (key(tab, 'replaced') as HTMLInputElement).checked]).toEqual([said, true]);
+		// Its list is closed.
+		expect(key(tab, 'filter /book').getAttribute('aria-expanded')).toBe('false');
 		expect(document.activeElement).toBe(key(tab, CSS.escape(tie)));
 	});
 

@@ -1,10 +1,11 @@
 /*
- * A kind's entries as a table, or a book's of one kind: the search, the filters, the
- * line that says what is shown and what is not, and the rows
+ * A kind's entries as a table, or a book's of one kind: the search, the line that says
+ * what is shown and what is not, and the rows, with the filters between them
+ * (`compendium-table-filters.ts`)
  * (`docs/features/compendium-editor-layout.md`, **The table**, **A book's page**).
  *
  * **A book's is the same table under another head** (`compendium-book-head.ts`). It
- * has no **Book** column or menu, it always shows what is replaced and says by what,
+ * has no **Book** column or filter, it always shows what is replaced and says by what,
  * and what is set over it is its own (`OpenBook`).
  *
  * Its columns are the fields the kind's author marked **Offer as a filter**. **How
@@ -19,6 +20,7 @@
 
 import { setIcon } from 'obsidian';
 import type { Draft } from '../compendium-drafts';
+import { NAMED } from '../compendium-filters';
 import { answersSearch, folded, PAGE, searchWords } from '../compendium-list';
 import type { OpenSystem } from '../compendiums';
 import { FilterField, filterValuesOf, FilterValues, sortReading } from '../compendium-values';
@@ -29,16 +31,15 @@ import { EntryReading, orderEntries, SortDirection } from '../parse/entry-order'
 import { valueText } from '../parse/entry-template';
 import { series } from '../parse/spelled';
 import type { CompendiumKind, EntryValue, KindFieldType } from '../types';
-import { drawEntryCheck } from '../ui/entry-check';
 import { countOf, grouped, nounInSentence, pluralInSentence, pluralOf } from '../ui/noun-in-sentence';
-import { drawSelectFace } from '../ui/select-face';
-import { allReplacedSaid, BookFacts, factsOfBook } from './compendium-book-facts';
+import { allReplacedSaid, BookFacts, bookOf, factsOfBook, nameApart } from './compendium-book-facts';
 import { BookHeadHost, drawBookHead, drawNewEntry, drawTabs, newSaid } from './compendium-book-head';
 import { writeTheFirst } from './compendium-kind-next';
 import { drawGone, noKindsSaid } from './compendium-kinds';
 import { NEW, OpenBook, tabKey } from './compendium-open-book';
-import { BackWords, drawButton, drawTitle, focusedKey, focusKey, keyOf, PageHost, Shown } from './compendium-page';
+import { BackWords, drawButton, drawTitle, focusedKey, focusKey, keyOf, PageHost, Shown, yesOrNo } from './compendium-page';
 import { drawBack } from './compendium-page-head';
+import { TableFilters } from './compendium-table-filters';
 import { drawLost, drawUnsaved } from './compendium-unsaved';
 
 /** The most fields that are columns, each of which the stylesheet has a rule for. Any more are under the name at every width. */
@@ -60,13 +61,13 @@ export class TableSettings {
 	/** A kind's id, or null for the game's first. */
 	kind: string | null = null;
 	search = '';
-	/** A book's id, folded, or nothing for all. */
-	book = '';
-	/** What each field's menu is set to, by the field's id. */
-	readonly fields = new Map<string, string>();
+	/** The books it is of, by their ids folded. None is all of them. */
+	books: readonly string[] = [];
+	/** What is ticked of each field, by the field's id. One with nothing ticked is not here. */
+	readonly fields = new Map<string, readonly string[]>();
 	replaced = false;
 	pages = 1;
-	/** Whether the menus are in sight. */
+	/** Whether a narrow tab has the filters in sight. */
 	filtering = false;
 	/** Where the table stood when it was left, and when a search began, for when that is cleared. */
 	at = 0;
@@ -75,7 +76,7 @@ export class TableSettings {
 	/** `sorts` is how each kind is sorted, by its game and its id, which every table of a kind shares. */
 	constructor(readonly sorts = new Map<string, Sort>()) {}
 
-	/** Go to another kind, which has other fields. The search and the book stay. */
+	/** Go to another kind, which has other fields. The search and the books stay. */
 	toKind(id: string | null): void {
 		if (id !== null && this.kind !== null && tieKey(id) === tieKey(this.kind)) return;
 		this.kind = id;
@@ -88,7 +89,7 @@ export class TableSettings {
 	/** Let go of everything that keeps an entry out of the table, but for what is replaced. */
 	clear(): void {
 		this.search = '';
-		this.book = '';
+		this.books = [];
 		this.fields.clear();
 		this.pages = 1;
 		this.at = 0;
@@ -116,8 +117,10 @@ export interface TableHost extends BookHeadHost, Pick<PageHost, 'drafts' | 'say'
 	toKinds: () => void;
 	/** What that is called. */
 	backWords: () => BackWords;
-	/** What stays at the top of `scroller` while it scrolls, just drawn. */
-	sticks: (scroller: HTMLElement, row: HTMLElement | null) => void;
+	/** What stays at the top of `scroller` while it scrolls, just drawn or of another size now. Answers how much that covers. */
+	sticks: (scroller: HTMLElement, row: HTMLElement | null, filters: HTMLElement | null) => number;
+	/** Whether the tab is too narrow for the kinds beside the table. */
+	narrow: () => boolean;
 }
 
 /** What is drawn where there is no game to show. */
@@ -158,8 +161,7 @@ export class EntryTable {
 	private listed: readonly Listed[] = [];
 	private fields: readonly FilterField[] = [];
 	private search: HTMLInputElement | null = null;
-	private filterButton: HTMLButtonElement | null = null;
-	private filters: HTMLElement | null = null;
+	private filters: TableFilters | null = null;
 	private line: HTMLElement | null = null;
 	private found: HTMLElement | null = null;
 	/** The game, the kind and the book it was last drawn of. */
@@ -188,6 +190,7 @@ export class EntryTable {
 	/** Draw all of it for a game, with what is wrong beside its folder. */
 	draw(opened: OpenSystem, wrong: readonly string[] = []): void {
 		const { into, settings, host } = this;
+		this.filters?.close();
 		const had = focusedKey(into);
 		const caret = had === 'search' ? (this.search?.selectionStart ?? null) : null;
 		const at = had === null ? -1 : this.rows.indexOf(had);
@@ -203,10 +206,10 @@ export class EntryTable {
 			else this.drawKind(system, this.kind);
 		}
 		// Another table than was here, so it does not stand where that one did.
-		const of = JSON.stringify([system.id, this.kind?.id, settings.book, book?.id]);
+		const of = JSON.stringify([system.id, this.kind?.id, settings.books, book?.id]);
 		if (of !== this.of) this.settle();
 		this.of = of;
-		host.sticks(this.scroller, into.querySelector<HTMLElement>('.sheetsmith-compendium-editor-search'));
+		this.stick();
 		if (had === null) return;
 		if (book?.went === true && !this.isOver(had)) this.focusTab();
 		else if (book !== null && this.kind === null && !focusKey(into, had)) this.focusTitle();
@@ -220,7 +223,7 @@ export class EntryTable {
 		const had = focusedKey(into);
 		this.empty();
 		this.status.setText('');
-		this.host.sticks(this.scroller, null);
+		this.host.sticks(this.scroller, null, null);
 		drawGone(into, gone, wrong);
 		if (alone !== null) {
 			const buttons = into.createDiv('sheetsmith-compendium-editor-buttons');
@@ -240,9 +243,26 @@ export class EntryTable {
 		if (this.opened !== null && this.found !== null && this.waiting !== this.waitingNow()) this.drawRows();
 	}
 
-	/** Keep where it stands, which an element that is not displayed loses. */
+	/**
+	 * Keep where it stands, which an element that is not displayed loses. A list that is
+	 * open closes, and what it pushed down on a narrow tab stands as it did.
+	 */
 	rest(): void {
-		this.settings.at = this.scroller.scrollTop;
+		const { scroller, found } = this;
+		const stood = found?.getBoundingClientRect().top ?? 0;
+		this.filters?.close();
+		scroller.scrollTop += (found?.getBoundingClientRect().top ?? 0) - stood;
+		this.settings.at = scroller.scrollTop;
+	}
+
+	/** The tab has another size. */
+	resized(): void {
+		this.filters?.resized();
+	}
+
+	/** The tab closes. */
+	destroy(): void {
+		this.filters?.close();
 	}
 
 	/**
@@ -300,11 +320,19 @@ export class EntryTable {
 	/* --- Around the rows ----------------------------------------------------------- */
 
 	private empty(): void {
+		this.filters?.close();
 		this.into.empty();
 		this.opened = this.kind = null;
-		this.search = this.filterButton = this.filters = this.line = this.found = null;
+		this.search = this.line = this.found = null;
+		this.filters = null;
 		this.listed = [];
 		this.fields = [];
+	}
+
+	/** Say what stays at the top, and answer how much of the table it covers. */
+	private stick(): number {
+		const { host, scroller, into, filters } = this;
+		return host.sticks(scroller, into.querySelector<HTMLElement>('.sheetsmith-compendium-editor-search'), filters?.el ?? null);
 	}
 
 	/** The row at a place, or the last there is, or the search. */
@@ -409,19 +437,21 @@ export class EntryTable {
 			replaced: isReplaced(system, entry.tie),
 			...(values[at] ?? { words: [], said: [] }),
 		}));
-		// What a menu was set to may be gone, and would then hide everything with nothing to see.
-		if (!system.books.some(({ id }) => tieKey(id) === settings.book)) settings.book = '';
-		for (const [id, chosen] of [...settings.fields]) {
-			if (fields.find(({ field }) => field.id === id)?.options.includes(chosen) !== true) settings.fields.delete(id);
+		// What was ticked may be gone, and would then hide everything with nothing to see.
+		settings.books = system.books.map(({ id }) => tieKey(id)).filter((id) => settings.books.includes(id));
+		for (const [id, ticked] of [...settings.fields]) {
+			const left = fields.find(({ field }) => field.id === id)?.options.filter((option) => ticked.includes(option)) ?? [];
+			if (left.length > 0) settings.fields.set(id, left);
+			else settings.fields.delete(id);
 		}
 	}
 
-	/** The search, its menus, the line over the rows, and the rows. */
+	/** The search, its filters, the line over the rows, and the rows. */
 	private drawUnderHead(into: HTMLElement, system: CompendiumSystem, kind: CompendiumKind): void {
-		this.drawSearch(into, kind);
-		this.drawFilters(into, system);
-		this.line = into.createDiv('sheetsmith-compendium-editor-shows');
-		this.found = into.createDiv('sheetsmith-compendium-editor-found');
+		const listing = into.createDiv('sheetsmith-compendium-editor-listing');
+		this.drawFilters(listing, this.drawSearch(listing, kind), system);
+		this.line = listing.createDiv('sheetsmith-compendium-editor-shows');
+		this.found = listing.createDiv('sheetsmith-compendium-editor-found');
 		onRowArrows(this.found, '.sheetsmith-compendium-editor-entry', () => this.search?.focus());
 		this.drawRows();
 	}
@@ -439,7 +469,7 @@ export class EntryTable {
 		return button;
 	}
 
-	private drawSearch(into: HTMLElement, { name }: CompendiumKind): void {
+	private drawSearch(into: HTMLElement, { name }: CompendiumKind): HTMLElement {
 		const { host, scroller, settings } = this;
 		const row = into.createDiv('sheetsmith-compendium-editor-search');
 		drawBack(row, host.backWords(), () => host.toKinds());
@@ -455,7 +485,7 @@ export class EntryTable {
 			settings.search = search.value;
 			this.refilter();
 			if (settings.search.trim() !== '') {
-				this.showResults(row);
+				this.showResults();
 				return;
 			}
 			scroller.scrollTop = settings.searchedAt;
@@ -466,78 +496,49 @@ export class EntryTable {
 			event.preventDefault();
 			this.into.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entry')?.focus();
 		});
-		const button = drawButton(row, 'Filter', () => {
-			settings.filtering = !settings.filtering;
-			this.paintFilter();
-		});
-		button.dataset.key = 'filter';
-		button.setAttribute('aria-controls', `${this.id}-filters`);
-		this.filterButton = button;
+		return row;
 	}
 
-	/** The menus under the search, there whether or not they are in sight. */
-	private drawFilters(into: HTMLElement, system: CompendiumSystem): void {
-		const { fields, settings } = this;
-		const ofBook = this.host.book() !== null;
-		const filters = into.createDiv({ cls: 'sheetsmith-compendium-editor-filters', attr: { id: `${this.id}-filters` } });
-		this.filters = filters;
-		const menu = (label: string, key: string, options: readonly (readonly [string, string])[], chosen: string, choose: (value: string) => void): void => {
-			const holder = filters.createDiv('sheetsmith-compendium-editor-filter');
-			const id = `${this.id}-${filters.childElementCount}`;
-			holder.createEl('label', { text: label, attr: { for: id } });
-			const select = holder.createEl('select', { cls: 'dropdown', attr: { id, 'data-key': key } });
-			for (const [value, text] of options) select.createEl('option', { value, text });
-			select.value = chosen;
-			drawSelectFace(select);
-			select.addEventListener('change', () => choose(select.value));
-		};
-		const all = ['', 'All'] as const;
-		if (!ofBook) {
-			menu('Book', 'menu book', [all, ...system.books.map(({ id, name }) => [tieKey(id), name] as const)], settings.book, (value) => {
-				settings.book = value;
-				this.refilter();
-			});
-		}
-		for (const { field: { id }, label, options } of fields) {
-			menu(label, `menu ${id}`, [all, ...options.filter((one) => one !== '').map((one) => [one, one] as const)], settings.fields.get(id) ?? '', (value) => {
-				if (value === '') settings.fields.delete(id);
-				else settings.fields.set(id, value);
-				this.refilter();
-			});
-		}
-		const sorts = this.columns().flatMap(({ by, label, type }) => (['asc', 'desc'] as const).map((dir) => [`${dir} ${by}`, `${label}, ${wayOf(type, dir)}`] as const));
+	private drawFilters(into: HTMLElement, row: HTMLElement, system: CompendiumSystem): void {
+		const { fields, settings, host, scroller, id } = this;
+		const ofBook = host.book() !== null;
+		const called = nameApart(system.books);
 		const { by, dir } = this.sort;
-		menu('Sort by', 'menu sort', sorts, `${dir} ${by}`, (value) => {
-			const [way = 'asc', to = NAME] = value.split(' ');
-			this.sortBy({ by: to, dir: way === 'desc' ? 'desc' : 'asc' });
-		});
-		if (!ofBook && system.replacedBy.size > 0) {
-			const { el, box } = drawEntryCheck(filters, 'sheetsmith-compendium-editor-switch');
-			box.dataset.key = 'replaced';
-			box.checked = settings.replaced;
-			el.createSpan({ text: TEXT.showReplacedEntries });
-			box.addEventListener('change', () => this.showReplaced(box.checked));
-		}
-		this.paintFilter();
+		this.filters = new TableFilters(
+			{
+				row,
+				into,
+				scroller,
+				id,
+				settings,
+				narrow: () => host.narrow(),
+				changed: () => this.refilter(true),
+				laid: () => void this.stick(),
+				sortBy: (value) => {
+					const [way = 'asc', to = NAME] = value.split(' ');
+					this.sortBy({ by: to, dir: way === 'desc' ? 'desc' : 'asc' });
+				},
+				showReplaced: (on) => this.showReplaced(on, true),
+			},
+			{
+				fields: fields.map(({ field, label, options }) => ({ id: field.id, label, options: options.filter((one) => one !== '') })),
+				books: ofBook ? null : system.books.map((book) => [tieKey(book.id), called(book)] as const),
+				sorts: this.columns().flatMap((one) => (['asc', 'desc'] as const).map((way) => [`${way} ${one.by}`, `${one.label}, ${wayOf(one.type, way)}`] as const)),
+				sort: `${dir} ${by}`,
+				// Every field has a heading from the width that shows the last of them, and the book has with the first.
+				sortedOut: fields.length > COLUMNS ? '' : `sheetsmith-compendium-editor-sort-${Math.max(fields.length, 1)}`,
+				replaces: !ofBook && system.replacedBy.size > 0,
+			},
+		);
 	}
 
-	/** Whether the menus are open, and with them closed, how many are set. */
-	private paintFilter(): void {
-		const { filterButton: button, filters, settings: { filtering } } = this;
-		if (button === null || filters === null) return;
-		const { set } = this;
-		filters.hidden = !filtering;
-		button.setAttribute('aria-expanded', String(filtering));
-		button.setText(filtering || set === 0 ? 'Filter' : `Filter (${set})`);
-	}
-
-	/** How many menus leave anything out. */
+	/** How many filters leave anything out. */
 	private get set(): number {
-		const { book, fields } = this.settings;
-		return (book === '' ? 0 : 1) + fields.size;
+		const { books, fields } = this.settings;
+		return (books.length === 0 ? 0 : 1) + fields.size;
 	}
 
-	/** Whether the search or a menu may leave anything out. */
+	/** Whether the search or a filter may leave anything out. */
 	private get narrowed(): boolean {
 		return this.settings.search.trim() !== '' || this.set > 0;
 	}
@@ -565,26 +566,16 @@ export class EntryTable {
 		if (opened === null || kind === null || column === undefined) return;
 		settings.sorts.set(sortKey(opened, kind), sort);
 		settings.pages = 1;
-		const menu = this.filters?.querySelector<HTMLSelectElement>('[data-key="menu sort"]');
-		if (menu != null) {
-			menu.value = `${sort.dir} ${sort.by}`;
-			drawSelectFace(menu);
-		}
+		this.filters?.showSort(`${sort.dir} ${sort.by}`);
 		this.drawRows();
 		host.say(`Sorted by ${column.label}, ${wayOf(column.type, sort.dir)}.`);
 	}
 
-	/** Every entry the search and the menus leave, replaced ones too. */
+	/** Every entry the search and the filters leave, replaced ones too. */
 	private matching(): readonly Listed[] {
-		const { search, book, fields } = this.settings;
-		const words = searchWords(search);
-		const asked = this.fields.map(({ field }) => fields.get(field.id) ?? '');
-		return this.listed.filter(
-			(one) =>
-				(book === '' || one.key.startsWith(`${book}/`)) &&
-				answersSearch(one.name, words) &&
-				asked.every((value, at) => value === '' || (one.words[at] ?? []).includes(value)),
-		);
+		const { filters } = this;
+		const words = searchWords(this.settings.search);
+		return this.listed.filter((one) => answersSearch(one.name, words) && filters?.keeps([...one.words, [bookOf(one.key)]]) !== false);
 	}
 
 	/** A book has all of its entries in it, whatever is set. */
@@ -603,18 +594,19 @@ export class EntryTable {
 		return orderEntries(left, [dir], read);
 	}
 
-	private refilter(): void {
+	/** Draw what is left now, from the top of the page unless `stays`: a box over the rows was pressed, which would go from under the finger. */
+	private refilter(stays = false): void {
 		this.settings.pages = 1;
-		this.paintFilter();
 		this.drawRows();
-		this.scroller.scrollTop = 0;
+		if (!stays) this.scroller.scrollTop = 0;
+		this.stick();
 	}
 
-	private showReplaced(on: boolean): void {
+	/** `ticked` says that it was by the box, which only a narrow tab has. */
+	private showReplaced(on: boolean, ticked = false): void {
 		this.settings.replaced = on;
-		const box = this.filters?.querySelector<HTMLInputElement>('[data-key="replaced"]');
-		if (box != null) box.checked = on;
-		this.refilter();
+		this.filters?.showReplaced(on);
+		this.refilter(ticked);
 	}
 
 	private clear(): void {
@@ -626,15 +618,15 @@ export class EntryTable {
 
 	/**
 	 * After a search, bring the results up under the box where not one of them would
-	 * be in sight, which over a phone's keyboard is what open menus leave.
+	 * be in sight, which over a phone's keyboard is what open filters leave.
 	 */
-	private showResults(searching: HTMLElement): void {
+	private showResults(): void {
 		const { scroller, found } = this;
 		if (found === null) return;
 		const { top } = scroller.getBoundingClientRect();
 		const first = found.querySelector('.sheetsmith-compendium-editor-entry') ?? found.firstElementChild ?? found;
 		if (first.getBoundingClientRect().bottom <= top + scroller.clientHeight) return;
-		scroller.scrollTop += found.getBoundingClientRect().top - top - searching.getBoundingClientRect().height;
+		scroller.scrollTop += found.getBoundingClientRect().top - top - this.stick();
 	}
 
 	/* --- The rows ----------------------------------------------------------------------- */
@@ -772,8 +764,9 @@ export class EntryTable {
 		const { found, listed, settings } = this;
 		if (found === null) return '';
 		const plural = pluralInSentence(kind.name);
-		const book = settings.book === '' ? null : (system.books.find(({ id }) => tieKey(id) === settings.book)?.name ?? null);
-		const inBook = listed.filter(({ key }) => settings.book === '' || key.startsWith(`${settings.book}/`)).length;
+		const { books } = settings;
+		const where = books.length === 0 ? system.name : booksSaid(system, books);
+		const inBooks = listed.filter(({ key }) => books.length === 0 || books.includes(bookOf(key))).length;
 		const none = found.createDiv('sheetsmith-compendium-editor-none');
 		const say = (text: string): string => {
 			none.createEl('p', { text });
@@ -788,13 +781,12 @@ export class EntryTable {
 			const row = buttons();
 			drawButton(row, writeTheFirst(kind), () => this.host.write(kind.id, settings.search.trim()), 'mod-cta').dataset.key = 'write-first';
 			this.drawEditFields(row, kind.id).dataset.key = 'edit-fields-again';
-		} else if (inBook === 0) {
-			said = say(`${book ?? system.name} has no ${plural} yet.`);
+		} else if (inBooks === 0) {
+			said = say(`${where} ${books.length > 1 ? 'have' : 'has'} no ${plural} yet.`);
 			const row = buttons();
 			this.drawNew(row, kind).dataset.key = 'new-again';
 			this.drawClear(row);
 		} else if (length > 0) {
-			const where = book ?? system.name;
 			const one = length === 1;
 			said = say(
 				settings.search.trim() !== '' || settings.fields.size > 0
@@ -813,7 +805,7 @@ export class EntryTable {
 		return said;
 	}
 
-	/** That nothing is left by the search and the menus. */
+	/** That nothing is left by the search and the filters. */
 	private drawNoMatch(into: HTMLElement, system: CompendiumSystem, kind: CompendiumKind, none = into.createDiv('sheetsmith-compendium-editor-none')): string {
 		const said = `No ${pluralInSentence(kind.name)} match.`;
 		none.createEl('p', { text: said });
@@ -893,6 +885,13 @@ export class EntryTable {
 /** How many of so many the search and the filters leave. */
 const matchSaid = (count: number, all: number, kind: string): string => `${grouped(count)} of ${countOf(all, kind)} ${all === 1 ? 'matches' : 'match'}`;
 
+/** `Blank pages, Homebrew and 2 more`, in the order the filter lists them. */
+function booksSaid({ books }: CompendiumSystem, ticked: readonly string[]): string {
+	const names = books.filter(({ id }) => ticked.includes(tieKey(id))).map(nameApart(books));
+	const rest = names.length - NAMED;
+	return series([...names.slice(0, NAMED), ...(rest > 0 ? [`${grouped(rest)} more`] : [])]);
+}
+
 /** Two games may each have a kind of one id. */
 const sortKey = ({ system }: OpenSystem, { id }: CompendiumKind): string => tieKey(`${system.id}/${id}`);
 
@@ -917,6 +916,6 @@ function wayOf(type: KindFieldType, dir: SortDirection): string {
 /** A value in its column, under a heading that names it. Nothing where the entry has none. */
 function cellText(value: EntryValue | undefined): string {
 	if (value === undefined) return '';
-	if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+	if (typeof value === 'boolean') return yesOrNo(value);
 	return valueText(value);
 }

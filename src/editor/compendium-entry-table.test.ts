@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { EditorTab, enter, openEditorTab } from '../test/compendium-editor-tab';
+import { EditorTab, enter, openEditorTab, tick } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
+import { watchListeners } from '../test/listeners';
 import { WIDE_FILES } from '../test/wide-compendium';
 
 /*
@@ -20,11 +21,27 @@ const cells = (tab: EditorTab, tie: string): (string | null)[] => Array.from(tab
 const under = (tab: EditorTab, tie: string): string[] =>
 	Array.from(tab.row(tie).closest('tr')?.querySelectorAll('.sheetsmith-compendium-editor-under span') ?? []).map((one) => one.textContent ?? '');
 const search = (tab: EditorTab, words: string): void => enter(tab.el.querySelector<HTMLInputElement>('[type="search"]')!, words);
-const menu = (tab: EditorTab, which: string): HTMLSelectElement => {
-	const [found] = all(tab, `[data-key="menu ${which}"]`);
-	if (found === undefined) throw new Error(`no menu "${which}"`);
+const sortMenu = (tab: EditorTab): HTMLSelectElement => {
+	const [found] = all(tab, '[data-key="menu sort"]');
+	if (found === undefined) throw new Error('no Sort by');
 	return found as HTMLSelectElement;
 };
+const filter = (tab: EditorTab, which: string): HTMLButtonElement => {
+	const [found] = all(tab, `[data-key="filter ${which}"]`);
+	if (found === undefined) throw new Error(`no filter "${which}"`);
+	return found as HTMLButtonElement;
+};
+/** The words of every filter's button, in their order. */
+const filters = (tab: EditorTab): (string | null)[] => all(tab, '.sheetsmith-compendium-editor-filter-button').map((one) => one.textContent);
+/** The open list, by its name and its boxes, a ticked one with a tick. */
+const list = (tab: EditorTab): string[] =>
+	all(tab, '.sheetsmith-compendium-editor-options:not([hidden])').flatMap((one) => [
+		one.getAttribute('aria-label') ?? '',
+		...Array.from(one.querySelectorAll('label'), (label) => `${label.textContent}${label.querySelector('input')?.checked === true ? ' \u2713' : ''}`),
+	]);
+const hears = (tab: EditorTab): string | null | undefined => all(tab, '[role="status"]')[0]?.textContent;
+const down = (on: Element | undefined): boolean | undefined => on?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+const type = (key: string): boolean | undefined => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 const press = async (tab: EditorTab, key: string): Promise<void> => {
 	const [found] = all(tab, `[data-key="${key}"]`);
 	if (found === undefined) throw new Error(`nothing is "${key}"`);
@@ -36,7 +53,10 @@ const kind = async (tab: EditorTab, id: string): Promise<void> => {
 	await settled();
 };
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+	document.body.replaceChildren();
+	vi.restoreAllMocks();
+});
 
 describe('the columns', () => {
 	it('are the name, the fields offered as a filter in the kind\'s order, and the book', async () => {
@@ -126,13 +146,13 @@ describe('sorting', () => {
 
 	it('is one setting with the menu, which a table with no headings sorts by, and each kind\'s own', async () => {
 		const tab = await openEditorTab();
-		expect(Array.from(menu(tab, 'sort').options).map(({ text }) => text)).toEqual([
+		expect(Array.from(sortMenu(tab).options).map(({ text }) => text)).toEqual([
 			'Name, A to Z', 'Name, Z to A', 'Level, lowest first', 'Level, highest first', 'Casting time, A to Z', 'Casting time, Z to A', 'Paths, A to Z', 'Paths, Z to A', 'Book, A to Z', 'Book, Z to A',
 		]);
-		enter(menu(tab, 'sort'), 'desc level');
+		enter(sortMenu(tab), 'desc level');
 		expect(sorted(tab)).toEqual(['Level descending']);
 		await press(tab, 'sort /book');
-		expect(menu(tab, 'sort').value).toBe('asc /book');
+		expect(sortMenu(tab).value).toBe('asc /book');
 		await kind(tab, 'knack');
 		expect(sorted(tab)).toEqual(['Name ascending']);
 		await kind(tab, 'spell');
@@ -172,7 +192,7 @@ describe('what the line over the rows says of the sort', () => {
 
 	it('is there at every width for a field that never is a column', async () => {
 		const tab = await openEditorTab({ files: WIDE_FILES });
-		enter(menu(tab, 'sort'), 'desc charges');
+		enter(sortMenu(tab), 'desc charges');
 		expect(by(tab)).toEqual([', by Charges, highest first', '']);
 	});
 
@@ -229,7 +249,19 @@ describe('what is replaced', () => {
 		expect(line(tab)).toBe('4 spells · 3 replaced hidden');
 	});
 
-	it('is of what the search and the menus would show', async () => {
+	it('stays shown, or hidden, in another kind', async () => {
+		const tab = await openEditorTab();
+		await tab.press('Show replaced entries');
+		await kind(tab, 'knack');
+		await kind(tab, 'spell');
+		expect(line(tab)).toBe('7 spells, 3 of them replaced');
+		await tab.press('Hide replaced');
+		await kind(tab, 'knack');
+		await kind(tab, 'spell');
+		expect(line(tab)).toBe('4 spells · 3 replaced hidden');
+	});
+
+	it('is of what the search and the filters would show', async () => {
 		const tab = await openEditorTab();
 		search(tab, 'tide');
 		expect(line(tab)).toBe('2 of 4 spells match · 1 replaced hidden');
@@ -241,33 +273,322 @@ describe('what is replaced', () => {
 	});
 });
 
-describe('Filter', () => {
-	it('opens the menus, one for each field, and counts what is set once it is closed', async () => {
-		const tab = await openEditorTab();
-		const [button] = all(tab, '[data-key="filter"]');
-		const [menus] = all(tab, '.sheetsmith-compendium-editor-filters');
-		expect([button?.textContent, button?.getAttribute('aria-expanded'), menus?.hidden]).toEqual(['Filter', 'false', true]);
-		await tab.press('Filter');
-		expect([button?.getAttribute('aria-expanded'), menus?.hidden]).toEqual(['true', false]);
-		expect(button?.getAttribute('aria-controls')).toBe(menus?.id);
-		expect(all(tab, '.sheetsmith-compendium-editor-filter label').map((one) => one.textContent)).toEqual(['Book', 'Level', 'Casting time', 'Paths', 'Sort by']);
-		enter(menu(tab, 'paths'), 'Tide');
-		enter(menu(tab, 'level'), '2');
-		expect(names(tab)).toEqual(['Tide step', 'Tide step, the long way']);
-		await tab.press('Filter');
-		expect(button?.textContent).toBe('Filter (2)');
+describe('the filters', () => {
+	const BOOKS = {
+		...EMBERFALL_FILES,
+		'blank.json': { book: { id: 'blank', name: 'Blank pages' }, entries: [] },
+		'homebrew/other.json': { book: { id: 'other', name: 'Other pages' }, entries: [] },
+		'homebrew/songs.json': { book: { id: 'songs', name: 'Songs' }, entries: [] },
+	};
+
+	it('are a button for each field in the kind\'s order, then Book, with no arrow', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		expect(filters(tab)).toEqual(['Rank', 'Slot', 'Weight', 'Attuned', 'Origin', 'Charges', 'Tags', 'Book']);
+		expect(all(tab, '.sheetsmith-compendium-editor-filter-button :is(svg, [aria-hidden])')).toEqual([]);
+		// One with no such field has only its book.
+		await kind(tab, 'rumor');
+		expect(filters(tab)).toEqual(['Book']);
 	});
 
-	it('lets the fields\' menus go with the kind, and keeps the search and the book', async () => {
+	it('leave what has any ticked value of one, and matches every one that is set', async () => {
+		const tab = await openEditorTab();
+		tick(tab, 'level', '0');
+		tick(tab, 'level', '2');
+		expect(names(tab)).toEqual(['Cinder lash', 'Tide step', 'Tide step, the long way']);
+		tick(tab, 'paths', 'Tide');
+		expect(names(tab)).toEqual(['Tide step', 'Tide step, the long way']);
+		expect(line(tab)).toBe('2 of 4 spells match · 1 replaced hidden');
+		tick(tab, '/book', 'My table');
+		expect(names(tab)).toEqual(['Tide step, the long way']);
+		await press(tab, 'sort level');
+		tick(tab, '/book', 'My table');
+		await tab.press('Show replaced entries');
+		await tab.press('Clear filters');
+		// All of them are let go, and the sort and what is replaced stay.
+		expect([filters(tab), names(tab).length]).toEqual([['Level', 'Casting time', 'Paths', 'Book'], 7]);
+		expect(all(tab, '[aria-sort]')[0]?.textContent).toBe('Level');
+		expect(document.activeElement).toBe(all(tab, '[type="search"]')[0]);
+	});
+
+	it('leave out an entry with no value once that filter is set', async () => {
+		const spell = (id: string, level?: number) => ({ id, kind: 'spell', name: id, fields: level === undefined ? {} : { level } });
+		const tab = await openEditorTab({ files: { 'system.json': EMBERFALL_SYSTEM, 'a.json': { book: { id: 'a', name: 'A' }, entries: [spell('one', 1), spell('bare'), spell('two', 2)] } } });
+		filter(tab, 'level').click();
+		expect(list(tab)).toEqual(['Level', '1', '2']);
+		tick(tab, 'level', '1');
+		tick(tab, 'level', '2');
+		expect(names(tab)).toEqual(['one', 'two']);
+	});
+
+	it('say their values in the button, two of them and how many more, with yes and no in the file\'s words', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		tick(tab, 'attuned', 'yes');
+		expect([filter(tab, 'attuned').textContent, cells(tab, 'core-rules/salt-compass')[3]]).toEqual(['Attuned: yes', 'Yes']);
+		await kind(tab, 'creature');
+		const said = ['4', '0', '2', '1', '3'].map((level) => {
+			tick(tab, 'level', level);
+			return filter(tab, 'level').textContent;
+		});
+		expect(said).toEqual(['Level: 4', 'Level: 0, 4', 'Level: 0, 2 and 1 more', 'Level: 0, 1 and 2 more', 'Level: 0, 1 and 3 more']);
+		expect(filter(tab, 'level').parentElement?.classList.contains('sheetsmith-compendium-editor-set')).toBe(true);
+	});
+
+	it('keep the list open at a tick, with the focus on its box, and say what is left', async () => {
+		const tab = await openEditorTab();
+		filter(tab, 'level').click();
+		const box = document.activeElement as HTMLInputElement;
+		expect(box.type).toBe('checkbox');
+		box.click();
+		expect([document.activeElement === box, list(tab), hears(tab)]).toEqual([true, ['Level', '0 ✓', '1', '2'], '1 of 4 spells match, 1 replaced hidden']);
+	});
+
+	it.each([
+		['far down the table', 90, 40],
+		['where the head over it is still in sight', 30, 30],
+	])('take a wide table to its top at a tick, %s, and no further, with nothing let go under the list', async (_, from, to) => {
+		const tab = await openEditorTab();
+		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
+		const listing = all(tab, '.sheetsmith-compendium-editor-listing')[0]!;
+		// A head of 40px over the search, in a tab of 300.
+		listing.getBoundingClientRect = () => new DOMRect(0, 40 - scroller.scrollTop, 500, 2000);
+		Object.defineProperty(scroller, 'clientHeight', { value: 300 });
+		scroller.scrollTop = from;
+		tick(tab, 'level', '1');
+		expect([scroller.scrollTop, listing.style.getPropertyValue('--sheetsmith-compendium-held')]).toEqual([to, `${260 + to}px`]);
+		type('Escape');
+		expect(listing.style.getPropertyValue('--sheetsmith-compendium-held')).toBe('');
+	});
+
+	it('leave nothing listening on the document or the window once a list closed, a table was drawn again or the tab is gone', async () => {
+		const tab = await openEditorTab();
+		const heard = watchListeners();
+		filter(tab, 'level').click();
+		down(all(tab, 'thead')[0]);
+		// The press is not over, and what ends it is waited for.
+		expect(heard.now()).toContain('window pointerup');
+		await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify({ ...CORE_RULES, entries: [] }));
+		await settled();
+		expect(heard.now()).toEqual([]);
+		filter(tab, 'level').click();
+		expect(heard.now()).toEqual(['document pointerdown']);
+		await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify(CORE_RULES));
+		await settled();
+		expect(heard.now()).toEqual([]);
+		filter(tab, 'level').click();
+		down(all(tab, 'thead')[0]);
+		await tab.view.onClose();
+		expect(heard.now()).toEqual([]);
+	});
+
+	it('keep an open list under its button as the tab is resized, which has the size its words ask for in a new width alone', async () => {
+		const tab = await openEditorTab();
+		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
+		let [width, at] = [900, new DOMRect(10, 0, 40, 30)];
+		Object.defineProperty(scroller, 'clientWidth', { get: () => width });
+		filter(tab, 'level').getBoundingClientRect = () => at;
+		filter(tab, 'level').click();
+		const laid = (): string[] => {
+			const its = all(tab, '.sheetsmith-compendium-editor-options:not([hidden])')[0]?.style;
+			return [filter(tab, 'level').style.getPropertyValue('--sheetsmith-filter-held-width'), its?.getPropertyValue('--sheetsmith-picker-options-top') ?? 'closed'];
+		};
+		expect(laid()).toEqual(['40px', '30px']);
+		// Only its height is another one, and what is over the button.
+		at = new DOMRect(10, 20, 70, 30);
+		tab.view.onResize();
+		expect(laid()).toEqual(['40px', '50px']);
+		width = 800;
+		tab.view.onResize();
+		expect(laid()).toEqual(['70px', '50px']);
+	});
+
+	it.each([
+		['the box that was ticked still has it', false],
+		['the browser let go of it with the box', true],
+	])('close with the focus on Filter where the tab turns narrow and they go behind that, %s', async (_, gone) => {
+		const tab = await openEditorTab();
+		filter(tab, 'level').click();
+		if (gone) (document.activeElement as HTMLElement).blur();
+		tab.width(false);
+		tab.view.onResize();
+		// A button that is not displayed takes no focus, though here it would.
+		expect([list(tab), document.activeElement === all(tab, '[data-key="filter"]')[0]]).toEqual([[], true]);
+	});
+
+	it('close with the focus on the button of the list where that is in sight after, and take it from nobody else', async () => {
+		const tab = await openEditorTab({ wide: false });
+		await press(tab, 'filter');
+		for (const wide of [true, false]) {
+			filter(tab, 'level').click();
+			tab.width(wide);
+			tab.view.onResize();
+			expect([list(tab), document.activeElement === filter(tab, 'level')]).toEqual([[], true]);
+		}
+		tab.width(true);
+		await press(tab, 'filter');
+		filter(tab, 'level').click();
+		const elsewhere = document.body.appendChild(document.createElement('input'));
+		// In two steps, since focus that goes straight there closes the list itself.
+		(document.activeElement as HTMLElement).blur();
+		elsewhere.focus();
+		expect(list(tab)).not.toEqual([]);
+		tab.width(false);
+		tab.view.onResize();
+		expect(document.activeElement).toBe(elsewhere);
+	});
+
+	it('leave the rows where they stood as an entry is opened over an open list, which pushed them down', async () => {
+		const tab = await openEditorTab({ wide: false });
+		await kind(tab, 'spell');
+		await press(tab, 'filter');
+		filter(tab, 'level').click();
+		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
+		const [found] = all(tab, '.sheetsmith-compendium-editor-found');
+		found!.getBoundingClientRect = () => new DOMRect(0, (list(tab).length > 0 ? 400 : 280) - scroller.scrollTop, 300, 2000);
+		scroller.scrollTop = 250;
+		const row = tab.row('core-revised/tide-step');
+		row.click();
+		await settled();
+		await tab.press('Back to spells');
+		expect([list(tab), scroller.scrollTop]).toEqual([[], 130]);
+	});
+
+	it('are worked by the keyboard, one list at a time', async () => {
+		const tab = await openEditorTab();
+		filter(tab, 'level').focus();
+		filter(tab, 'level').click();
+		type('ArrowDown');
+		expect(document.activeElement?.parentElement?.textContent).toBe('1');
+		type('ArrowUp');
+		type('ArrowUp');
+		expect(document.activeElement?.parentElement?.textContent).toBe('0');
+		filter(tab, 'paths').click();
+		expect(list(tab)[0]).toBe('Paths');
+		expect(filter(tab, 'level').getAttribute('aria-expanded')).toBe('false');
+		type('Escape');
+		expect([list(tab), document.activeElement === filter(tab, 'paths')]).toEqual([[], true]);
+	});
+
+	it('hold a button to its size while its list is open on a wide tab, and on a narrow one never', async () => {
+		const tab = await openEditorTab();
+		const held = (): boolean => filter(tab, 'level').style.getPropertyValue('--sheetsmith-filter-held-width') !== '';
+		const both = [true, false].map((wide) => {
+			tab.width(wide);
+			filter(tab, 'level').click();
+			const open = held();
+			filter(tab, 'level').click();
+			return [open, held()];
+		});
+		expect(both).toEqual([[true, false], [false, false]]);
+	});
+
+	it('close at a press outside on a wide tab, and stay on a narrow one, where a tick scrolls nothing', async () => {
+		const tab = await openEditorTab();
+		filter(tab, 'level').click();
+		down(all(tab, 'thead')[0]);
+		expect(list(tab)).toEqual([]);
+		tab.width(false);
+		filter(tab, 'level').click();
+		down(all(tab, 'thead')[0]);
+		expect(list(tab)[0]).toBe('Level');
+		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
+		scroller.scrollTop = 90;
+		tick(tab, 'level', '1');
+		expect(scroller.scrollTop).toBe(90);
+		const listing = all(tab, '.sheetsmith-compendium-editor-listing')[0];
+		expect(listing?.style.getPropertyValue('--sheetsmith-compendium-held')).not.toBe('');
+		type('Escape');
+		expect(listing?.style.getPropertyValue('--sheetsmith-compendium-held')).toBe('');
+	});
+
+	it('close with the focus on the button as the files change, and what was ticked stays where it is still held', async () => {
+		const tab = await openEditorTab();
+		tick(tab, 'level', '0');
+		tick(tab, 'level', '1');
+		tick(tab, '/book', 'My table');
+		tick(tab, 'level', '2');
+		const entries = CORE_REVISED.entries.map((entry) => ({ ...entry, fields: { ...entry.fields, level: entry.id === 'lantern-ward' ? 5 : 2 } }));
+		document.activeElement?.closest('.sheetsmith-compendium-editor-filter')?.querySelector('input')?.focus();
+		await tab.app.vault.modify(tab.file('core-revised.json'), JSON.stringify({ ...CORE_REVISED, entries }));
+		await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify({ ...CORE_RULES, entries: [] }));
+		await settled();
+		expect([list(tab), document.activeElement === filter(tab, 'level')]).toEqual([[], true]);
+		expect([filter(tab, 'level').textContent, filter(tab, '/book').textContent]).toEqual(['Level: 2', 'Book: My table']);
+	});
+
+	it('tell two books of one name apart by their ids', async () => {
+		const twin = (id: string, name: string) => ({ book: { id, name: 'Twin' }, entries: [{ id: 'x', kind: 'spell', name }] });
+		const tab = await openEditorTab({ files: { 'system.json': EMBERFALL_SYSTEM, 'a.json': twin('twin', 'One'), 'b.json': twin('twin-2', 'Two') } });
+		filter(tab, '/book').click();
+		expect(list(tab)).toEqual(['Book', 'Twin (twin)', 'Twin (twin-2)']);
+		tick(tab, '/book', 'Twin (twin-2)');
+		expect([names(tab), filter(tab, '/book').textContent]).toEqual([['Two'], 'Book: Twin (twin-2)']);
+		tick(tab, '/book', 'Twin (twin)');
+		tick(tab, '/book', 'Twin (twin-2)');
+		expect(names(tab)).toEqual(['One']);
+	});
+
+	it('are behind Filter on a narrow tab, which counts filters and nothing else', async () => {
+		const tab = await openEditorTab({ wide: false });
+		const [button] = all(tab, '[data-key="filter"]');
+		const [behind] = all(tab, '.sheetsmith-compendium-editor-filters');
+		const says = (): unknown[] => [button?.textContent, button?.getAttribute('aria-expanded'), behind?.classList.contains('sheetsmith-compendium-editor-filtering')];
+		expect(says()).toEqual(['Filter', 'false', false]);
+		button?.click();
+		expect(says()).toEqual(['Filter', 'true', true]);
+		expect(button?.getAttribute('aria-controls')).toBe(behind?.id);
+		expect(Array.from(behind?.children ?? [], (one) => one.querySelector('button, label')?.textContent ?? one.textContent)).toEqual(['Level', 'Casting time', 'Paths', 'Book', 'Sort by', 'Show replaced entries']);
+		tick(tab, 'paths', 'Tide');
+		tick(tab, 'level', '1');
+		tick(tab, 'level', '2');
+		enter(sortMenu(tab), 'desc level');
+		all(tab, '[data-key="replaced"]')[0]?.click();
+		button?.click();
+		expect([says(), list(tab)]).toEqual([['Filter (2)', 'false', false], []]);
+	});
+
+	it('of the fields go with the kind, and the search and the books stay', async () => {
 		const tab = await openEditorTab();
 		search(tab, 'oath');
-		enter(menu(tab, 'book'), 'my-table');
-		enter(menu(tab, 'level'), '2');
+		tick(tab, '/book', 'My table');
+		tick(tab, 'level', '2');
 		await kind(tab, 'knack');
 		expect(names(tab)).toEqual(['Salt oath']);
 		expect(all(tab, '[data-key="filter"]')[0]?.textContent).toBe('Filter (1)');
 		await kind(tab, 'spell');
-		expect(menu(tab, 'level').value).toBe('');
+		expect([filter(tab, 'level').textContent, filter(tab, '/book').textContent]).toEqual(['Level', 'Book: My table']);
+	});
+
+	it('name the books that have none of the kind, in the order of the list', async () => {
+		const tab = await openEditorTab({ files: BOOKS });
+		tick(tab, '/book', 'Songs');
+		tick(tab, '/book', 'Blank pages');
+		expect(none(tab)[0]).toBe('Blank pages and Songs have no spells yet.');
+		tick(tab, '/book', 'Other pages');
+		expect(none(tab)[0]).toBe('Blank pages, Other pages and 1 more have no spells yet.');
+		tick(tab, '/book', 'Core rules');
+		expect(none(tab)[0]).toBe('All 3 spells in Blank pages, Core rules and 2 more are replaced by other entries.');
+	});
+
+	it('are taken away with the tab, and hear nothing of it after', async () => {
+		const tab = await openEditorTab();
+		filter(tab, 'level').click();
+		const [button] = [filter(tab, 'level')];
+		await tab.view.onClose();
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+	});
+});
+
+describe('Sort by', () => {
+	const hides = (tab: EditorTab): string[] => Array.from(all(tab, '.sheetsmith-compendium-editor-sort')[0]?.classList ?? []).slice(1).map((one) => one.replace('sheetsmith-compendium-editor-', ''));
+
+	it('is out of the way on a wide tab from the width that shows the last heading, and never where one has none', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		expect(hides(tab)).toEqual([]);
+		await kind(tab, 'creature');
+		expect(hides(tab)).toEqual(['sort-2']);
+		// Its book alone, which comes with the first.
+		await kind(tab, 'rumor');
+		expect(hides(tab)).toEqual(['sort-1']);
 	});
 });
 
@@ -313,13 +634,13 @@ describe('with no row to show', () => {
 
 	it('says a book has none of the kind', async () => {
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'empty.json': EMPTY } });
-		enter(menu(tab, 'book'), 'empty');
+		tick(tab, '/book', 'Empty');
 		expect(none(tab)).toEqual(['Empty has no spells yet.', 'New spell', 'Clear filters']);
 	});
 
 	it('says all that would be there is replaced, and shows it', async () => {
 		const tab = await openEditorTab();
-		enter(menu(tab, 'book'), 'core-rules');
+		tick(tab, '/book', 'Core rules');
 		expect(none(tab)).toEqual(['All 3 spells in Core rules are replaced by other entries.', 'Show replaced entries', 'New spell']);
 		await press(tab, 'show-replaced');
 		expect(names(tab)).toEqual(['Ember lash', 'Lantern ward', 'Tide step']);
@@ -334,7 +655,7 @@ describe('with no row to show', () => {
 	it('says so of the only one there is', async () => {
 		const [lash] = CORE_RULES.entries;
 		const tab = await openEditorTab({ files: { 'system.json': EMBERFALL_SYSTEM, 'core-rules.json': { ...CORE_RULES, entries: [lash] }, 'core-revised.json': CORE_REVISED } });
-		enter(menu(tab, 'book'), 'core-rules');
+		tick(tab, '/book', 'Core rules');
 		expect(none(tab)[0]).toBe('The only spell in Core rules is replaced by another entry.');
 	});
 
@@ -349,11 +670,12 @@ describe('with no row to show', () => {
 	it('points to the problems wherever there are any', async () => {
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'empty.json': EMPTY, 'broken.json': '{' } });
 		const missing = 'Something may be missing. See Problems.';
-		enter(menu(tab, 'book'), 'core-rules');
+		tick(tab, '/book', 'Core rules');
 		expect(none(tab)).toContain(missing);
-		enter(menu(tab, 'book'), 'empty');
+		tick(tab, '/book', 'Core rules');
+		tick(tab, '/book', 'Empty');
 		expect(none(tab)).toContain(missing);
-		enter(menu(tab, 'book'), '');
+		tick(tab, '/book', 'Empty');
 		search(tab, 'Moonrise');
 		expect(none(tab)).toContain(missing);
 		await tab.press('Clear filters');

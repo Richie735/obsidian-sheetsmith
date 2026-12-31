@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CompendiumDrafts, deviceStorage, draftKey } from '../compendium-drafts';
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM } from '../test/compendium-example';
-import { EditorTab, enter, heard, openEditorTab, unsavedRows } from '../test/compendium-editor-tab';
+import { EditorTab, enter, heard, openEditorTab, tick, unsavedRows } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { bookOf, booksOf, gameOf, TWELVE_BOOKS } from '../test/many-books';
 import { App, Notice } from '../test/obsidian-stub';
@@ -51,7 +51,7 @@ describe('the kinds', () => {
 		const counts = (): (string | null)[] => side(tab).slice(0, 2);
 		const was = counts();
 		enter(tab.el.querySelector<HTMLInputElement>('[type="search"]')!, 'tide');
-		enter(tab.el.querySelector<HTMLSelectElement>('[data-key="menu book"]')!, 'my-table');
+		tick(tab, '/book', 'My table');
 		expect(counts()).toEqual(was);
 		await tab.press('Clear filters');
 		await tab.press('Show replaced entries');

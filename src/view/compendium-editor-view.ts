@@ -51,6 +51,12 @@ function openBookFrom(value: unknown): Pick<EditorState, 'openBook'> {
 	return { openBook: { id, ...(typeof kind === 'string' ? { kind } : {}) } };
 }
 
+/** The books the table is of: one by itself, as every tab saved it before there could be several, or a list. */
+function booksFrom(value: unknown): Pick<EditorState, 'book'> {
+	if (typeof value === 'string') return { book: value };
+	return Array.isArray(value) ? { book: value.filter((one): one is string => typeof one === 'string') } : {};
+}
+
 /** The note a tab shows, whether or not its view is loaded yet. */
 function noteIn(leaf: WorkspaceLeaf): string | null {
 	return text(leaf.getViewState().state?.file);
@@ -181,11 +187,15 @@ export class CompendiumEditorView extends ItemView {
 			game: text(game),
 			shown: shownFrom(shown),
 			...(typeof kind === 'string' ? { kind } : {}),
-			...(typeof book === 'string' ? { book } : {}),
+			...booksFrom(book),
 			...openBookFrom(openBook),
 			...(entries === true ? { entries } : {}),
 		};
 		await this.editor?.restore(restored);
+	}
+
+	onResize(): void {
+		this.editor?.resized();
 	}
 
 	/** Obsidian asks for focus only of whoever is to be taken to the file they selected. */
