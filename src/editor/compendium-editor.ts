@@ -88,6 +88,8 @@ export interface EditorHost extends EditorServices {
 	holds: (importing: boolean) => void;
 }
 
+/** What is said where there is no game yet, over the ways to make one. */
+const NO_GAMES = 'You have no games yet. A game holds the spells, items and other entries your sheets pick from.';
 const NOTHING: Shown = { page: 'none' };
 const BOOKS: Shown = { page: 'books' };
 
@@ -332,7 +334,8 @@ export class CompendiumEditor implements PageHost {
 
 	/** Move focus to what is shown: a page, the first entry, or the kinds where only those are. */
 	focus(): void {
-		if (this.showing.page !== 'none') this.page.focus(this.showing.page === 'game' ? this.showing.at : undefined);
+		const { showing } = this;
+		if (showing.page !== 'none') this.page.focus('at' in showing ? showing.at : undefined);
 		else if (this.narrow && !this.showsEntries) this.focusSide();
 		else this.table.focusFirst();
 	}
@@ -1106,7 +1109,7 @@ export class CompendiumEditor implements PageHost {
 	/** Why there is no game, where that is so. */
 	private get gone(): string | null {
 		const { game, opened, compendiums: { folder } } = this;
-		return opened !== null ? null : game === null ? `No game is in "${folder}" yet.` : missingSystem(game, folder);
+		return opened !== null ? null : game === null ? NO_GAMES : missingSystem(game, folder);
 	}
 
 	/** What is wrong with the files besides the game's own problems. */

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { EditorTab, enter, openEditorTab, tick } from '../test/compendium-editor-tab';
+import { countWrites, EditorTab, enter, openEditorTab, tick } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { hoverClip, setClip } from '../test/clipped';
 import { watchListeners } from '../test/listeners';
@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe('the columns', () => {
-	it('are the name, the fields offered as a filter in the kind\'s order, and the book', async () => {
+	it('are the name, the fields shown as a column and filter in the kind\'s order, and the book', async () => {
 		const tab = await openEditorTab();
 		expect(headings(tab)).toEqual(['Name', 'Level', 'Casting time', 'Paths', 'Book']);
 		expect(cells(tab, 'core-revised/lantern-ward')).toEqual(['1', '1 reaction', 'Ash, Tide', 'Core rules, revised']);
@@ -151,7 +151,7 @@ describe('the columns', () => {
 		const open = await openEditorTab({ files: WIDE_FILES, games: ['emberfall'] });
 		expect(hint(open)).toBeUndefined();
 		await kind(open, 'rumor');
-		expect(hint(open)).toBe('To add columns, turn on "Offer as a filter" for a field.Edit fields');
+		expect(hint(open)).toBe('To add columns, turn on "Show as a column and filter" for a field.Edit fields');
 		await press(open, 'mark-fields');
 		expect(open.view.getState()).toMatchObject({ shown: { page: 'kind', id: 'rumor' } });
 	});
@@ -1179,6 +1179,23 @@ describe('with no row to show', () => {
 		expect(all(tab, '[role="status"]')[0]?.textContent).toBe('Emberfall has no vows yet.');
 		await press(tab, 'write-first');
 		expect(tab.view.getState()).toMatchObject({ kind: 'vow', shown: { page: 'draft' } });
+	});
+
+	it.each([['the user\'s own', ['emberfall']], ['a read-only', []]])('leads a kind with no fields to its first one, in %s game, and begins no second', async (_, games) => {
+		const tab = await openEditorTab({ files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [{ id: 'omen', name: 'Omen' }] } }, games });
+		const writes = countWrites(tab.app);
+		expect(none(tab)).toEqual(['Emberfall has no omens yet.', 'Add field', 'Write the first omen']);
+		expect(all(tab, '.sheetsmith-compendium-editor-none .mod-cta').map((one) => one.textContent)).toEqual(['Add field']);
+		const boxes = (): HTMLTextAreaElement[] => Array.from(tab.page().querySelectorAll('[data-field^="kind-"][data-field$="-name"] textarea'));
+		await tab.press('Add field');
+		expect(tab.view.getState()).toMatchObject({ shown: { page: 'kind', id: 'omen' } });
+		expect([boxes().length, document.activeElement === boxes()[0], boxes()[0]?.value]).toEqual([1, true, '']);
+		enter(boxes()[0]!, 'Sign');
+		await tab.press('Back to omens');
+		expect(document.activeElement).toBe(all(tab, '[data-key="add-field"]')[0]);
+		await tab.press('Add field');
+		expect([boxes().length, document.activeElement === boxes()[0], boxes()[0]?.value]).toEqual([1, true, 'Sign']);
+		expect(writes).toEqual([]);
 	});
 
 	it('says a book has none of the kind', async () => {

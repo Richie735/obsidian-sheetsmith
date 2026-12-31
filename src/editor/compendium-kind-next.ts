@@ -1,6 +1,6 @@
 /*
  * What a saved kind that has no entries offers next: its first entry, and picking
- * its entries on a sheet (`docs/features/compendium-editor-layout.md`, **A kind's
+ * its entries on a sheet. Where it stands on the page is the form's to say (`docs/features/compendium-editor-layout.md`, **A kind's
  * page**).
  *
  * It writes nothing. The layout editor opens as its command opens it, since which

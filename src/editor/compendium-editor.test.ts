@@ -454,7 +454,7 @@ describe('deleting', () => {
 describe('with nothing to list', () => {
 	it('says what a game is where there is none, and fills in when one arrives', async () => {
 		const tab = await openEditorTab({ files: null });
-		expect(said(tab)).toBe('No game is in "Sheetsmith compendiums" yet.New gameImport');
+		expect(said(tab)).toBe('You have no games yet. A game holds the spells, items and other entries your sheets pick from.New gameImport');
 		await tab.app.vault.createFolder(COMPENDIUM_FOLDER);
 		await tab.app.vault.createFolder(EMBERFALL_PATH);
 		await tab.app.vault.create(`${EMBERFALL_PATH}/system.json`, JSON.stringify(EMBERFALL_SYSTEM));
@@ -465,7 +465,7 @@ describe('with nothing to list', () => {
 
 	it('names a system.json it could not read', async () => {
 		const tab = await openEditorTab({ files: { 'system.json': '{ "system":' } });
-		expect(said(tab)).toContain('No game is in');
+		expect(said(tab)).toContain('You have no games yet.');
 		expect(said(tab)).toContain('Emberfall/system.json');
 	});
 

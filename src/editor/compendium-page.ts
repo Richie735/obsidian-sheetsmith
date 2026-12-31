@@ -38,7 +38,8 @@ export type Shown =
 	/** Every book of the game. One of them has no page here: its table is in the kinds' place. */
 	| { page: 'books' }
 	| { page: 'entry'; tie: string }
-	| { page: 'kind'; id: string }
+	/** A kind's own page, and what to do on it as it opens. */
+	| { page: 'kind'; id: string; at?: KindPart }
 	/** A file being imported, which the tab holds while it is open. */
 	| { page: 'import' }
 	/** A file selected in Obsidian that is not used as it is, by its path in the vault. */
@@ -51,6 +52,8 @@ export const WHOLE = 'sheetsmith-compendium-editor-whole';
 
 /** What **Game settings** may be opened at. */
 export type GamePart = 'deleted';
+/** What a kind's page may be opened at: a new field, begun there as **Add field** begins one. */
+export type KindPart = 'new-field';
 
 /** What finds the row or the button of a thing again: what it opens. */
 export function keyOf(shown: Shown): string {
@@ -136,8 +139,8 @@ export interface PageHost extends EditorServices {
 export interface Page {
 	/** What finds it again. */
 	readonly shown: Shown;
-	/** Move focus to its title, or to the part of it that was asked for. */
-	focus: (at?: GamePart) => void;
+	/** Move focus to its title, or to the part of it that was asked for, which it begins where that is a new field. */
+	focus: (at?: GamePart | KindPart) => void;
 	/** Save what is typed in it, where it is a form. */
 	save?: () => Promise<void>;
 	destroy: () => void;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getComponent } from '../components';
-import { answer, countWrites, EditorTab, openEditorTab } from '../test/compendium-editor-tab';
+import { answer, countWrites, EditorTab, enter, openEditorTab } from '../test/compendium-editor-tab';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
 import { WIDE_FILES } from '../test/wide-compendium';
 import { VIEW_TYPE_LAYOUT_EDITOR } from '../view/layout-view-types';
@@ -37,6 +37,21 @@ describe('a kind with no entries', () => {
 		expect(next(tab)).toContain('Write the first omen');
 		await tab.open({ kind: 'spell' });
 		expect(next(tab)).toBeUndefined();
+	});
+
+	it('offers them after its fields where it has none, until one is saved', async () => {
+		const tab = await openEditorTab({ files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [{ id: 'omen', name: 'Omen' }] } }, games: ['emberfall'] });
+		await tab.open({ kind: 'omen' });
+		/** The buttons that begin something, in the order they are read. */
+		const order = (): (string | null)[] => Array.from(tab.page().querySelectorAll('button')).map((one) => one.textContent).filter((words) => words === 'Add field' || words === 'Write the first omen');
+		expect(order()).toEqual(['Add field', 'Write the first omen']);
+		expect(tab.page().textContent).toContain('No fields yet. An entry of this kind has only a name.');
+		await tab.press('Add field');
+		enter(tab.page().querySelector<HTMLTextAreaElement>('[data-field^="kind-"] textarea')!, 'Sign');
+		// Nothing moves while it is typed.
+		expect(order()).toEqual(['Add field', 'Write the first omen']);
+		await tab.press('Save');
+		expect(order()).toEqual(['Write the first omen', 'Add field']);
 	});
 
 	it('opens the layout editor and writes nothing', async () => {
@@ -121,5 +136,5 @@ it('says once where the fields of a game that is read-only come from', async () 
 	const text = tab.page().textContent ?? '';
 	expect(text.split('Fields from Emberfall cannot be changed here.')).toHaveLength(2);
 	expect(text.split('Fields are read-only')).toHaveLength(2);
-	expect(Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-fixed-fields li')).map((one) => one.textContent)[0]).toBe('Level · Number · Offered as a filter');
+	expect(Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-fixed-fields li')).map((one) => one.textContent)[0]).toBe('Level · Number · Column and filter');
 });

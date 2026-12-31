@@ -126,7 +126,9 @@ export const TEXT = {
 	/** What is wrong with a game's files: the line of the editor's left side, and what an empty table says of it. */
 	compendiumProblems: 'Problems',
 	/** The switch on a kind's field, which the table of entries names where it has no columns for want of one. */
-	offerAsFilter: 'Offer as a filter',
+	columnAndFilter: 'Show as a column and filter',
+	/** On a kind's page, and in the table of one that has no fields, which leads there. */
+	addField: 'Add field',
 	editACopy: 'Edit a copy',
 	allowEditing: 'Allow editing',
 	/**

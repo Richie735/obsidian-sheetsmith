@@ -24,7 +24,7 @@ import { discardTyped } from './compendium-form-requests';
 import type { FormView } from './compendium-form-session';
 import { drawGameName } from './compendium-game-name';
 import { GameSession, GameStanding } from './compendium-game-session';
-import { askGameMine, drawButton, focusedKey, focusKey, GamePart, Page, PageHost, Shown } from './compendium-page';
+import { askGameMine, drawButton, focusedKey, focusKey, GamePart, KindPart, Page, PageHost, Shown } from './compendium-page';
 import { drawReadOnly } from './compendium-read-only';
 
 /** What a game says of its name when nothing is typed. */
@@ -66,7 +66,7 @@ export class GamePage implements Page, FormView {
 		this.paintLists();
 	}
 
-	focus(at?: GamePart): void {
+	focus(at?: GamePart | KindPart): void {
 		const heading = at === undefined ? null : this.lists.querySelector<HTMLElement>(`[data-part="${at}"]`);
 		(heading ?? this.frame.title).focus();
 		// Right under what sticks, and not only somewhere in sight.

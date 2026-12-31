@@ -8,7 +8,7 @@
  * has no **Book** column or filter, it always shows what is replaced and says by what,
  * and what is set over it is its own (`OpenBook`).
  *
- * Its columns are the fields the kind's author marked **Offer as a filter**. **How
+ * Its columns are the fields the kind's author marked **Show as a column and filter**. **How
  * many of them fit is the stylesheet's to say**, from the table's own width: every
  * value is drawn in its column and again under the name, and one of the two is not
  * displayed, so it is read once and nothing is drawn again as the tab is resized.
@@ -742,7 +742,7 @@ export class EntryTable {
 		const mayMark = own.hasGame(system.id) || placesOf(system, kind).some((one) => one.book !== null && own.has(system.id, one.book) && one.fields.length > 0);
 		if (!mayMark) return;
 		const hint = into.createDiv('sheetsmith-compendium-editor-hint');
-		hint.createSpan({ text: `To add columns, turn on "${TEXT.offerAsFilter}" for a field.` });
+		hint.createSpan({ text: `To add columns, turn on "${TEXT.columnAndFilter}" for a field.` });
 		this.drawEditFields(hint, kind).dataset.key = 'mark-fields';
 	}
 
@@ -783,8 +783,11 @@ export class EntryTable {
 		if (listed.length === 0) {
 			said = say(`${system.name} has no ${plural} yet.`);
 			const row = buttons();
-			drawButton(row, writeTheFirst(kind), () => this.host.write(kind.id, settings.search.trim()), 'mod-cta').dataset.key = 'write-first';
-			this.drawEditFields(row, kind.id).dataset.key = 'edit-fields-again';
+			// An entry of a kind with no fields has only a name, so its first field is what comes first.
+			const bare = kind.fields.length === 0;
+			if (bare) drawButton(row, TEXT.addField, () => this.host.open({ page: 'kind', id: kind.id, at: 'new-field' }), 'mod-cta').dataset.key = 'add-field';
+			drawButton(row, writeTheFirst(kind), () => this.host.write(kind.id, settings.search.trim()), bare ? '' : 'mod-cta').dataset.key = 'write-first';
+			if (!bare) this.drawEditFields(row, kind.id).dataset.key = 'edit-fields-again';
 		} else if (inBooks === 0) {
 			said = say(`${where} ${books.length > 1 ? 'have' : 'has'} no ${plural} yet.`);
 			const row = buttons();

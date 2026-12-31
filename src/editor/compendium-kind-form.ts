@@ -32,7 +32,7 @@ import { KindSession, KindStanding, KindView } from './compendium-kind-session';
 import { drawMenu } from './compendium-modifier-form';
 import { drawKindNext } from './compendium-kind-next';
 import { drawNameBox } from './compendium-name-box';
-import { askGameMine, askMine, drawButton, drawDelete, Page, PageHost, Shown } from './compendium-page';
+import { askGameMine, askMine, drawButton, drawDelete, GamePart, KindPart, Page, PageHost, Shown } from './compendium-page';
 import { drawReadOnly } from './compendium-read-only';
 
 /** One field as the form has it: held by the chosen file, being added, or another file's. */
@@ -90,8 +90,16 @@ export class KindForm implements Page, KindView {
 		return this.session.draft;
 	}
 
-	focus(): void {
-		this.frame.title.focus();
+	focus(at?: GamePart | KindPart): void {
+		if (at !== 'new-field') {
+			this.frame.title.focus();
+			return;
+		}
+		// One that waits from before is gone on with.
+		const added = this.session.draft.typed.added ?? [];
+		const waits = added.find(({ name }) => nameOnOneLine(name) === '') ?? added[0];
+		if (waits === undefined) this.addNew();
+		else this.focusField(waits.tag);
 	}
 
 	destroy(): void {
@@ -123,10 +131,15 @@ export class KindForm implements Page, KindView {
 			this.drawName();
 			this.about = into.createDiv('sheetsmith-compendium-editor-about');
 			const { kind, system, draft } = session;
-			if (draft.id !== null && kind !== null) drawKindNext(into, this.host, system, kind);
+			const next = (): void => {
+				if (draft.id !== null && kind !== null) drawKindNext(into, this.host, system, kind);
+			};
+			// A saved kind with no fields is to get one first, so what comes after that is under them.
+			const bare = kind?.fields.length === 0;
+			if (!bare) next();
 			const section = into.createDiv('sheetsmith-compendium-editor-section');
 			section.createEl('h4', { text: 'Fields' });
-			section.createEl('p', { cls: 'sheetsmith-compendium-editor-note', text: 'A field offered as a filter is also a column in the table of entries.' });
+			section.createEl('p', { cls: 'sheetsmith-compendium-editor-note', text: 'The table has room for up to five columns. The rest are under the name.' });
 			this.fields = section.createDiv();
 			const rows = this.rowsNow();
 			this.drawOthers(rows);
@@ -138,9 +151,10 @@ export class KindForm implements Page, KindView {
 			if (rows.length === 0) {
 				this.fields.createEl('p', { cls: 'sheetsmith-compendium-editor-note', text: 'No fields yet. An entry of this kind has only a name.' });
 			}
-			const add = drawButton(section, 'Add field', () => this.add({ name: '', type: 'text', filter: false }));
+			const add = drawButton(section, TEXT.addField, () => this.addNew());
 			add.dataset.key = 'add-field';
 			this.drawUndeclared(section);
+			if (bare) next();
 			this.leftover = into.createDiv('sheetsmith-compendium-editor-note');
 			this.drawHome();
 			if (declares(draft.base)) this.drawDelete();
@@ -363,7 +377,7 @@ export class KindForm implements Page, KindView {
 			});
 			const list = box.createEl('ul', 'sheetsmith-compendium-editor-fixed-fields');
 			for (const { name, type, filter } of fields) {
-				list.createEl('li', { text: [name, FIELD_TYPE_LABELS[type], ...(filter ? ['Offered as a filter'] : [])].join(' · ') });
+				list.createEl('li', { text: [name, FIELD_TYPE_LABELS[type], ...(filter ? ['Column and filter'] : [])].join(' · ') });
 			}
 		}
 	}
@@ -423,7 +437,7 @@ export class KindForm implements Page, KindView {
 		const { el: label, box: filter } = drawEntryCheck(foot, 'sheetsmith-compendium-editor-switch');
 		filter.checked = now().filter;
 		filter.dataset.key = `filter ${key}`;
-		label.createSpan({ text: TEXT.offerAsFilter });
+		label.createSpan({ text: TEXT.columnAndFilter });
 		filter.addEventListener('change', () => type({ filter: filter.checked }));
 		const remove = drawButton(foot, 'Remove', () => this.remove(row));
 		remove.addClass('sheetsmith-compendium-editor-end');
@@ -496,6 +510,10 @@ export class KindForm implements Page, KindView {
 	}
 
 	/* --- What the buttons do ------------------------------------------------- */
+
+	private addNew(): void {
+		this.add({ name: '', type: 'text', filter: false });
+	}
 
 	private add(field: Omit<AddedField, 'tag'>): void {
 		const tag = newTag();
@@ -596,5 +614,5 @@ export class KindForm implements Page, KindView {
 
 /** A field as a sentence says it. */
 function partsSaid({ name, type, filter }: FieldParts): string {
-	return `${name}, ${typeSaid(type)}${filter ? ', offered as a filter' : ''}`;
+	return `${name}, ${typeSaid(type)}${filter ? ', shown as a column and filter' : ''}`;
 }
