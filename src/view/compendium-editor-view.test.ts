@@ -242,7 +242,11 @@ describe('opened by its command', () => {
 });
 
 describe('the books the table is of, over a restart', () => {
-	const words = (tab: EditorTab): string | null | undefined => tab.el.querySelector('[data-key="filter /book"]')?.textContent;
+	/** What it is set to, or its words where that is nothing. */
+	const words = (tab: EditorTab): string | null | undefined => {
+		const button = tab.el.querySelector('[data-key="filter /book"]');
+		return button?.getAttribute('aria-label') ?? button?.textContent;
+	};
 	const again = async (from: EditorTab, state: Record<string, unknown>): Promise<EditorTab> => {
 		const tab = await restarted(from);
 		await tab.view.setState(JSON.parse(JSON.stringify(state)), { history: false });

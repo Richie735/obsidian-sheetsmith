@@ -127,7 +127,7 @@ describe('the ways in', () => {
 		await select(tab, 'core-rules.json');
 		expect([search(tab).value, names(tab)]).toEqual(['', ['Ember lash', 'Lantern ward', 'Tide step']]);
 		await tab.press('Spells, 4 entries');
-		expect([search(tab).value, key(tab, 'filter /book').textContent]).toEqual(['cinder', 'Book: Core rules, revised']);
+		expect([search(tab).value, key(tab, 'filter /book').getAttribute('aria-label')]).toEqual(['cinder', 'Book: Core rules, revised']);
 	});
 
 	it('is the reason beside the game\'s kinds for a file that is not used', async () => {
@@ -262,7 +262,7 @@ describe('going back from an entry', () => {
 		expect(search(tab).value).toBe('e');
 		expect(entries(tab).querySelector('[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
 		expect(key(tab, 'filter').getAttribute('aria-expanded')).toBe('true');
-		expect([key(tab, 'filter level').textContent, key(tab, 'filter /book').textContent]).toEqual(['Level: 0, 1 and 5 more', 'Book: Bestiary']);
+		expect([key(tab, 'filter level').textContent, key(tab, 'filter /book').getAttribute('aria-label')]).toEqual(['Level (7)', 'Book: Bestiary']);
 		expect([entries(tab).querySelector('.sheetsmith-compendium-editor-shows')?.textContent, (key(tab, 'replaced') as HTMLInputElement).checked]).toEqual([said, true]);
 		// Its list is closed.
 		expect(key(tab, 'filter /book').getAttribute('aria-expanded')).toBe('false');

@@ -138,6 +138,8 @@ export class CompendiumEditor implements PageHost {
 	private readonly swept = new Set<string>();
 
 	private readonly root: HTMLElement;
+	/** Whether the tab was narrow as it was last in sight, and wide before it ever was: a filter that says too little for a moment moves nothing. */
+	private wasNarrow = false;
 	private readonly bar: GameBar;
 	private readonly side: HTMLElement;
 	private readonly kinds: Kinds;
@@ -244,9 +246,9 @@ export class CompendiumEditor implements PageHost {
 		};
 	}
 
-	/** The tab has another size. */
+	/** The tab has another size. One behind another tab has none, and is told again as it comes back. */
 	resized(): void {
-		this.table.resized();
+		if (this.inSight) this.table.resized();
 	}
 
 	destroy(): void {
@@ -657,12 +659,9 @@ export class CompendiumEditor implements PageHost {
 
 	/** Show the entries of a kind. */
 	private openKind(id: string): void {
-		const { opened, settings } = this;
 		this.leaveTable();
 		this.leaveBook();
-		// The first may be open with none chosen, and then nothing set over it goes.
-		if (opened !== null && tieKey(kindShown(opened.system, settings)?.id ?? '') === tieKey(id)) settings.kind = id;
-		else settings.toKind(id);
+		this.toKind(this.opened, id);
 		this.showing = NOTHING;
 		this.fresh = null;
 		this.onEntries = true;
@@ -833,8 +832,17 @@ export class CompendiumEditor implements PageHost {
 		this.drafts.used(opened.system.id);
 	}
 
+	/** Have the table be of a kind. The first may be open with none chosen, and then nothing set over it goes. */
+	private toKind(opened: OpenSystem | null, id: string | null | undefined): void {
+		const { settings } = this;
+		if (id === null || id === undefined) return;
+		if (opened !== null && tieKey(kindShown(opened.system, settings)?.id ?? '') === tieKey(id)) settings.kind = id;
+		else settings.toKind(id);
+	}
+
 	/** The table behind a page is of the kind that page is of, since that is where the way back leads. */
-	private followKind({ system }: OpenSystem): void {
+	private followKind(opened: OpenSystem): void {
+		const { system } = opened;
 		const { showing, page, book } = this;
 		if (book !== null) {
 			// To the tab of one of its entries. What is not saved has no row in any.
@@ -842,9 +850,9 @@ export class CompendiumEditor implements PageHost {
 			if (its !== undefined) book.settings.toKind(its.kind);
 			return;
 		}
-		if (showing.page === 'kind') this.settings.toKind(kindIn(system, showing.id)?.id ?? this.settings.kind);
-		else if (page instanceof EntryForm) this.settings.toKind(page.held.kind);
-		else if (showing.page === 'entry') this.settings.toKind(system.byTie.get(tieKey(showing.tie))?.kind ?? this.settings.kind);
+		if (showing.page === 'kind') this.toKind(opened, kindIn(system, showing.id)?.id);
+		else if (page instanceof EntryForm) this.toKind(opened, page.held.kind);
+		else if (showing.page === 'entry') this.toKind(opened, system.byTie.get(tieKey(showing.tie))?.kind);
 	}
 
 	/**
@@ -1151,9 +1159,19 @@ export class CompendiumEditor implements PageHost {
 		root.toggleClass('sheetsmith-compendium-editor-no-side', !this.hasSide);
 	}
 
-	/** The stylesheet's own answer, since how wide the tab is, is its to measure. */
+	/** Whether the tab is drawn at all, and not behind another one. */
+	private get inSight(): boolean {
+		return this.root.getClientRects().length > 0;
+	}
+
+	/**
+	 * The stylesheet's own answer, since how wide the tab is, is its to measure. Behind
+	 * another tab it has no width to answer for, which would read as narrow, so what it was
+	 * stands until it is in sight again.
+	 */
 	private get narrow(): boolean {
-		return this.root.win.getComputedStyle(this.root).getPropertyValue('--sheetsmith-compendium-wide').trim() === '';
+		if (this.inSight) this.wasNarrow = this.root.win.getComputedStyle(this.root).getPropertyValue('--sheetsmith-compendium-wide').trim() === '';
+		return this.wasNarrow;
 	}
 
 	/** Something was typed, saved, dropped or deleted, here or in another tab. */
@@ -1186,7 +1204,7 @@ export class CompendiumEditor implements PageHost {
 		const its = over === null || !this.own.has(opened.system.id, over.id) ? undefined : opened.system.books.find(({ id }) => over.holds(`${id}/`));
 		if (over === null) {
 			this.leaveBook();
-			this.settings.toKind(kind);
+			this.toKind(opened, kind);
 		}
 		const draft: EntryDraft = {
 			tag: newTag(),

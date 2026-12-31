@@ -30,6 +30,7 @@ import {
 import { COLUMNS } from './editor/compendium-entry-table';
 import { EDGE_GUTTER } from './ui/popover';
 import { RING_SET_CLASS } from './components/ring-control';
+import { heavier, Rule, rules, selectorList, specificity } from './test/css-rules';
 import { TINT_COLOURS } from './types';
 
 const CSS = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
@@ -2706,44 +2707,6 @@ describe('no length is worked out from the theme\'s line height', () => {
 	});
 });
 
-interface Rule {
-	/** Every at-rule prelude the rule sits inside, outermost first. */
-	context: string[];
-	selector: string;
-	body: string;
-}
-
-/** Every style rule in the file, with the at-rules around it. */
-function rules(text: string): Rule[] {
-	const found: Rule[] = [];
-	const walk = (from: number, to: number, context: string[]): void => {
-		let at = from;
-		while (at < to) {
-			const open = text.indexOf('{', at);
-			if (open === -1 || open >= to) return;
-			const prelude = text.slice(at, open).replace(/^[\s;}]+/, '').trim();
-			// The matching brace, counting nesting.
-			let depth = 1;
-			let close = open + 1;
-			while (depth > 0 && close < to) {
-				const char = text[close];
-				if (char === '{') depth += 1;
-				else if (char === '}') depth -= 1;
-				close += 1;
-			}
-			const inner = text.slice(open + 1, close - 1);
-			if (prelude.startsWith('@')) {
-				walk(open + 1, close - 1, [...context, prelude]);
-			} else {
-				found.push({ context, selector: prelude, body: inner.trim() });
-			}
-			at = close;
-		}
-	};
-	walk(0, text.length, []);
-	return found;
-}
-
 /**
  * A rule body's declarations, one `property: value` string each, with its
  * whitespace collapsed so a value wrapped over lines reads as one that is not.
@@ -2761,14 +2724,6 @@ function declarations(body: string): string[] {
 }
 
 /**
- * A rule's selector list, one selector each, whitespace collapsed.
- *
- * Split on the commas outside parentheses only, because
- * `:not(.sheetsmith-sr-only, .sheetsmith-card-note)` is one selector with a
- * comma inside it, and the `selectors()` split at the top of this file would
- * read it as two halves of nothing.
- */
-/**
  * Every rule in the built stylesheet whose selector list names `selector`, with
  * `at`, its index in file order, for a test that holds one rule after another
  * (`docs/UI.md` §4: `@container` and a lifted selector win on order).
@@ -2777,70 +2732,6 @@ function rulesNaming(selector: string): (Rule & { at: number })[] {
 	return rules(CSS_WITHOUT_COMMENTS)
 		.map((rule, at) => ({ ...rule, at }))
 		.filter((rule) => selectorList(rule.selector).includes(selector));
-}
-
-function selectorList(selector: string): string[] {
-	const found: string[] = [];
-	let depth = 0;
-	let from = 0;
-	for (let at = 0; at <= selector.length; at++) {
-		const char = selector[at];
-		if (char === '(') depth += 1;
-		else if (char === ')') depth -= 1;
-		else if ((char === ',' && depth === 0) || at === selector.length) {
-			const one = selector.slice(from, at).trim().replace(/\s+/g, ' ');
-			if (one !== '') found.push(one);
-			from = at + 1;
-		}
-	}
-	return found;
-}
-
-/**
- * (ids, classes and attributes and pseudo-classes, types) of one selector, as
- * CSS weighs it: `:not()`, `:is()` and `:has()` weigh their heaviest argument
- * and not themselves, and `:where()` weighs nothing. Counted naively they read
- * as a pseudo-class each plus their argument, which put
- * `.a .b:not(:focus):not(:placeholder-shown)` at (0,6,0) against (0,4,0).
- */
-function specificity(selector: string): [number, number, number] {
-	let rest = selector;
-	const total: [number, number, number] = [0, 0, 0];
-	// Take each functional pseudo-class out, innermost-agnostic: its argument
-	// list is read by balanced parentheses and weighed recursively.
-	for (;;) {
-		const match = /:(not|is|has|where)\(/.exec(rest);
-		if (match === null) break;
-		const open = match.index + match[0].length;
-		let depth = 1;
-		let close = open;
-		while (depth > 0 && close < rest.length) {
-			if (rest[close] === '(') depth += 1;
-			else if (rest[close] === ')') depth -= 1;
-			close += 1;
-		}
-		const argument = rest.slice(open, close - 1);
-		if (match[1] !== 'where') {
-			const heaviest = selectorList(argument)
-				.map((one) => specificity(one.replace(/^[>+~]\s*/, '')))
-				.reduce<[number, number, number]>((a, b) => (heavier(b, a) ? b : a), [0, 0, 0]);
-			total[0] += heaviest[0];
-			total[1] += heaviest[1];
-			total[2] += heaviest[2];
-		}
-		rest = rest.slice(0, match.index) + ' ' + rest.slice(close);
-	}
-	const bare = rest.replace(/::[\w-]+/g, ' ');
-	const ids = (bare.match(/#[\w-]+/g) ?? []).length;
-	const classes =
-		(bare.match(/\.[\w-]+/g) ?? []).length +
-		(bare.match(/\[[^\]]*\]/g) ?? []).length +
-		(bare.match(/:(?!:)[\w-]+/g) ?? []).length;
-	const types = bare
-		.replace(/\[[^\]]*\]/g, ' ')
-		.split(/[\s>+~]+/)
-		.filter((one) => /^[a-z]/i.test(one)).length;
-	return [ids + total[0], classes + total[1], types + total[2]];
 }
 
 /**
@@ -2869,9 +2760,6 @@ const REVIEWED_SHEETS: [name: string, text: string][] = [
 		]),
 ];
 
-/** Whether `a` beats `b` on weight alone. */
-const heavier = (a: [number, number, number], b: [number, number, number]) =>
-	a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
 const same = (a: [number, number, number], b: [number, number, number]) =>
 	a.join() === b.join();
 
@@ -7855,6 +7743,17 @@ describe('what stays over the compendium editor\'s table', () => {
 		expect(/\.sheetsmith-compendium-editor-search\.is-stuck \{([^}]*)\}/.exec(CSS)?.[1]?.trim()).toBe('border-bottom-color: var(--background-modifier-border);');
 		expect(CSS).toMatch(/@media \(forced-colors: active\) \{\s*\.sheetsmith-compendium-editor-search:not\(\.is-stuck\) \{\s*border-bottom-color: Canvas;/);
 	});
+
+	it('hides the rows in the gap before the filters from under them, so the focus ring of the first is whole', () => {
+		const gap = /\.sheetsmith-compendium-editor-filters\.is-beside::before \{([^}]*)\}/.exec(CSS)?.[1] ?? '';
+		expect(gap).toContain('position: absolute;');
+		expect(gap).toContain('z-index: -1;');
+		expect(gap).toContain('background-color: inherit;');
+		// Under what they hold and still over the rows: only in a layer of their own.
+		const filters = /\.sheetsmith-compendium-editor-listing > \.sheetsmith-compendium-editor-filters \{([^}]*)\}/.exec(CSS)?.[1] ?? '';
+		expect(filters).toContain('position: sticky;');
+		expect(filters).toContain('z-index: 1;');
+	});
 });
 
 describe('a disclosure on the left side of the compendium editor, in forced colors', () => {
@@ -7877,8 +7776,8 @@ describe('a line under a box of the compendium editor\'s forms', () => {
 describe('the filters over the compendium editor\'s table', () => {
 	const under = Array.from(CSS.matchAll(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/g), ([, body]) => body ?? '').find((body) => body.includes('compendium-editor-filter-button')) ?? '';
 
-	it('are held no lower than they were under a finger too, by a rule that comes after its 44px', () => {
-		const held = /\.sheetsmith-compendium-editor-pane \.sheetsmith-compendium-editor-filters \.sheetsmith-compendium-editor-filter-button \{\s*min-height: max\(44px, var\(--sheetsmith-filter-held-height, 0px\)\);/;
+	it('are 44px high under a finger in the row of a wide tab too, by a rule as heavy as its own for their height and after it', () => {
+		const held = /\.sheetsmith-compendium-editor-pane \.sheetsmith-compendium-editor-filters \.sheetsmith-compendium-editor-filter-button \{\s*min-height: 44px;/;
 		expect(under).toMatch(held);
 		expect(under.search(held)).toBeGreaterThan(under.indexOf('min-height: 44px;'));
 	});
@@ -7887,6 +7786,35 @@ describe('the filters over the compendium editor\'s table', () => {
 		const line = /\.sheetsmith-compendium-editor-shows \{([^}]*)\}/;
 		expect(line.exec(CSS)?.[1]).toContain('min-height: var(--input-height);');
 		expect(line.exec(under)?.[1]?.trim()).toBe('min-height: 44px;');
+	});
+
+	it('are as wide in the row with a count as without, and as high in a card while its list is open, whatever is ticked', () => {
+		const IN_ROW = '.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[data-longest]';
+		const OPEN = ".sheetsmith-compendium-editor-filter-button[data-longest][aria-expanded='true']";
+		const its = rules(CSS_WITHOUT_COMMENTS).filter(({ selector }) => selector.includes('data-longest'));
+		const bodyOf = (where: string, selector: string): string => its.filter(({ context, selector: all }) => context.join(' ') === where && selectorList(all).some((name) => name.trim() === selector)).map(({ body }) => body).join(' ');
+		// The one query that the code asks too, for what the button says.
+		const WIDE = '@container sheetsmith-compendium-editor (min-width: 720px)';
+		expect(new Set(its.flatMap(({ context, selector }) => selectorList(selector).filter((one) => one.includes('data-longest')).map((one) => [context.join(' '), /^\S+\[data-longest\]/.exec(one.trim()) ? 'card' : 'row'].join('|'))))).toEqual(new Set(['|card', `${WIDE}|row`]));
+		expect(bodyOf(WIDE, `${IN_ROW}::after`)).toMatch(/grid-area: 1 \/ 1;[\s\S]*visibility: hidden;\s*content: attr\(data-longest\);/);
+		expect(bodyOf(WIDE, `${IN_ROW} > span`)).toContain('grid-area: 1 / 1;');
+		// Its words in the middle of that width, and `(11)` no narrower than `(10)`.
+		expect(bodyOf(WIDE, IN_ROW)).toMatch(/justify-items: center;[\s\S]*font-variant-numeric: tabular-nums;/);
+		expect(bodyOf('', `${OPEN}::after`)).toMatch(/grid-area: 1 \/ 1;[\s\S]*visibility: hidden;\s*content: attr\(data-longest\);/);
+		expect(/\.sheetsmith-compendium-editor-filter-words,\n[^{]*\{[^}]*grid-area: 1 \/ 1;/.test(CSS)).toBe(true);
+		expect(/filter-button\[aria-expanded='true'\] \{[^}]*tabular-nums;/.test(CSS)).toBe(true);
+		// So nothing holds the size of one while its list is open.
+		expect(CSS).not.toMatch(/filter-held-(width|height)/);
+	});
+
+	it('scroll to a box with room for the ring round it, which is 3px', () => {
+		const its = rules(CSS_WITHOUT_COMMENTS).filter(({ selector, body }) => selector.includes('editor-option input') && body.includes('scroll-margin'));
+		expect(its.map(({ context, body }) => [context, body.trim()])).toEqual([[['@container sheetsmith-compendium-editor (min-width: 720px)'], 'scroll-margin-block: var(--size-4-2);']]);
+	});
+
+	it('leave the app\'s tooltip to a button in the row, and have none over a list, the panel of More or a button whose list is open', () => {
+		const off = rules(CSS_WITHOUT_COMMENTS).filter(({ selector, body }) => selector.includes('compendium-editor') && body.includes('--no-tooltip'));
+		expect(off.map(({ context, selector, body }) => [context, selector.trim(), body.trim()])).toEqual([[[], '.sheetsmith-compendium-editor-filters :is(.sheetsmith-compendium-editor-options, .sheetsmith-compendium-editor-more-panel, .sheetsmith-compendium-editor-filter-button[aria-expanded=\'true\'])', '--no-tooltip: true;']]);
 	});
 
 	// With two classes, over the one of a checkbox's label, which is muted.

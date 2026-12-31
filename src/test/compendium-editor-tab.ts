@@ -56,10 +56,21 @@ export function enter(control: HTMLTextAreaElement | HTMLSelectElement | HTMLInp
 	control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
 }
 
-/** Tick a value of a filter over the table, or untick it, in the list its button opens. `/book` is **Book**. */
+/** Whether a tab has room for the kinds beside the rest, as the stylesheet or a test says. */
+const isWideNow = (el: HTMLElement): boolean => {
+	const root = el.querySelector<HTMLElement>('.sheetsmith-compendium-editor') ?? el;
+	return root.win.getComputedStyle(root).getPropertyValue(WIDE).trim() !== '';
+};
+
+/**
+ * Tick a value of a filter over the table, or untick it, in the list its button opens.
+ * `/book` is **Book**. One behind **More** is reached through that, where the tab shows it.
+ */
 export function tick({ el }: Pick<EditorTab, 'el'>, filter: string, value: string): void {
 	const button = el.querySelector<HTMLElement>(`[data-key="filter ${filter}"]`);
 	if (button === null) throw new Error(`no filter "${filter}"`);
+	const more = button.closest('.sheetsmith-compendium-editor-more-panel') === null ? null : el.querySelector<HTMLElement>('[data-key="more-filters"]');
+	if (more?.getAttribute('aria-expanded') === 'false' && isWideNow(el)) more.click();
 	if (button.getAttribute('aria-expanded') !== 'true') button.click();
 	const labels = Array.from(el.querySelectorAll<HTMLElement>(`#${button.getAttribute('aria-controls') ?? ''} label`));
 	const box = labels.find((label) => label.textContent === value)?.querySelector('input');
@@ -209,8 +220,12 @@ export async function openEditorTab({
 	const el = view.contentEl;
 	const root = el.querySelector<HTMLElement>('.sheetsmith-compendium-editor') ?? el;
 	const width = (on: boolean): void => root.setAttribute('style', on ? `${WIDE}: 1` : '');
-	if (wide !== null) width(wide);
-	const isWide = (): boolean => root.win.getComputedStyle(root).getPropertyValue(WIDE).trim() !== '';
+	if (wide !== null) {
+		width(wide);
+		// The table was drawn with no stylesheet to say so. The app tells a tab its size once it is laid out.
+		view.onResize();
+	}
+	const isWide = (): boolean => isWideNow(el);
 	/** Whether what the classes and the width leave in sight holds this. */
 	const inSight = (one: HTMLElement): boolean => {
 		const has = (name: string): boolean => root.classList.contains(`sheetsmith-compendium-editor-${name}`);

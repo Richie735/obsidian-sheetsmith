@@ -686,7 +686,7 @@
 .sheetsmith-compendium-editor-filters {
 	display: none;
 	flex-direction: column;
-	gap: var(--size-2-3);
+	gap: var(--size-4-2);
 	margin-block: var(--size-4-2);
 }
 
@@ -694,37 +694,155 @@
 	display: flex;
 }
 
+/* **A filter is one card, with its name for the top of it and its values in it**, as it
+   lies on a narrow tab and in the panel of **More**. What is in the row of a wide tab
+   says otherwise, once, in the query for that (`filters > filter`). */
 .sheetsmith-compendium-editor-filter {
 	min-width: 0;
 	max-width: 100%;
+	/* A phone's buttons are pills, whose radius is far more than a tall card can take. */
+	--sheetsmith-filter-radius: min(var(--button-radius), 23px);
+	border-radius: var(--sheetsmith-filter-radius);
+	corner-shape: var(--button-corner-shape, round);
 }
 
-/* The app's own button, but for words that may take a second line. Its edge is there
-   always, so that one that is set is no wider. */
+/* The app's own button, but for how it looks and for words that may take a second line. */
 .sheetsmith-compendium-editor-filter-button {
 	width: 100%;
 	max-width: 100%;
 	height: auto;
-	min-height: var(--input-height);
 	justify-content: flex-start;
-	border: 1px solid transparent;
 	font-weight: var(--font-normal);
 	text-align: start;
 	white-space: normal;
 	overflow-wrap: anywhere;
 }
 
-/* Never the only sign of it: the button's words are the values it is set to. */
-.sheetsmith-compendium-editor-set > .sheetsmith-compendium-editor-filter-button {
-	border-color: var(--interactive-accent);
+/* Its edge is around it, so with that it is as high as a button is. Its corners follow the
+   inside of the card's, for what is under the mouse. */
+.sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	justify-items: start;
+	gap: 0 var(--size-4-2);
+	min-height: calc(var(--input-height) - 2px);
+	border-radius: max(0px, var(--sheetsmith-filter-radius) - 1px);
 }
 
+.sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[aria-expanded='true'] {
+	border-end-start-radius: 0;
+	border-end-end-radius: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+/* While its list is open it counts what is ticked, and is as high from the start as the
+   largest count needs (`data-longest`), however long its name. So no tick moves a box. */
+.sheetsmith-compendium-editor-filter-words,
+.sheetsmith-compendium-editor-filter-button[data-longest][aria-expanded='true']::after {
+	grid-area: 1 / 1;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-editor-filter-button[data-longest][aria-expanded='true']::after {
+	visibility: hidden;
+	content: attr(data-longest);
+}
+
+/* Down, and up while the list is open. The button says that itself. */
+.sheetsmith-compendium-editor-filter-arrow {
+	display: flex;
+	grid-area: 1 / 2;
+	color: var(--text-muted);
+}
+
+.sheetsmith-compendium-editor-filter-arrow svg {
+	width: var(--icon-s, 16px);
+	height: var(--icon-s, 16px);
+}
+
+.sheetsmith-compendium-editor-filter-button[aria-expanded='true'] > .sheetsmith-compendium-editor-filter-arrow {
+	transform: rotate(180deg);
+}
+
+/* **What filters the table is an outline**, and what does something is filled, so the
+   two rows of buttons over it read as two groups. **What it says is on the filter, and
+   is drawn by what is its edge**: the card, or in the row of a wide tab the button. It is
+   there always, so one that is set, or open, is no wider. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries :is(.sheetsmith-compendium-editor-filter, .sheetsmith-compendium-editor-filter-toggle) {
+	--sheetsmith-filter-edge: 1px solid var(--background-modifier-border);
+	--sheetsmith-filter-inner: none;
+	border: var(--sheetsmith-filter-edge);
+	box-shadow: var(--sheetsmith-filter-inner);
+}
+
+/* Three classes and more, since the app fills and shades a button by an element and up to
+   two (`button:not(.clickable-icon).mobile-tap`). */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button {
+	border: 0;
+	background-color: transparent;
+	box-shadow: none;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filter-toggle {
+	background-color: transparent;
+}
+
+/* Under a mouse it is tinted by the text's own color, since a theme's hover color can be
+   its accent, as in ITS Theme: the main button's fill, and one a set edge is lost in. */
+@media (hover: hover) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button:hover,
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filter-toggle:hover {
+		background-color: color-mix(in srgb, var(--text-normal) 8%, transparent);
+	}
+}
+
+/* It is their only edge (UI.md §6). */
+@media (prefers-contrast: more) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries :is(.sheetsmith-compendium-editor-filter, .sheetsmith-compendium-editor-filter-toggle) {
+		--sheetsmith-filter-edge: 1px solid var(--text-muted);
+	}
+}
+
+/* The fill of a button can be the page's own color there, so these are told by shape. */
+@media (forced-colors: active) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries :is(.sheetsmith-compendium-editor-filter, .sheetsmith-compendium-editor-filter-toggle) {
+		--sheetsmith-filter-edge: 1px dashed ButtonBorder;
+	}
+}
+
+/* **Set**, or for **Filter** also open. Never the only sign of it: the button's words are
+   the values it is set to, or how many are. The ring of who is on it by keyboard is
+   twice as wide, and outside this or inside it, so both are seen. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries :is(.sheetsmith-compendium-editor-filter.sheetsmith-compendium-editor-set, .sheetsmith-compendium-editor-filter-toggle.sheetsmith-compendium-editor-set, .sheetsmith-compendium-editor-filter-toggle[aria-expanded='true']) {
+	--sheetsmith-filter-edge: 1px solid var(--interactive-accent);
+}
+
+/* The others are in the muted text color there, which can be stronger than an accent: ITS
+   Theme's is a dark red. So one that is set has a second line inside the first, in the
+   text's own color, and no more room for it. */
+@media (prefers-contrast: more) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries :is(.sheetsmith-compendium-editor-filter.sheetsmith-compendium-editor-set, .sheetsmith-compendium-editor-filter-toggle.sheetsmith-compendium-editor-set, .sheetsmith-compendium-editor-filter-toggle[aria-expanded='true']) {
+		--sheetsmith-filter-inner: inset 0 0 0 1px var(--text-normal);
+	}
+}
+
+@media (forced-colors: active) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries :is(.sheetsmith-compendium-editor-filter.sheetsmith-compendium-editor-set, .sheetsmith-compendium-editor-filter-toggle.sheetsmith-compendium-editor-set, .sheetsmith-compendium-editor-filter-toggle[aria-expanded='true']) {
+		--sheetsmith-filter-edge: 1px solid Highlight;
+	}
+}
+
+/* The app shows an `aria-label` to a mouse that rests anywhere on it. That is how a filter
+   in the row shows its values. A list and the panel of **More** say what they hold, and
+   while the list of any is open the ticked boxes are in sight under it. */
+.sheetsmith-compendium-editor-filters :is(.sheetsmith-compendium-editor-options, .sheetsmith-compendium-editor-more-panel, .sheetsmith-compendium-editor-filter-button[aria-expanded='true']) {
+	--no-tooltip: true;
+}
+
+/* In the card, each box under the first letter of its name. */
 .sheetsmith-compendium-editor-options {
-	margin-top: var(--size-2-1);
 	padding: var(--size-2-2);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-m);
-	background-color: var(--background-primary);
 }
 
 .sheetsmith-compendium-editor-sort {
@@ -733,6 +851,15 @@
 	gap: var(--size-2-1);
 	min-width: 0;
 	max-width: 240px;
+}
+
+/* The panel of **More**, which only a wide tab opens. On a narrow one what is in it
+   follows the filters before it, as if it were not there. */
+.sheetsmith-compendium-editor-more-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	min-width: 0;
 }
 
 /* **On a wide tab the filters are at the right of the search where all of them fit
@@ -775,6 +902,7 @@
 		flex-flow: row wrap;
 		align-content: flex-end;
 		align-items: center;
+		gap: var(--size-2-3);
 		max-width: 100%;
 		margin: 0;
 		padding-bottom: var(--size-4-2);
@@ -791,9 +919,12 @@
 		border-bottom-color: var(--background-modifier-border);
 	}
 
-	/* Rows go behind the gap between the two as well. */
+	/* Rows go behind the gap between the two as well. Under what the row holds, whose
+	   first button has its focus ring over this, and in the row's own layer, so still
+	   over the rows. */
 	.sheetsmith-compendium-editor-filters.is-beside::before {
 		position: absolute;
+		z-index: -1;
 		inset-block: 0 -1px;
 		inset-inline-end: 100%;
 		width: var(--size-4-2);
@@ -802,25 +933,90 @@
 		content: '';
 	}
 
-	/* While its list is open one keeps the size it had, so no tick moves any of them. */
-	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-filter-button {
-		width: var(--sheetsmith-filter-held-width, auto);
-		min-height: var(--sheetsmith-filter-held-height, var(--input-height));
+	/* **In the row a filter is a button with no arrow**, which has the edge itself, and its
+	   list is over the table. This and the list's place under it are all that say so. */
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter {
+		border: 0;
+		box-shadow: none;
+	}
+
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button {
+		border: var(--sheetsmith-filter-edge);
+		border-radius: var(--button-radius);
+		box-shadow: var(--sheetsmith-filter-inner);
+	}
+
+	/* Lighter than the 44px under a finger, which come after. */
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button {
+		width: auto;
+		min-height: var(--input-height);
+	}
+
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button > .sheetsmith-compendium-editor-filter-arrow {
+		display: none;
+	}
+
+	/* **In the row each is as wide as its largest count from the start** (`data-longest`),
+	   **More** too, so no tick changes the size of any or of the search. One too long for
+	   the table wraps, and is as high from the start as well. */
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[data-longest] {
+		display: inline-grid;
+		grid-template-columns: none;
+		justify-items: center;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[data-longest] > span,
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[data-longest]::after {
+		grid-area: 1 / 1;
+	}
+
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[data-longest]::after {
+		visibility: hidden;
+		content: attr(data-longest);
 	}
 
 	/* Over the headings, under its button. */
-	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-options {
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-options,
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-more-panel {
 		position: absolute;
 		z-index: 2;
 		top: var(--sheetsmith-picker-options-top, 100%);
 		left: var(--sheetsmith-picker-options-left, 0);
+		overflow-y: auto;
+		border: 1px solid var(--background-modifier-border-hover);
+		border-radius: var(--radius-m);
+		background-color: var(--background-primary);
+		box-shadow: var(--shadow-s);
+	}
+
+	.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-options {
 		width: max-content;
 		min-width: 160px;
 		max-width: 320px;
 		max-height: min(320px, var(--sheetsmith-picker-options-room, 320px));
-		overflow-y: auto;
-		border-color: var(--background-modifier-border-hover);
-		box-shadow: var(--shadow-s);
+		margin-top: var(--size-2-1);
+	}
+
+	/* As wide whatever is ticked in it, so its right edge stays. */
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-more-panel {
+		display: none;
+		width: 260px;
+		max-height: var(--sheetsmith-picker-options-room, none);
+		padding: var(--size-4-2);
+	}
+
+	.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-more-panel.sheetsmith-compendium-editor-more-open {
+		display: flex;
+	}
+
+	.sheetsmith-compendium-editor-more-panel > * {
+		flex: 0 0 auto;
+	}
+
+	.sheetsmith-compendium-editor-more-panel > .sheetsmith-compendium-editor-sort {
+		max-width: none;
 	}
 
 	.sheetsmith-compendium-editor-sort {
@@ -839,10 +1035,6 @@
 	.sheetsmith-compendium-editor-filters:not(.is-stuck) {
 		border-bottom-color: Canvas;
 	}
-}
-
-.sheetsmith-compendium-editor-search > button[aria-expanded='true'] {
-	border: 1px solid var(--interactive-accent);
 }
 
 /* What is in the table, and what is not. */
@@ -2167,6 +2359,18 @@
 	outline-offset: -2px;
 }
 
+/* Inside its card, whose edge and whose next box it would cross. In the row of a wide tab
+   it is round the button, as anywhere. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button:focus-visible {
+	outline-offset: -3px;
+}
+
+@container sheetsmith-compendium-editor (min-width: 720px) {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button:focus-visible {
+		outline-offset: 1px;
+	}
+}
+
 /* **Clear of what sticks to the top**, the search over the table and the head over
    the form, or a control reached with the keyboard is scrolled to and hidden
    behind it. How tall that is, `editor/covered-top.ts` measures: the head takes
@@ -2195,6 +2399,11 @@
 	.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filters.sheetsmith-compendium-editor-filters :is(button, select, input) {
 		scroll-margin-top: 0;
 	}
+
+	/* With room for the ring of one that is reached at an end of what scrolls. */
+	.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-filters.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-option input {
+		scroll-margin-block: var(--size-4-2);
+	}
 }
 
 /* **Under a finger** (UI.md §7): every row, box, menu and button at least 44px. */
@@ -2216,9 +2425,9 @@
 		min-height: 44px;
 	}
 
-	/* No lower while its list is open, which holds it at the height it had. */
+	/* Also in the row of a wide tab, whose own height for one weighs more than the rule above. */
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-filter-button {
-		min-height: max(44px, var(--sheetsmith-filter-held-height, 0px));
+		min-height: 44px;
 	}
 
 	.sheetsmith-compendium-editor-kinds-box {
