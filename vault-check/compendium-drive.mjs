@@ -25,10 +25,10 @@ export const recordAt = (label, at) => `${component(label)}?.querySelectorAll('.
 export const lastRecord = (label) => `[...(${component(label)}?.querySelectorAll('.sheetsmith-record') ?? [])].at(-1)`;
 
 /** Open the record at `at` in the list called `label`, and return the line saying where it came from. */
-export async function sourceOf(ctx, label, at) {
+export async function sourceOf(ctx, label, at, by = clickAt) {
 	const button = `${recordAt(label, at)}?.querySelector('.sheetsmith-record-disclosure')`;
 	if ((await ctx.evaluate(`${button}?.getAttribute('aria-expanded')`)) !== 'true') {
-		await clickAt(ctx, button, `the arrow of record ${at + 1}`);
+		await by(ctx, button, `the arrow of record ${at + 1}`);
 	}
 	return until(
 		() => ctx.evaluate(`${recordAt(label, at)}?.querySelector('.sheetsmith-record-source')?.textContent || null`),

@@ -1,6 +1,6 @@
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { cropPng } from './png-crop.mjs';
+import { cropPng, pixelsOf } from './png-crop.mjs';
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -98,5 +98,16 @@ describe('cropPng', () => {
 
 	it('refuses what is not a PNG', () => {
 		expect(() => cropPng(Buffer.from('not a png at all'), { x: 0, y: 0, width: 1, height: 1 })).toThrow(/not a PNG/);
+	});
+});
+
+describe('pixelsOf', () => {
+	it('answers the color at a point, with or without a part of a pixel, and null outside the picture', () => {
+		const [width, height] = [4, 6];
+		const pixels = Buffer.from(Array.from({ length: width * height * 4 }, (_, i) => (i * 7) & 255));
+		const image = pixelsOf(encode(width, height, pixels));
+		expect([image.width, image.height]).toEqual([width, height]);
+		for (const [x, y] of [[0, 0], [3, 5], [2, 4]]) expect(image.at(x + 0.6, y + 0.2)).toEqual([...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)]);
+		expect([image.at(-1, 0), image.at(0, height), image.at(width, 0)]).toEqual([null, null, null]);
 	});
 });

@@ -79,6 +79,15 @@ describe("a guide page's steps", () => {
 		expect(compendium).toContain(`select the three dots beside its name, and choose **${TEXT.allowEditing}**`);
 	});
 
+	it("name a field's switch and the filters behind More in their own words", () => {
+		const compendium = page('compendium');
+		expect(compendium).toContain(`- **${TEXT.columnAndFilter}** gives the field a column in the editor's table of entries`);
+		expect(compendium).toContain(`Select **${TEXT.addField}** for each thing an entry of that kind says`);
+		expect(compendium).toContain('The button then says how many are ticked, **Level (2)**.');
+		expect(compendium).toContain('**More (2)** says that two of those behind it are set');
+		expect(compendium).not.toMatch(/offer(ed)? as a filter/i);
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);

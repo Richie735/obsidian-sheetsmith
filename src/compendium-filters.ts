@@ -9,6 +9,7 @@
  */
 
 import { setIcon } from 'obsidian';
+import { hearPresses, onPressEnd } from './interaction/press-outside';
 import { series } from './parse/spelled';
 import { drawEntryCheck } from './ui/entry-check';
 import { grouped } from './ui/noun-in-sentence';
@@ -17,16 +18,10 @@ import { grouped } from './ui/noun-in-sentence';
 export const NAMED = 2;
 /** The checkboxes keep this far from the edge of what they must stay inside. */
 const EDGE = 8;
-/** Where a list is laid, for the stylesheet. */
+/** Where a list is laid and how high it may be, for the stylesheet. */
 const LEFT = '--sheetsmith-picker-options-left';
 const TOP = '--sheetsmith-picker-options-top';
-/** The size a button is held at, for the stylesheet of a place that asks for it. */
-const WIDTH = '--sheetsmith-filter-held-width';
-const HEIGHT = '--sheetsmith-filter-held-height';
-/** How long a press that ended may still be about to click, which a finger's does after its end. */
-const CLICKS_WITHIN = 300;
-/** What a press ends with, or what comes after one whose end was not heard. */
-const ENDS = ['click', 'pointerup', 'pointercancel', 'pointermove', 'keydown', 'change', 'focusout'] as const;
+const ROOM = '--sheetsmith-picker-options-room';
 
 export interface FilterOf {
 	label: string;
@@ -38,6 +33,13 @@ export interface FilterOf {
 	said?: (value: string) => string;
 	/** What finds its button again, once all of this is drawn anew. */
 	key?: string;
+	/**
+	 * Where it is drawn, where that is not with the rest: something that opens itself, over
+	 * whatever is under it. **Its list is laid in place there** at every width, and stays
+	 * open as a press or the focus goes elsewhere, since closing it would move what is in
+	 * there from under them. Whoever's that is closes both.
+	 */
+	into?: HTMLElement;
 }
 
 export interface CompendiumFiltersHost {
@@ -50,16 +52,16 @@ export interface CompendiumFiltersHost {
 	/** What a list may not go past the sides of. */
 	across: HTMLElement;
 	/**
-	 * What scrolls with a list that is open in place. Where it is given, a tick leaves
-	 * that list where it is on the screen, however far the tick moved its button.
+	 * Whether the buttons are in a row with their lists over what is under it, asked each
+	 * time. Where it is given, **no tick changes the size of a button**: one in the row says
+	 * how many values it has ticked, and so does any other while its list is open. Which
+	 * they are is then in its name, that the app also shows under a resting mouse. Its
+	 * `data-longest` is the most it can count, for a stylesheet to keep room for. One that
+	 * has a line of its own says its values once its list closes. And a press that closes a
+	 * list of the row is over before `toggled` lets go of what is around it. Without this a
+	 * button says its values always and grows.
 	 */
-	scrolls?: HTMLElement;
-	/**
-	 * Whether a list that opens now holds its button at the size it has, so that no tick
-	 * moves any button and the list stays under its own. Until it closes, the button says
-	 * its values only where they fit. Without this none is held.
-	 */
-	holds?: () => boolean;
+	inRow?: () => boolean;
 	/** Tells these ids from any others in the document. */
 	id: string;
 	/** What every class here starts with, so each place keeps its own rules. */
@@ -70,6 +72,8 @@ export interface CompendiumFiltersHost {
 	closesOutside: () => boolean;
 	/** A value was ticked or unticked, and the buttons already say so. */
 	changed: () => void;
+	/** A list is about to open: in place where its filter was given one of its own, or under its button. */
+	opens?: (inPlace: boolean) => void;
 	/** A list opened, or closed with its button let go. */
 	toggled: () => void;
 }
@@ -80,12 +84,17 @@ interface Filter {
 	options: readonly string[];
 	said: (value: string) => string;
 	ticked: Set<string>;
+	/** Whether its list lies in place, wherever its filter is drawn. */
+	inPlace: boolean;
 	holder: HTMLElement;
 	button: HTMLButtonElement;
 	words: HTMLElement;
 	list: HTMLElement;
 	boxes: HTMLInputElement[];
 }
+
+/** `Level`, or `Level (2)` with two of what it counts. */
+export const countWords = (label: string, count: number): string => (count === 0 ? label : `${label} (${grouped(count)})`);
 
 /** `Level`, `Level: 1st, 2nd`, or `Level: 1st, 2nd and 3 more`. */
 export function filterWords(label: string, ticked: readonly string[]): string {
@@ -98,8 +107,6 @@ export function filterWords(label: string, ticked: readonly string[]): string {
 export class CompendiumFilters {
 	private readonly filters: readonly Filter[];
 	private open: Filter | null = null;
-	/** The filter whose button is held, which outlasts its list by the press that closed that. */
-	private held: Filter | null = null;
 	/** Stops waiting for that press to end. */
 	private stopWaiting: (() => void) | null = null;
 	/** Stops hearing the presses that may close the open list. */
@@ -117,7 +124,7 @@ export class CompendiumFilters {
 		// itself: where they push what follows down, closing at once would move what is
 		// being pressed.
 		around.addEventListener('focusout', ({ relatedTarget: to }) => {
-			if (this.open === null || this.pressing || to === null || !host.closesOutside()) return;
+			if (this.open === null || this.open.inPlace || this.pressing || to === null || !host.closesOutside()) return;
 			if (!this.open.holder.contains(to as Node)) this.close();
 		});
 		around.addEventListener('keydown', () => (this.pressing = false));
@@ -132,6 +139,11 @@ export class CompendiumFilters {
 	/** Whether a filter's checkboxes are open. */
 	get opened(): boolean {
 		return this.open !== null;
+	}
+
+	/** Whether those are of a filter that was given a place of its own. */
+	get openedInPlace(): boolean {
+		return this.open?.inPlace === true;
 	}
 
 	/** What each filter has ticked, in the order it offers it. */
@@ -160,21 +172,12 @@ export class CompendiumFilters {
 		this.letGo();
 	}
 
-	/**
-	 * What is around them has another size: an open list goes under its button as that is
-	 * now. With `anew` the button takes the size its words ask for first.
-	 */
-	lay(anew: boolean): void {
-		const { open } = this;
-		if (open === null) return;
-		if (anew) {
-			this.unhold();
-			this.hold(open);
-		}
-		this.place(open);
+	/** What is around them has another size: an open list goes under its button as that is now. */
+	lay(): void {
+		if (this.open !== null) this.place(this.open);
 	}
 
-	/** Take the open list away, and leave every button where it is. */
+	/** Take the open list away. One in the row leaves every button as it is, and another says its values again. */
 	private putAway(back: boolean): void {
 		const { open } = this;
 		if (open === null) return;
@@ -185,40 +188,28 @@ export class CompendiumFilters {
 		if (back) open.button.focus();
 		open.list.hidden = true;
 		open.button.setAttribute('aria-expanded', 'false');
-	}
-
-	/** Let the button go, so that all of them lie as their words ask. */
-	private letGo(): void {
-		this.stopWaiting?.();
-		this.stopWaiting = null;
-		this.unhold();
-		this.host.toggled();
-	}
-
-	private hold(filter: Filter): void {
-		if (this.host.holds?.() !== true) return;
-		const { width, height } = filter.button.getBoundingClientRect();
-		filter.button.style.setProperty(WIDTH, `${width}px`);
-		filter.button.style.setProperty(HEIGHT, `${height}px`);
-		this.held = filter;
-	}
-
-	private unhold(): void {
-		const { held } = this;
-		if (held === null) return;
-		this.held = null;
-		held.button.style.removeProperty(WIDTH);
-		held.button.style.removeProperty(HEIGHT);
 		this.paint();
 	}
 
-	private draw({ label, options, start = [], said = (value) => value, key }: FilterOf, id: string): Filter {
-		const { into, prefix, arrow } = this.host;
-		const holder = into.createDiv(`${prefix}filter`);
+	/** Let go of whatever stayed as it was for the open list. */
+	private letGo(): void {
+		this.stopWaiting?.();
+		this.stopWaiting = null;
+		this.host.toggled();
+	}
+
+	private get inRow(): boolean {
+		return this.host.inRow?.() === true;
+	}
+
+	private draw({ label, options, start = [], said = (value) => value, key, into }: FilterOf, id: string): Filter {
+		const { prefix, arrow } = this.host;
+		const holder = (into ?? this.host.into).createDiv(`${prefix}filter`);
 		const button = holder.createEl('button', `${prefix}filter-button`);
 		button.setAttribute('aria-expanded', 'false');
 		button.setAttribute('aria-controls', id);
 		if (key !== undefined) button.dataset.key = key;
+		if (this.host.inRow !== undefined) button.dataset.longest = countWords(label, options.length);
 		const words = button.createSpan(`${prefix}filter-words`);
 		if (arrow) {
 			const glyph = button.createSpan({ cls: `${prefix}filter-arrow`, attr: { 'aria-hidden': 'true' } });
@@ -227,7 +218,7 @@ export class CompendiumFilters {
 		const list = holder.createDiv({ cls: `${prefix}options`, attr: { role: 'group', 'aria-label': label } });
 		list.id = id;
 		list.hidden = true;
-		const filter: Filter = { label, options, said, ticked: new Set(start), holder, button, words, list, boxes: [] };
+		const filter: Filter = { label, options, said, ticked: new Set(start), inPlace: into !== undefined, holder, button, words, list, boxes: [] };
 		button.addEventListener('click', () => {
 			if (this.open === filter) this.close(true);
 			else this.show(filter);
@@ -246,80 +237,73 @@ export class CompendiumFilters {
 			box.addEventListener('change', () => {
 				if (box.checked) ticked.add(option);
 				else ticked.delete(option);
-				this.still(list, () => {
-					this.paint();
-					this.host.changed();
-				});
+				this.paint();
+				this.host.changed();
 			});
 			boxes.push(box);
 		}
 	}
 
-	private paint(): void {
+	/** Say in each button what it is set to. Also for whoever's these are, once `inRow` answers anew. */
+	paint(): void {
+		const { inRow } = this;
 		for (const filter of this.filters) {
-			const { label, options, said, ticked, holder, button, words } = filter;
-			const all = filterWords(label, options.filter((option) => ticked.has(option)).map(said));
-			words.setText(all);
+			const { label, options, said, ticked, inPlace, holder, button, words } = filter;
+			const values = options.filter((option) => ticked.has(option)).map(said);
+			// The boxes under an open one say which, and its size stays.
+			const counts = (inRow && !inPlace) || (this.host.inRow !== undefined && filter === this.open);
 			holder.toggleClass(`${this.host.prefix}set`, ticked.size > 0);
-			button.removeAttribute('aria-label');
-			if (filter !== this.held || button.getBoundingClientRect().height <= Number.parseFloat(button.style.getPropertyValue(HEIGHT)) + 0.5) continue;
-			// A line more than it had. The boxes under it say what is ticked, and a screen reader is told here.
-			words.setText(label);
-			button.setAttribute('aria-label', all);
+			words.setText(counts ? countWords(label, values.length) : filterWords(label, values));
+			if (counts && values.length > 0) button.setAttribute('aria-label', `${label}: ${values.join(', ')}`);
+			else button.removeAttribute('aria-label');
 		}
 	}
 
 	private show(filter: Filter): void {
 		this.close();
+		this.host.opens?.(filter.inPlace);
 		this.open = filter;
 		this.drawOptions(filter);
 		filter.list.hidden = false;
 		filter.button.setAttribute('aria-expanded', 'true');
-		this.hold(filter);
+		// Before anything is measured, since it may be a line lower than closed.
+		this.paint();
 		this.place(filter);
 		this.stopHearing = hearPresses(this.host.around, this.onPress);
 		this.host.toggled();
+		this.showName(filter);
 		(filter.boxes.find((box) => box.checked) ?? filter.boxes[0])?.focus();
 	}
 
 	/**
-	 * Under its button as that is now. Not measured again at a tick, so the checkboxes stay
-	 * where they opened while the button's words grow. A stylesheet that lays them in place
-	 * reads none of it.
+	 * Where lists lie in place, one that closed over this may have taken it up and out of
+	 * sight, behind what sticks there. A ticked box further down is brought into sight after this.
 	 */
-	private place({ button, list }: Filter): void {
-		const { host } = this;
-		const [from, at, within, across] = [host.around, button, host.within, host.across].map((el) => el.getBoundingClientRect());
-		if (from === undefined || at === undefined || within === undefined || across === undefined) return;
-		const left = Math.max(across.left, Math.min(at.left, across.right - list.offsetWidth)) - from.left;
-		list.style.setProperty(LEFT, `${left}px`);
-		list.style.setProperty(TOP, `${at.bottom - from.top}px`);
-		list.style.setProperty('--sheetsmith-picker-options-room', `${Math.max(0, within.bottom - at.bottom - EDGE)}px`);
+	private showName({ button, inPlace }: Filter): void {
+		if (this.host.inRow === undefined || (this.inRow && !inPlace)) return;
+		button.scrollIntoView({ block: 'nearest' });
 	}
 
-	/** Leave an open list where it is on the screen while `act` moves what is over it. One under a held button stays by itself. */
-	private still(list: HTMLElement, act: () => void): void {
-		const { scrolls } = this.host;
-		if (scrolls === undefined || this.held !== null) {
-			act();
-			return;
-		}
-		const was = list.getBoundingClientRect().top;
-		act();
-		scrolls.scrollTop += list.getBoundingClientRect().top - was;
+	/**
+	 * Under its button as that is now. Not measured again at a tick, so the checkboxes stay
+	 * where they opened, also where the button's words grow. A stylesheet that lays them in
+	 * place reads none of it.
+	 */
+	private place({ button, list, inPlace }: Filter): void {
+		if (!inPlace) layUnder(list, button, this.host);
 	}
 
 	/**
 	 * A press outside the open checkboxes closes them. One on a filter's button is that
-	 * button's to answer. A held button is let go once the press is over, since that moves
-	 * the others, and what was pressed may be one of them or under them.
+	 * button's to answer. Where nothing may move, what is around the list is let go once the
+	 * press is over, since what was pressed may go with it.
 	 */
 	private readonly onPress = ({ target }: Event): void => {
 		this.pressing = true;
 		const on = target as Node;
 		if (this.open?.holder.contains(on) === true || this.filters.some(({ button }) => button.contains(on))) return;
-		if (this.open === null || !this.host.closesOutside()) return;
-		if (this.held === null) {
+		if (this.open === null || this.open.inPlace || !this.host.closesOutside()) return;
+		if (!this.inRow) {
 			this.close();
 			return;
 		}
@@ -335,44 +319,12 @@ export class CompendiumFilters {
 	}
 }
 
-/** Hear every press in the window an element is in, and in another once its tab is moved there. Answers how to stop. */
-function hearPresses(within: HTMLElement, heard: (event: Event) => void): () => void {
-	let doc = within.ownerDocument;
-	const stopFollowing = within.onWindowMigrated((win) => {
-		doc.removeEventListener('pointerdown', heard, true);
-		doc = win.document;
-		doc.addEventListener('pointerdown', heard, true);
-	});
-	doc.addEventListener('pointerdown', heard, true);
-	return () => {
-		stopFollowing();
-		doc.removeEventListener('pointerdown', heard, true);
-	};
-}
-
-/**
- * Do something once the press that is down on `pressed` has been answered, and answer
- * how to call it off. **One on a menu is over when that has a choice, or is left**: it
- * opens as it is pressed, where it was then, and what is heard of the pointer over it
- * says nothing of whether it is still open.
- */
-function onPressEnd(win: Window, pressed: Node, act: () => void): () => void {
-	const menuOf = (on: EventTarget | null): Element | null => (on as Partial<Element> | null)?.closest?.('select') ?? null;
-	const menu = menuOf(pressed);
-	let timer = 0;
-	const isEnd = ({ type, target, buttons }: Event & { buttons?: number }): boolean => {
-		if (menu !== null && menuOf(target) === menu) return type === 'change' || type === 'focusout';
-		return type !== 'focusout' && (type !== 'pointermove' || buttons === 0);
-	};
-	const onEnd = (event: Event): void => {
-		if (!isEnd(event)) return;
-		win.clearTimeout(timer);
-		// After every listener of this event, since what was pressed is one of them.
-		timer = win.setTimeout(act, event.type === 'pointerup' ? CLICKS_WITHIN : 0);
-	};
-	for (const name of ENDS) win.addEventListener(name, onEnd, true);
-	return () => {
-		win.clearTimeout(timer);
-		for (const name of ENDS) win.removeEventListener(name, onEnd, true);
-	};
+/** Say where something that opens under a button is laid: inside the sides of `across`, and above the foot of `within`. */
+export function layUnder(opened: HTMLElement, button: HTMLElement, { around, within, across }: Pick<CompendiumFiltersHost, 'around' | 'within' | 'across'>): void {
+	const [from, at, foot, sides] = [around, button, within, across].map((el) => el.getBoundingClientRect());
+	if (from === undefined || at === undefined || foot === undefined || sides === undefined) return;
+	const left = Math.max(sides.left, Math.min(at.left, sides.right - opened.offsetWidth)) - from.left;
+	opened.style.setProperty(LEFT, `${left}px`);
+	opened.style.setProperty(TOP, `${at.bottom - from.top}px`);
+	opened.style.setProperty(ROOM, `${Math.max(0, foot.bottom - at.bottom - EDGE)}px`);
 }

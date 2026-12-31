@@ -52,7 +52,8 @@ export async function convertThere({ folder, files, command, system, bound }) {
 	/** What the sheet's record says it came from: closed, emptied and opened again, so the answer is to this question. */
 	const source = async () => {
 		if (inSheet('disclosure').getAttribute('aria-expanded') === 'true') inSheet('disclosure').click();
-		if (inSheet('source')) inSheet('source').textContent = '';
+		// Each part of the line and not the line, whose parts the plugin writes the next answer into.
+		for (const part of inSheet('source')?.children ?? []) part.textContent = '';
 		inSheet('disclosure').click();
 		return until(() => inSheet('source')?.textContent, 'The record did not say where it came from.');
 	};

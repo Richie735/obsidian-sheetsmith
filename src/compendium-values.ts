@@ -1,5 +1,5 @@
 /*
- * What an entry says in the fields its kind marks **Offer as a filter**, for the
+ * What an entry says in the fields its kind marks **Show as a column and filter**, for the
  * two that list entries: the picker (`compendium-picker.ts`) and the compendium
  * editor's table (`docs/features/compendium-editor-layout.md`, **The table**).
  *
@@ -25,7 +25,7 @@ export interface ValueWord {
 /** What a field is called, `value` absent, or one of its values. Null for the file's own words. */
 export type WordOf = (field: string, value: EntryValue | undefined) => ValueWord | null;
 
-/** One field offered as a filter, over every entry of its kind. */
+/** One field shown as a column and filter, over every entry of its kind. */
 export interface FilterField {
 	field: KindField;
 	label: string;

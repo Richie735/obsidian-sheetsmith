@@ -1,9 +1,12 @@
 # Compendium editor layout
 
-Status: shipped, bar the owner's own checks, which are open: **Checked by the owner**, and **What to press** for both
-example games. The editor and the filling of a layout's fields landed on `release/0.15.0` on 2026-12-29. **The book
-pages, marked [B], were agreed and built** on 2026-12-30. **The entry page and the filter buttons, marked [C], were
-agreed on 2026-12-30 and built** by 2026-12-31. The owner approved them that day
+Status: shipped, bar the owner's own checks, which are open: **Checked by the owner**, **What to press** for both
+example games, and the last ones under **By the owner** in the two runs at the end. The editor and the filling of a
+layout's fields landed on `release/0.15.0` on 2026-12-29. **The book pages, marked [B], were agreed and built** on
+2026-12-30. **The entry page and the filter buttons, marked [C], were agreed on 2026-12-30 and built** by 2026-12-31. The
+owner approved them that day. **The filters behind More, one line per cell and the smaller items with them, marked [D],
+were agreed on 2026-12-31 and built** that day, and the owner approved them (**More, one line per cell, and smaller
+items**)
 Brief: rework the compendium editor's layout and wording before 0.15.0 ships and anyone learns the
 current names. The owner tried it and could not tell which entries exist, or find where to add a kind
 such as Species or Feats. This revises an approved spec, `docs/features/compendium-entry-editor.md`,
@@ -20,7 +23,7 @@ from checking it against the code.
 2. **The names are those in **The names**, below.** Two needed a sentence beside them. A copy made with **Edit a
    copy** takes the original's place in the picker, which "copy" does not say. **Allow editing** is remembered by
    the plugin and changes no file.
-3. **With no field marked "Offer as a filter", the table has Name and Book**, and one line says how to get columns.
+3. **With no field marked "Show as a column and filter", the table has Name and Book**, and one line says how to get columns.
    **With too many, it shows as many as fit**, in the kind's own order and never more than five. The rest go on a
    second line under the name, so no value is lost and nothing scrolls sideways.
 4. **Hidden entries are "replaced", not "older versions".** A user's own copy also replaces an entry, and what it
@@ -62,6 +65,10 @@ shipped criterion that it changes says so and keeps its words.
 changes is marked **[C]**, in the same way: the design is under **Filter buttons** and **A read-only entry's page**, the
 form's part is in `docs/features/compendium-entry-editor.md`, **The editor**, and the rest is under **The entry page and
 the filter buttons**.
+
+**A fifth run puts the filters past the third behind More, and keeps each row of the table to one line.** What it changes
+is marked **[D]**, in the same way. The import page's part is in `docs/features/compendium-import.md`, **The page**. What
+only this run needs, with what the owner decided, is under **More, one line per cell, and smaller items**.
 
 ## What it looks like
 
@@ -192,7 +199,7 @@ plugin writes is a rule of §3.4, whose words gain one case.
 ## What it does
 
 The compendium editor always shows a game's kinds, how many entries each has, and **Add kind**. A kind's
-entries are a table with the columns its author marked "Offer as a filter". What is hidden, unsaved or
+entries are a table with the columns its author marked "Show as a column and filter". What is hidden, unsaved or
 read-only is said once, where it applies. **[2]** In the layout editor, choosing a kind fills the fields whose
 names match and says which it left.
 
@@ -233,6 +240,17 @@ stay as they are.
 
 **[B]** New names: **Books** with **See all**, **Import a book**, **New book**, **New entry**, and **Replaced by …** on
 a row of a book's page. The menu's **Import** keeps its name, since it can also make a game.
+
+**[D]** The switch on a field was **Offer as a filter**, which did not say that it makes a column. It is **Show as a column
+and filter**, and this document uses that name throughout. The words that follow from it change too:
+
+| Before | Now | Where |
+| --- | --- | --- |
+| `Level · Number · Offered as a filter` | `Level · Number · Column and filter` | A field that cannot be changed |
+| `Cost, a number, offered as a filter` | `Cost, a number, shown as a column and filter` | What the file now says of a field |
+| `A field offered as a filter is also a column in the table of entries.` | `The table has room for up to five columns. The rest are under the name.` | Under **Fields**, since the switch now says the first half itself |
+
+New names: **More**, for the filters past the third.
 
 ### The left side
 
@@ -312,17 +330,33 @@ This is a kind's table. **[B]** A book's page has the same one, but for what **A
 **It is a real `<table>`**, named for the kind, with a header cell for each column. The name is the row's
 header and holds the one button of the row. A press anywhere on the row opens it.
 
-- **Columns:** Name, then the kind's fields marked "Offer as a filter" in the kind's order, then Book.
+- **Columns:** Name, then the kind's fields marked "Show as a column and filter" in the kind's order, then
+  Book.
 - **How many fit** goes by the table's own width, in container queries. Name and Book show from 440px with one
   field, and each further 110px shows one more, up to five. Below 440px only Name is a column.
+  - **[D] With all of its columns, from 880px, a column of numbers gives Book some of its width.** It has 8% of the table and Book
+    16.7%, where each of the two had 12.3%. Name and the others keep theirs. It is the first number field among the columns whose
+    name has five characters or fewer, such as Level, so that its heading stays on one line beside the arrow. A name counts where
+    it is in Latin, Greek or Cyrillic, since the letters of some other scripts are twice as wide. Where there is none,
+    with fewer than five fields, and in a book's table, nothing changes. Decided by the owner on 2026-12-31, after the pictures.
 - **What has no column goes on a second line under the name**, as in the picker: `Level 1 · 1 reaction`. Each
   value is in both places and one is `display: none`, so a screen reader hears it once.
 - **A row also says** **Not saved** where text is waiting for it, and **Replaced** where it is.
 - **A value is shown as the picker shows it**, but in the file's own words, since no layout is involved: a list
   joined with commas, and **Yes** or **No** in a column. A missing value is an empty cell.
+- **[D] A value in a column takes one line.** One that does not fit is cut with an ellipsis, **Book** included. Resting the
+  mouse on it shows all of it, and only where it is cut (`src/ui/truncation.ts`). This is so of a table of entries alone: the
+  page of all books has the same look and wraps, since nothing there shows a cut value whole.
+  - **Without a mouse, the entry has it.** A press anywhere on the row, or Enter on its name, opens the entry, which has
+    each value in full and names its book. A screen reader hears the whole value in the table, since only the look is cut.
+    The line under the name does not have it, since a value is there only while it has no column.
+  - **On a phone nothing is cut**, since only Name is a column there.
+  - **Headings still wrap.** A heading says what its column is and is the button that sorts it.
+  - **The name wraps, and so does the line under it.** So a row is higher than one line in three cases: a long name, a value
+    with no column at this width, and **Not saved**, **Replaced** or `Replaced by …`.
 - **The name is what stands out.** The other cells are muted, as what goes under a name is, and the first line of each
   is level with that of the name. **Not saved** and **Replaced** keep the normal color. **[B]** A row of one line is about
-  32px high on a desktop, and a row with more grows as it needs. Under a finger each is at least 44px.
+  32px high on a desktop, and a row with more under its name, or a longer name, grows as it needs. Under a finger each is at least 44px.
 - **100 rows at a time**, as now, with `Showing 100 of 342` and **Show 100 more** under them.
 
 **Sorting.** Each heading is a button. The first press sorts upward and the next downward. It starts by name.
@@ -363,7 +397,7 @@ are beside it. The row is drawn for a kind with no entries too, so the arrow is 
 | A search or a filter | `1 of 4 spells match`, with **Clear filters** |
 | Sorted by what has no heading at this width | The count, then `, by Level` or `, by Level, highest first` |
 | Replaced ones shown | `7 spells, 3 of them replaced`, with **Hide replaced** |
-| No field is a filter, and the user may change one | Also `To add columns, turn on "Offer as a filter" for a field.` with **Edit fields** |
+| No field is a filter, and the user may change one | Also `To add columns, turn on "Show as a column and filter" for a field.` with **Edit fields** |
 
 The hidden ones it counts are those the search and the filters would otherwise show. **Show** is the same
 setting as **Show replaced entries**. A live region says the line after a change.
@@ -376,19 +410,29 @@ any kind. **New spell** starts an entry, with the searched name where nothing ha
 **[C]** Over a kind's table and a book's, in place of the menus that **Filter** opened. The rules and the words are the
 picker's (`docs/features/compendium.md`, **The filters**). This says what is the same and what is not.
 
-- **One button for each field offered as a filter**, in the kind's order, then **Book** on a kind's table only. All of
-  them are there, however many. They wrap on to more lines, and nothing is hidden or scrolls sideways. A kind with no
+- **One button for each field shown as a filter**, in the kind's order, then **Book** on a kind's table only. A kind with no
   such field has **Book** alone, and a book's table then has none.
+- **[D] On a wide tab, up to four are in a row. With five or more, the first three are, and More holds the rest**
+  (**More**, below). *All of them were in the row, however many.*
 - **A button opens a list of checkboxes**, one for each value the table's entries hold, in the order the menus had. **Book**
   has every book of the game, as its menu did and in its order, which is that of the left side: by the path of its file. So
   a book with none of the kind can be asked for.
 - **An entry stays** if it has **any** ticked value of a filter, and it must match **every** filter that is set. An entry
   with no value has no box of its own and matches no set filter.
 - **Each tick filters at once and the list stays open.** One list is open at a time.
-- **The words:** `Level`, `Level: 1`, `Level: 1, 2`, `Level: 1, 2 and 3 more`. A yes or no is in lower case, `Attuned:
-  yes`, as in the menus, though its column says **Yes**. A set button also has an accent border, which only helps the eye.
+- **The words, in the row on a wide tab:** `Level`, and `Level (2)` with two values ticked. Its name has them all, `Level: 2, 7`
+  (**A set filter counts its values in the row**, below).
+- **The words, where a button has a line of its own**, which is in **More**, on a narrow tab and on a phone: `Level`, `Level: 1`,
+  `Level: 1, 2`, `Level: 1, 2 and 3 more`. **While its list is open it counts them**, `Level (2)`, and is called by all of them, as in
+  the row (**An open filter is one card**). A yes or no is in lower case, `Attuned: yes`, as in the menus, though its column
+  says **Yes**.
+- A set button also has an accent border, which only helps the eye.
   The words of a button, the values of its list and **Show replaced entries** are the normal color, as the picker's are.
-- **A button is plain, with no arrow.** The accent border is only on one that is set. The picker's keep their arrow.
+- **A button is an outline**: a thin border and no fill, so that it is told from the buttons that do something
+  (**The buttons over the table are two groups**). The accent border is only on one that is set, or on **Filter** while it is
+  open. The picker's keep their fill.
+- **In the row on a wide tab it has no arrow. Where its list opens in place it is one card with that list, and has one**
+  (**An open filter is one card**, below). *None had an arrow.*
 - **A long list scrolls** inside the room left under its button. It has no search and no limit. There is no count beside
   a value.
 - **Book** ticks books by their id. Two books of one name show it as the left side does, `Homebrew (homebrew-2)`.
@@ -400,35 +444,93 @@ picker's (`docs/features/compendium.md`, **The filters**). This says what is the
 
 **On a wide tab** the buttons are at the right of Search, on its line, and Search takes the room that is left. **Where they
 do not all fit beside a Search of 200px**, Search has a line of its own and the buttons start at the left of the next,
-on as many lines as they need. It is all of them or none, and **Sort by** counts as one where it is there. The count and **Clear filters** stay in the
+on as many lines as they need. It is all of them or none. **More** counts as one, and so does **Sort by** where it is in the
+row. The count and **Clear filters** stay in the
 line above the table.
 
 **On a wide tab an open list stays under its own button, and no tick moves anything over the table** (the owner,
 2026-12-30, in place of a list that stayed where it opened while its button went away). While a list is open:
 
-- **Every button keeps its place and its size**, and so does Search. They wrap again, or go back beside Search, only once
-  the list closes.
-- **What gives is the words of the open button.** It shows its values where they fit in the size it opened at, and its name
-  alone where they do not: `Crew`, with its accent border, over a list with 2 and 4 ticked. A screen reader hears all of them,
-  `Crew: 2, 4`, and the live region says the count at once. Once the list closes, the button shows them.
+- **Every button keeps its place and its size**, and so does Search, as they do once it closes: each is as wide from the start
+  as the most it can say.
 - **A tick takes the table to its top and no further**: to where Search has just come to the top of the tab. The head over
   it stays scrolled away, since bringing it back would push the list down. With the head in sight, nothing scrolls.
   The table keeps at least the height of the tab under it until the list closes, so that few rows let nothing go.
 - **The scrollbar has its room always**, where the system draws one that takes any, so its coming and going moves nothing.
-- **A press that closes the list lands on what was pressed.** The list goes at once, and the buttons wrap when the press is
-  over: a row, **Clear filters**, a heading, **Sort by**. A press on **Sort by** is over when something is chosen or it is left.
-  A press on another filter's button opens that one's list, under where its button is once the first has closed.
-- **If the tab is resized**, the button takes the size its words ask for and the list goes under it. If the tab goes from wide
-  to narrow or back, the list closes. Focus that was in it goes to its button, or to **Filter** where that button is then
+- **A press that closes the list lands on what was pressed.** The list goes at once, and the room that is held under it when the
+  press is over: a row, **Clear filters**, a heading, **Sort by**. A press on **Sort by** is over when something is chosen or it is left.
+  A press on another filter's button opens that one's list.
+- **If the tab is resized**, the list goes under its button. If the tab goes from wide to narrow or back, the list closes and
+  the buttons say what they do at that width. Focus that was in it goes to its button, or to **Filter** where that button is then
   out of sight. In another window that the tab is moved to, a press closes the list as before.
 - A list that would pass the right edge of the tab ends there, and so starts to the left of its button.
 
-**On a narrow tab** they are behind **Filter**, which opens them under the search row as it opened the menus, full width, each list in place under its button. **Filter**
+#### More
+
+**[D]** On a wide tab only.
+
+```
+[Search charters              ] [Route] [Season] [Tonnage] [More (2)]
+                                                  +------------------+
+                                                  | +--------------+ |
+                                                  | | Cargo (1)  ^ | |
+                                                  | | [x] Oil      | |
+                                                  | | [ ] Salt     | |
+                                                  | +--------------+ |
+                                                  |                  |
+                                                  | [Sealed      v ] |
+                                                  |                  |
+                                                  | [Book        v ] |
+                                                  | Sort by [Name v] |
+                                                  +------------------+
+```
+
+- **It is there from five filters on, counting Book**, and goes by that number alone, never by the width or by what is set.
+  So no button moves in or out of **More** as the tab is resized, a value is ticked or the files change. A field that no
+  entry has a value of has its button and is counted too, and may be one of the first three. A kind of four such fields is
+  the first to have **More**, with the fourth and **Book** in it. A book has no **Book**, so it takes five fields there.
+- **It holds the rest in the kind's order, with Book last.** So there are always at least two in it.
+- **It opens a panel under itself**, over the table: a card for each filter, as wide as the panel, with its name at the top and its
+  checkboxes under that once it is pressed. That is how the filters lie on a narrow tab. One list is open at a time.
+- **Sort by is in the panel, after the filters, whenever More is there.** It keeps its own rule: it is there only while a
+  column has no heading. With four filters or fewer it stays at the end of the row.
+- **It reads `More`, and `More (2)` with two of its filters set**, with the accent border of a set button. It counts filters
+  and not ticks, as **Filter** does. **A sort is not counted**: the heading or the line above the table says it.
+- **It is as wide with a count as without**, by room kept for the largest it can show, as every button in the row is. So the
+  first tick behind it moves no button and does not send the row under Search. **Its words are in the middle of that**, with a count and without, as decided by
+  the owner on 2026-12-31 after the pictures.
+- **The panel** ends inside the tab as a list does, at its right edge and above its foot, and scrolls in itself. A list in it
+  has no scroll of its own. **More** says whether it is open. While it is open on a wide tab it is a group named `More
+  filters`. It has that role and that name at no other time, so a narrow tab is heard as before.
+- **A tick filters at once**, as in the row: the table goes to its top and no further, and keeps its height until the panel
+  closes. The panel and the list stay open. **The open button counts what is ticked and keeps its height**, so the ticked box does not
+  move. Closed it says its values, on a second line where they need it.
+- **Focus.** Enter, Space or a press on **More** opens the panel with focus on its first button. In a list the keys are those
+  of any other. **Escape closes the list, with focus on its button. A second Escape closes the panel, with focus on More.**
+  Tab goes through the panel, and past its last control closes it. A list in it stays open as Tab leaves it, as on a narrow
+  tab, since closing it would move what comes next.
+- **A press outside the panel closes it and any list in it, and does what was pressed.** A press on **More** closes it too.
+  Of the panel and the lists of the first three, one is open at a time. A press elsewhere *in* the panel closes no list, or
+  the panel would move from under the pointer.
+- **What closes it by itself.** A tick draws only the rows and their line again, so it stays. Files that change, another kind
+  and opening an entry draw or leave all of it, so it closes. Where the table is still there, focus that was in the panel goes
+  to **More**, as that of a list goes to its button. What was ticked stays, as in **What is kept**. That the panel was open is
+  not kept.
+- **Clear filters closes it too, and puts focus in Search**, as **What is kept** says and as it does today.
+- **If the tab is resized** and stays wide, the panel goes under **More** where that is now. If the tab turns narrow, it
+  closes, and focus that was in it or on **More** goes to **Filter**. If a tab turns wide with a list open whose button is now
+  in **More**, the list closes and its focus goes to **More**. **So does focus on a closed button that is now in More, or on
+  Sort by**, which would else be on something out of sight. The stylesheet hides that before the plugin hears of the new size,
+  so the browser may have let go of the focus by then. It is told from focus that was let go of in sight, which nothing takes.
+  Today nothing is done on a resize while no list is open.
+- **Under a finger** **More**, each button, each value and **Sort by** are at least 44px high.
+
+**On a narrow tab** there is no **More** (**[D]**), and only their look changes: all are behind **Filter**, which opens them under the search row as it opened the menus, full width, each list in place in the card of its filter. **Filter**
 keeps its words: `Filter (2)` when closed with two filters set. It counts filters, not ticks, and neither the sort nor
 **Show replaced entries**. There is one set of them, and the stylesheet decides where it lies, so resizing draws nothing
 again.
 
-**What stays in view differs by width.** On a wide tab Search and every filter button do, together, however many lines they
+**What stays in view differs by width.** On a wide tab Search and the buttons beside or under it do, together, however many lines they
 take. On a narrow one only the search row does, with the way back and **Filter**, and the open filters scroll away under it.
 Search must stay for the whole length of the table at both, and what has focus stays clear of whatever sticks. This is
 checked in the app, since no test here lays anything out. How it is done is the builder's to choose, without `display:
@@ -442,15 +544,29 @@ which brings **Clear filters**, and the last untick, which takes it away, move n
 where the line is there before the tick, as it is over a kind, and stays one line. Over a book in the order of its file it
 says nothing until something is ticked, and is not there.
 
+**[D] Under a finger on a narrow tab, as on a phone, the first tick moved the rows over a kind with replaced entries hidden,
+and no longer does.** The words and **Show** filled the line, so **Clear filters** went under them: its 44px and a gap of 4px.
+**Now, on a narrow tab, the words wrap beside the buttons and no button goes under them.** While the filters are in sight
+there, **Show** and **Hide replaced** are not in the line, since **Show replaced entries** is right above it. **The text there
+has a tighter line height, so that two lines of it fit in the 44px.** At the 15px it has on a phone and the app's usual 1.5,
+two lines are 45px. At the app's tight 1.3 they are 39px.
+
+**Over a kind it can still move the rows in three cases.** None is new:
+
+- **With a mouse on a narrow tab, where the words take a second line.** The line is 30px there and two lines of its text are
+  about 34px, by arithmetic. Keeping room for two would leave a gap over every table on a narrow tab.
+- Under a finger, where the words need a third line, as with very large text.
+- On a wide tab, where a count, a sort and two buttons do not fit on one line.
+
 **Two things differ on a narrow tab, since a list there pushes the table down.** A press outside the list does not close
 it, or the rows would move from under the finger. Its button, another filter's button and Escape do. And a tick does not
-scroll: the table goes to its top at a tick only on a wide tab. No button is held there: it grows as it is ticked, since
-it has the whole width. The table keeps its height until the list closes, as on a wide tab, so that few rows let nothing
+scroll: the table goes to its top at a tick only on a wide tab. **[D]** No button grows as it is ticked, *as it did*: it
+counts its values while its list is open (**An open filter is one card**). The table keeps its height until the list closes, as on a wide tab, so that few rows let nothing
 go under the finger. The owner agreed to that on 2026-12-30.
 
-**Sort by** comes after the filters. On a wide tab it is there only while a column has no heading at the table's width,
+**Sort by** comes after the filters, **[D]** in **More** where that is. On a wide tab it is there only while a column has no heading at the table's width,
 by the queries that show the columns. That is not only a sixth field: beside the kinds, a tab of 720px leaves the table
-under 490px, where one field has a heading. On a narrow tab it is always behind **Filter**, as it was. Those queries reach
+under 490px, where one field has a heading. The queries are the same in **More**. On a narrow tab it is always behind **Filter**, as it was. Those queries reach
 only the line above the table and the rows today, so what holds the filters has to be a container of the same name too.
 
 **Show replaced entries** is a checkbox behind **Filter** on a narrow tab only. On a wide one, **Show** and **Hide
@@ -470,12 +586,12 @@ replaced** in the line above the table are the way, and they are the same settin
 So the rule for a book's tabs stands. The fields of one kind mean nothing to another, and one of the same name often has
 other values.
 
-**What is heard:** a button says its words and whether its list is open. The list is a group with the filter's name. At
+**What is heard:** a button says what it is set to and whether its list is open. The list is a group with the filter's name. At
 each tick the live region says the line above the table, as now: `2 of 4 spells match`.
 
 **Keyboard.** Enter or Space on a button opens its list, with focus on the first ticked box, or else the first box. Up
 and Down move between the boxes, and Space ticks. Escape closes the list and returns to its button. Tab past the last box
-goes on, and on a wide tab closes the list.
+goes on, and on a wide tab closes the list. What **More** adds is under **More**.
 
 ### A book's page
 
@@ -489,7 +605,8 @@ goes on, and on a wide tab closes the list.
 - **Update from a file**, on a book that an import made. This is the one place it is.
 - **New spell**, on a book that may be edited, named for the open tab. The entry it starts is saved in this book,
   whichever was saved to last, and **Change** at the end of the form can still send it elsewhere. It takes the searched
-  name where nothing had it, as over a kind. An imported book that may be edited has both buttons.
+  name where nothing had it, as over a kind. An imported book that may be edited has both buttons. **New spell** is the main
+  one of the page (**The buttons over the table are two groups**).
 - **`[...]`**, named `More options for Core rules`. It opens the app's own menu:
   - **A new entry of each kind the book has no tab for**, in the game's order, such as **New feats**, then a line. They
     are there only where the book may be edited and lacks a kind. Each starts an entry that is saved in this book, as
@@ -604,10 +721,11 @@ called back.
 
 | State | What it shows |
 | --- | --- |
-| No game | Today's text, **New game**, **Import**, unsaved new games and what could not be read. No left side |
+| No game | **[D]** `You have no games yet. A game holds the spells, items and other entries your sheets pick from.` *It was `No game is in "Sheetsmith compendiums" yet.`* Then what is wrong with a file there, **New game**, **Import**, unsaved new games and what could not be read. No left side |
 | The game's folder is gone | Today's sentence. Unsaved text of it is still listed |
 | A game with no kinds | On the right, or on a narrow tab's kinds screen, `Emberfall has no kinds yet. Add one, such as a spell or an item, to write entries.` with **Add kind**. On a wide tab **Add kind** is on the left too |
 | A kind with no entries | `Emberfall has no spells yet.` with **Write the first spell** and **Edit fields** |
+| **[D]** The same, where the kind has no fields either | The same sentence with **Add field**, which leads, and **Write the first spell**. **Edit fields** is over the table as always. **Add field** opens the kind's page with a new field begun and focus on its name, as the button there does. Where such a field already waits unsaved, it goes to that one and begins no other |
 | A book with none of the kind | `Homebrew has no spells yet.` with **New spell** and **Clear filters**. **[C]** Of several ticked: `Blank pages and Homebrew have no spells yet.`, and past two `Blank pages, Homebrew and 2 more have no spells yet.` They are in the order of the **Book** list, whichever was ticked first |
 | Only replaced entries are left | `All 3 spells in Core rules are replaced by other entries.` with **Show replaced entries** and **New spell**. Of one: `The only spell in Core rules is replaced by another entry.` With a search, or a filter other than **Book**: `3 spells match, and all are replaced.` **[C]** Several ticked books are named in the same way as in the row above |
 | Nothing matches | `No spells match.` with **Clear filters** and **New spell** |
@@ -711,7 +829,7 @@ from the search goes to the first row, the arrows move between rows, and Up from
 Enter opens. Headings are ordinary tab stops. **[B]** On a book's page the order is its buttons, `[...]`, the tabs, then
 the same from the search on. Nothing needs hovering or dragging, and what stays at the top never covers focus. **[C]** On a
 wide tab the filters' buttons, and **Sort by** where it is there, take the place of **Filter** in both. On a narrow one they
-follow it while it is open.
+follow it while it is open. **[D]** **More** is the last of them, and what is in its panel follows it while that is open.
 
 **Touch.** Rows, headings, menus and buttons are at least 44px high on a coarse pointer. **[B]** So are the tabs, the
 books on the left, the **Books** heading, and each row and button on the page of all books. **[C]** So are the filters'
@@ -816,7 +934,7 @@ way back leads.
 ### A kind's page
 
 - **Fields that cannot be changed are one box for each source**, with where they come from said once and a line
-  for each field: `Level · Number · Offered as a filter`. This settles the first backlog row, which measured
+  for each field: `Level · Number · Column and filter`. This settles the first backlog row, which measured
   516px against about 190px.
 - **Fields of another file of the user's** are a box too: `From my-table.sheetbook. To change these, choose that
   file at the end of this page.`
@@ -829,11 +947,17 @@ way back leads.
   since its name and its fields can be changed. What the game stands in the way of is where it saves, so `Emberfall
   cannot be changed here. What you add is saved in a book of yours.` and **Allow editing** are at the end, under
   `Saves to …` where that is shown and above **Delete**.
-- **Under Fields:** `A field offered as a filter is also a column in the table of entries.`
+- **Under Fields:** `The table has room for up to five columns. The rest are under the name.`
 - **A saved kind with no entries offers the next step**, above its fields: **Write the first spell**, and
   **Use it in a layout** with `To pick spells on a sheet, choose Emberfall under Compendium in the layout editor.
   Then choose Spell under "Pick from compendium" on a Record set.` The button opens the layout editor as its
   command does, and changes no layout.
+- **[D] Where that kind has no fields, the two are under Fields and not above it.** So the first thing to do is **Add field**,
+  after `No fields yet. An entry of this kind has only a name.`, and no page has two buttons of that name. It goes by the
+  saved kind, so nothing moves while a first field is typed. Once that is saved they are above the fields.
+- **[D] A kind in a read-only game leads with Add field too.** A field can be added to any kind, and goes into a book of the
+  user's own, as the end of the page says. Where that file cannot be written, the save is refused
+  with the reason, as now.
 
 ### A new entry, and Save
 
@@ -879,6 +1003,40 @@ since **Books** is on the left beside it, or one step back on a narrow tab.
 "s" adds nothing, and a consonant and "y" becomes "ies". So Species, Feats, Classes, Abilities, Spells and NPCs.
 It is English only, as before. A kind named "Feats" still reads **New feats** for one entry, so the name's field
 on a kind's page gains `Name one of them, such as Spell or Feat.`
+
+### The line a picked record came from
+
+**[D]** An opened record that was picked ends with `From Lantern ward (Core rules)`. **That line is now a button that opens the
+entry in the compendium editor.** Its words do not change.
+
+- **Only for an entry that is found**, one that another replaces included, since it is still in its book and its page says
+  what replaces it. An entry that is gone, a game that is not there and a file that could not be read stay plain text.
+- **It looks like the line it was**: small and muted, with an underline that is always there, since a finger has no hover. Its
+  hint is `Open in compendium editor`, the words the picker has. It is at least 44px high under a finger.
+- **By keyboard** it is a Tab stop, the last in the opened record. Enter or Space opens the entry.
+- **It opens as the picker's own button does**: in the one editor tab, which keeps what was unsaved there, with **Back to
+  Aramil** over it.
+- **The way back puts focus on the line of the record that was pressed.** Two records can come from one entry, so it is found
+  by its place in the note's list as well as by its tie. If the record at that place has another tie or no such line, focus
+  goes to the first line with that tie, and if there is none to **From compendium**, as from the picker. Without that, focus
+  would be at the foot of the list, out of sight.
+- **Where nothing can open the editor it stays text.** A snapshot and a compare draw no such line at all, as now.
+- **The answer can be old.** The line is asked for as the record opens. If the entry went after that, the editor says that it
+  is gone, as for any other way in.
+- **Focus survives an edit.** An edit draws the sheet again and puts focus back at once, by counting the controls of a list.
+  The answer about the entry comes later. So three things must hold, and how is the builder's to choose:
+  - Focus on this line is on it again after an edit. So something there can take focus before the answer comes: a button that
+    is out of sight but not `hidden`, or the line drawn at once from the last answer.
+  - Focus on a control of a later record is on that same control, whether the answer has come or not and whatever it is. So
+    the answer changes nothing in the count.
+  - Once the answer is plain text, no Tab stop that cannot be seen is left. Focus that was on it goes to the button that opens
+    and closes the record.
+
+  `.sheetsmith-record-source:empty` hides the line until it has words, and no longer matches once a button is in it. That rule
+  changes too, so that a line with no words yet takes no room.
+
+A component may not know the editor. So what it is given to ask the compendium with, `CompendiumContext`, gains one optional
+member that opens an entry by its tie. The sheet's view gives it, from the `edit` it already gives the picker.
 
 ### [2] The layout: choosing a kind fills the fields
 
@@ -955,6 +1113,10 @@ entries** opens (`compendium-import.md`).
 
 **[C]** replaces, in `compendium-entry-editor.md`, **Which button leads** under **Q1** and the form's order in **The
 editor**. The first is still how the sentence is chosen, and how **Change** picks the books it offers to allow.
+
+**[D]** replaces, in the same file, the text with no game (**The editor**) and the name **Offer as a filter**, and in
+`docs/features/compendium.md`, **Q2**, what the line of a picked record does where the entry is found (**The line a picked
+record came from**). The import's part is in its own document.
 
 ## Where the wording changes
 
@@ -1073,6 +1235,20 @@ No component gains a field. **[2]** One description gains a consequence:
 
 The sort uses `orderEntries` as it is. The left side reuses the editor's rows and the disclosure the problems
 use.
+
+**[D]** The names of new files are the builder's to change.
+
+| Module | Job |
+| --- | --- |
+| `src/compendium-filters.ts` | A filter may be drawn somewhere else than the rest, with its list in place there. One list is open at a time over all of them, and what is ticked keeps one order. It counts values or names them, by what its place answers for its width. The picker asks for none of it |
+| `src/editor/compendium-table-filters.ts` | Which filters are behind **More**, its button and count, the panel, and where **Sort by** goes. There is still one set of them: on a narrow tab the stylesheet shows the panel's content in place, and hides **More**. The panel's role and name come and go as it opens and closes. A resize moves focus also where no list is open. The key `more`, by which focus is put back, is already that of **Show 100 more** |
+| `src/editor/compendium-entry-table.ts` | One line per cell with `revealWhenTruncated`, **Add field** in an empty kind |
+| `src/editor/compendium-kind-next.ts`, `-kind-form.ts` | Where the next steps go in a kind with no fields, and a page that opens with a field begun |
+| `src/editor/compendium-editor.ts` | The words with no game |
+| `src/types.ts`, `src/view/compendium-context.ts`, `src/view/sheet-view.ts` | The new member of `CompendiumContext` |
+| `src/components/record-set.ts`, `src/styles/sheet.css` | The line as a button that keeps focus and the count of controls, and the `:empty` rule. `sourceLine` in `picked-record.ts` keeps its words |
+| `src/styles/compendium-editor.css` | The panel, one line per cell, and the line over the table on a narrow tab, with its line height |
+| `src/view/compendium-editor-view.ts` | The way back to that line, by the record's place and its tie. It is not kept past a restart |
 
 ## Two landings
 
@@ -1223,7 +1399,7 @@ In `Sheetsmith compendiums/Tidewater archive/`:
 | `homebrew/my-table.sheetbook` | My table | 1 spell, which replaces one of Core rules, revised, and 1 rumor |
 | `homebrew/blank-pages.sheetbook` | Blank pages | `"entries": []` |
 
-| Kind | Fields offered as a filter | Other fields | Count | Replaced |
+| Kind | Columns and filters | Other fields | Count | Replaced |
 | --- | --- | --- | --- | --- |
 | Spell | Level (number), Casting time (text), Paths (list) | Text | 4 | 4 |
 | Species | Size (text), Speed (number), Traits (list) | Text | 3 | 0 |
@@ -1255,7 +1431,7 @@ field has a value unless it says otherwise.
 **All five books and the game are read-only as built**, since the permission is kept in the plugin's settings and no
 script writes there. My table and Blank pages are in a homebrew folder, so **Allow editing** leads on My table's
 entries and **Edit a copy** on the others'. **Superseded by [C]:** **Edit a copy** comes first on all of them. The run also adds
-one kind and one book (**Its additions to Tidewater archive**).
+one kind and one book (**Its additions to Tidewater archive**), and **[D]** one more kind (**Its addition to Tidewater archive**).
 
 **[B]** The vault check of this name reads these files now, so build them again after changing one by hand. Rows below
 that the book pages change have the new words, and what was there after *Was*.
@@ -1498,7 +1674,7 @@ once it was used last. Every name is invented.
 In `Sheetsmith compendiums/Undertow library/`, `system.sheetbook` has the id `undertow-library`, the name "Undertow
 library" and eight kinds, in this order. Each also has "Text", long text with one sentence in each entry:
 
-| Kind | Offered as a filter | Count | Replaced |
+| Kind | Columns and filters | Count | Replaced |
 | --- | --- | --- | --- |
 | Spell | Level (number), Paths (list) | 18 | 4 |
 | Relic | Slot (text) | 8 | 1 |
@@ -1631,8 +1807,9 @@ question is open: nothing is stored differently but the tab's own state.
 ### The owner's five questions
 
 **The owner chose the full design and all five answers on 2026-12-30**, and gave the arrangement, which is in the sections
-above. **The height of the filter buttons is settled**: on the pictures of a kind with seven filters, the owner kept them as
-they are on a tab of 720px, so nothing is folded behind **Filter** on a wide one.
+above. **The height of the filter buttons was settled**: on the pictures of a kind with seven filters, the owner kept them as
+they are on a tab of 720px, so nothing is folded behind **Filter** on a wide one. **Superseded by [D]:** from five on, all but
+three are behind **More**.
 
 **What the owner settled later that day**, each written where it belongs above:
 
@@ -1713,17 +1890,19 @@ Held by tests:
 - [x] **Save** with two things wrong goes to the one that is first on the page. Only the name, a number, a modifier and the
       book can be wrong, so no test can tell this from the kind's own order.
 - [x] A kind's table has a button for each filter field in the kind's order, then **Book**. A book's has the same without
-      **Book**.
+      **Book**. **Superseded by [D]** from five on.
 - [x] Two ticked values of one filter list the entries of both, and two filters leave only what matches both, in a kind and
       in a book. An entry with no value goes once that filter is set.
 - [x] A button's words with none, one, two and five ticked. It has no arrow, and the picker's still has one.
+      **Superseded by [D]**: in the row it counts them (**A set filter counts its values in the row**), and where its list opens in
+      place it has an arrow (**An open filter is one card**).
 - [x] Going back from an entry keeps every tick, in a kind and in a book. Each row of **What is kept** has a test.
 - [x] Two books of one name are two boxes with their ids, and each filters its own.
 - [x] A ticked value that goes from the files is let go, and one still there stays ticked.
 - [x] A tick keeps the list open and focus on its box, and the live region says the new count.
 - [x] On a wide tab a button keeps its size while its list is open, says its name alone where its values do not fit, and has
       all of them in its accessible name. A press outside lets it go only once that press is over. On a narrow tab, and in
-      the picker, no button is held.
+      the picker, no button is held. **Superseded by [D]**: every button of the editor has one size while its list is open, and counts its values.
 - [x] Once a list has closed, by a press outside, a redraw or the tab's own close, nothing it listened with is left on the
       document or the window. With the tab in another window, a press there closes the list.
 - [x] Where a wide tab turns narrow with focus in an open list, focus is on **Filter**.
@@ -1747,10 +1926,10 @@ Held by `npm run vault:check -- compendium-editor-layout`, on desktop and in pho
       `compendium-entry-editor`, which goes back with Shift+Tab from the last row of a kind to its first filter.
 - [x] Search is at least 200px wide wherever it shares its line. Where the buttons do not all fit beside that, it has the
       whole line and none is beside it. Both are measured, at a width where they just fit and one where they do not, and
-      again where ticked values make the difference and the list is closed.
+      again with one set. **[D]** *Ticked values made the difference there.*
 - [x] Over the kind and over the book, on a tab where the buttons just fit: with Crew open, tick 2, 4 and 7 one by one. After
       each, the list's left and top are at its button, the ticked box has moved by no more than 1px, no button has moved or
-      grown, and none is over another, cut off or past the edge. Then Escape, and the buttons wrap. The same from nothing
+      grown, and none is over another, cut off or past the edge. Then Escape, **[D]** and they stay beside Search. *They wrapped.* The same from nothing
       set, with the list closed by a press on **Escorted**, on **Clear filters** and on a row: each does what was pressed.
       Pictured with the third value ticked, on both.
 - [x] Far down 400 creatures, a tick takes the table to its top, and the open list and its box stay where they were.
@@ -1760,7 +1939,7 @@ Held by `npm run vault:check -- compendium-editor-layout`, on desktop and in pho
 - [x] Relics, with its seven filters and **Book**, on a tab of 720px, the narrowest wide one: how high the part that stays
       in view is, and how much of the tab that leaves for the table, is measured and pictured, with nothing set and with
       every filter set. Wrapped buttons take that room from the table. The owner has seen the two pictures and keeps the
-      buttons as they are.
+      buttons as they are. **Superseded by [D]:** three of them and **More**.
 - [x] **Sort by** is there where a column has no heading and not where all have one, at three widths of the tab.
 - [x] On a phone the table's top is the same before the first tick, after it and after the last untick, to under 1px, with
       the list open and with it closed. **Clear filters** is there after the tick alone, and is 44px high.
@@ -1851,7 +2030,7 @@ One kind after Vow and one book, in the same script. Every name is invented. Und
 
 **Voyage** mixes ten short fields and two long ones, so that grouping them shows. In the kind's order:
 
-| Field | Type | Offered as a filter |
+| Field | Type | Column and filter |
 | --- | --- | --- |
 | Season | Text | Yes |
 | Log | Long text | |
@@ -1889,9 +2068,9 @@ and the heading is still **See all**:
 | Press | Expect |
 | --- | --- |
 | Nothing | As above, with Voyages 6 after Vows, and Voyages 6 last under **Books**, after My table |
-| **Voyages**, then **Crew**, and tick 2 and 4 | `Crew: 2, 4`, `4 of 6 voyages match`, and the list still open |
+| **Voyages**, then **Crew**, and tick 2 and 4 | **[D]** `Crew (2)`, and `Crew: 2, 4` with the mouse resting on it, `4 of 6 voyages match`, and the list still open |
 | **Season**, and tick Autumn | The first list closes. Slow boat to Reedmouth and Nine days of fog are left |
-| **Escorted**, and tick yes | `Escorted: yes`, and Slow boat to Reedmouth alone |
+| **Escorted**, and tick yes. **[D]** It is behind **More** | `Escorted: yes`, **[D]** `More (1)`, and Slow boat to Reedmouth alone |
 | Open it | `Voyage · Voyages · Read-only`, with **Edit a copy** and `[...]`. Nothing else is above Season. The ten short fields are together between two rules, Terms on several lines. Then Log with no heading, and Aftermath under its name |
 | **Details** | Why it is read-only, and the id |
 | The way back | All three filters are as they were, with focus on the row |
@@ -1913,7 +2092,7 @@ The guide and `guide.test.ts` are written with the feature. `/land-it` writes th
   among the files that import `Menu`. In §5, that `covered-top.ts` measures whichever row sticks.
 - `docs/features/compendium.md`, **The filters**: a line that the editor follows these rules, and where its own are.
 - `docs/features/compendium-entry-editor.md`, **Q1**, **Which button leads**: a line that it is replaced.
-- `site/guide/compendium.md`: what **Offer as a filter** gives, the first two points of **Find your way around**, **Change
+- `site/guide/compendium.md`: what **Show as a column and filter** (then **Offer as a filter**) gives, the first two points of **Find your way around**, **Change
   an entry that is read-only**, the first way of **Allow editing a book or a game**, which becomes the three dots on an
   entry's page, and the last sentence about a `homebrew` folder. `site/guide/guide.test.ts` follows.
 - Comments in `compendium-own.ts` and the fixture's header. `docs/SPEC.md` and `README.md` say nothing that changes.
@@ -1946,3 +2125,509 @@ The guide and `guide.test.ts` are written with the feature. `/land-it` writes th
 - **"A filter field past the fifth column has no heading."** On a tab of 720px, so does the second.
 - **`compendium-picker-filters.test.ts` cannot stay whole.** One case lists the events in one file's source.
 - **Five more test files set the menus** than the brief names. They are in the table above.
+
+## More, one line per cell, and smaller items
+
+**[D]** The fifth run, agreed by the owner on 2026-12-31 and built that day. The design is in **The table**, **Filter buttons**, **Every
+state**, **A kind's page** and **The line a picked record came from**, and in `docs/features/compendium-import.md`, **The
+page**. This is what only this run needs. No model question is open: nothing is stored differently, no file format changes and
+nothing new is published to formulas.
+
+**The owner's picture** is of the game Lamplight in the test vault: the kind Spells, with five filter fields (Level, School,
+Casting time, Components and Classes) and **Book**, on a tab 1178px wide. All six have a column there. `Lamplighter's guide`,
+`Ferryman, Lamplighter` and `Voice, Hand, Token` wrap, so most rows are two lines high. `vault-check/compendium-scale-fixture.mjs`
+builds that game.
+
+### What the owner decided
+
+**The owner approved the full design on 2026-12-31**, with the first answer to questions 1 to 5. Also agreed that day:
+
+- **No line over a book before the first tick** (question 6). It stays as agreed on 2026-12-30.
+- The buttons go under Search together where they do not fit beside it, the four of a kind with **More** as well.
+- The import page's headings are under **Name** and **Recognized by**, and there are none below 560px.
+- Three more texts change with the switch's name (**The names**).
+- After **Clear filters** focus is in Search, as before.
+
+**1. What does More open? A panel with a button for each filter, its checkboxes under it, as on a narrow tab. Escape closes
+the list, then the panel.** The lists are already drawn in place like that on a narrow tab, each button says what it is set
+to, and a panel of three closed buttons stays short. *Against:* two presses to reach a value, where the first three filters
+take one. *The other way:* every list open at once under its filter's name. It takes one press, but a kind with 12 books and
+long lists is then a panel to scroll through each time.
+
+**2. Are the name and the line under it cut too? No, both wrap.** The name is what people look for, and the line is the only
+place a phone shows those values. The picker does not cut a name either. *Against:* rows on narrower tabs stay taller than one
+line. With five fields all of them have a column only from 880px of the table's own width, which is less than the tab's by the
+left side. Below that each row has a second line. *The other way:* cut the name alone, which leaves a phone no way to read the
+end of it in the table.
+
+**3. When is "Recognized by" open? When it warns.** Few people have to think about it. *Against:* a wrong guess is easier to
+miss, and it cannot be changed at a later update. So the closed line says what was guessed: `Recognized by index`. The brief
+said "or needs a choice", and it never does: it falls back to the name. It warns in one case, ids that are only numbers, and
+those are never guessed, only chosen. So it is closed in nearly every import. The design is in `compendium-import.md`.
+
+**4. Which "From" lines open something? Only an entry that is found. The others stay text.** They have nothing to open. Where an
+entry is gone and others replaced it, the line names those, and they could be opened. But several names in one sentence would
+each need a button of 44px, so they stay text.
+
+**5. What is said with no game? `You have no games yet. A game holds the spells, items and other entries your sheets pick
+from.`** It says what a game is for, to somebody who has never made one. *Against:* it no longer names the folder. That matters to
+whoever has games, and whose **Compendium folder** setting names another folder: they read that they have none. The setting
+itself and the layout editor's `No compendium is in "…" yet.` still name it, and a `system.sheetbook` in the folder that cannot be
+read is still listed under the words.
+
+**6. What stands over a book's table before the first tick? Nothing, as agreed on 2026-12-30.** The line comes with the first
+tick, the search or the sort, and the rows go down by it then. *Not chosen:* a line that is always there and says how many
+there are.
+
+### The buttons over the table are two groups
+
+**Decided by the owner on 2026-12-31**, from a drawing, after the pictures of the six checks. **Edit fields** and **New spell**
+looked the same as the filters under them. All were gray boxes, so what does something and what narrows the table read as one
+group of six or more.
+
+- **What does something is filled. What filters is an outline.** The filters, **More**, those inside it, and **Filter** on a
+  narrow tab have a 1px border in the theme's border color, no fill and no shadow. Their words are the normal color. With
+  a mouse on one it has a light tint, 8% of the text color, and no other state gives it any. A press by a finger is answered by the list that opens.
+- **New spell is the main button**, over a kind and over a book that may be edited, as **Import a book** is on the page of all
+  books. **Edit fields** stays gray, and so do **Show**, **Clear filters** and **Update from a file**. The picker on the sheet does not change.
+- **One main button at the most is in sight in the tab.** Where what is drawn under the head has one of its own, the one over the
+  table is gray. This is read from what was drawn, each time the rows are, so there is no second list of the cases and it
+  follows every change. Only a class changes on the button, so focus stays on it.
+- **Nothing moves.** The border was there before, with no color. **Filter** had none until it was open, so at rest it is 2px wider
+  than it was, and it is as wide open as closed. Search gives those.
+- **A filter that is set has its border in the accent**, and so have **More** and **Filter** with any set. The words say it too. **The
+  ring of the keyboard focus** is twice as wide and outside the border, so both are seen on a set filter, and on one that is
+  not the border under the ring is still gray. On a card it is inside the border (**An open filter is one card**).
+- **With more contrast asked for** the border is the muted text color, since it is the only edge (`docs/UI.md` §6). **One that is set has a
+  second line inside its accent border**, in the normal text color, and no more room for it. In the accent alone it could look weaker
+  than one that is not set: ITS Theme's is a dark red, and two lines of that are weak too.
+- **In forced colors a filter is dashed and a set one is a line in the highlight color.** The fill of a button may be the page's own
+  color there, so without it **Edit fields** and a filter would look alike. **Edit fields** keeps the app's own solid line.
+- **In ITS Theme** the plain buttons get their fill and their shadow through the app's own rules and that theme's colors, so the same rule
+  takes both away. **The tint is not the theme's hover color**, which is a red there: in the dark it is the main button's own, and
+  the border of a set filter is lost in it.
+- **Nothing cuts the ring of the first filter.** What hides the rows in the gap between Search and the filters was painted over the ring's
+  left side. It is under what the filters hold, and still over the rows.
+
+| What is in sight | The main button |
+| --- | --- |
+| A kind with entries, in the user's game or a read-only one, also where a search, a filter or hidden replaced entries leave no row | **New spell** over the table |
+| A kind with entries, and only one book ticked in **Book** that has none of them | **New spell** over the table. The one under it is gray |
+| A kind with no entries | **Write the first spell** |
+| A kind with no entries and no fields | **Add field** |
+| A book that may be edited | **New spell**, by the open tab |
+| The same with no entries | **New entry**, or **New spell** in a game of one kind |
+| A read-only book, with entries or without, and a book that is gone | None, as before. It has only `[...]`, and a gray **Update from a file** where it was imported |
+| No kinds | **Add kind** |
+| No games | **New game** |
+| The page of all books | **Import a book** |
+| A form, or the page after an import | Its own, such as **Save**. A page replaces the table, so what is over that is not in sight |
+
+### A set filter counts its values in the row
+
+**Decided by the owner on 2026-12-31**, from a second drawing. A set filter named its values and grew. With three set they took most
+of the row, and Search was left with a quarter of it.
+
+- **In the row on a wide tab a set filter says how many values are ticked:** `Level (2)`, as **More** does, and `Level (1)` with
+  one. This applies to every kind, also with four filters or fewer.
+- **Each button is as wide from the start as its largest count**, which is every value it offers, with its words in the middle. So
+  no tick and no closing of a list changes the size of a button or of Search, and none of them moves.
+- **The mouse resting on a set filter shows all its values**, `Level: 2, 7`, with no "and 1 more". That is its name, which Obsidian
+  shows after a second, so a screen reader hears the same. A long one wraps at 300px. A filter that is not set has no such text.
+  **While its list is open nothing is shown**, since the ticked boxes are in sight under it. Its name stays whole. **More** has no
+  such text, open or closed: its words are its name.
+- **Where a button has a line of its own it names its values as before, once its list is closed**: in the panel of **More**, on a narrow tab and on a phone.
+  The words are there already, so no name and no hover text repeats them. With its list open it counts them (**An open filter is one
+  card**). The picker on the sheet does not change.
+- **One place decides it.** The stylesheet's container query at 720px says whether the tab is wide. The room for the count is in that
+  query, and the code asks the same one for the words and the name. *Not chosen:* the words from the stylesheet, since the name of a
+  button can only come from the code, and the two could then differ. **A tab behind another one keeps what it was**, since it has no
+  width then and the query would say narrow. It is asked again as it comes back.
+- **The buttons are wider at rest**, so they go under Search on a somewhat wider tab than before: by about 65 to 85px. The owner's
+  Spells had them beside Search from about 795px. Now they go under it below about 888px in the default theme and about 906px in ITS
+  Theme.
+- **What held the size of an open button in the row is gone**, since nothing there grows. So is what held the height of one in the panel of
+  **More** and what scrolled a narrow tab after one that grew, since an open one counts its values there too.
+- *What it costs:* the words on the button are not in its name to the letter, `Level (2)` and `Level: 2, 7`. Both begin with the
+  name of the filter, which is what somebody says to press it by voice.
+
+### An open filter is one card
+
+**Decided by the owner on 2026-12-31**, from a third drawing. In the panel of **More** the values of an open filter were in a box of
+their own under its button. That box looked like the filters around it, so the values did not seem to be those of the one opened.
+
+- **An open filter is one card**: one border round its name and its values, with no line and no gap between them. The name is the
+  top of it, and a press on that closes the list. A closed one is the same card with the name alone.
+- **Cards are 8px apart**, *6px before*, and a name and its values not at all.
+- **Each has a small arrow at its right end**, down, and up while its list is open, in the muted color. It turns at once, with no
+  movement. A screen reader is not told of it, since the button says itself whether it is open. No words go under it.
+- **Set, the accent border is round the whole card**, open or closed. So is the second line with more contrast. In forced colors a
+  card is dashed, and a line in the highlight color once set.
+- **The ring of the keyboard focus is inside the name's part of the card**, 2px wide and 1px from its edge, on whichever part has the
+  focus. Outside it would lie on the border and on the first value. In the row it is outside, as before. **A value reached by the arrow
+  keys at the end of a panel or list that scrolls** comes 8px clear of its edge, which cut the ring of the last one.
+- **The mouse on the name tints that part alone**, with the card's own round corners. On a value it tints nothing.
+- **It holds wherever a list opens in place**: in the panel of **More**, on a narrow tab and on a phone. The row on a wide tab keeps
+  its look, has no arrow, and its lists are still over the table. The picker on the sheet does not change.
+- **One place decides it.** A card is what a filter is, and the container query at 720px takes that back for what is in the row. So
+  the border, the arrow, the ring and the place of the list cannot differ about it.
+- **A closed one is as high as it was on a desktop**, 30px. Under a finger the name's part is 44px high, so with its border the card is
+  46px. A phone's buttons are pills. A card has the round corners of one that is a line high, however long its list.
+- **An open one says its name and how many values are ticked**, `Classes (2)`, and `Classes` with none. They are ticked right under it,
+  so naming them says nothing more. A screen reader hears them all, `Classes: Bellringer, Ferryman`. **Closed it names them**, on two
+  lines where they need them. Decided by the owner on 2026-12-31, after a vault run in which `Classes: Bellringer, Ferryman` was 1px
+  too wide in ITS Theme, and took two lines. *Not chosen:* a panel wider than 260px.
+- **A tick still moves no box.** An open name has room from the start for its largest count, as a button in the row has, so it is one
+  height whatever is ticked: also with a long name or very large text, where `Casting time` is on one line and `Casting time (1)` on
+  two. Nothing measures or holds a height, and nothing is scrolled back. The name changes its height as its list opens and closes
+  alone, before the focus goes to a value.
+- **Opening one while another is open closes that one**, as before, so what is under it comes up. The name that was pressed
+  is brought into sight, below the search row on a narrow tab. Then the focus goes to its first value, or to its first ticked one, which
+  is brought into sight even where the name then is not.
+
+### Its smallest version
+
+Not chosen. **More** with its panel, one line for each value, and the line over a book. The words: the new name of the switch and the text
+with no game. **It gives up** the phone's half of the first tick, the import page's headings and fold, **Add field** first, and
+the line of a picked record. It meets items 1, 2, 4 and 8 of the brief and half of 3.
+
+### Its acceptance criteria
+
+`npm run lint`, `npm test`, `npm run build` and `npm run docs:build` pass. No picture and no criterion comes from the harness.
+Its code is kept and still has to build. **The owner is asked before each vault run.**
+
+Held by tests:
+
+- [x] A kind with three filter fields has three buttons and **Book**, and no **More**. One with four has three buttons and
+      **More**, which holds the fourth and **Book**. A book with four fields has no **More**, and with five it has.
+- [x] With seven fields and **Book**, **More** holds the last four in the kind's order and then **Book**. A field that no entry
+      has a value of is counted, and has its button in its place.
+- [x] The words of **More** and of each button in the row are centered in the width they keep, and their digits are all as wide.
+- [x] In the row on a wide tab a set filter says how many values are ticked, `Level (1)` with one, and is called by all of them
+      in their order and own words, thirty of them too. One that is not set has its words for a name. The most it can say is
+      every value it offers, and follows a file that adds or takes away one.
+- [x] In **More** and on a narrow tab it says its values and has no other name while its list is closed. Open, it counts them, with
+      none, one, two, three and more, and is called by all of them. It says them again as another opens, before the focus goes
+      there. As one tab turns narrow and wide again, with
+      nothing open, with a list open and with **More** open, the words and the name follow each time, and nothing is held.
+- [x] **A filter whose list opens in place has one edge**, on the card and not on the button, and in the row on a wide tab on the button
+      and not on the card. Its list has no edge, fill or margin there. The card has the accent once set, open and closed, and
+      the second line with more contrast. The ring is inside it. The tint is on the name alone. An arrow is drawn there and
+      nowhere else, is hidden from a screen reader, and is turned by `aria-expanded` (`compendium-filter-look.test.ts`).
+- [x] No rule holds the width or the height of a button, and no code sets one. An open one in a card has the room of its largest count.
+      What keeps room for it in the row is in the one container query that the code asks too.
+- [x] The picker's buttons are byte for byte what they were, ticked and not.
+- [x] The app's tooltip is off over a list and in the panel of **More** and over a button whose list is open, and on for the others
+      in the row.
+- [x] A tab behind another one keeps its words and names through a resize and a changed file, and its open list stays where it was. In
+      sight again at the other width it says what it does there. One drawn before it was ever in sight counts until then.
+- [x] With five columns and **Book**, the first number column with a name of five characters or fewer is 8% wide, in Latin, Greek or Cyrillic, and **Book** takes what
+      it gives. Nothing gives with no such column, with fewer columns, in a book's table or under 880px.
+- [x] `More`, then `More (1)` and `More (2)` with one and two of its filters set, and still `(1)` with several values of one.
+      A sort, **Show replaced entries** and a filter of the first three do not change it.
+- [x] **Sort by** is in the panel whenever **More** is there, after the filters, with the class that hides it where every
+      column has a heading. With four filters it is at the end of the row.
+- [x] A tick behind **More** filters at once and leaves the panel, the list and the focus as they are. The live region says the
+      count. It is still ticked after an entry was opened and left, over a kind and over a book.
+- [x] Two filters, one of them behind **More**, leave only what matches both. Each filter reads its own field.
+- [x] Enter on **More** puts focus on the first button in the panel. Escape in an open list closes it with focus on its button,
+      a second closes the panel with focus on **More**, and a third does nothing. Tab past the last control closes the panel.
+- [x] A press outside closes the panel and its list. One on a button of the first three closes it and opens that list. One on
+      **Sort by** or between the buttons in the panel closes nothing.
+- [x] With the panel open and focus in it, a changed file leaves focus on **More**, and a tab that turns narrow leaves it on
+      **Filter**, as it does with focus on **More** and the panel closed. A tab that turns wide leaves it on **More** from a
+      list whose button is now in there, from such a button with its list closed, and from **Sort by**. The same where the
+      browser let go of the focus first, and not where a press on nothing did. Focus on one of the first three buttons stays
+      as the tab turns wide. Once the panel is closed nothing it listened with is left on the document or the window.
+- [x] **Clear filters** with the panel open closes it, clears what is behind **More** too, and leaves focus in Search.
+- [x] A press outside closes the panel and a list alike, and what it holds is let go once that press is over. One that is
+      opened again before then waits for nothing.
+- [x] Under **Fields** a kind's page says how many columns the table has room for, which is as many as it has, and each field's
+      switch says **Show as a column and filter**.
+- [x] On a narrow tab the buttons, their order, `Filter (2)`, **Sort by** and **Show replaced entries** are as before, and
+      **More** is not shown. Nothing there has the role or the name of the group `More filters`, and nor has anything on a wide
+      tab while the panel is closed.
+- [x] Each value in a column has the hover text only where it is cut, with faked widths as in `truncation.test.ts`. A cell
+      holds the whole value for a screen reader. No heading and no name has it.
+- [x] No rule that holds a value to one line, and no width of a column of entries, matches anything on the page of all books.
+      The test matches the stylesheet's own selectors against that page as it is drawn (`compendium-books-page.test.ts`).
+- [x] `styles.test.ts` holds that on a narrow tab the buttons of the line over the table do not wrap, that its text has the tight
+      line height, and that **Show** is not in it while the filters are in sight.
+- [x] No text a user reads holds "Offer as a filter" or "offered as a filter". The hint over a table names the switch by its
+      label in `src/en.ts`.
+- [x] An empty kind with no fields leads with **Add field**, in the user's own game and in a read-only one. It opens the kind's
+      page on a new field with focus on its name, writes nothing, and begins no second one where one waits. With one field the
+      table and the kind's page are as before. On that page there is one button named **Add field**, before **Write the first
+      …** until a field is saved.
+- [x] `sourceLine` gives the same five sentences. The found one is a button, and the other four and a failed read are text. A
+      press asks for the entry by its tie. Without the new member of the context it is text.
+- [x] After an edit, focus that was on the line of a found entry is on it again, before and after the answer came. With a
+      picked record open above it, focus on a field of a later record is on the same field too, for a found entry, for one
+      that is gone and for a failed read.
+- [x] Once the answer is plain text the line has no Tab stop, and focus that was on it is on the button that opens the record.
+      A line with no words yet takes no room, which `styles.test.ts` holds.
+- [x] With two records from one entry, **Back to Aramil** puts focus on the line of the one that was pressed, the second
+      included, also in a sorted list. Where the record at that place is another by then, focus is on the first line with that
+      tie, and on **From compendium** where there is none.
+- [x] In each state of the table under **The buttons over the table are two groups**, the tab has the main button named there and no
+      other (`compendium-entry-table.test.ts`, **the main button**). The same after the first entry is written, after the last
+      is deleted, on another tab of a book, after editing is allowed and taken back, and after a file changes on disk. Focus on **New spell**
+      stays through the change.
+- [x] A filter, **More**, a filter inside it and **Filter** have a border, no fill and no shadow, by rules that weigh more than all of
+      the app's for a button. A set one has the accent, with the mouse on it and with focus too. No rule of that look reaches
+      **Edit fields**, **New spell**, **Show**, **Hide replaced**, **Clear filters** or the way back, and none of the editor's reaches
+      the picker. With more contrast a set one has a second line inside the first, with the mouse on it and with focus too, and the
+      others have none. The test matches the stylesheet's own selectors against what is drawn (`compendium-filter-look.test.ts`).
+- [x] A press on nothing with a list left open on a narrow tab leaves focus nowhere, also once the tab turns wide.
+- [x] The text with no game, in the editor's test, with **New game** and **Import** after it.
+- [x] The fixture's test finds the new kind and its counts, and the others as they were but for Core rules, revised.
+- [x] `compendium-picker-filters.test.ts` and the picker's other tests pass with no change but the title of one case. `isolation.test.ts` passes with no
+      change.
+- [x] The criteria of `docs/features/compendium-import.md`, **The headings and the fold**.
+
+Held by `npm run vault:check -- compendium-editor-layout`, on desktop and in phone mode:
+
+- [x] Charters, with six filters, on a tab of 1190px: Route, Season, Tonnage and **More** are on one line beside Search, which is at
+      least 200px. Every row is 31 to 34px high.
+- [x] There, a **Book** and a **Route** that are cut have their whole value as hover text after the mouse is moved over them, and
+      one that fits has none.
+- [x] **The owner's own table:** Spells of Lamplight on a tab of 1178px. **Level**, **School**, **Casting time** and **More** are on
+      one line beside Search, all six columns have a heading, and every row drawn is 31 to 34px high. `Lamplighter's guide`,
+      `Ferryman, Lamplighter` or `Voice, Hand, Token`, where it is cut, has its whole value as hover text after the mouse is moved
+      over it. A picture is taken after. The one before is the owner's.
+- [x] There, `Lamplighter's guide` fits **Book** in the default theme, and it is logged whether it does in ITS Theme. Each heading is
+      one line high inside its column in both, sorted by Name and by Level. Every value that is still cut is logged, and has its
+      whole value as hover text. It is pictured sorted by Level in both themes.
+- [x] Relics on a tab of 720px: four buttons, **Rank**, **Slot**, **Weight** and **More**. How many lines they take and what stays in
+      view are measured and pictured, with nothing set and with every filter set, and the open panel, which has **Sort by**, is
+      pictured. This replaces the step with eight buttons.
+- [x] Relics on a tab that goes from 800px to 640px and back: focus on **More** goes to **Filter**, and focus on **Sort by** and
+      on **Attuned** goes to **More**. Focus on **Slot** stays both ways.
+- [x] A kind with no entries and no fields, which the check adds to Tidewater archive's own file and the runner takes out: **Add
+      field** leads in its table, and its page has one button of that name, before **Write the first omen**. Pictured, on desktop
+      and on a phone.
+- [x] Over Charters with the panel open: tick a value of Cargo, one of Sealed and one of **Book**. After each, the ticked box has
+      moved by no more than 1px, the list is under its button, no button in the row or Search has moved or grown, and **More**
+      has the new count. The panel ends inside the tab and scrolls to the last value of **Book**, also with the table scrolled,
+      on a tab low enough for that, which is pictured.
+- [x] By keyboard alone: from Search to **More**, Cargo, two ticks, Escape twice, on to a row, open it, and back. `More (1)` is
+      still there. Pictured with the focus on the first button of the panel and on a value.
+- [x] Voyages, over the kind and over the book, keep the steps they have, with **Escorted** reached through **More** over the
+      kind. Over the book it is in the row, so both cases stay measured.
+      At the least width where all the buttons fit beside Search, they stay there with values ticked and the list closed.
+- [x] On a phone, over Spells of Tidewater archive, whose four replaced entries are hidden, the table's top is the same before
+      the first tick, after it and after the last untick, to under 1px, with the list open and closed. The line is 44px high,
+      also where its words take two lines, which they do on one of the three widths at least. With a mouse on a narrow tab nothing is claimed for a second line of words.
+- [x] On a phone and on a wide tab under a finger, **More**, what is in its panel and **Clear filters** are at least 44px high.
+- [x] The page with no games, on desktop and on a phone, in the default theme light and dark: its words, then **New game** and
+      **Import**, and nothing is pressed. The check sets the compendium folder to one that does not exist, in memory alone, and
+      makes no folder. After it the setting and its file are as they were, and the games are listed again.
+- [x] **The two groups**, over Spells of Lamplight at 1178px, in the four theme combinations: each filter and **More** have no
+      fill, no shadow and a 1px border in the theme's color, and in the accent where set. **Edit fields** has a fill and does not
+      look as they do. The same for what is inside **More**, and on a phone for **Filter**, closed and open, and what it opens.
+- [x] There, in the default theme, each of the four buttons has room for its largest count, to 1px of what was measured, and is 30px
+      high. With the mouse on **Level** nothing moves. **Filter** is as wide open as closed.
+- [x] **There, Search and the four buttons keep their left, width and height, to 0.5px**, with nothing set, with the list of each of
+      the first three open and one value ticked, once that is closed, and with three values ticked in each of them and as many in
+      **Classes** and **Book** behind **More**, with each list open and closed. With all five set the same in the four theme
+      combinations. Each open list stays under its button and no ticked box moves.
+- [x] There, the words are `Level (3)`, `School (3)`, `Casting time (3)` and `More (2)`, and each name has all the values. The app's own
+      tooltip shows that name with the mouse resting on **Level**, in the four combinations and inside the window. There is none
+      with nothing set, with its own list open, in the panel of **More** or on a tab of 640px.
+- [x] There, with **Level** set and its list open, the tab goes to 640px and back to 1178px: the words, the name and focus follow each
+      time, and at the end every button has the size it had at first.
+- [x] There, with more contrast emulated, a set filter has a second line inside its border and the others have none, and nothing has
+      another size.
+- [x] There, in the four theme combinations, the mouse on **Level** gives it the tint, which differs from the color of **New spell** by
+      at least 40 levels of 255 in one of red, green and blue. Its border still says whether it is set. Pictured both ways.
+- [x] There, with the keyboard focus on **Level**, the ring is 2px and 1px outside a border that still says whether it is set. In
+      forced colors a set filter, one that is not, and **Edit fields** each have a border of their own. The ring is one color on all
+      four sides, also with rows scrolled behind it, and no row shows in the gap beside it, in the four combinations and in forced colors.
+- [x] **An open filter is one card**, over Spells of Lamplight, in the panel of **More** at 1178px, on a tab of 600px and on a phone:
+      each has one border of 1px, and its name and its values have none and touch. Cards are 8px apart. The arrow is down, and up
+      on the open one, with at least 4px between it and the words. The accent is round the set one, open and closed. A name and a value are at
+      least 44px high under a finger. The mouse on the name tints that alone, and on a value nothing.
+      The open name counts two and three values on one line in the four combinations, and is called by all of them. Closed it names two. No filter in the row has an arrow.
+- [x] There, the ring on the name of an open card is one color on all four sides, inside the card, in the four combinations. With more
+      contrast the second line is round the whole card. In forced colors a set card is a line and the others are dashes.
+- [x] There, a ticked box moves by no more than 0.5px, and nor does one that is unticked, the last one too: in the panel, also where
+      it scrolls, on a tab 260px high, on a phone, after a name that took two lines closed, and over Charters on a tab of 400px. The open name is as high before and
+      after, also on a phone with its text at 30 to 54px, where a count takes a line more at some of them. The name closes
+      its list, and a press on another name opens that one instead. On a phone
+      that name is then in sight below the search row, with the long list of **Level** closed over it.
+- [x] One main button is in sight over that table, over Charms with no entries, over Omen with no fields, over Charters on a phone,
+      and on each page of a book that is pictured, with none over a read-only one.
+- [x] Pictures in the four theme combinations: that table with nothing set and with **Level** set, Charms, the book Bell songs,
+      which may be edited, and Charters on a phone with **Filter** open and Cargo set. Also that table with five filters set, two of them behind **More**, the
+      same with the mouse resting on **Level**, and Omen with no entries and no fields. **More** with **Classes** open, with nothing ticked and
+      with two and with three values ticked, and closed with two, and a phone with **Level** open and set.
+- [x] Pictures of Charters with nothing set, with the panel open and with a list open in it, and of the same on a phone, in
+      the four theme combinations.
+
+Held by `npm run vault:check -- compendium`:
+
+- [x] The line of a found entry opens it in the editor, by mouse and by keyboard, and **Back to …** returns to the line of
+      that record. The note is byte-identical. After its book is gone the line is text with the sentence it has today.
+- [x] On a phone the line of a found entry is at least 44px high, and that of an entry that is gone is text. Both are pictured,
+      and so is the focus on a line on desktop.
+
+Also in the vault: `compendium-entry-editor`, `compendium-file-type`, `compendium-import` and `safe-entry-text` pass.
+
+By the owner:
+
+- [ ] In the table of the owner's own screenshot, every row is one line high and a cut value can be read by hovering. *The owner
+      approved the pictures of it. The check measured the hover text, and they have not said that they tried it.*
+- [ ] Each line of **What to press** below gives what it says.
+- [x] Over a table the actions and the filters read as two groups, in the default theme and in ITS Theme, light and dark.
+
+### The tests and checks that change with it
+
+Everything not named here passes as it is.
+
+| File | What it pins today | What it becomes |
+| --- | --- | --- |
+| `compendium-entry-table.test.ts`, **the filters** | Eight buttons in a row over Relics | Three and **More**, and what is in it. The new cases above |
+| `compendium-entry-table.test.ts`, **Sort by** and **the columns** | Its place, and the hint's words | In the panel over Relics. The new name of the switch |
+| `compendium-entry-table.test.ts`, **with no row to show** | A kind with none offers its first and its fields | The same, and a case with no fields |
+| `compendium-filters.test.ts` | One place for all the buttons | A second place too, and one list open over both |
+| The same, `compendium-editor-ways.test.ts`, `compendium-open-book.test.ts`, `compendium-editor-view.test.ts` | A button in the row that names its values, and a held width | The count, and the values in its name. No width is held |
+| `compendium-kind-next.test.ts` | The next steps above the fields, `Offered as a filter` | A case with no fields. `Column and filter` |
+| `compendium-kind-form.test.ts` | `Offered as a filter`, `, offered as a filter` | The new words |
+| `compendium-editor.test.ts` | `No game is in "Sheetsmith compendiums" yet.`, twice | The new words |
+| `picked-record.test.ts` | `sourceLine` | Nothing changes |
+| `record-set.test.ts`, `compendium-context.test.ts`, `compendium-editor-view.test.ts` | The line as text, what the context gives, the way back to the pick button | The button, the new member, the way back to the line |
+| `compendium-import-page.test.ts` | **Recognized by** as a row in sight | `compendium-import.md` |
+| `compendium-filter-look.test.ts` | | New. The look of what filters, in the row and as a card, and what that does not reach. `src/test/css-rules.ts` reads the stylesheet for it |
+| `compendium-entry-table.test.ts`, **the main button** | | New. Which one there is in each state, and through each change |
+| `styles.test.ts` | The height of the line over the table | Also its shape and line height on a narrow tab, and the line of a picked record before it has words |
+| `src/test/compendium-editor-tab.ts` | Ticks a filter's box | The same for one behind **More** |
+| `compendium-books-page.test.ts` | What the page of all books says and does | Also that nothing made for a table of entries reaches it |
+| `compendium-editor-layout-fixture.test.mjs` | Eight kinds, and the counts | Nine, and Core rules, revised at 9 |
+| `site/guide/guide.test.ts` | The guide against what it describes | Whatever of it the new words touch |
+
+| Vault check | What it reads today | What it becomes |
+| --- | --- | --- |
+| `compendium-editor-layout`, seven filters and **Book** at 720px | Eight buttons, all there | Three and **More** |
+| The same, two ticks kept, and an open list under its button | **Escorted** and **Book** in the row over the kind | Through **More** over the kind |
+| The same, wherever a set filter in the row is read | `Crew: 2, 4`, and buttons that wrap once a list closes | `Crew (2)`, the values in its name, and buttons that stay |
+| The same, the table stays under a finger | **Clear filters** after the tick alone, over Voyages | Also over a kind with replaced entries hidden |
+| The same | How the filters are drawn, by their words alone | Also their border and fill, the main button of each page that is pictured, and an open filter as one card |
+| The same | Two games | Also the game of `compendium-scale-fixture.mjs`, for the owner's own table. Its files join those the check reads as built, and its header names that script |
+| `compendium` | The words of the line where an entry is gone | Also the found one, pressed |
+| `compendium-import` | | A picture of the headings and of the fold, open and closed |
+
+A helper that finds a filter's button and opens **More** first where it is behind it belongs in
+`compendium-editor-drive.mjs`. `compendium-file-type` and `compendium-entry-editor` save a field before they press **Write the
+first spell**, so both still find it.
+
+### Its addition to Tidewater archive
+
+One kind after Voyage, in the same script, and no new book: a seventh would change **See all** to `See all 7`. Every name is
+invented. Undertow library does not change.
+
+**Charter** has five filter fields, so six filters with **Book**: Route (text), Season (text), Tonnage (number), Cargo (list) and
+Sealed (yes or no). It has "Text" too, one sentence in each entry. Its five entries are in `core-revised.sheetbook`, whose name
+should not fit its column at 1190px, by arithmetic and to be measured. That book then has 9 entries and two tabs.
+
+| Entry | Route | Season | Tonnage | Cargo | Sealed |
+| --- | --- | --- | --- | --- | --- |
+| Herring run | Reedmouth to Gull point | Autumn | 40 | Herring, Salt | yes |
+| Bell haul | Bellwick to Reedmouth | Spring | 12 | Bells | no |
+| Lamp round | Gull point, round the outer bank, to Bellwick | Winter | 8 | Oil, Wicks, Salt | yes |
+| Salt loop | Reedmouth | Summer | 40 | Salt | no |
+| Fog passage | Bellwick to Gull point | Autumn | 12 | Oil | yes |
+
+**The owner is asked before Tidewater archive is deleted or built again in the vault.** The script writes over nothing, so the
+new kind is there only once the game's folder is gone and the script has run.
+
+With it the game has nine kinds. On a narrow tab the list of kinds keeps eight rows, so there it scrolls in itself.
+
+**What to press**, after building the files again. The first row adds to those above:
+
+| Press | Expect |
+| --- | --- |
+| Nothing | As above, with Charters 5 last under **Kinds**, and Core rules, revised 9 |
+| **Charters**, on a tab wide enough for five fields | **Route**, **Season**, **Tonnage** and **More** beside Search. Five rows of one line. **Core rules, revised** and the longer routes end in an ellipsis |
+| Rest the mouse on each of those, then on a short one | The whole value, and nothing for the short one |
+| Tick Autumn and Winter under **Season**, close it, and rest the mouse on it | `Season (2)`, and after a second `Season: Autumn, Winter`. No button and no edge of Search moved. **Clear filters** then |
+| Look at the buttons over the table | **New charter** is in the accent and **Edit fields** is gray. The four under them are outlines |
+| Rest the mouse on **Season**, then go to it by Tab from Search | A light tint, then a ring outside its gray border |
+| **More**, **Cargo**, and tick Oil and Salt | A panel with **Cargo**, **Sealed** and **Book**, each with an arrow. **Cargo** and its values are in one border, which turns to the accent, and its arrow is up. `More (1)`, and `4 of 5 charters match`. The panel is still open |
+| Rest the mouse on the name **Cargo**, then on Oil | The name's part has a light tint, then nothing has |
+| **Sealed** there, and tick yes | The first list closes. `More (2)`, and Herring run, Lamp round and Fog passage are left |
+| Escape, twice | The list closes, then the panel, with focus on **More** |
+| Lamp round, then the way back | The page has the whole route. Then `More (2)` as before, with focus on the row |
+| Drag the tab narrower, but not to a phone's width | More fields go under the names, **Sort by** comes into **More**, and the three buttons stay the same three |
+| As narrow as a phone | No **More**. All six are behind `Filter (2)`, and there **Cargo** and **Sealed** say their values. Open **Cargo**: `Cargo (2)`. Close it: `Cargo: Oil, Salt` |
+| **Spells** there, **Filter**, **Level**, and tick 2 | The rows do not move. **Clear filters** is at the end of the line over them. **Show replaced entries** is with the filters, and no **Show** is in that line |
+| **Add kind**, "Omen", **Save**, after **Allow editing** or into a book of yours | **Fields**, `No fields yet. …` and **Add field**, then **Write the first omen**. In its table **Add field** leads, and **New omen** over it is gray |
+| Write that omen, after a field is saved, then delete it | **New omen** over the table is in the accent once it is there, and gray again after |
+| A book of yours, then a read-only one | **New spell** in the accent on the first. No button in the accent on the second |
+| On a sheet, open a record picked from Emberfall, and press its `From …` line | The entry in the editor, with **Back to …** over it, which returns to the line of that record |
+
+The text with no game needs a vault with none, so nobody presses for it: the tests hold it, and the check pictures it.
+
+### Its docs edits
+
+The guide and `guide.test.ts` are written with the feature. `/land-it` writes the rest.
+
+- `site/guide/compendium.md`: the switch's new name and what it gives, under **Each field has three parts**. **Find an entry**
+  gains **More**, and that a value which is cut can be read by hovering or by opening the entry. **Recognized by** has to be
+  opened first, in the paragraph about two files with different ids. The headings, in the step about the example. How a
+  picked record leads to its entry.
+- `docs/UI.md` §9: **A filter that takes several values** gains **More** and its panel, and that over the editor's table a button is an
+  outline where the picker's is filled, with one main button at the most in sight beside it. In a row it counts its values, keeps
+  room for the largest count and has them all for its name and the app's tooltip. With a line of its own it names them once its list is
+  closed, and counts them while it is open, with all of them in its accessible name. It is one card with its list, with an arrow that says
+  whether that is open and the ring of the focus inside it. **A table of entries to open one from**
+  says that a value is cut and the name is not. **A checkbox a list or a form draws itself**
+  has the new name. **Reveal on hover, only when clipped** gains the table's cells. **What a thing is, and a menu for where it
+  goes** gains the headings.
+- `docs/features/compendium.md`: **Q2**, that the found line opens the entry, and the new member under **Who asks and who
+  answers**.
+- `docs/features/compendium-entry-editor.md`: the switch's name under **A kind's page**, and a line at the text with no game
+  that it is replaced.
+- `docs/SPEC.md` and `README.md` say nothing that changes. Comments that name the switch, in `compendium-values.ts` and in the
+  editor's files, are changed with the code.
+
+### Its commit boundaries
+
+1. `feat: Keep three filters in sight and the rest behind More`. The shared filters' second place, the panel, **Sort by**. The counts
+   in the row, the room for them and the values in the name, so nothing before it holds a width that this takes away.
+   The look of what filters, for the same reason: the outline, the tint, the second line with more contrast, and one card with its
+   arrow where a list opens in place.
+2. `feat: Show each value of the editor's table on one line`. The cells and their hover text.
+3. `fix: Keep the rows still at the first tick on a phone`. The shape of the line over the table on a narrow tab.
+4. `feat: Lead a kind with no fields to its first field`. With the switch's new name and the text with no game.
+5. `feat: Head the rows of an import and fold what it recognizes by`.
+6. `feat: Open a picked record's entry from the sheet`.
+7. `feat: Lead each table with one main button`. **New spell** in the accent, and gray where the page has one of its own.
+8. `test: Check More and the one-line rows in the vault`. The fixture and the checks.
+9. `docs: Describe More and the smaller changes`. The guide, `UI.md` and the feature specs.
+
+### Not in this run
+
+- **Choosing or reordering which filters come first. Duplicate, a next and a previous entry, modifiers in words, any file format
+  change.** The brief says so.
+- **A line over a book before the first tick.** The first tick there moves the rows by that line, as agreed on 2026-12-30 (question
+  6).
+- **A cut name, or a cut heading** (question 2).
+- **The page of all books.** Its cells wrap as before.
+- **The hint over a kind that has entries and no fields.** It still says to turn the switch on for a field. **Edit fields** beside it
+  leads to **Add field**.
+- **Opening what replaced an entry that is gone** (question 4).
+- **Room for a line over the table that takes more than it has** (**Filter buttons**).
+
+### What this brief says that the code does not
+
+- **"In the attached table every row is one line high"** is so at its 1178px, where every field has a column. On a narrower tab
+  it is not (question 2).
+- **"Headings over the rows" is not true of all of them.** **Name** and **Recognized by** go the other way: the plugin's word is
+  first and the file's is in the menu. So the headings are over the rows under those two (`compendium-import.md`).
+- **"Or needs a choice."** **Recognized by** never does (question 3).
+- **`compendium-context.ts` already has `edit`**, but only for the picker. What a component is given has no such member, so
+  `CompendiumContext` in `types.ts` gains one.
+- **The first tick over a book cannot be kept still without changing what the owner agreed to on 2026-12-30.** So it is left (question 6).
+- **The switch's old name is in three more texts** than the brief lists, in `compendium-kind-form.ts` (**The names**).
+- **"The narrow tab does not change"** is so of the filters. The line above the table does change there, for item 3.
+- **Voyages has five filters over its kind**, so its checks change too, beside the one with eight buttons.

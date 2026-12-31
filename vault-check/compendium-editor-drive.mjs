@@ -11,8 +11,9 @@ import { TAB } from './compendium-editor-state.mjs';
 import { clickAt, noteBytes, OPEN_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
 import { pressItem, withPageMenus } from './page-menus.mjs';
 
-/** Write a file as something other than Obsidian does, and wait until the app has seen it. */
+/** Write a file as something other than Obsidian does, and wait until the app has seen it. Only one that the runner puts back or takes away after. */
 export async function outside(ctx, path, bytes) {
+	if (!ctx.mayWrite.includes(path)) throw new Error(`${path} is not among the files these checks say they change, so nothing would put it back.`);
 	const at = join(ctx.vault, path);
 	writeFileSync(at, bytes);
 	const { mtimeMs, size } = statSync(at);
@@ -158,6 +159,23 @@ export async function openEntry(ctx, kind, name, { by = clickAt, book = '' } = {
 	await openKind(ctx, kind, by);
 	await by(ctx, entryRow(name, book), `the row of ${name}`);
 	await until(() => ctx.evaluate(titleIs(name)), OPEN_BOUND_MS, `The page of ${name} did not open.`);
+}
+
+/* --- The filters over a table --------------------------------------------------- */
+
+/** **More**, which holds the filters after the third on a wide tab, and its panel while that is open. */
+export const MORE = keyed('more-filters');
+export const MORE_PANEL = `${found('.sheetsmith-compendium-editor-more-open')}[0]`;
+/** The button of a filter in sight, by its field's id, or `/book`. */
+export const filterButton = (key) => keyed(`filter ${key}`);
+
+/** Open **More** where a filter is behind it. Answers whether it is. */
+export async function toFilter(ctx, key, by = clickAt) {
+	const [there, opens, behind] = await ctx.evaluate(`[${filterButton(key)} !== undefined, ${MORE} !== undefined, ${MORE_PANEL}?.contains(${filterButton(key)} ?? null) === true]`);
+	if (there || !opens) return behind;
+	await by(ctx, MORE, 'More');
+	await until(() => ctx.evaluate(`${filterButton(key)} !== undefined`), OPEN_BOUND_MS, `The filter ${key} is not behind More.`);
+	return true;
 }
 
 /* --- Its forms ---------------------------------------------------------------- */

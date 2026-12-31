@@ -10,8 +10,8 @@
  *
  * **It holds one of each thing the table and an entry's page have to show**: a kind
  * whose plural is its name, one with no columns and one with too many, one of four
- * hundred entries and one of none, one with long fields among its short ones, a book
- * replaced in part and one with nothing in it.
+ * hundred entries and one of none, one with long fields among its short ones, one whose
+ * values are longer than their columns, a book replaced in part and one with nothing in it.
  * `checks/compendium-editor-layout.mjs` counts what is in it, so a change here
  * changes that too.
  */
@@ -57,6 +57,8 @@ const KINDS = [
 			field('Aftermath', 'prose', false),
 		],
 	},
+	// Six filters with **Book**, and routes and a book whose names are longer than their columns.
+	kind('Charter', field('Route', 'text'), field('Season', 'text'), field('Tonnage', 'number'), field('Cargo', 'list'), field('Sealed', 'toggle')),
 ];
 
 /* --- The entries ------------------------------------------------------------------ */
@@ -99,6 +101,11 @@ const REVISED = [
 	entry('spell', 'Gull cry', [0, '1 action', ['Wind'], 'Every gull in earshot repeats one sentence of yours.'], 'core-rules/gull-cry'),
 	entry('spell', 'Storm glass', [1, '1 action', ['Wind'], 'A pane of still air shows the weather one day from now.'], 'core-rules/storm-glass'),
 	entry('spell', 'Undertow', [3, '1 action', ['Tide'], 'The ground pulls at the feet of everyone near you.']),
+	entry('charter', 'Herring run', ['Reedmouth to Gull point', 'Autumn', 40, ['Herring', 'Salt'], true, 'The herring go one way and the salt goes the other.']),
+	entry('charter', 'Bell haul', ['Bellwick to Reedmouth', 'Spring', 12, ['Bells'], false, 'Nobody aboard sleeps.']),
+	entry('charter', 'Lamp round', ['Gull point, round the outer bank, to Bellwick', 'Winter', 8, ['Oil', 'Wicks', 'Salt'], true, 'Every light on the bank is filled once before the ice.']),
+	entry('charter', 'Salt loop', ['Reedmouth', 'Summer', 40, ['Salt'], false, 'It ends at the quay it began at.']),
+	entry('charter', 'Fog passage', ['Bellwick to Gull point', 'Autumn', 12, ['Oil'], true, 'The pilot is paid by the hour and is in no hurry.']),
 ];
 
 const MY_TABLE = [

@@ -224,7 +224,7 @@ describe('going back to a book', () => {
 		expect([names(tab), entries(tab).scrollTop, search(tab).value]).toEqual([was, 4321, 'e']);
 		expect(entries(tab).querySelector('[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
 		expect(key(tab, 'filter').getAttribute('aria-expanded')).toBe('true');
-		expect(key(tab, 'filter level').textContent).toBe('Level: 0, 1 and 5 more');
+		expect(key(tab, 'filter level').textContent).toBe('Level (7)');
 		expect(document.activeElement).toBe(key(tab, CSS.escape(which)));
 	});
 
@@ -318,7 +318,7 @@ describe('going back from a new entry', () => {
 		tab.type('name', 'Low water');
 		await tab.press('Save');
 		await tab.press('Back to Songs');
-		expect([set(), names(tab), open(tab)]).toEqual([['spell 2', 'Level: 1'], ['Songs spell 2'], 'Spells, 3 entries']);
+		expect([set(), names(tab), open(tab)]).toEqual([['spell 2', 'Level (1)'], ['Songs spell 2'], 'Spells, 3 entries']);
 		await pick(tab, 'book-more', 'New vow');
 		tab.type('name', 'Low water');
 		await tab.press('Save');

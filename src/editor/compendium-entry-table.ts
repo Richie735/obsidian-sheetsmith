@@ -8,7 +8,7 @@
  * has no **Book** column or filter, it always shows what is replaced and says by what,
  * and what is set over it is its own (`OpenBook`).
  *
- * Its columns are the fields the kind's author marked **Offer as a filter**. **How
+ * Its columns are the fields the kind's author marked **Show as a column and filter**. **How
  * many of them fit is the stylesheet's to say**, from the table's own width: every
  * value is drawn in its column and again under the name, and one of the two is not
  * displayed, so it is read once and nothing is drawn again as the tab is resized.
@@ -31,6 +31,7 @@ import { EntryReading, orderEntries, SortDirection } from '../parse/entry-order'
 import { valueText } from '../parse/entry-template';
 import { series } from '../parse/spelled';
 import type { CompendiumKind, EntryValue, KindFieldType } from '../types';
+import { revealWhenTruncated } from '../ui/truncation';
 import { countOf, grouped, nounInSentence, pluralInSentence, pluralOf } from '../ui/noun-in-sentence';
 import { allReplacedSaid, BookFacts, bookOf, factsOfBook, nameApart } from './compendium-book-facts';
 import { BookHeadHost, drawBookHead, drawNewEntry, drawTabs, newSaid } from './compendium-book-head';
@@ -44,6 +45,9 @@ import { drawLost, drawUnsaved } from './compendium-unsaved';
 
 /** The most fields that are columns, each of which the stylesheet has a rule for. Any more are under the name at every width. */
 export const COLUMNS = 5;
+
+/** A name that has room beside the arrow of a sorted heading in the narrowest column: five characters at most, of Latin, Greek or Cyrillic, whose letters are about as wide as each other's. */
+const SHORT_NAME = /^[ -\u052f]{1,5}$/;
 
 const EDIT_FIELDS = 'Edit fields';
 
@@ -164,6 +168,8 @@ export class EntryTable {
 	private filters: TableFilters | null = null;
 	private line: HTMLElement | null = null;
 	private found: HTMLElement | null = null;
+	/** **New spell** over the table, where it has one. */
+	private begins: HTMLElement | null = null;
 	/** The game, the kind and the book it was last drawn of. */
 	private of = '';
 	/** The rows as they were last drawn, by key, for the one that took a row's place. */
@@ -323,7 +329,7 @@ export class EntryTable {
 		this.filters?.close();
 		this.into.empty();
 		this.opened = this.kind = null;
-		this.search = this.line = this.found = null;
+		this.search = this.line = this.found = this.begins = null;
 		this.filters = null;
 		this.listed = [];
 		this.fields = [];
@@ -357,7 +363,7 @@ export class EntryTable {
 		title.dataset.key = 'title';
 		const buttons = top.createDiv('sheetsmith-compendium-editor-buttons');
 		this.drawEditFields(buttons, kind.id).dataset.key = 'edit-fields';
-		this.drawNew(buttons, kind);
+		this.begins = this.drawNew(buttons, kind);
 		this.drawUnderHead(into, system, kind);
 	}
 
@@ -375,7 +381,7 @@ export class EntryTable {
 		const says = { opened, facts, tab };
 		const own = host.own.has(system.id, book.id);
 		drawBookHead(into, host, says, (buttons) => {
-			if (own && tab !== null) this.drawNew(buttons, tab);
+			if (own && tab !== null) this.begins = this.drawNew(buttons, tab);
 		});
 		if (tab === null) {
 			this.drawEmptyBook(system, facts, own);
@@ -667,7 +673,15 @@ export class EntryTable {
 		this.rows = page.map(({ entry: { tie } }) => keyOf({ page: 'entry', tie }));
 		if (page.length > 0) this.drawTable(found, page);
 		if (page.length < shown.length) this.drawMore(found, page.length, shown.length);
+		this.paintMain();
 		if (had !== null && !focusKey(into, had)) this.search?.focus();
+	}
+
+	/** **One main button in sight**: the one over the table, unless what was drawn under it has its own, as an empty kind does. */
+	private paintMain(): void {
+		const { begins, into } = this;
+		begins?.removeClass('mod-cta');
+		if (into.querySelector('.mod-cta') === null) begins?.addClass('mod-cta');
 	}
 
 	/** Hold where the open entry's row is, before the rows are drawn anew. */
@@ -695,11 +709,11 @@ export class EntryTable {
 			if (at === 0) this.drawSortSaid(part);
 		});
 		if (!settings.replaced && replaced > 0) {
-			const show = drawButton(line, 'Show', () => this.showReplaced(true));
+			const show = drawButton(line, 'Show', () => this.showReplaced(true), SHOWS_REPLACED);
 			show.setAttribute('aria-label', TEXT.showReplacedEntries);
 			show.dataset.key = 'show-replaced';
 		}
-		if (settings.replaced && this.listed.some((one) => one.replaced)) drawButton(line, 'Hide replaced', () => this.showReplaced(false)).dataset.key = 'show-replaced';
+		if (settings.replaced && this.listed.some((one) => one.replaced)) drawButton(line, 'Hide replaced', () => this.showReplaced(false), SHOWS_REPLACED).dataset.key = 'show-replaced';
 		if (narrowed) this.drawClear(line);
 		this.drawHint(line, id);
 		return said.join(', ');
@@ -738,7 +752,7 @@ export class EntryTable {
 		const mayMark = own.hasGame(system.id) || placesOf(system, kind).some((one) => one.book !== null && own.has(system.id, one.book) && one.fields.length > 0);
 		if (!mayMark) return;
 		const hint = into.createDiv('sheetsmith-compendium-editor-hint');
-		hint.createSpan({ text: `To add columns, turn on "${TEXT.offerAsFilter}" for a field.` });
+		hint.createSpan({ text: `To add columns, turn on "${TEXT.columnAndFilter}" for a field.` });
 		this.drawEditFields(hint, kind).dataset.key = 'mark-fields';
 	}
 
@@ -779,8 +793,11 @@ export class EntryTable {
 		if (listed.length === 0) {
 			said = say(`${system.name} has no ${plural} yet.`);
 			const row = buttons();
-			drawButton(row, writeTheFirst(kind), () => this.host.write(kind.id, settings.search.trim()), 'mod-cta').dataset.key = 'write-first';
-			this.drawEditFields(row, kind.id).dataset.key = 'edit-fields-again';
+			// An entry of a kind with no fields has only a name, so its first field is what comes first.
+			const bare = kind.fields.length === 0;
+			if (bare) drawButton(row, TEXT.addField, () => this.host.open({ page: 'kind', id: kind.id, at: 'new-field' }), 'mod-cta').dataset.key = 'add-field';
+			drawButton(row, writeTheFirst(kind), () => this.host.write(kind.id, settings.search.trim()), bare ? '' : 'mod-cta').dataset.key = 'write-first';
+			if (!bare) this.drawEditFields(row, kind.id).dataset.key = 'edit-fields-again';
 		} else if (inBooks === 0) {
 			said = say(`${where} ${books.length > 1 ? 'have' : 'has'} no ${plural} yet.`);
 			const row = buttons();
@@ -828,10 +845,14 @@ export class EntryTable {
 		const table = into.createEl('table', { cls: `sheetsmith-compendium-editor-table${ofBook ? ' sheetsmith-compendium-editor-table-of-book' : ''}`, attr: ofBook ? { 'aria-label': pluralOf(this.kind?.name ?? '') } : { 'aria-labelledby': `${this.id}-title` } });
 		const clsOf = (at: number, by: string): string =>
 			`sheetsmith-compendium-editor-column-${by === NAME ? 'name' : by === BOOK ? 'book' : String(at)}`;
+		// With every column there is, the first of numbers that has a short name is narrower, and the book's as much wider.
+		const gives = ofBook || columns.length < COLUMNS + 2 ? undefined : columns.find(({ type, label }) => type === 'number' && SHORT_NAME.test(label));
+		const widthOf = (by: string): string =>
+			gives === undefined ? '' : by === gives.by ? ' sheetsmith-compendium-editor-column-gives' : by === BOOK ? ' sheetsmith-compendium-editor-column-takes' : '';
 		const up = sort.dir === 'asc';
 		const heads = table.createEl('thead').createEl('tr');
 		columns.forEach(({ by, label }, at) => {
-			const th = heads.createEl('th', { cls: clsOf(at, by), attr: { scope: 'col' } });
+			const th = heads.createEl('th', { cls: clsOf(at, by) + widthOf(by), attr: { scope: 'col' } });
 			const sorted = sort.by === by;
 			if (sorted) th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
 			const button = drawButton(th, '', () => this.sortBy({ by, dir: sorted && up ? 'desc' : 'asc' }));
@@ -864,7 +885,9 @@ export class EntryTable {
 			});
 			if (!ofBook) under.createSpan({ cls: UNDER_BOOK, text: its });
 			columns.forEach(({ by }, at) => {
-				if (by !== NAME) row.createEl('td', { cls: clsOf(at, by), text: by === BOOK ? its : cellText(values.get(by)) });
+				if (by === NAME) return;
+				// One line, which the stylesheet cuts, and the whole of it to who rests on it.
+				revealWhenTruncated(row.createEl('td', { cls: clsOf(at, by), text: by === BOOK ? its : cellText(values.get(by)) }));
 			});
 		}
 	}
@@ -898,6 +921,9 @@ const sortKey = ({ system }: OpenSystem, { id }: CompendiumKind): string => tieK
 /** What is shown only where a field, by its place among them, has no column. The later ones never have one. */
 const underOf = (at: number): string => (at < COLUMNS ? `sheetsmith-compendium-editor-under-${at + 1}` : '');
 const UNDER_BOOK = 'sheetsmith-compendium-editor-under-book';
+
+/** What the line over the rows shows replaced entries with, which a narrow tab leaves to the filters while they are in sight. */
+const SHOWS_REPLACED = 'sheetsmith-compendium-editor-shows-replaced';
 
 const GONE_BOOK = 'sheetsmith-compendium-editor-gone-book';
 

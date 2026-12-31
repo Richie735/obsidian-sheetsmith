@@ -37,11 +37,8 @@ const paeth = (a, b, c) => {
 	return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 };
 
-/**
- * The part of `png` (a Buffer) inside `rect`, in the image's own pixels,
- * clamped to the image, as a new PNG Buffer.
- */
-export function cropPng(png, rect) {
+/** A PNG's pixels, `bpp` bytes each and row after row, with its header and what else it carries. */
+function decoded(png) {
 	if (!png.subarray(0, 8).equals(SIGNATURE)) throw new Error('cropPng: not a PNG.');
 	let header = null;
 	const extras = [];
@@ -80,6 +77,27 @@ export function cropPng(png, rect) {
 			pixels[out + i] = (raw[from + i] + predictor) & 255;
 		}
 	}
+	return { width, height, bpp, stride, pixels, header, extras };
+}
+
+/** What color a PNG has at a point, in the image's own pixels: `[r, g, b]`, or null outside it. */
+export function pixelsOf(png) {
+	const { width, height, bpp, stride, pixels } = decoded(png);
+	const at = (x, y) => {
+		const [column, row] = [Math.floor(x), Math.floor(y)];
+		if (column < 0 || row < 0 || column >= width || row >= height) return null;
+		const from = row * stride + column * bpp;
+		return bpp < 3 ? [pixels[from], pixels[from], pixels[from]] : [...pixels.subarray(from, from + 3)];
+	};
+	return { width, height, at };
+}
+
+/**
+ * The part of `png` (a Buffer) inside `rect`, in the image's own pixels,
+ * clamped to the image, as a new PNG Buffer.
+ */
+export function cropPng(png, rect) {
+	const { width, height, bpp, stride, pixels, header, extras } = decoded(png);
 	const x = Math.max(0, Math.min(width, Math.round(rect.x)));
 	const y = Math.max(0, Math.min(height, Math.round(rect.y)));
 	const w = Math.max(1, Math.min(width - x, Math.round(rect.width)));

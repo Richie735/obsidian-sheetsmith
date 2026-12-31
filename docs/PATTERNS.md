@@ -399,7 +399,8 @@ src/
                    The arrow keys of a strip of tabs (tab-keys.ts) are here for
                    the sheet and the compendium editor alike, since the editor
                    imports no component, and so are those between the rows of a
-                   table (row-keys.ts)
+                   table (row-keys.ts) and the press that closes what is open
+                   (press-outside.ts)
   components/      one file per component, plus the painters they share. No
                    component imports a sibling component [checked]
   editor/          the layout editor and its field widgets. Knows nothing

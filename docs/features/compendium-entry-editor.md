@@ -427,7 +427,7 @@ its page: each has a page of its own, and one more page lists them all (**A book
   books with their files and **Mine**, and **Deleted lately** (Q10). **In landing 1** it holds the
   books with **Mine**, and **Deleted lately**. The name is there to read, the kinds are not
   listed, and its row reads `Emberfall: books and deleted entries`.
-- **A kind's page**: its name, then each field's name, type and **Offer as a filter**. A type is called
+- **A kind's page**: its name, then each field's name, type and **Show as a column and filter** (first **Offer as a filter**). A type is called
   **Text**, **Number**, **Yes or no**, **List** or **Long text** wherever the page names one alone.
   Inside a sentence the third is in lower case: `system.json has it too, as yes or no, and that one is used.`
 - **New game** takes a name. Its folder and `system.json` are created together at Save.
@@ -475,6 +475,8 @@ as over a phone's keyboard, and clearing it puts the list back where it was.
 | A kind with no entries | `Emberfall has no spells yet.` and **New spell** |
 | Nothing matches | `No spells match.`, **Clear filters** and **New spell** |
 | The game's folder is gone | `No compendium called "emberfall" is in "Sheetsmith compendiums".` Unsaved text is still listed |
+
+**The text with no game is replaced** by `docs/features/compendium-editor-layout.md` (**Every state**).
 
 **In landing 1 the first two have no button**, since neither page exists yet, and **New game** is
 not drawn beside the menu either. They say what to do instead, as the picker does today:

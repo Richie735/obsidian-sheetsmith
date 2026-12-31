@@ -83,7 +83,7 @@ describe('PickerFilters', () => {
 		expect(made.set).toBe(false);
 	});
 
-	it('has an arrow in each button, which the editor\'s have not', () => {
+	it('has an arrow in each button', () => {
 		const made = filters(RANKS, BOOKS);
 		expect(buttons(made).map((button) => button.querySelectorAll('.sheetsmith-compendium-picker-filter-arrow').length)).toEqual([1, 1]);
 	});

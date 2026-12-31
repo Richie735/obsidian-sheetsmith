@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { EditorTab, enter, openEditorTab, tick } from '../test/compendium-editor-tab';
+import { countWrites, EditorTab, enter, openEditorTab, tick } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
+import { hoverClip, setClip } from '../test/clipped';
 import { watchListeners } from '../test/listeners';
 import { WIDE_FILES } from '../test/wide-compendium';
 
@@ -53,13 +54,18 @@ const kind = async (tab: EditorTab, id: string): Promise<void> => {
 	await settled();
 };
 
+const book = async (tab: EditorTab, id: string): Promise<void> => {
+	tab.el.querySelector<HTMLElement>(`.sheetsmith-compendium-editor-side [data-key="book ${id}"]`)?.click();
+	await settled();
+};
+
 afterEach(() => {
 	document.body.replaceChildren();
 	vi.restoreAllMocks();
 });
 
 describe('the columns', () => {
-	it('are the name, the fields offered as a filter in the kind\'s order, and the book', async () => {
+	it('are the name, the fields shown as a column and filter in the kind\'s order, and the book', async () => {
 		const tab = await openEditorTab();
 		expect(headings(tab)).toEqual(['Name', 'Level', 'Casting time', 'Paths', 'Book']);
 		expect(cells(tab, 'core-revised/lantern-ward')).toEqual(['1', '1 reaction', 'Ash, Tide', 'Core rules, revised']);
@@ -71,6 +77,57 @@ describe('the columns', () => {
 	it('are said again under the name, the number with what it is a number of', async () => {
 		const tab = await openEditorTab();
 		expect(under(tab, 'core-revised/lantern-ward')).toEqual(['Level 1', '1 reaction', 'Ash, Tide', 'Core rules, revised']);
+	});
+
+	it('have each value whole for who rests on one that is cut, and no other says it twice', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		const row = tab.row('core-rules/salt-compass').closest('tr')!;
+		const values = Array.from(row.querySelectorAll('td'));
+		expect(values.map((one) => one.textContent)).toEqual(['3', 'Pocket', '0.5', 'Yes', 'A drowned town', 'Core rules']);
+		for (const [at, one] of values.entries()) {
+			setClip(one, at % 2 === 0 ? 100 : 200, 100);
+			hoverClip(one);
+		}
+		expect(values.map((one) => one.getAttribute('title'))).toEqual([null, 'Pocket', null, 'Yes', null, 'Core rules']);
+		// A name and a heading wrap, so there is nothing to show.
+		for (const one of [row.querySelector('th')!, tab.row('core-rules/salt-compass'), ...all(tab, 'thead :is(th, button)')]) {
+			setClip(one, 200, 100);
+			hoverClip(one);
+			expect(one.hasAttribute('title')).toBe(false);
+		}
+	});
+
+	/** A game of one kind with a field for each of these, `Level: number`, with an entry in one book. */
+	const ofFields = (...fields: string[]): Record<string, unknown> => ({
+		'system.json': { system: { id: 'emberfall', name: 'Emberfall' }, kinds: [{ id: 'boat', name: 'Boat', fields: fields.map((one, at) => ({ id: `f${at}`, name: one.split(': ')[0], type: one.split(': ')[1], filter: true })) }] },
+		'a.json': { book: { id: 'a', name: 'A' }, entries: [{ id: 'gull', kind: 'boat', name: 'Gull', fields: {} }] },
+	});
+	const headsWith = (tab: EditorTab, name: string): (string | null)[] => all(tab, `thead .sheetsmith-compendium-editor-column-${name}`).map((one) => one.textContent);
+	const TEXTS = ['One: text', 'Two: text', 'Three: text', 'Four: text'];
+
+	it.each<[string, string[], string[]]>([
+		['one of numbers', ['Level: number', ...TEXTS], ['Level']],
+		['the first of several', ['One: text', 'Rank: number', 'Level: number', 'Cost: number', 'Two: text'], ['Rank']],
+		['the first with a short name', ['Movement: number', 'Level: number', ...TEXTS.slice(1)], ['Level']],
+		['one in Cyrillic', ['\u0420\u0430\u043d\u0433: number', ...TEXTS], ['\u0420\u0430\u043d\u0433']],
+		['one in Greek', ['\u0392\u03b1\u03b8\u03bc\u03cc: number', ...TEXTS], ['\u0392\u03b1\u03b8\u03bc\u03cc']],
+		['none of numbers', [...TEXTS, 'Five: text'], []],
+		['only one with a long name', ['Tonnage: number', ...TEXTS], []],
+		['one whose five letters are wide', ['\u5341\u5206\u306a\u9577\u3055: number', ...TEXTS], []],
+		['one that is no column, being the sixth', [...TEXTS, 'Five: text', 'Level: number'], []],
+		['fewer than five', ['Level: number', ...TEXTS.slice(1)], []],
+	])('have one that gives the book its width, where there is one to: %s', async (_, fields, gives) => {
+		const tab = await openEditorTab({ files: ofFields(...fields) });
+		expect([headsWith(tab, 'gives'), headsWith(tab, 'takes')]).toEqual([gives, gives.length === 0 ? [] : ['Book']]);
+	});
+
+	it('give nothing in a book, which has no column for it, and the same ones while sorted', async () => {
+		const tab = await openEditorTab({ files: ofFields('Level: number', ...TEXTS) });
+		all(tab, 'thead button')[1]?.click();
+		expect([all(tab, 'thead [aria-sort]').map((one) => one.textContent), headsWith(tab, 'gives')]).toEqual([['Level'], ['Level']]);
+		await book(tab, 'a');
+		expect(headings(tab)).not.toContain('Book');
+		expect([headsWith(tab, 'gives'), headsWith(tab, 'takes')]).toEqual([[], []]);
 	});
 
 	it('are five at most, with the rest under the name at every width', async () => {
@@ -94,7 +151,7 @@ describe('the columns', () => {
 		const open = await openEditorTab({ files: WIDE_FILES, games: ['emberfall'] });
 		expect(hint(open)).toBeUndefined();
 		await kind(open, 'rumor');
-		expect(hint(open)).toBe('To add columns, turn on "Offer as a filter" for a field.Edit fields');
+		expect(hint(open)).toBe('To add columns, turn on "Show as a column and filter" for a field.Edit fields');
 		await press(open, 'mark-fields');
 		expect(open.view.getState()).toMatchObject({ shown: { page: 'kind', id: 'rumor' } });
 	});
@@ -281,10 +338,12 @@ describe('the filters', () => {
 		'homebrew/songs.json': { book: { id: 'songs', name: 'Songs' }, entries: [] },
 	};
 
-	it('are a button for each field in the kind\'s order, then Book, with no arrow', async () => {
+	it('are a button for each field in the kind\'s order, then Book, each with an arrow that is no word', async () => {
 		const tab = await openEditorTab({ files: WIDE_FILES });
-		expect(filters(tab)).toEqual(['Rank', 'Slot', 'Weight', 'Attuned', 'Origin', 'Charges', 'Tags', 'Book']);
-		expect(all(tab, '.sheetsmith-compendium-editor-filter-button :is(svg, [aria-hidden])')).toEqual([]);
+		expect(filters(tab)).toEqual(['Rank', 'Slot', 'Weight', 'More', 'Attuned', 'Origin', 'Charges', 'Tags', 'Book']);
+		// The stylesheet leaves it out in the row of a wide tab. More has its list over the table, and none.
+		const arrows = all(tab, '.sheetsmith-compendium-editor-filter-arrow');
+		expect(arrows.map((el) => [el.closest<HTMLElement>('button')?.dataset.key, el.getAttribute('aria-hidden'), el.textContent])).toEqual(['rank', 'slot', 'weight', 'attuned', 'origin', 'charges', 'tags', '/book'].map((key) => [`filter ${key}`, 'true', '']));
 		// One with no such field has only its book.
 		await kind(tab, 'rumor');
 		expect(filters(tab)).toEqual(['Book']);
@@ -320,17 +379,55 @@ describe('the filters', () => {
 		expect(names(tab)).toEqual(['one', 'two']);
 	});
 
-	it('say their values in the button, two of them and how many more, with yes and no in the file\'s words', async () => {
+	it('say how many values are ticked in the row of a wide tab, and all of them in their name', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		await kind(tab, 'creature');
+		const says = (): unknown[] => [filter(tab, 'level').textContent, filter(tab, 'level').getAttribute('aria-label')];
+		expect(says()).toEqual(['Level', null]);
+		const said = ['4', '0', '2'].map((level) => {
+			tick(tab, 'level', level);
+			return says();
+		});
+		expect(said).toEqual([['Level (1)', 'Level: 4'], ['Level (2)', 'Level: 0, 4'], ['Level (3)', 'Level: 0, 2, 4']]);
+		expect(filter(tab, 'level').parentElement?.classList.contains('sheetsmith-compendium-editor-set')).toBe(true);
+	});
+
+	it('have room for all their values from the start, as many as the files have now', async () => {
+		const tab = await openEditorTab();
+		const longest = (): unknown[] => ['level', '/book'].map((key) => filter(tab, key).dataset.longest);
+		expect(longest()).toEqual(['Level (3)', 'Book (3)']);
+		const [first] = CORE_REVISED.entries;
+		await tab.app.vault.modify(tab.file('core-revised.json'), JSON.stringify({ ...CORE_REVISED, entries: [...CORE_REVISED.entries, { ...first, id: 'more', fields: { ...first?.fields, level: 8 } }] }));
+		await settled();
+		expect(longest()).toEqual(['Level (4)', 'Book (3)']);
+		await tab.app.vault.modify(tab.file('core-revised.json'), JSON.stringify(CORE_REVISED));
+		await settled();
+		expect(longest()).toEqual(['Level (3)', 'Book (3)']);
+	});
+
+	it('say in the button on a narrow tab and behind More two values and how many more once its list closes, with yes and no in the file\'s words', async () => {
 		const tab = await openEditorTab({ files: WIDE_FILES });
 		tick(tab, 'attuned', 'yes');
+		expect([filter(tab, 'attuned').textContent, filter(tab, 'attuned').getAttribute('aria-label')]).toEqual(['Attuned (1)', 'Attuned: yes']);
+		type('Escape');
 		expect([filter(tab, 'attuned').textContent, cells(tab, 'core-rules/salt-compass')[3]]).toEqual(['Attuned: yes', 'Yes']);
+		tab.width(false);
+		tab.view.onResize();
 		await kind(tab, 'creature');
 		const said = ['4', '0', '2', '1', '3'].map((level) => {
 			tick(tab, 'level', level);
-			return filter(tab, 'level').textContent;
+			const open = [filter(tab, 'level').textContent, filter(tab, 'level').getAttribute('aria-label')];
+			type('Escape');
+			return [...open, filter(tab, 'level').textContent];
 		});
-		expect(said).toEqual(['Level: 4', 'Level: 0, 4', 'Level: 0, 2 and 1 more', 'Level: 0, 1 and 2 more', 'Level: 0, 1 and 3 more']);
-		expect(filter(tab, 'level').parentElement?.classList.contains('sheetsmith-compendium-editor-set')).toBe(true);
+		expect(said).toEqual([
+			['Level (1)', 'Level: 4', 'Level: 4'],
+			['Level (2)', 'Level: 0, 4', 'Level: 0, 4'],
+			['Level (3)', 'Level: 0, 2, 4', 'Level: 0, 2 and 1 more'],
+			['Level (4)', 'Level: 0, 1, 2, 4', 'Level: 0, 1 and 2 more'],
+			['Level (5)', 'Level: 0, 1, 2, 3, 4', 'Level: 0, 1 and 3 more'],
+		]);
+		expect(filter(tab, 'level').hasAttribute('aria-label')).toBe(false);
 	});
 
 	it('keep the list open at a tick, with the focus on its box, and say what is left', async () => {
@@ -380,25 +477,19 @@ describe('the filters', () => {
 		expect(heard.now()).toEqual([]);
 	});
 
-	it('keep an open list under its button as the tab is resized, which has the size its words ask for in a new width alone', async () => {
+	it('keep an open list under its button as the tab is resized, which is given no size', async () => {
 		const tab = await openEditorTab();
-		const scroller = tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor-entries')!;
-		let [width, at] = [900, new DOMRect(10, 0, 40, 30)];
-		Object.defineProperty(scroller, 'clientWidth', { get: () => width });
+		let at = new DOMRect(10, 0, 40, 30);
 		filter(tab, 'level').getBoundingClientRect = () => at;
 		filter(tab, 'level').click();
 		const laid = (): string[] => {
 			const its = all(tab, '.sheetsmith-compendium-editor-options:not([hidden])')[0]?.style;
-			return [filter(tab, 'level').style.getPropertyValue('--sheetsmith-filter-held-width'), its?.getPropertyValue('--sheetsmith-picker-options-top') ?? 'closed'];
+			return [filter(tab, 'level').getAttribute('style') ?? '', its?.getPropertyValue('--sheetsmith-picker-options-top') ?? 'closed'];
 		};
-		expect(laid()).toEqual(['40px', '30px']);
-		// Only its height is another one, and what is over the button.
-		at = new DOMRect(10, 20, 70, 30);
+		expect(laid()).toEqual(['', '30px']);
+		at = new DOMRect(10, 20, 40, 30);
 		tab.view.onResize();
-		expect(laid()).toEqual(['40px', '50px']);
-		width = 800;
-		tab.view.onResize();
-		expect(laid()).toEqual(['70px', '50px']);
+		expect(laid()).toEqual(['', '50px']);
 	});
 
 	it.each([
@@ -407,8 +498,12 @@ describe('the filters', () => {
 	])('close with the focus on Filter where the tab turns narrow and they go behind that, %s', async (_, gone) => {
 		const tab = await openEditorTab();
 		filter(tab, 'level').click();
-		if (gone) (document.activeElement as HTMLElement).blur();
 		tab.width(false);
+		if (gone) {
+			const on = document.activeElement as HTMLElement;
+			on.getClientRects = () => [] as unknown as DOMRectList;
+			on.blur();
+		}
 		tab.view.onResize();
 		// A button that is not displayed takes no focus, though here it would.
 		expect([list(tab), document.activeElement === all(tab, '[data-key="filter"]')[0]]).toEqual([[], true]);
@@ -468,17 +563,91 @@ describe('the filters', () => {
 		expect([list(tab), document.activeElement === filter(tab, 'paths')]).toEqual([[], true]);
 	});
 
-	it('hold a button to its size while its list is open on a wide tab, and on a narrow one never', async () => {
+	it.each([
+		['with none open', false],
+		['with a list open', true],
+	])('change what they say with the tab\'s width and back, %s', async (_, opened) => {
 		const tab = await openEditorTab();
-		const held = (): boolean => filter(tab, 'level').style.getPropertyValue('--sheetsmith-filter-held-width') !== '';
-		const both = [true, false].map((wide) => {
+		tick(tab, 'level', '0');
+		tick(tab, 'level', '2');
+		if (!opened) type('Escape');
+		const says = (): unknown[] => [filter(tab, 'level').textContent, filter(tab, 'level').getAttribute('aria-label'), filter(tab, 'level').getAttribute('style')];
+		const [wide, narrow] = [['Level (2)', 'Level: 0, 2', null], ['Level: 0, 2', null, null]];
+		expect(says()).toEqual(wide);
+		for (const now of [false, true, false]) {
+			tab.width(now);
+			tab.view.onResize();
+			expect([says(), list(tab)]).toEqual([now ? wide : narrow, []]);
+			if (opened) {
+				if (!now && all(tab, '[data-key="filter"]')[0]?.getAttribute('aria-expanded') === 'false') await press(tab, 'filter');
+				filter(tab, 'level').click();
+			}
+		}
+	});
+
+	describe('in a tab behind another one, which has no width to be asked for', () => {
+		const rootOf = (tab: EditorTab): HTMLElement => tab.el.querySelector<HTMLElement>('.sheetsmith-compendium-editor')!;
+		/** Not drawn, so the container query of a wide tab does not match either. */
+		const hide = (tab: EditorTab): void => {
+			tab.width(false);
+			rootOf(tab).getClientRects = () => [] as unknown as DOMRectList;
+		};
+		const show = (tab: EditorTab, wide: boolean): void => {
+			Reflect.deleteProperty(rootOf(tab), 'getClientRects');
 			tab.width(wide);
-			filter(tab, 'level').click();
-			const open = held();
-			filter(tab, 'level').click();
-			return [open, held()];
+			tab.view.onResize();
+		};
+		const says = (tab: EditorTab): unknown[] => [filter(tab, 'level').textContent, filter(tab, 'level').getAttribute('aria-label')];
+		const [WIDE, NARROW] = [['Level (2)', 'Level: 0, 2'], ['Level: 0, 2', null]];
+		const set = async (wide: boolean): Promise<EditorTab> => {
+			const tab = await openEditorTab({ wide });
+			if (!wide) await press(tab, 'filter');
+			tick(tab, 'level', '0');
+			tick(tab, 'level', '2');
+			type('Escape');
+			return tab;
+		};
+
+		it.each([[true, WIDE, NARROW], [false, NARROW, WIDE]])('say what they did there, wide: %j, through a resize and a change of a file, and turn once it is in sight at the other width', async (wide, said, turned) => {
+			const tab = await set(wide);
+			hide(tab);
+			tab.view.onResize();
+			expect(says(tab)).toEqual(said);
+			const button = filter(tab, 'level');
+			await tab.app.vault.modify(tab.file('core-revised.json'), JSON.stringify(CORE_REVISED, null, 4));
+			await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify({ ...CORE_RULES, entries: CORE_RULES.entries.slice(1) }));
+			await settled();
+			expect([filter(tab, 'level') === button, says(tab)]).toEqual([false, said]);
+			show(tab, wide);
+			expect(says(tab)).toEqual(said);
+			hide(tab);
+			tab.view.onResize();
+			show(tab, !wide);
+			expect(says(tab)).toEqual(turned);
 		});
-		expect(both).toEqual([[true, false], [false, false]]);
+
+		it('leave a list open that was, where it lay', async () => {
+			const tab = await set(true);
+			filter(tab, 'level').click();
+			const at = (): string | undefined => all(tab, '.sheetsmith-compendium-editor-options:not([hidden])')[0]?.getAttribute('style') ?? undefined;
+			const was = at();
+			filter(tab, 'level').getBoundingClientRect = () => new DOMRect(0, 90, 40, 30);
+			hide(tab);
+			tab.view.onResize();
+			expect([was === undefined, at()]).toEqual([false, was]);
+			show(tab, true);
+			expect(at()).toContain('120px');
+		});
+
+		it('count where they were drawn before it was ever in sight, and say their values once it is, and narrow', async () => {
+			const drawn = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([] as unknown as DOMRectList);
+			const tab = await openEditorTab({ wide: false });
+			tick(tab, 'level', '2');
+			expect(says(tab)).toEqual(['Level (1)', 'Level: 2']);
+			drawn.mockRestore();
+			tab.view.onResize();
+			expect(says(tab)).toEqual(['Level: 2', null]);
+		});
 	});
 
 	it('close at a press outside on a wide tab, and stay on a narrow one, where a tick scrolls nothing', async () => {
@@ -512,7 +681,8 @@ describe('the filters', () => {
 		await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify({ ...CORE_RULES, entries: [] }));
 		await settled();
 		expect([list(tab), document.activeElement === filter(tab, 'level')]).toEqual([[], true]);
-		expect([filter(tab, 'level').textContent, filter(tab, '/book').textContent]).toEqual(['Level: 2', 'Book: My table']);
+		expect([filter(tab, 'level').textContent, filter(tab, '/book').textContent]).toEqual(['Level (1)', 'Book (1)']);
+		expect(filter(tab, '/book').getAttribute('aria-label')).toBe('Book: My table');
 	});
 
 	it('tell two books of one name apart by their ids', async () => {
@@ -521,7 +691,7 @@ describe('the filters', () => {
 		filter(tab, '/book').click();
 		expect(list(tab)).toEqual(['Book', 'Twin (twin)', 'Twin (twin-2)']);
 		tick(tab, '/book', 'Twin (twin-2)');
-		expect([names(tab), filter(tab, '/book').textContent]).toEqual([['Two'], 'Book: Twin (twin-2)']);
+		expect([names(tab), filter(tab, '/book').getAttribute('aria-label')]).toEqual([['Two'], 'Book: Twin (twin-2)']);
 		tick(tab, '/book', 'Twin (twin)');
 		tick(tab, '/book', 'Twin (twin-2)');
 		expect(names(tab)).toEqual(['One']);
@@ -555,7 +725,7 @@ describe('the filters', () => {
 		expect(names(tab)).toEqual(['Salt oath']);
 		expect(all(tab, '[data-key="filter"]')[0]?.textContent).toBe('Filter (1)');
 		await kind(tab, 'spell');
-		expect([filter(tab, 'level').textContent, filter(tab, '/book').textContent]).toEqual(['Level', 'Book: My table']);
+		expect([filter(tab, 'level').textContent, filter(tab, '/book').getAttribute('aria-label')]).toEqual(['Level', 'Book: My table']);
 	});
 
 	it('name the books that have none of the kind, in the order of the list', async () => {
@@ -575,6 +745,385 @@ describe('the filters', () => {
 		const [button] = [filter(tab, 'level')];
 		await tab.view.onClose();
 		expect(button.getAttribute('aria-expanded')).toBe('false');
+	});
+});
+
+describe('More', () => {
+	/** A game of one kind with fields of these ids, of which the last that are `bare` have no value. */
+	const game = (ids: readonly string[], bare = 0): Record<string, unknown> => ({
+		'system.json': { system: { id: 'emberfall', name: 'Emberfall' }, kinds: [{ id: 'boat', name: 'Boat', fields: ids.map((id) => ({ id, name: id.toUpperCase(), type: 'text', filter: true })) }] },
+		'a.json': {
+			book: { id: 'a', name: 'A' },
+			entries: [1, 2, 3].map((at) => ({ id: `boat-${at}`, kind: 'boat', name: `Boat ${at}`, fields: Object.fromEntries(ids.slice(0, ids.length - bare).map((id) => [id, `${id}${at}`])) })),
+		},
+	});
+	const FIVE = ['a', 'b', 'c', 'd', 'e'];
+	const more = (tab: EditorTab): HTMLButtonElement | null => tab.el.querySelector('[data-key="more-filters"]');
+	const panel = (tab: EditorTab): HTMLElement => all(tab, '.sheetsmith-compendium-editor-more-panel')[0]!;
+	/** What the panel holds, in its order. */
+	const behind = (tab: EditorTab): (string | null | undefined)[] => Array.from(panel(tab).children, (one) => one.querySelector('button, label')?.textContent);
+	const row = (tab: EditorTab): (string | null | undefined)[] => Array.from(all(tab, '.sheetsmith-compendium-editor-filters')[0]?.children ?? [], (one) => (one === panel(tab) ? '...' : one.querySelector('button, label')?.textContent));
+	const isOpen = (tab: EditorTab): boolean => {
+		const says = more(tab)?.getAttribute('aria-expanded') === 'true';
+		// All of what says so, or none of it.
+		expect([panel(tab).classList.contains('sheetsmith-compendium-editor-more-open'), panel(tab).getAttribute('role'), panel(tab).getAttribute('aria-label')])
+			.toEqual(says ? [true, 'group', 'More filters'] : [false, null, null]);
+		return says;
+	};
+	const has = (one: Element | null | undefined): boolean => one !== null && one !== undefined && document.activeElement === one;
+	const held = (tab: EditorTab): string | undefined => all(tab, '.sheetsmith-compendium-editor-listing')[0]?.style.getPropertyValue('--sheetsmith-compendium-held');
+
+	/** Each is closed after its test, or a press in the next one would be heard by what it left open. */
+	const tabs: EditorTab[] = [];
+	const open = async (given: Parameters<typeof openEditorTab>[0]): Promise<EditorTab> => {
+		const tab = await openEditorTab(given);
+		tabs.push(tab);
+		return tab;
+	};
+	afterEach(async () => {
+		for (const tab of tabs.splice(0)) await tab.view.onClose();
+	});
+
+	it.each([
+		['three fields', FIVE.slice(0, 3), 0, ['A', 'B', 'C', 'Book', 'Sort by'], null],
+		['four', FIVE.slice(0, 4), 0, ['A', 'B', 'C', 'More', '...'], ['D', 'Book', 'Sort by']],
+		['four that no entry has a value of', FIVE.slice(0, 4), 4, ['A', 'B', 'C', 'More', '...'], ['D', 'Book', 'Sort by']],
+		['seven, two of them with no value', [...FIVE, 'f', 'g'], 2, ['A', 'B', 'C', 'More', '...'], ['D', 'E', 'F', 'G', 'Book', 'Sort by']],
+	])('holds all but the first three in the kind\'s order, from five on with Book: %s', async (_, ids, bare, inRow, held) => {
+		const tab = await open({ files: game(ids, bare) });
+		expect(row(tab)).toEqual(inRow);
+		expect(more(tab) === null ? null : behind(tab)).toEqual(held);
+	});
+
+	it.each([[4, null], [5, ['D', 'E', 'Sort by']]])('takes five fields over a book, which has no Book: %i', async (count, held) => {
+		const tab = await open({ files: game(FIVE.slice(0, count)) });
+		await book(tab, 'a');
+		expect(more(tab) === null ? null : behind(tab)).toEqual(held);
+	});
+
+	it('counts its filters that are set, and neither their values, a sort nor what is in the row', async () => {
+		const tab = await open({ files: game(FIVE) });
+		const says = (): unknown[] => [more(tab)?.textContent, more(tab)?.parentElement?.classList.contains('sheetsmith-compendium-editor-set')];
+		expect([says(), more(tab)?.dataset.longest]).toEqual([['More', false], 'More (3)']);
+		tick(tab, 'a', 'a1');
+		enter(sortMenu(tab), 'desc d');
+		expect(says()).toEqual(['More', false]);
+		tick(tab, 'd', 'd1');
+		tick(tab, 'd', 'd2');
+		expect(says()).toEqual(['More (1)', true]);
+		tick(tab, '/book', 'A');
+		expect(says()).toEqual(['More (2)', true]);
+	});
+
+	it('leaves the ones in it saying their values, and those say them on a narrow tab and back as well', async () => {
+		const tab = await open({ files: game(FIVE) });
+		tick(tab, 'a', 'a1');
+		tick(tab, 'd', 'd1');
+		tick(tab, 'd', 'd2');
+		type('Escape');
+		const says = (): unknown => ['a', 'd'].map((id) => [filter(tab, id).textContent, filter(tab, id).getAttribute('aria-label'), filter(tab, id).dataset.longest]);
+		const inPanel = ['D: d1, d2', null, 'D (3)'];
+		for (const [wide, first] of [[true, ['A (1)', 'A: a1', 'A (3)']], [false, ['A: a1', null, 'A (3)']], [true, ['A (1)', 'A: a1', 'A (3)']]] as const) {
+			tab.width(wide);
+			tab.view.onResize();
+			expect(says()).toEqual([first, inPanel]);
+			expect(filter(tab, 'd').getAttribute('style') ?? '').toBe('');
+			if (!wide) continue;
+			more(tab)?.click();
+			filter(tab, 'd').click();
+			// Open as the tab turns, which closes it.
+			expect(says()).toEqual([first, ['D (2)', 'D: d1, d2', 'D (3)']]);
+		}
+	});
+
+	it('filters at a tick and stays as it is, and what was ticked is there after an entry, over a kind and over a book', async () => {
+		const tab = await open({ files: game(FIVE) });
+		for (const ofBook of [false, true]) {
+			if (ofBook) await book(tab, 'a');
+			tick(tab, 'd', 'd2');
+			const box = document.activeElement;
+			expect([isOpen(tab), list(tab)[0], (box as HTMLInputElement).type, names(tab), hears(tab)]).toEqual([true, 'D', 'checkbox', ['Boat 2'], '1 of 3 boats match']);
+			// Each reads its own field.
+			tick(tab, 'b', 'b1');
+			expect(names(tab)).toEqual([]);
+			tick(tab, 'b', 'b2');
+			expect(names(tab)).toEqual(['Boat 2']);
+			tab.row('a/boat-2').click();
+			await settled();
+			expect(isOpen(tab)).toBe(false);
+			await tab.press(ofBook ? 'Back to A' : 'Back to boats');
+			expect([more(tab)?.textContent, filter(tab, 'd').textContent, names(tab)]).toEqual(['More (1)', 'D: d2', ['Boat 2']]);
+		}
+	});
+
+	it('is worked by the keyboard, and Escape closes the list and then the panel', async () => {
+		const tab = await open({ files: game(FIVE) });
+		more(tab)?.focus();
+		more(tab)?.click();
+		expect([isOpen(tab), has(filter(tab, 'd'))]).toEqual([true, true]);
+		filter(tab, 'e').click();
+		type('Escape');
+		expect([list(tab), isOpen(tab), has(filter(tab, 'e'))]).toEqual([[], true, true]);
+		type('Escape');
+		expect([isOpen(tab), has(more(tab))]).toEqual([false, true]);
+		expect(type('Escape')).toBe(true);
+		expect(has(more(tab))).toBe(true);
+		// Its button closes it as well.
+		more(tab)?.click();
+		more(tab)?.click();
+		expect([isOpen(tab), has(more(tab))]).toEqual([false, true]);
+	});
+
+	it('closes as focus goes past its last control, and keeps a list open that focus left inside it', async () => {
+		const tab = await open({ files: game(FIVE) });
+		tick(tab, 'd', 'd1');
+		sortMenu(tab).focus();
+		expect([isOpen(tab), list(tab)[0]]).toEqual([true, 'D']);
+		// Back to its button is not out of it, and on from there is.
+		more(tab)?.focus();
+		expect(isOpen(tab)).toBe(true);
+		filter(tab, 'c').focus();
+		expect([isOpen(tab), has(filter(tab, 'c'))]).toEqual([false, true]);
+		more(tab)?.click();
+		sortMenu(tab).focus();
+		const clears = tab.button('Clear filters');
+		clears.focus();
+		expect([isOpen(tab), list(tab), has(clears)]).toEqual([false, [], true]);
+	});
+
+	it('closes at a press outside with its list, and holds the table until that press is over', async () => {
+		const tab = await open({ files: game(FIVE) });
+		tick(tab, 'd', 'd1');
+		for (const inside of [sortMenu(tab), panel(tab)]) {
+			down(inside);
+			expect([isOpen(tab), list(tab)[0]]).toEqual([true, 'D']);
+		}
+		expect(held(tab)).not.toBe('');
+		const [head] = all(tab, 'thead');
+		down(head);
+		expect([isOpen(tab), list(tab), held(tab) === '']).toEqual([false, [], false]);
+		vi.useFakeTimers();
+		head?.click();
+		vi.runAllTimers();
+		vi.useRealTimers();
+		expect(held(tab)).toBe('');
+	});
+
+	it('is open with no list of the first three, and closes for one of theirs', async () => {
+		const tab = await open({ files: game(FIVE) });
+		filter(tab, 'a').click();
+		down(more(tab)!);
+		more(tab)?.click();
+		expect([isOpen(tab), list(tab)]).toEqual([true, []]);
+		tick(tab, 'd', 'd1');
+		down(filter(tab, 'b'));
+		filter(tab, 'b').click();
+		expect([isOpen(tab), list(tab)[0], held(tab)]).toEqual([false, 'B', '']);
+	});
+
+	it('leaves focus on its button as the files change', async () => {
+		const tab = await open({ files: game(FIVE) });
+		for (const inList of [true, false]) {
+			more(tab)?.click();
+			if (inList) filter(tab, 'e').click();
+			await tab.app.vault.modify(tab.file('a.json'), JSON.stringify(game(FIVE)['a.json'], null, inList ? 1 : 2));
+			await settled();
+			expect([isOpen(tab), list(tab), has(more(tab))]).toEqual([false, [], true]);
+		}
+	});
+
+	it('is let go by Clear filters, which leaves focus in the search', async () => {
+		const tab = await open({ files: game(FIVE) });
+		tick(tab, 'd', 'd1');
+		await tab.press('Clear filters');
+		expect([isOpen(tab), more(tab)?.textContent, filter(tab, 'd').textContent, names(tab).length, has(all(tab, '[type="search"]')[0])]).toEqual([false, 'More', 'D', 3, true]);
+	});
+
+	const onFilter = (tab: EditorTab): boolean => has(all(tab, '[data-key="filter"]')[0]);
+
+	it.each<[string, (tab: EditorTab) => void]>([
+		['a list in it', (tab) => { more(tab)?.click(); filter(tab, 'd').click(); }],
+		['a button in it', (tab) => more(tab)?.click()],
+		['its own button, closed', (tab) => more(tab)?.focus()],
+	])('leaves focus on Filter as the tab turns narrow, from %s', async (_, go) => {
+		for (const filtering of [false, true]) {
+			const tab = await open({ files: game(FIVE) });
+			if (filtering) all(tab, '[data-key="filter"]')[0]?.click();
+			go(tab);
+			tab.width(false);
+			tab.view.onResize();
+			expect([isOpen(tab), list(tab), onFilter(tab)]).toEqual([false, [], true]);
+			document.body.replaceChildren();
+		}
+	});
+
+	it.each<[string, (tab: EditorTab) => void, string]>([
+		['a list of a button in it', (tab) => filter(tab, 'd').click(), 'more-filters'],
+		['such a button', (tab) => filter(tab, '/book').focus(), 'more-filters'],
+		['Sort by', (tab) => sortMenu(tab).focus(), 'more-filters'],
+		['one of the first three', (tab) => filter(tab, 'b').focus(), 'filter b'],
+	])('takes focus as the tab turns wide, from %s', async (_, go, to) => {
+		const tab = await open({ files: game(FIVE), wide: false });
+		await press(tab, 'filter');
+		go(tab);
+		tab.width(true);
+		tab.view.onResize();
+		expect([isOpen(tab), list(tab), (document.activeElement as HTMLElement).dataset.key]).toEqual([false, [], to]);
+	});
+
+	/** What the browser does once the stylesheet hides what has the focus: it is not drawn, and then nothing has the focus. */
+	const dropFocus = (told: boolean): void => {
+		const on = document.activeElement as HTMLElement;
+		on.getClientRects = () => [] as unknown as DOMRectList;
+		const deaf = (event: Event): void => event.stopImmediatePropagation();
+		if (!told) window.addEventListener('focusout', deaf, true);
+		on.blur();
+		window.removeEventListener('focusout', deaf, true);
+		expect(document.activeElement).toBe(document.body);
+	};
+
+	it.each<[string, boolean, string, string]>([
+		['More', true, 'more-filters', 'filter'],
+		['one of the first three', true, 'filter b', 'filter'],
+		['Sort by', false, 'menu sort', 'more-filters'],
+		['a button that goes behind More', false, 'filter d', 'more-filters'],
+	])('takes the focus that the browser let go of before the tab said it has another size, from %s', async (_, wide, from, to) => {
+		for (const told of [true, false]) {
+			const tab = await open({ files: game(FIVE), wide });
+			if (!wide) await press(tab, 'filter');
+			all(tab, `[data-key="${from}"]`)[0]?.focus();
+			tab.width(!wide);
+			dropFocus(told);
+			tab.view.onResize();
+			expect((document.activeElement as HTMLElement).dataset.key).toBe(to);
+			document.body.replaceChildren();
+		}
+	});
+
+	it('takes no focus that was let go of after it was moved as the tab turned', async () => {
+		const tab = await open({ files: game(FIVE) });
+		more(tab)?.focus();
+		tab.width(false);
+		dropFocus(true);
+		tab.view.onResize();
+		expect(onFilter(tab)).toBe(true);
+		(document.activeElement as HTMLElement).blur();
+		tab.width(true);
+		tab.view.onResize();
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it.each<[string, (tab: EditorTab) => void]>([
+		['the panel', (tab) => more(tab)?.click()],
+		['a list', (tab) => filter(tab, 'a').click()],
+	])('takes no focus that a press on nothing let go of as it closed %s', async (_, go) => {
+		const tab = await open({ files: game(FIVE) });
+		go(tab);
+		vi.useFakeTimers();
+		const [nothing] = all(tab, 'thead');
+		down(nothing);
+		// It is closed by the press, before the focus leaves.
+		dropFocus(true);
+		nothing?.click();
+		vi.runAllTimers();
+		vi.useRealTimers();
+		tab.width(false);
+		tab.view.onResize();
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it('takes no focus that was let go of in sight, by a press on nothing', async () => {
+		const tab = await open({ files: game(FIVE) });
+		more(tab)?.focus();
+		more(tab)!.getClientRects = () => [new DOMRect(0, 0, 60, 30)] as unknown as DOMRectList;
+		more(tab)?.blur();
+		tab.width(false);
+		tab.view.onResize();
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it('takes no focus for a list that a press on nothing left open on a narrow tab', async () => {
+		const tab = await open({ files: game(FIVE), wide: false });
+		await press(tab, 'filter');
+		filter(tab, 'd').click();
+		const on = document.activeElement as HTMLElement;
+		on.getClientRects = () => [new DOMRect(0, 0, 60, 30)] as unknown as DOMRectList;
+		down(all(tab, 'thead')[0]);
+		on.blur();
+		expect([list(tab)[0], document.activeElement === document.body]).toEqual(['D', true]);
+		tab.width(true);
+		tab.view.onResize();
+		expect([list(tab), document.activeElement === document.body]).toEqual([[], true]);
+	});
+
+	it('goes with its button as the tab is resized and stays wide', async () => {
+		const tab = await open({ files: game(FIVE) });
+		let at = new DOMRect(200, 0, 60, 30);
+		more(tab)!.getBoundingClientRect = () => at;
+		all(tab, '.sheetsmith-compendium-editor-listing')[0]!.getBoundingClientRect = () => new DOMRect(0, 0, 900, 900);
+		const laid = (): string[] => ['left', 'top'].map((side) => panel(tab).style.getPropertyValue(`--sheetsmith-picker-options-${side}`));
+		more(tab)?.click();
+		expect(laid()).toEqual(['200px', '30px']);
+		at = new DOMRect(20, 40, 60, 30);
+		tab.view.onResize();
+		expect([isOpen(tab), laid()]).toEqual([true, ['20px', '70px']]);
+	});
+
+	it('is nothing on a narrow tab, where all are as they lay', async () => {
+		const tab = await open({ files: game(FIVE), wide: false });
+		await press(tab, 'filter');
+		tick(tab, 'd', 'd1');
+		tick(tab, 'a', 'a1');
+		expect([isOpen(tab), list(tab)[0], filters(tab).filter((one) => one !== more(tab)?.textContent)]).toEqual([false, 'A', ['A (1)', 'B', 'C', 'D: d1', 'E', 'Book']]);
+		await press(tab, 'filter');
+		expect(all(tab, '[data-key="filter"]')[0]?.textContent).toBe('Filter (2)');
+		expect(more(tab)?.parentElement?.classList.contains('sheetsmith-compendium-editor-on-wide')).toBe(true);
+	});
+
+	it('has Sort by after the filters there, and Show replaced entries last', async () => {
+		const replacing = { book: { id: 'z', name: 'Z' }, entries: [{ id: 'boat-9', kind: 'boat', name: 'Boat 9', replaces: 'a/boat-1' }] };
+		const tab = await open({ files: { ...game(FIVE), 'z.json': replacing }, wide: false });
+		await press(tab, 'filter');
+		// **More** is among them, which the stylesheet hides there.
+		expect(all(tab, '.sheetsmith-compendium-editor-filters [data-key]').map((el) => el.dataset.key).filter((key) => key !== 'more-filters')).toEqual(['filter a', 'filter b', 'filter c', 'filter d', 'filter e', 'filter /book', 'menu sort', 'replaced']);
+	});
+
+	// The panel and a list are two copies of this (`compendium-more-panel.ts`, `compendium-filters.ts`).
+	it.each([
+		['the panel', (tab: EditorTab) => more(tab)!, (tab: EditorTab) => isOpen(tab)],
+		['a list', (tab: EditorTab) => filter(tab, 'a'), (tab: EditorTab) => list(tab).length > 0],
+	])('closes at a press outside, waits for its end, and waits no more once it is open again: %s', async (_, buttonOf, opened) => {
+		const tab = await open({ files: game(FIVE) });
+		const heard = watchListeners();
+		const waits = (): boolean => heard.now().includes('window pointerup');
+		buttonOf(tab).click();
+		expect([opened(tab), waits()]).toEqual([true, false]);
+		down(all(tab, 'thead')[0]);
+		expect([opened(tab), waits()]).toEqual([false, true]);
+		buttonOf(tab).click();
+		expect([opened(tab), waits()]).toEqual([true, false]);
+		type('Escape');
+		expect([opened(tab), heard.now()]).toEqual([false, []]);
+	});
+
+	it('leaves nothing listening once it closed, however that was', async () => {
+		const tab = await open({ files: game(FIVE) });
+		const heard = watchListeners();
+		more(tab)?.click();
+		filter(tab, 'd').click();
+		type('Escape');
+		type('Escape');
+		expect(heard.now()).toEqual([]);
+		more(tab)?.click();
+		down(all(tab, 'thead')[0]);
+		expect(heard.now()).toContain('window pointerup');
+		await tab.app.vault.modify(tab.file('a.json'), JSON.stringify(game(FIVE)['a.json'], null, 1));
+		await settled();
+		expect(heard.now()).toEqual([]);
+		more(tab)?.click();
+		filter(tab, 'd').click();
+		await tab.view.onClose();
+		expect(heard.now()).toEqual([]);
 	});
 });
 
@@ -632,6 +1181,23 @@ describe('with no row to show', () => {
 		expect(tab.view.getState()).toMatchObject({ kind: 'vow', shown: { page: 'draft' } });
 	});
 
+	it.each([['the user\'s own', ['emberfall']], ['a read-only', []]])('leads a kind with no fields to its first one, in %s game, and begins no second', async (_, games) => {
+		const tab = await openEditorTab({ files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [{ id: 'omen', name: 'Omen' }] } }, games });
+		const writes = countWrites(tab.app);
+		expect(none(tab)).toEqual(['Emberfall has no omens yet.', 'Add field', 'Write the first omen']);
+		expect(all(tab, '.sheetsmith-compendium-editor-none .mod-cta').map((one) => one.textContent)).toEqual(['Add field']);
+		const boxes = (): HTMLTextAreaElement[] => Array.from(tab.page().querySelectorAll('[data-field^="kind-"][data-field$="-name"] textarea'));
+		await tab.press('Add field');
+		expect(tab.view.getState()).toMatchObject({ shown: { page: 'kind', id: 'omen' } });
+		expect([boxes().length, document.activeElement === boxes()[0], boxes()[0]?.value]).toEqual([1, true, '']);
+		enter(boxes()[0]!, 'Sign');
+		await tab.press('Back to omens');
+		expect(document.activeElement).toBe(all(tab, '[data-key="add-field"]')[0]);
+		await tab.press('Add field');
+		expect([boxes().length, document.activeElement === boxes()[0], boxes()[0]?.value]).toEqual([1, true, 'Sign']);
+		expect(writes).toEqual([]);
+	});
+
 	it('says a book has none of the kind', async () => {
 		const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, 'empty.json': EMPTY } });
 		tick(tab, '/book', 'Empty');
@@ -680,6 +1246,82 @@ describe('with no row to show', () => {
 		expect(none(tab)).toContain(missing);
 		await tab.press('Clear filters');
 		expect(all(tab, 'p')).toEqual([]);
+	});
+});
+
+describe('the main button', () => {
+	const EMPTY = { book: { id: 'empty', name: 'Empty' }, entries: [] };
+	/** Every one that is drawn over or under the table, by its key: there is never more than one in sight. */
+	const main = (tab: EditorTab): (string | undefined)[] => all(tab, '.mod-cta').map((one) => one.dataset.key);
+	const change = async (tab: EditorTab, path: string, value: unknown): Promise<void> => {
+		await tab.app.vault.modify(tab.file(path), JSON.stringify(value));
+		await settled();
+	};
+
+	it('is New spell over the entries of a kind, whoever\'s game it is, and Edit fields is plain', async () => {
+		for (const games of [['emberfall'], []]) {
+			const tab = await openEditorTab({ games });
+			expect([main(tab), tab.button('New spell').dataset.key]).toEqual([['new'], 'new']);
+			expect(all(tab, '[data-key="edit-fields"]')[0]?.className).toBe('');
+		}
+	});
+
+	it.each<[string, Parameters<typeof openEditorTab>[0], (tab: EditorTab) => unknown, string[]]>([
+		['a kind with no entries', { files: WIDE_FILES }, (tab) => kind(tab, 'vow'), ['write-first']],
+		['one with no fields either', { files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [{ id: 'omen', name: 'Omen' }] } } }, () => undefined, ['add-field']],
+		['a game with no kinds', { files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [] } } }, () => undefined, ['add-kind']],
+		['no game', { files: null }, () => undefined, ['new-game']],
+		['a book with none of the kind', { files: { ...EMBERFALL_FILES, 'empty.json': EMPTY } }, (tab) => tick(tab, '/book', 'Empty'), ['new']],
+		['nothing that matches', {}, (tab) => search(tab, 'zzz'), ['new']],
+		['only what is replaced', {}, (tab) => tick(tab, '/book', 'Core rules'), ['new']],
+		['a problem in a file', { files: { ...EMBERFALL_FILES, 'bad.json': '{' } }, (tab) => search(tab, 'zzz'), ['new']],
+		['a book that may be edited', {}, (tab) => book(tab, 'my-table'), ['new']],
+		['the same, with nothing that matches', {}, async (tab) => { await book(tab, 'my-table'); search(tab, 'zzz'); }, ['new']],
+		['a read-only book', {}, (tab) => book(tab, 'core-rules'), []],
+		['the same, with nothing that matches', {}, async (tab) => { await book(tab, 'core-rules'); search(tab, 'zzz'); }, []],
+		['an empty book that may be edited', { files: { ...EMBERFALL_FILES, 'empty.json': EMPTY }, own: ['emberfall/empty'] }, (tab) => book(tab, 'empty'), ['new-entry']],
+		['an empty one that is read-only', { files: { ...EMBERFALL_FILES, 'empty.json': EMPTY } }, (tab) => book(tab, 'empty'), []],
+		['a book that is gone', {}, async (tab) => { await book(tab, 'my-table'); await change(tab, 'homebrew/my-table.json', EMPTY); }, []],
+	])('is the page\'s own where that has one, and else New spell where it is offered: %s', async (_, given, go, keys) => {
+		const tab = await openEditorTab(given);
+		await go(tab);
+		await settled();
+		expect(main(tab)).toEqual(keys);
+	});
+
+	it('goes to the first entry\'s button as the last entry goes and back as one comes, with the focus where it was', async () => {
+		const files = { 'system.json': EMBERFALL_SYSTEM, 'my-table.json': MY_TABLE };
+		const tab = await openEditorTab({ files });
+		const begins = (): HTMLButtonElement => all(tab, '[data-key="new"]')[0] as HTMLButtonElement;
+		begins().focus();
+		await change(tab, 'my-table.json', { ...MY_TABLE, entries: MY_TABLE.entries.filter((one) => one.kind !== 'spell') });
+		expect([main(tab), document.activeElement === begins()]).toEqual([['write-first'], true]);
+		await change(tab, 'my-table.json', MY_TABLE);
+		expect([main(tab), document.activeElement === begins()]).toEqual([['new'], true]);
+	});
+
+	it('follows the search with the same button, which is not drawn anew under who is on it', async () => {
+		const tab = await openEditorTab();
+		const [begins] = all(tab, '[data-key="new"]');
+		begins?.focus();
+		search(tab, 'zzz');
+		begins?.focus();
+		search(tab, '');
+		expect([main(tab), all(tab, '[data-key="new"]')[0] === begins]).toEqual([['new'], true]);
+	});
+
+	it('follows the tab of a book, and comes and goes as editing is allowed and taken back', async () => {
+		const tab = await openEditorTab({ own: [] });
+		await book(tab, 'my-table');
+		expect(main(tab)).toEqual([]);
+		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
+		await settled();
+		expect([main(tab), all(tab, '.mod-cta')[0]?.textContent]).toEqual([['new'], 'New spell']);
+		await press(tab, 'tab knack');
+		expect([main(tab), all(tab, '.mod-cta')[0]?.textContent]).toEqual([['new'], 'New knack']);
+		await tab.plugin.ownBooks.takeBack('emberfall', 'my-table');
+		await settled();
+		expect(main(tab)).toEqual([]);
 	});
 });
 

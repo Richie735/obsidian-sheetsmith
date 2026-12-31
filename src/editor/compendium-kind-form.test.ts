@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { COLUMNS } from './compendium-entry-table';
 import { answer, bookMenu, countWrites, EditorTab, heldReads, openEditorTab, savesTo, undo } from '../test/compendium-editor-tab';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_LAYOUT, EMBERFALL_SYSTEM, GAME_FILE, MY_TABLE } from '../test/compendium-example';
 import { COPIED, twice } from '../test/compendium-writer-bench';
@@ -101,6 +102,17 @@ beforeEach(() => {
 	Notice.instances = [];
 });
 afterEach(() => document.body.replaceChildren());
+
+it('says under Fields how many the table shows, and on each of them what makes it one', async () => {
+	const { tab } = await open('spell', { games: ['emberfall'] });
+	// In words, and as many as the table has a rule for.
+	const said = ['no', 'one', 'two', 'three', 'four', 'five', 'six'][COLUMNS];
+	const fields = Array.from(tab.page().querySelectorAll('h4')).find((one) => one.textContent === 'Fields');
+	expect(fields?.nextElementSibling?.textContent).toBe(`The table has room for up to ${said} columns. The rest are under the name.`);
+	const labels = Array.from(tab.page().querySelectorAll<HTMLElement>('[data-key^="filter "]'), (one) => one.closest('label')?.textContent);
+	expect(labels.length).toBeGreaterThan(1);
+	expect(new Set(labels)).toEqual(new Set(['Show as a column and filter']));
+});
 
 /** **Q2**, in the user's own game. */
 describe('what a change costs', () => {
@@ -575,7 +587,7 @@ describe('what another file declares', () => {
 		expect(times(tab, 'Fields are read-only')).toBe(1);
 		expect(text(tab)).toContain('Fields from Emberfall cannot be changed here. What you add is saved in a book of yours.');
 		expect(Array.from(tab.page().querySelectorAll('.sheetsmith-compendium-editor-fixed-fields li'), (one) => one.textContent)).toEqual([
-			'Level · Number · Offered as a filter', 'Casting time · Text · Offered as a filter', 'Range · Text', 'Paths · List · Offered as a filter', 'Text · Long text', 'Stronger casts · Long text',
+			'Level · Number · Column and filter', 'Casting time · Text · Column and filter', 'Range · Text', 'Paths · List · Column and filter', 'Text · Long text', 'Stronger casts · Long text',
 		]);
 		expect(times(tab, 'Allow editing')).toBe(1);
 		expect(tab.page().querySelector('[data-field="name"]')).toBeNull();
@@ -688,7 +700,7 @@ describe('what is typed', () => {
 		expect(line(tab, 'name', 'now')).toBe('The file now says What now? Saving keeps that.');
 		expect(line(tab, 'kind-text-name', 'now')).toBe('The file no longer has this field.');
 		expect(line(tab, 'kind-rank-name', 'now')).toBeNull();
-		expect(text(tab)).toContain('The file now also has Cost, a number, offered as a filter. Saving keeps that.');
+		expect(text(tab)).toContain('The file now also has Cost, a number, shown as a column and filter. Saving keeps that.');
 		// With a name typed, a save writes that one.
 		tab.type('name', 'Gift');
 		expect(line(tab, 'name', 'now')).toBe('The file now says What now?');
@@ -782,14 +794,14 @@ describe('what is typed', () => {
 		const menu = tab.control('kind-lit-type') as HTMLSelectElement;
 		expect(menu.selectedOptions[0]?.textContent).toBe('Yes or no');
 		expect(Array.from(menu.options, (one) => one.textContent)).toEqual(['Text', 'Number', 'Yes or no', 'List', 'Long text']);
-		expect(text(tab)).toContain('Raised · Yes or no · Offered as a filter');
+		expect(text(tab)).toContain('Raised · Yes or no · Column and filter');
 		expect(text(tab)).toContain('system.json has it too, as yes or no, and that one is used. Remove yours.');
 		expect(text(tab)).toContain('warmYes or no, in 1 entry');
 		tab.type('kind-lit-name', 'Alight');
 		await settled();
 		await tab.app.vault.modify(tab.file(MINE), JSON.stringify(mine({ ...lit, name: 'Burning', filter: true }, { id: 'cold', name: 'Cold', type: 'toggle' })));
 		await settled();
-		expect(text(tab)).toContain('The file now says Burning, yes or no, offered as a filter');
+		expect(text(tab)).toContain('The file now says Burning, yes or no, shown as a column and filter');
 		expect(text(tab)).toContain('The file now also has Cold, yes or no. Saving keeps that.');
 		expect(text(tab)).not.toMatch(/toggle/i);
 		await tab.press('Save my changes');

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EMBERFALL_FILES } from '../test/compendium-example';
 import { EditorTab, heard, openEditorTab, restarted } from '../test/compendium-editor-tab';
+import { rules, selectorList } from '../test/css-rules';
 import { settled } from '../test/emberfall-vault';
 import { bookOf, gameOf, TWELVE_BOOKS } from '../test/many-books';
 import { Notice } from '../test/obsidian-stub';
@@ -167,5 +169,33 @@ describe('the page of all books', () => {
 		expect(tab.page().classList.contains('sheetsmith-compendium-editor-whole')).toBe(true);
 		await tab.choose('Game settings');
 		expect(tab.page().classList.contains('sheetsmith-compendium-editor-whole')).toBe(false);
+	});
+});
+
+describe('what is made for the table of entries', () => {
+	const CSS = readFileSync('styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+	/** The selectors that set one of these on any of the elements, at any width, by what they match and not by what they say. */
+	const setting = (properties: RegExp, on: readonly Element[]): string[] =>
+		rules(CSS)
+			.filter(({ body }) => properties.test(body))
+			.flatMap(({ selector }) => selectorList(selector))
+			.filter((one) => on.some((el) => el.matches(one)));
+	const ONE_LINE = /(?:^|[;\s])(?:white-space:\s*nowrap|text-overflow:)/;
+	const WIDTH = /(?:^|[;\s])(?:min-|max-)?width:/;
+	const within = (el: HTMLElement, selector: string): Element[] => Array.from(el.querySelectorAll(selector));
+
+	it('is not on the page of all books: no line of it is held to one, and only its own rules say how wide its columns are', async () => {
+		const tab = await openEditorTab();
+		const entries = within(tab.el, '.sheetsmith-compendium-editor-entries tbody td');
+		// Found where they are meant to be, so that finding none below says something.
+		expect(setting(ONE_LINE, entries)).toHaveLength(1);
+		expect(setting(WIDTH, within(tab.el, '.sheetsmith-compendium-editor-entries thead th')).length).toBeGreaterThan(0);
+
+		tab.el.querySelector<HTMLElement>('[data-key="books"]')?.click();
+		await settled();
+		const table = '.sheetsmith-compendium-editor-all-books table';
+		expect(within(tab.page(), `${table} td`).length).toBeGreaterThan(0);
+		expect(setting(ONE_LINE, within(tab.page(), `${table}, ${table} *`))).toEqual([]);
+		expect(setting(WIDTH, within(tab.page(), `${table} :is(th, td)`)).filter((one) => !one.includes('sheetsmith-compendium-editor-all-books'))).toEqual([]);
 	});
 });

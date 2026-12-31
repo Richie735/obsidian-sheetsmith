@@ -1,28 +1,40 @@
 /*
  * What filters the compendium editor's table, and what sorts it where a column has no
  * heading (`docs/features/compendium-editor-layout.md`, **Filter buttons**): a button
- * for each field the kind's author marked **Offer as a filter**, then **Book**, **Sort
- * by** and **Show replaced entries**.
+ * for each field the kind's author marked **Show as a column and filter**, then **Book**,
+ * **Sort by** and **Show replaced entries**.
+ *
+ * **From five filters on, only the first three are in the row on a wide tab**, and the
+ * rest are behind **More** with **Sort by** (`compendium-more-panel.ts`). It goes by their
+ * number alone, so no button moves in or out of there while the kind is as it is.
  *
  * **One set of them, and the stylesheet decides where it lies**: beside the search or
  * under it on a wide tab, and behind **Filter** on a narrow one, which is drawn always
  * and hidden where there is room. The same for **Sort by**, by the widths that show the
  * columns.
  *
+ * **What a button says goes by that too**: how many values it has ticked in the row of a
+ * wide tab, and which ones where it has a line of its own, while its list is closed. The
+ * stylesheet's one answer to whether the tab is narrow is asked each time (`inRow`), and again as the tab turns.
+ *
  * What is ticked is kept in the table's settings, which outlive this: it is drawn anew
  * whenever the files change.
  */
 
-import { CompendiumFilters, FilterOf } from '../compendium-filters';
+import { CompendiumFilters, countWords, FilterOf } from '../compendium-filters';
 import { TEXT } from '../en';
 import { drawEntryCheck } from '../ui/entry-check';
 import { drawSelectFace } from '../ui/select-face';
 import type { TableSettings } from './compendium-entry-table';
+import { MorePanel } from './compendium-more-panel';
 import { drawButton } from './compendium-page';
 
 const PREFIX = 'sheetsmith-compendium-editor-';
 /** What finds the button of **Book**. No field's id has a `/` in it. */
 const BOOK_FILTER = 'filter /book';
+/** The most filters that are all in the row of a wide tab, and how many are where there are more. */
+const IN_ROW = 4;
+const FIRST = 3;
 /** The least height of the table while a list is open over it, so that what is scrolled to stays. */
 const HELD = '--sheetsmith-compendium-held';
 
@@ -62,54 +74,68 @@ export interface TableFiltersOf {
 export class TableFilters {
 	readonly el: HTMLElement;
 	private readonly filters: CompendiumFilters;
+	/** What is behind **More**, or null where all are in the row. */
+	private readonly more: MorePanel | null;
 	private readonly toggle: HTMLButtonElement;
 	private readonly sort: HTMLSelectElement;
 	private readonly replaced: HTMLInputElement | null;
-	/** How the tab was as a list opened, or as that was last laid. */
-	private was = { narrow: false, width: 0 };
+	/** What in here has the focus, or had it as the stylesheet put it out of sight. */
+	private last: HTMLElement | null = null;
+	/** Whether the tab was narrow as something opened, or as it last had another size. */
+	private wasNarrow: boolean;
 
 	constructor(
 		private readonly host: TableFiltersHost,
 		{ fields, books, sorts, sort, sortedOut, replaces }: TableFiltersOf,
 	) {
 		const { row, into, scroller, id, settings } = host;
-		this.toggle = drawButton(row, 'Filter', () => this.fold(!settings.filtering));
-		this.toggle.addClass('sheetsmith-compendium-editor-on-narrow');
+		this.toggle = drawButton(row, 'Filter', () => this.fold(!settings.filtering), 'sheetsmith-compendium-editor-on-narrow sheetsmith-compendium-editor-filter-toggle');
 		this.toggle.dataset.key = 'filter';
 		this.toggle.setAttribute('aria-controls', `${id}-filters`);
 		this.el = into.createDiv({ cls: 'sheetsmith-compendium-editor-filters', attr: { id: `${id}-filters` } });
 		// With a name alone to sort by and nothing to filter by, a wide tab has nothing here.
 		if (fields.length === 0 && books === null) this.el.addClass('sheetsmith-compendium-editor-on-narrow');
+		this.wasNarrow = host.narrow();
+		const all: FilterOf[] = [
+			...fields.map(({ id: field, label, options }): FilterOf => ({ label, options, start: settings.fields.get(field) ?? [], key: `filter ${field}` })),
+			...(books === null
+				? []
+				: [{ label: 'Book', options: books.map(([book]) => book), start: settings.books, said: (book: string) => new Map(books).get(book) ?? book, key: BOOK_FILTER }]),
+		];
+		const laid = { around: this.el, within: scroller, across: into, id };
+		this.more = all.length <= IN_ROW ? null : new MorePanel({ ...laid, most: all.length - FIRST, closeList: () => this.filters.close(), toggled: () => this.onToggle() });
+		const behind = this.more?.el;
 		this.filters = new CompendiumFilters(
 			{
+				...laid,
 				into: this.el,
-				around: this.el,
-				within: scroller,
-				across: into,
-				scrolls: scroller,
-				id,
 				prefix: PREFIX,
-				arrow: false,
-				holds: () => !host.narrow(),
+				arrow: true,
+				inRow: () => !host.narrow(),
 				closesOutside: () => !host.narrow(),
 				changed: () => this.onTick(fields.map((one) => one.id)),
+				opens: (inPlace) => {
+					if (!inPlace) this.more?.close();
+				},
 				toggled: () => this.onToggle(),
 			},
-			[
-				...fields.map(({ id: field, label, options }): FilterOf => ({ label, options, start: settings.fields.get(field) ?? [], key: `filter ${field}` })),
-				...(books === null
-					? []
-					: [{ label: 'Book', options: books.map(([book]) => book), start: settings.books, said: (book: string) => new Map(books).get(book) ?? book, key: BOOK_FILTER }]),
-			],
+			behind === undefined ? all : all.map((filter, at) => (at < FIRST ? filter : { ...filter, into: behind })),
 		);
+		this.more?.putLast();
 		// Heard here, since a tab has no window whose own Escape would close it.
 		this.el.addEventListener('keydown', (event) => {
-			if (event.key !== 'Escape' || event.isComposing || !this.filters.opened) return;
+			const open = this.filters.opened ? this.filters : this.more?.opened === true ? this.more : null;
+			if (event.key !== 'Escape' || event.isComposing || open === null) return;
 			event.preventDefault();
 			event.stopPropagation();
-			this.filters.close(true);
+			open.close(true);
 		});
-		this.sort = this.drawSort(sorts, sort, sortedOut);
+		this.el.addEventListener('focusin', ({ target }) => (this.last = target as HTMLElement));
+		// Nothing says why the focus left. It was let go of where what had it is not drawn anymore, and went elsewhere on its own where that is.
+		this.el.addEventListener('focusout', () => {
+			if (this.last !== null && this.last.getClientRects().length > 0) this.last = null;
+		});
+		this.sort = this.drawSort(behind ?? this.el, sorts, sort, sortedOut);
 		this.replaced = replaces ? this.drawReplaced() : null;
 		this.paint();
 	}
@@ -130,33 +156,54 @@ export class TableFilters {
 		if (this.replaced !== null) this.replaced.checked = on;
 	}
 
-	/** Close an open list, with whoever is in it on its button: what follows may draw all of this anew. */
+	/** Close what is open, with whoever is in it on its button: what follows may draw all of this anew. */
 	close(): void {
 		const { activeElement } = this.el.ownerDocument;
+		this.more?.close(this.more.contains(activeElement));
 		this.filters.close(this.el.contains(activeElement) && activeElement?.closest(`.${PREFIX}options`) != null);
 	}
 
-	/** The tab has another size, and an open list goes with its button. */
+	/** The tab has another size, and what is open goes with its button. */
 	resized(): void {
-		const { filters, was, host: { scroller, narrow, laid, settings } } = this;
-		if (!filters.opened) return;
-		if (narrow() !== was.narrow) {
-			const { activeElement, body } = this.el.ownerDocument;
-			// The browser may have let go of the focus already, with the box it was on.
-			const lost = activeElement === null || activeElement === body || this.el.contains(activeElement);
-			this.close();
-			// Its button is out of sight now, behind **Filter**.
-			if (lost && narrow() && !settings.filtering) this.toggle.focus();
+		const { filters, more, host: { narrow, laid } } = this;
+		if (narrow() !== this.wasNarrow) {
+			this.wasNarrow = narrow();
+			this.turned();
 			return;
 		}
-		filters.lay(scroller.clientWidth !== was.width);
-		was.width = scroller.clientWidth;
+		if (!filters.opened && more?.opened !== true) return;
+		filters.lay();
+		more?.lay();
 		laid();
 	}
 
-	private drawSort(sorts: TableFiltersOf['sorts'], sort: string, sortedOut: string): HTMLSelectElement {
+	/**
+	 * The tab turned narrow, or wide: what is open closes, and focus on what is out of
+	 * sight now goes to what leads there. That is **Filter** on a narrow tab, and **More**
+	 * on a wide one. The buttons say what they do at this width.
+	 */
+	private turned(): void {
+		const { filters, more, toggle, wasNarrow, host: { settings } } = this;
+		const { activeElement, body } = this.el.ownerDocument;
+		// The stylesheet is ahead of this, so the browser may have let go of the focus already, with what it was on.
+		const nowhere = activeElement === null || activeElement === body;
+		const on = nowhere ? this.last : activeElement;
+		// Answered for here, once. What takes the focus under this says so itself.
+		if (nowhere) this.last = null;
+		const lost = nowhere && on !== null && (filters.opened || more?.opened === true);
+		const behind = more !== null && (more.contains(on) || (lost && (more.opened || filters.openedInPlace)));
+		const mine = lost || this.el.contains(on);
+		this.close();
+		filters.paint();
+		if (!mine) return;
+		if (wasNarrow) {
+			if (behind || !settings.filtering) toggle.focus();
+		} else if (behind) more.button.focus();
+	}
+
+	private drawSort(into: HTMLElement, sorts: TableFiltersOf['sorts'], sort: string, sortedOut: string): HTMLSelectElement {
 		const id = `${this.host.id}-sort`;
-		const holder = this.el.createDiv('sheetsmith-compendium-editor-sort');
+		const holder = into.createDiv('sheetsmith-compendium-editor-sort');
 		if (sortedOut !== '') holder.addClass(sortedOut);
 		holder.createEl('label', { text: 'Sort by', attr: { for: id } });
 		const select = holder.createEl('select', { cls: 'dropdown', attr: { id, 'data-key': 'menu sort' } });
@@ -200,11 +247,13 @@ export class TableFilters {
 	}
 
 	private onToggle(): void {
-		const { filters, host: { into, scroller, narrow, laid } } = this;
-		if (filters.opened) {
-			this.was = { narrow: narrow(), width: scroller.clientWidth };
+		const { filters, more, host: { into, narrow, laid } } = this;
+		if (filters.opened || more?.holds === true) {
+			this.wasNarrow = narrow();
 			return;
 		}
+		// What closed took the focus out of sight itself, so where it is not back by now it was let go of.
+		if (this.last !== this.el.ownerDocument.activeElement) this.last = null;
 		into.style.removeProperty(HELD);
 		laid();
 	}
@@ -218,9 +267,11 @@ export class TableFilters {
 
 	/** Whether they are in sight on a narrow tab, and with them away, how many are set. */
 	private paint(): void {
-		const { toggle, el, filters: { count }, host: { settings: { filtering } } } = this;
+		const { toggle, el, more, filters: { count, ticked }, host: { settings: { filtering } } } = this;
 		el.toggleClass('sheetsmith-compendium-editor-filtering', filtering);
 		toggle.setAttribute('aria-expanded', String(filtering));
-		toggle.setText(filtering || count === 0 ? 'Filter' : `Filter (${count})`);
+		toggle.setText(countWords('Filter', filtering ? 0 : count));
+		toggle.toggleClass('sheetsmith-compendium-editor-set', count > 0);
+		more?.say(ticked.slice(FIRST).filter((values) => values.length > 0).length);
 	}
 }

@@ -31,12 +31,14 @@ async function page(notes = {}) {
 		setTimeout(() => (said.textContent = 'Converted 1 compendium file to .sheetbook.'), 100);
 	});
 	const sheet = document.createElement('div');
-	sheet.innerHTML = '<button class="sheetsmith-record-disclosure" aria-expanded="false"></button><p class="sheetsmith-record-source"></p>';
-	const [button, line] = sheet.children;
+	sheet.innerHTML = '<button class="sheetsmith-record-disclosure" aria-expanded="false"></button><div class="sheetsmith-record-source"><span class="sheetsmith-record-source-words"></span><button class="sheetsmith-record-source-open"></button></div>';
+	const button = sheet.querySelector('.sheetsmith-record-disclosure');
+	// Held from the start, as the plugin holds it: once it is out of the line, nothing it is given is seen.
+	const opens = sheet.querySelector('.sheetsmith-record-source-open');
 	button.addEventListener('click', () => {
 		const open = button.getAttribute('aria-expanded') !== 'true';
 		button.setAttribute('aria-expanded', String(open));
-		if (open) line.textContent = `Read from ${plugin.compendiums.folder}`;
+		if (open) opens.textContent = `Read from ${plugin.compendiums.folder}`;
 	});
 	vi.stubGlobal('app', { plugins: { plugins: { sheetsmith: plugin } }, commands: { executeCommandById: run }, vault: app.vault, metadataCache: { getFileCache: ({ path }) => notes[path] ?? null } });
 	window.__sheetsmithVaultCheck = { leaf: { view: { containerEl: sheet } } };

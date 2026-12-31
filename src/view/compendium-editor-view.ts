@@ -16,6 +16,8 @@ import { ItemView, Scope, setIcon, TFile, ViewStateResult, WorkspaceLeaf } from 
 import { CompendiumEditor, EditorState, EditorTarget } from '../editor/compendium-editor';
 import type { Shown } from '../editor/compendium-page';
 import type SheetsmithPlugin from '../main';
+import { OPENS_RECORD_ATTRIBUTE, OPENS_TIE_ATTRIBUTE } from '../types';
+import type { PickedPlace } from './compendium-context';
 import { openLayoutEditor } from './open-layout-editor';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
 
@@ -29,6 +31,8 @@ export interface BackTo {
 	component: string;
 	/** Its tab, while Obsidian is open. A tab has no name to keep past that. */
 	leaf?: WorkspaceLeaf;
+	/** The record whose own line led here, rather than the picker. The same: a later start may find another at its place. */
+	record?: PickedPlace;
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -245,7 +249,7 @@ export class CompendiumEditorView extends ItemView {
 	}
 
 	/** Show the sheet's tab, on the button its picker was opened from, or open its note again. */
-	private async goBack({ leaf: from, component }: BackTo, file: TFile): Promise<void> {
+	private async goBack({ leaf: from, component, record }: BackTo, file: TFile): Promise<void> {
 		const { workspace } = this.app;
 		const showing: WorkspaceLeaf[] = [];
 		workspace.iterateAllLeaves((leaf) => {
@@ -261,10 +265,21 @@ export class CompendiumEditorView extends ItemView {
 			return;
 		}
 		await workspace.revealLeaf(leaf);
-		leaf.view.containerEl
-			.querySelector<HTMLElement>(`[data-sheetsmith-component="${CSS.escape(component)}"] .sheetsmith-record-pick`)
-			?.focus({ preventScroll: true });
+		const list = leaf.view.containerEl.querySelector<HTMLElement>(`[data-sheetsmith-component="${CSS.escape(component)}"]`);
+		const line = list === null || record === undefined ? null : lineOf(list, record);
+		if (line !== null) line.focus();
+		else list?.querySelector<HTMLElement>('.sheetsmith-record-pick')?.focus({ preventScroll: true });
 	}
+}
+
+/**
+ * The line in a list that opens the entry of a record: that of the record at its
+ * place, or where that is another by now, the first that opens the same entry. One
+ * that is out of sight, in a closed record or with nothing to open, takes no focus.
+ */
+function lineOf(list: HTMLElement, { at, tie }: PickedPlace): HTMLElement | null {
+	const lines = Array.from(list.querySelectorAll<HTMLElement>(`[${OPENS_TIE_ATTRIBUTE}]`)).filter((one) => one.getAttribute(OPENS_TIE_ATTRIBUTE) === tie && one.closest('[hidden]') === null);
+	return lines.find((one) => one.getAttribute(OPENS_RECORD_ATTRIBUTE) === String(at)) ?? lines[0] ?? null;
 }
 
 /**

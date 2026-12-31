@@ -59,6 +59,9 @@ export function combinations(themes = THEMES, schemes = SCHEMES) {
 	);
 }
 
+/** Two of the four, for a picture whose colors are held elsewhere: the default theme light and ITS Theme dark. */
+export const TWO_THEMES = combinations().filter(({ css, scheme }) => (css === '') === (scheme === 'light'));
+
 /** A shot's name in one combination: the check's own name, then the combination's. */
 export const shotName = (base, combo) => `${base}-${combo.name}`;
 

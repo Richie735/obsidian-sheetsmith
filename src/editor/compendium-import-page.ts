@@ -24,7 +24,7 @@ import { FormField } from './compendium-form-field';
 import { FormFrame, FormHead, FormMessage } from './compendium-form-frame';
 import { folderIsThere, NAME_THE_GAME } from './compendium-game-name';
 import { drawImportDone } from './compendium-import-done';
-import { drawFieldRow, drawImportRow, exampleOf, ImportRow } from './compendium-import-row';
+import { drawFieldRow, drawImportHeads, drawImportRow, exampleOf, ImportRow } from './compendium-import-row';
 import * as said from './compendium-import-said';
 import type { ImportSession, SessionView, Standing } from './compendium-import-session';
 import { drawMenu } from './compendium-modifier-form';
@@ -40,6 +40,7 @@ const GONE_SHOWN = 5;
 /** What is said where something has no name yet: at its field, and at the top. */
 const NAME_THE_KIND = 'Give the kind a name, such as spell or item.';
 const CHOOSE_THE_NAME = 'Choose which field is the name.';
+const RECOGNIZED_BY = 'Recognized by';
 
 /** How much of a value is shown beside its key in a menu. */
 const PEEK = 40;
@@ -52,6 +53,8 @@ export class ImportPage implements Page, SessionView {
 	private title: HTMLElement | null = null;
 	/** Whether the rows left out are in sight, and every entry that is gone. */
 	private unfolded = false;
+	/** Whether **Recognized by** is unfolded, and whether it warned as it was last drawn. */
+	private recognizes = { open: false, warned: false };
 	private allGone = false;
 	/** What each thing the page may ask for is asked in. */
 	private listField: FormField | null = null;
@@ -101,6 +104,7 @@ export class ImportPage implements Page, SessionView {
 	private async choose(file: File): Promise<void> {
 		const { session, frame, host } = this;
 		this.unfolded = false;
+		this.recognizes = { open: false, warned: false };
 		this.allGone = false;
 		if (!(await session.choose(file))) {
 			if (session.said !== null) frame.showAnswer();
@@ -405,9 +409,9 @@ export class ImportPage implements Page, SessionView {
 		});
 		if (name !== null) {
 			const recognized = example === undefined ? null : samePlace(id, name) ? called : exampleOf(valueAt(example, id), 'text').value;
-			drawImportRow(table, {
+			drawImportRow(this.drawRecognizes(table, `${RECOGNIZED_BY} ${said.keyName(id, name)}${ids.length === 0 ? ', as last time' : ''}`, numbers), {
 				key: 'id',
-				label: 'Recognized by',
+				label: RECOGNIZED_BY,
 				value: recognized,
 				muted: false,
 				notes: [
@@ -436,6 +440,7 @@ export class ImportPage implements Page, SessionView {
 				onPlaced: (placement) => void session.place(row, placement),
 			});
 		if (fresh.length > 0) table.createEl('p', { cls: 'sheetsmith-compendium-import-fresh', text: said.freshSaid(fresh) });
+		if (first.length + rest.length > 0) drawImportHeads(table);
 		first.forEach(draw(table));
 		rest.forEach(draw(table));
 		if (folded.length === 0) return;
@@ -454,6 +459,21 @@ export class ImportPage implements Page, SessionView {
 			this.unfolded = details.open;
 			if (details.open) fill();
 		});
+	}
+
+	/**
+	 * What is folded round **Recognized by**, whose closed line says what was chosen. It
+	 * opens by itself where that comes to warn, and is otherwise as the user left it.
+	 */
+	private drawRecognizes(into: HTMLElement, says: string, warns: boolean): HTMLElement {
+		const { recognizes } = this;
+		if (warns && !recognizes.warned) recognizes.open = true;
+		recognizes.warned = warns;
+		const details = into.createEl('details', 'sheetsmith-compendium-import-by');
+		details.open = recognizes.open;
+		details.createEl('summary', { text: says, attr: { 'data-key': 'recognized' } });
+		details.addEventListener('toggle', () => (recognizes.open = details.open));
+		return details;
 	}
 
 	/** The entry shown: the one stepped to, or the one that fills the most rows. */

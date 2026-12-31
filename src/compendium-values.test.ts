@@ -18,7 +18,7 @@ const CLOCK = entry('clock', { rank: 10, attuned: true, tags: ['brass', 'loud'],
 const KEY = entry('key', { rank: 2, attuned: false });
 
 describe('filterValuesOf', () => {
-	it('reads only the fields offered as a filter, in the file\'s own words', () => {
+	it('reads only the fields shown as a column and filter, in the file\'s own words', () => {
 		const { fields, values } = filterValuesOf(RELIC, [CLOCK, KEY]);
 		expect(fields.map(({ label }) => label)).toEqual(['Rank', 'Attuned', 'Tags']);
 		expect(values.map(({ words }) => words)).toEqual([
