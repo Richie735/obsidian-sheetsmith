@@ -2364,6 +2364,30 @@
 	color: var(--text-normal);
 }
 
+/* **What recognizes an entry, in one line** until it is opened or warns. Its row is
+   under that line, which is edge enough. */
+.sheetsmith-compendium-import-by {
+	padding-block: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-import-by > summary {
+	color: var(--text-muted);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-import-by > .sheetsmith-compendium-import-row {
+	padding-bottom: 0;
+	border-top: 0;
+}
+
+/* Over the rows of what the file holds, from the width that puts them in columns. */
+.sheetsmith-compendium-import-heads {
+	display: none;
+}
+
 /* Beside **Undo**, and after every button of the row. */
 .sheetsmith-compendium-import-lasts {
 	align-self: center;
@@ -2378,8 +2402,24 @@
 
 /* From where a name, a line of text and a menu each have room beside the others. */
 @container sheetsmith-compendium-editor (min-width: 560px) {
-	.sheetsmith-compendium-import-row {
+	.sheetsmith-compendium-import-row,
+	.sheetsmith-compendium-import-heads {
 		grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(130px, 3fr);
+	}
+
+	.sheetsmith-compendium-import-heads {
+		display: grid;
+		gap: var(--size-4-3);
+		padding-block: var(--size-4-2) var(--size-2-2);
+		border-top: 1px solid var(--background-modifier-border);
+		color: var(--text-muted);
+		font-size: var(--font-ui-smaller);
+		font-weight: var(--font-semibold);
+	}
+
+	/* **Next** as far from **Previous** as they are from the example's name. */
+	.sheetsmith-compendium-import-example button + button {
+		margin-inline-start: var(--size-4-2);
 	}
 
 	/* On the line of the menu's own text, which is in the middle of its box. */
@@ -2484,7 +2524,7 @@
 	}
 
 	/* Its words in the middle of that. */
-	.sheetsmith-compendium-editor-details > summary {
+	:is(.sheetsmith-compendium-editor-details, .sheetsmith-compendium-import-by) > summary {
 		padding-block: calc((44px - 1lh) / 2);
 	}
 

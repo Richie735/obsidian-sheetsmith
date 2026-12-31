@@ -52,6 +52,12 @@ export interface ImportRow {
 
 let drawn = 0;
 
+/** What the three parts of the rows under it are, where they are columns. Each menu is named by its own row all the same. */
+export function drawImportHeads(into: HTMLElement): void {
+	const heads = into.createDiv('sheetsmith-compendium-import-heads');
+	for (const text of ['In the file', 'Example', 'Goes to']) heads.createDiv({ text });
+}
+
 export function drawImportRow(into: HTMLElement, { key, label, value, muted, notes, asks = null, menu, onChosen }: RowContent): ImportRow {
 	const id = `sheetsmith-compendium-import-${++drawn}`;
 	const row = into.createDiv({ cls: 'sheetsmith-compendium-import-row', attr: { 'data-field': key } });

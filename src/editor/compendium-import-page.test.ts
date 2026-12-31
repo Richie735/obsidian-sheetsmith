@@ -21,15 +21,17 @@ const row = (tab: EditorTab, label: string): HTMLElement => {
 	return found;
 };
 const options = (tab: EditorTab, key: string): string[] => Array.from(tab.field(key).querySelectorAll('option')).map(({ text }) => text);
-/** Unfold the rows that are left out. */
-function unfold(tab: EditorTab): void {
-	const details = tab.page().querySelector('details');
+const OUT = 'details.sheetsmith-compendium-import-out';
+const BY = 'details.sheetsmith-compendium-import-by';
+/** Unfold the rows that are left out, or what an entry is recognized by, or fold it. */
+function unfold(tab: EditorTab, which = OUT, open = true): void {
+	const details = tab.page().querySelector<HTMLDetailsElement>(which);
 	if (details === null) throw new Error('nothing is folded');
-	details.open = true;
+	details.open = open;
 	details.dispatchEvent(new Event('toggle'));
 }
 function unfoldAny(tab: EditorTab): void {
-	if (tab.page().querySelector('details:not([open])') !== null) unfold(tab);
+	if (tab.page().querySelector(`${OUT}:not([open])`) !== null) unfold(tab);
 }
 /** Change a menu or a box, and wait for what it comes to. */
 async function set(tab: EditorTab, key: string, value: string): Promise<void> {
@@ -346,8 +348,8 @@ describe('the first import', () => {
 		const tab = await openEditorTab();
 		await tab.choose('Import');
 		await choose(tab, SPELLS.map((one, at) => ({ ...one, level: at === 1 ? one.level : `Circle ${at}` })));
-		const fold = (): string => tab.page().querySelector('summary')?.textContent ?? '';
-		const folded = (): (string | null | undefined)[] => Array.from(tab.page().querySelectorAll('details .sheetsmith-compendium-import-row')).map((one) => one.firstElementChild?.textContent);
+		const fold = (): string => tab.page().querySelector(`${OUT} > summary`)?.textContent ?? '';
+		const folded = (): (string | null | undefined)[] => Array.from(tab.page().querySelectorAll(`${OUT} .sheetsmith-compendium-import-row`)).map((one) => one.firstElementChild?.textContent);
 		expect(fold()).toBe('4 fields are left out: School, Price, Ritual and Url');
 		unfold(tab);
 		await move(tab, 'Price', 'field level');
@@ -395,6 +397,81 @@ describe('the first import', () => {
 	});
 });
 
+describe('the headings and the fold', () => {
+	/** The line of **Recognized by**, and whether it is open. */
+	const by = (tab: EditorTab): unknown[] => {
+		const details = tab.page().querySelector<HTMLDetailsElement>(BY);
+		return details === null ? [] : [details.querySelector('summary')?.textContent, details.open];
+	};
+	const heads = (tab: EditorTab): HTMLElement[] => Array.from(tab.page().querySelectorAll<HTMLElement>('.sheetsmith-compendium-import-heads'));
+	const numbered = SPELLS.map(({ index: _, ...one }, at) => ({ id: at + 1, ...one }));
+	const opened = async (value: unknown): Promise<EditorTab> => {
+		const tab = await openEditorTab();
+		await tab.choose('Import');
+		await choose(tab, value);
+		return tab;
+	};
+
+	it('heads the rows of the file once, after the two that go the other way', async () => {
+		const tab = await opened(SPELLS);
+		expect(heads(tab).map((one) => Array.from(one.children, (part) => part.textContent))).toEqual([['In the file', 'Example', 'Goes to']]);
+		const [only] = heads(tab);
+		expect(only?.previousElementSibling).toBe(tab.page().querySelector(BY));
+		expect(only?.nextElementSibling?.classList.contains('sheetsmith-compendium-import-row')).toBe(true);
+		unfoldAny(tab);
+		expect(heads(tab)).toHaveLength(1);
+		await tab.press('Import 12 entries');
+		expect(heads(tab)).toEqual([]);
+	});
+
+	it('comes after what an update says of new fields', async () => {
+		const tab = await imported();
+		await update(tab, SPELLS_NEXT.map((one) => ({ ...one, omen: 'Rain' })));
+		expect(heads(tab)[0]?.previousElementSibling?.classList.contains('sheetsmith-compendium-import-fresh')).toBe(true);
+	});
+
+	it('heads nothing with no such row in sight, as where every one starts folded, and before a list is chosen', async () => {
+		const tab = await opened(SPELLS.map(({ index, name }) => ({ index, name })));
+		expect([heads(tab), by(tab)]).toEqual([[], ['Recognized by index', false]]);
+		const folded = await opened(SPELLS.map(({ index, name, url }) => ({ index, name, url })));
+		expect(heads(folded)).toEqual([]);
+		unfold(folded);
+		expect([row(folded, 'Url').closest(OUT) !== null, heads(folded)]).toEqual([true, []]);
+		const several = await opened(SEVERAL);
+		expect([heads(several), by(several)]).toEqual([[], []]);
+	});
+
+	it('says in its line what was chosen, and as last time on an update', async () => {
+		expect(by(await opened(SPELLS))).toEqual(['Recognized by index', false]);
+		expect(by(await opened(numbered))).toEqual(['Recognized by name', false]);
+		const tab = await imported();
+		await update(tab, SPELLS_NEXT);
+		expect(by(tab)).toEqual(['Recognized by index, as last time', false]);
+	});
+
+	it('opens by itself where the ids are only numbers, and then stays as the user leaves it', async () => {
+		const tab = await opened(numbered);
+		await set(tab, 'id', '["id"]');
+		expect(by(tab)).toEqual(['Recognized by id', true]);
+		unfold(tab, BY, false);
+		tab.view.onResize();
+		await move(tab, 'Level', 'out');
+		expect(by(tab)).toEqual(['Recognized by id', false]);
+		await tab.press('Import 12 entries');
+		await update(tab, numbered.map((one, at) => (at === 0 ? { ...one, name: 'Ember whip' } : one)));
+		expect(by(tab)).toEqual(['Recognized by id, as last time', true]);
+	});
+
+	it('keeps it open with the focus on its menu at a choice, and closed again for another file', async () => {
+		const tab = await opened(SPELLS);
+		unfold(tab, BY);
+		await set(tab, 'id', '["name"]');
+		expect([by(tab), document.activeElement === tab.control('id')]).toEqual([['Recognized by name', true], true]);
+		await choose(tab, SPELLS, 'again.json');
+		expect(by(tab)).toEqual(['Recognized by index', false]);
+	});
+});
+
 describe('what has to be chosen', () => {
 	it('chooses no list of several, and waits', async () => {
 		const tab = await openEditorTab();
@@ -419,7 +496,7 @@ describe('what has to be chosen', () => {
 		expect(row(tab, 'Level')).not.toBeNull();
 		expect(state(tab)).toBe('12 entries. Choose which field is the name.');
 		expect(options(tab, 'name')).toContain('nome: Ember lash');
-		expect(tab.page().querySelector('summary')?.textContent).toBe('3 fields are left out: School, Price and Ritual');
+		expect(tab.page().querySelector(`${OUT} > summary`)?.textContent).toBe('3 fields are left out: School, Price and Ritual');
 		const menu = tab.control('name');
 		expect(menu.getAttribute('aria-invalid')).toBeNull();
 		await tab.press('Import', tab.page());
