@@ -168,6 +168,8 @@ export class EntryTable {
 	private filters: TableFilters | null = null;
 	private line: HTMLElement | null = null;
 	private found: HTMLElement | null = null;
+	/** **New spell** over the table, where it has one. */
+	private begins: HTMLElement | null = null;
 	/** The game, the kind and the book it was last drawn of. */
 	private of = '';
 	/** The rows as they were last drawn, by key, for the one that took a row's place. */
@@ -327,7 +329,7 @@ export class EntryTable {
 		this.filters?.close();
 		this.into.empty();
 		this.opened = this.kind = null;
-		this.search = this.line = this.found = null;
+		this.search = this.line = this.found = this.begins = null;
 		this.filters = null;
 		this.listed = [];
 		this.fields = [];
@@ -361,7 +363,7 @@ export class EntryTable {
 		title.dataset.key = 'title';
 		const buttons = top.createDiv('sheetsmith-compendium-editor-buttons');
 		this.drawEditFields(buttons, kind.id).dataset.key = 'edit-fields';
-		this.drawNew(buttons, kind);
+		this.begins = this.drawNew(buttons, kind);
 		this.drawUnderHead(into, system, kind);
 	}
 
@@ -379,7 +381,7 @@ export class EntryTable {
 		const says = { opened, facts, tab };
 		const own = host.own.has(system.id, book.id);
 		drawBookHead(into, host, says, (buttons) => {
-			if (own && tab !== null) this.drawNew(buttons, tab);
+			if (own && tab !== null) this.begins = this.drawNew(buttons, tab);
 		});
 		if (tab === null) {
 			this.drawEmptyBook(system, facts, own);
@@ -671,7 +673,15 @@ export class EntryTable {
 		this.rows = page.map(({ entry: { tie } }) => keyOf({ page: 'entry', tie }));
 		if (page.length > 0) this.drawTable(found, page);
 		if (page.length < shown.length) this.drawMore(found, page.length, shown.length);
+		this.paintMain();
 		if (had !== null && !focusKey(into, had)) this.search?.focus();
+	}
+
+	/** **One main button in sight**: the one over the table, unless what was drawn under it has its own, as an empty kind does. */
+	private paintMain(): void {
+		const { begins, into } = this;
+		begins?.removeClass('mod-cta');
+		if (into.querySelector('.mod-cta') === null) begins?.addClass('mod-cta');
 	}
 
 	/** Hold where the open entry's row is, before the rows are drawn anew. */

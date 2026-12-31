@@ -1249,6 +1249,82 @@ describe('with no row to show', () => {
 	});
 });
 
+describe('the main button', () => {
+	const EMPTY = { book: { id: 'empty', name: 'Empty' }, entries: [] };
+	/** Every one that is drawn over or under the table, by its key: there is never more than one in sight. */
+	const main = (tab: EditorTab): (string | undefined)[] => all(tab, '.mod-cta').map((one) => one.dataset.key);
+	const change = async (tab: EditorTab, path: string, value: unknown): Promise<void> => {
+		await tab.app.vault.modify(tab.file(path), JSON.stringify(value));
+		await settled();
+	};
+
+	it('is New spell over the entries of a kind, whoever\'s game it is, and Edit fields is plain', async () => {
+		for (const games of [['emberfall'], []]) {
+			const tab = await openEditorTab({ games });
+			expect([main(tab), tab.button('New spell').dataset.key]).toEqual([['new'], 'new']);
+			expect(all(tab, '[data-key="edit-fields"]')[0]?.className).toBe('');
+		}
+	});
+
+	it.each<[string, Parameters<typeof openEditorTab>[0], (tab: EditorTab) => unknown, string[]]>([
+		['a kind with no entries', { files: WIDE_FILES }, (tab) => kind(tab, 'vow'), ['write-first']],
+		['one with no fields either', { files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [{ id: 'omen', name: 'Omen' }] } } }, () => undefined, ['add-field']],
+		['a game with no kinds', { files: { 'system.json': { ...EMBERFALL_SYSTEM, kinds: [] } } }, () => undefined, ['add-kind']],
+		['no game', { files: null }, () => undefined, ['new-game']],
+		['a book with none of the kind', { files: { ...EMBERFALL_FILES, 'empty.json': EMPTY } }, (tab) => tick(tab, '/book', 'Empty'), ['new']],
+		['nothing that matches', {}, (tab) => search(tab, 'zzz'), ['new']],
+		['only what is replaced', {}, (tab) => tick(tab, '/book', 'Core rules'), ['new']],
+		['a problem in a file', { files: { ...EMBERFALL_FILES, 'bad.json': '{' } }, (tab) => search(tab, 'zzz'), ['new']],
+		['a book that may be edited', {}, (tab) => book(tab, 'my-table'), ['new']],
+		['the same, with nothing that matches', {}, async (tab) => { await book(tab, 'my-table'); search(tab, 'zzz'); }, ['new']],
+		['a read-only book', {}, (tab) => book(tab, 'core-rules'), []],
+		['the same, with nothing that matches', {}, async (tab) => { await book(tab, 'core-rules'); search(tab, 'zzz'); }, []],
+		['an empty book that may be edited', { files: { ...EMBERFALL_FILES, 'empty.json': EMPTY }, own: ['emberfall/empty'] }, (tab) => book(tab, 'empty'), ['new-entry']],
+		['an empty one that is read-only', { files: { ...EMBERFALL_FILES, 'empty.json': EMPTY } }, (tab) => book(tab, 'empty'), []],
+		['a book that is gone', {}, async (tab) => { await book(tab, 'my-table'); await change(tab, 'homebrew/my-table.json', EMPTY); }, []],
+	])('is the page\'s own where that has one, and else New spell where it is offered: %s', async (_, given, go, keys) => {
+		const tab = await openEditorTab(given);
+		await go(tab);
+		await settled();
+		expect(main(tab)).toEqual(keys);
+	});
+
+	it('goes to the first entry\'s button as the last entry goes and back as one comes, with the focus where it was', async () => {
+		const files = { 'system.json': EMBERFALL_SYSTEM, 'my-table.json': MY_TABLE };
+		const tab = await openEditorTab({ files });
+		const begins = (): HTMLButtonElement => all(tab, '[data-key="new"]')[0] as HTMLButtonElement;
+		begins().focus();
+		await change(tab, 'my-table.json', { ...MY_TABLE, entries: MY_TABLE.entries.filter((one) => one.kind !== 'spell') });
+		expect([main(tab), document.activeElement === begins()]).toEqual([['write-first'], true]);
+		await change(tab, 'my-table.json', MY_TABLE);
+		expect([main(tab), document.activeElement === begins()]).toEqual([['new'], true]);
+	});
+
+	it('follows the search with the same button, which is not drawn anew under who is on it', async () => {
+		const tab = await openEditorTab();
+		const [begins] = all(tab, '[data-key="new"]');
+		begins?.focus();
+		search(tab, 'zzz');
+		begins?.focus();
+		search(tab, '');
+		expect([main(tab), all(tab, '[data-key="new"]')[0] === begins]).toEqual([['new'], true]);
+	});
+
+	it('follows the tab of a book, and comes and goes as editing is allowed and taken back', async () => {
+		const tab = await openEditorTab({ own: [] });
+		await book(tab, 'my-table');
+		expect(main(tab)).toEqual([]);
+		await tab.plugin.ownBooks.mark('emberfall', 'my-table');
+		await settled();
+		expect([main(tab), all(tab, '.mod-cta')[0]?.textContent]).toEqual([['new'], 'New spell']);
+		await press(tab, 'tab knack');
+		expect([main(tab), all(tab, '.mod-cta')[0]?.textContent]).toEqual([['new'], 'New knack']);
+		await tab.plugin.ownBooks.takeBack('emberfall', 'my-table');
+		await settled();
+		expect(main(tab)).toEqual([]);
+	});
+});
+
 describe('a row', () => {
 	it('says text waits for it, and opens wherever it is pressed', async () => {
 		const tab = await openEditorTab();
