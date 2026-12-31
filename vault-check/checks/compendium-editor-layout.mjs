@@ -1,24 +1,28 @@
 /*
  * The pages of books in the compendium editor, checked in the real app
- * (`docs/features/compendium-editor-layout.md` § The book pages and § The entry page and
- * the filter buttons, **Held by `npm run vault:check -- compendium-editor-layout`**).
+ * (`docs/features/compendium-editor-layout.md` § The book pages, § The entry page and
+ * the filter buttons and § More, one line per cell, and smaller items, **Held by
+ * `npm run vault:check -- compendium-editor-layout`**).
  *
- * Neither game is in a clone's vault until it is built, and the note every check
- * opens is another fixture's:
+ * None of the three games is in a clone's vault until it is built, and the note every
+ * check opens is another fixture's:
  *
  *     node vault-check/compendium-editor-layout-fixture.mjs
  *     node vault-check/compendium-books-fixture.mjs
+ *     node vault-check/compendium-scale-fixture.mjs
  *     node vault-check/compendium-editor-fixture.mjs
  *
  * **The first press the page never hears ends the run's checks** (`watched`): what
  * comes after one says nothing about the plugin.
+ *
+ * **The three checks of the owner's own table are first, and read the third game alone.**
  *
  * *Desktop* is a window emulated so that the tab is as wide, and its left side as
  * high, as a check says. *Phone* is the app's own phone mode at 380 by 800, with
  * touch on.
  */
 
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { onPhone, phoneScreen, tabUntil } from '../compendium-drive.mjs';
@@ -32,42 +36,53 @@ import {
 	expectFits,
 	expectTall,
 	fill,
+	filterButton,
 	found,
 	hand,
 	inApp,
 	keyed,
 	linesOver,
+	MORE,
+	MORE_PANEL,
 	openBook,
 	openBooksPage,
 	opened,
 	openGame,
 	openKind,
+	outside,
 	pageKeyed,
 	pageText,
 	save,
 	savesTo,
 	stateLine,
 	tableOpened,
+	toFilter,
 	toKinds,
 } from '../compendium-editor-drive.mjs';
 import { NOTE } from '../compendium-editor-fixture.mjs';
 import * as layout from '../compendium-editor-layout-fixture.mjs';
 import { marks, staged } from '../compendium-editor-state.mjs';
 import { inVault } from '../compendium-fixture.mjs';
+import * as scale from '../compendium-scale-fixture.mjs';
 import { MIN_RATIO, PAGE_HELPERS } from '../contrast.mjs';
-import { clickAt, hoverAt, inForcedColors, noteBytes, OPEN_BOUND_MS, pointerAway, press, settle, tapAt, type, until, wait, writtenOnce } from '../drive.mjs';
+import { clickAt, hoverAt, inForcedColors, inMoreContrast, noteBytes, OPEN_BOUND_MS, pointerAway, press, settle, tapAt, type, until, wait, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
+import { withNoGames } from '../no-games-there.mjs';
 import { pressItem, withPageMenus } from '../page-menus.mjs';
+import { pixelsOf } from '../png-crop.mjs';
 import { CLICK_HEARD, STOP_WATCH, watched } from '../press-watch.mjs';
-import { combinations, shotName, THEMES, withThemeMatrix } from '../theme-matrix.mjs';
+import { combinations, shotName, THEMES, TWO_THEMES, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note every check opens, as a vault path. */
 export const note = inVault(NOTE);
 
-const BUILT = Object.fromEntries(Object.entries({ ...layout.fixtureFiles(), ...books.fixtureFiles() }).map(([path, text]) => [inVault(path), Buffer.from(text)]));
+const builtOf = (files) => Object.fromEntries(Object.entries(files).map(([path, text]) => [inVault(path), Buffer.from(text)]));
+const BUILT = builtOf({ ...layout.fixtureFiles(), ...books.fixtureFiles() });
+/** The game of the owner's own table. Its character and its layout are not opened here. */
+const LAMPLIGHT = builtOf(Object.fromEntries(Object.entries(scale.fixtureFiles()).filter(([path]) => path.startsWith(`${scale.FOLDER}/`))));
 
 /** The vault files these checks may change, as vault paths. */
-export const fixtures = [note, ...Object.keys(BUILT)];
+export const fixtures = [note, ...Object.keys(LAMPLIGHT), ...Object.keys(BUILT)];
 
 const NEW_BOOK = inVault(`${books.FOLDER}/homebrew/harbor-talk.sheetbook`);
 
@@ -298,6 +313,7 @@ const ALLOW = "[...document.querySelectorAll('.modal button')].find((el) => el.t
 /**
  * Run `each` with the editor's tab `width` wide and its left side `height` high, in
  * a window emulated for that, and give the app its own back. The editor has to be open.
+ * With no games there is no left side, and the whole of the tab is as high.
  * The tab is that wide or less than a pixel wider, never a part of a pixel under it: the
  * layout is by the real width, and 719.6 is a narrow tab that rounds to a wide one.
  */
@@ -309,7 +325,7 @@ async function inTab(ctx, { width = 1000, height = 618 }, each) {
 		for (let pass = 0; pass < 5; pass++) {
 			await ctx.send('Emulation.setDeviceMetricsOverride', { ...wanted, deviceScaleFactor: 0, mobile: false });
 			await wait(500);
-			has = await ctx.evaluate(`({ width: ${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width, height: ${one(SIDE)}.getBoundingClientRect().height })`);
+			has = await ctx.evaluate(`({ width: ${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width, height: ((side) => side.getClientRects().length > 0 ? side : ${one('.sheetsmith-compendium-editor')})(${one(SIDE)}).getBoundingClientRect().height })`);
 			if (asked(has)) break;
 			wanted.width += Math.ceil(width - has.width);
 			wanted.height += height - Math.round(has.height);
@@ -325,18 +341,21 @@ async function inTab(ctx, { width = 1000, height = 618 }, each) {
 
 /* --- The pictures ----------------------------------------------------------------- */
 
-/** Each picture that is asked for of a screen, and the way to it. */
+/**
+ * Each picture that is asked for of a screen, the way to it, and the main button there:
+ * none over a book that is read-only. Beside the left side is a kind's table on a desktop.
+ */
 const SCREENS = [
-	['left-side', toKinds],
-	['all-books', openBooksPage],
+	['left-side', toKinds, /^New spell$/],
+	['all-books', openBooksPage, /^Import a book$/],
 	['book', (ctx, by) => openBook(ctx, 'core-rules', 'Core rules', by)],
-	['editable-book', (ctx, by) => openBook(ctx, 'bell-songs', 'Bell songs', by)],
+	['editable-book', (ctx, by) => openBook(ctx, 'bell-songs', 'Bell songs', by), /^New spell$/],
 	['empty-book', (ctx, by) => openBook(ctx, 'empty-shelf', 'Empty shelf', by)],
 	['imported-book', (ctx, by) => openFromAll(ctx, 'gull-spells', 'Gull spells', by)],
 	['all-replaced', (ctx, by) => openFromAll(ctx, 'old-spells', 'Old spells', by)],
 ];
 
-const inThemes = (ctx, name, what) => withThemeMatrix(ctx, async (combo) => ctx.log(`shot: ${await ctx.shotOf(what, shotName(name, combo))}`));
+const inThemes = (ctx, name, what, combos) => withThemeMatrix(ctx, async (combo) => ctx.log(`shot: ${await ctx.shotOf(what, shotName(name, combo))}`), { combos });
 
 /** The **Editing** column with its heading, and a read-only and an allowed book in it, as one thing to photograph. */
 const EDITING_COLUMN = `(() => {
@@ -416,11 +435,42 @@ const searchLine = (ctx) =>
 
 /* --- The filters over a table ------------------------------------------------------ */
 
-const filterButton = (key) => keyed(`filter ${key}`);
+/** The filters of the table that is open, which are in sight, and the same with **More** after them. */
+const FILTER = '[data-key^="filter "]';
+const FILTERS = `${found(`${ENTRIES} ${FILTER}`)}.filter((el) => el.offsetParent !== null)`;
+const FILTERS_AND_MORE = `[...${FILTERS}, ${MORE}].filter((el) => el !== undefined)`;
 const filterList = (key) => `document.getElementById(${filterButton(key)}?.getAttribute('aria-controls'))`;
 
-/** Tick values of a filter, in the list its button opens, which stays open. */
+/** What **More** says, or null where there is none. */
+const moreSays = (ctx) => ctx.evaluate(`${MORE}?.textContent ?? null`);
+
+/** Open **More**, with the panel under its button and inside the tab. */
+async function openMore(ctx, by) {
+	await by(ctx, MORE, 'More');
+	await until(() => ctx.evaluate(`${MORE_PANEL} !== undefined`), OPEN_BOUND_MS, 'The panel of More did not open.');
+	await expectMoreLies(ctx, 'as it opens');
+}
+
+/** Close **More** by its key, with its lists closed already. */
+async function closeMore(ctx) {
+	await press(ctx, 'Escape');
+	await focused(ctx, MORE, 'More');
+	ctx.expect(await ctx.evaluate(`${MORE_PANEL} === undefined`), true, 'the panel of More is closed');
+}
+
+/** The open panel is under **More** and ends inside the tab. */
+async function expectMoreLies(ctx, where) {
+	const has = await ctx.evaluate(`(() => {
+		const [panel, more, room] = [${MORE_PANEL}, ${MORE}, ${one(ENTRIES)}].map((el) => el.getBoundingClientRect());
+		return { under: panel.top - more.bottom, meets: panel.left < more.right && panel.right > more.left, below: room.bottom - panel.bottom, right: room.right - panel.right, left: panel.left - room.left, high: panel.height };
+	})()`);
+	ctx.log(`the panel of More ${where}: ${JSON.stringify(has)}`);
+	ctx.expect([has.under >= -1 && has.under <= 5, has.meets, has.below >= -1, has.right >= -1, has.left >= -1], [true, true, true, true, true], `the panel is under More and inside the tab ${where}`);
+}
+
+/** Tick values of a filter, in the list its button opens, which stays open. One behind **More** is found there. */
 async function tickIn(ctx, key, values, by) {
+	await toFilter(ctx, key, by);
 	await by(ctx, filterButton(key), `the filter ${key}`);
 	await until(() => ctx.evaluate(`${filterList(key)}?.offsetParent != null`), OPEN_BOUND_MS, `The list of ${key} did not open.`);
 	for (const value of values) {
@@ -459,7 +509,7 @@ const overRows = (ctx) =>
 		const search = boxOf(shown(${found('.sheetsmith-compendium-editor-search')})[0]);
 		const filters = boxOf(shown(${found('.sheetsmith-compendium-editor-filters')})[0]);
 		const input = boxOf(${keyed('search')});
-		const buttons = shown(${found(`${ENTRIES} [data-key^="filter "]`)});
+		const buttons = ${FILTERS_AND_MORE};
 		const sort = boxOf(${keyed('menu sort')});
 		const table = boxOf(shown([...(scroller?.querySelectorAll('table') ?? [])])[0]);
 		const rows = shown([...(scroller?.querySelectorAll('tbody tr') ?? [])]).map(boxOf);
@@ -498,9 +548,19 @@ const overRows = (ctx) =>
 const RELIC_TICKS = { rank: ['2', '3'], slot: ['Hand', 'Neck'], weight: ['1', '4'], attuned: ['no', 'yes'], origin: ['A wreck', 'The old harbor'], charges: ['3', '5'], tags: ['Brass', 'Salt'], '/book': ['Core rules'] };
 
 /** The filters of the table that is open, each with its words. */
-const wordsOf = (ctx) => ctx.evaluate(`Object.fromEntries(${found(`${ENTRIES} [data-key^="filter "]`)}.filter((el) => el.offsetParent !== null).map((el) => [el.dataset.key.slice(7), el.textContent]))`);
+const wordsOf = (ctx) => ctx.evaluate(`Object.fromEntries(${FILTERS}.map((el) => [el.dataset.key.slice(7), el.textContent]))`);
 
-/** All that a filter is set to, which is its name to a screen reader where an open list leaves its button no room to show it. */
+/**
+ * The words of each filter in sight and of **More**, in the order they lie on the page: by
+ * line, and then from the left. **An array, since what the page answers comes back with
+ * the keys of an object in alphabetical order** (`expectation.mjs`), and `wordsOf` cannot tell.
+ */
+const wordsInOrder = (ctx) =>
+	ctx.evaluate(`${FILTERS_AND_MORE}
+		.map((el) => ({ words: el.textContent, box: el.getBoundingClientRect() }))
+		.sort(({ box: a }, { box: b }) => (a.bottom <= b.top ? -1 : b.bottom <= a.top ? 1 : a.left - b.left)).map(({ words }) => words)`);
+
+/** All that a filter is set to: its name where its words only count them, as in the row and while its list is open, or else its words. */
 const saidOf = (ctx, key) => ctx.evaluate(`((el) => el.getAttribute('aria-label') ?? el.textContent)(${filterButton(key)})`);
 
 /**
@@ -512,12 +572,15 @@ const listDrawn = (ctx, key, value) =>
 		const boxOf = (el) => el.getBoundingClientRect();
 		const [list, button, scroller] = [${filterList(key)}, ${filterButton(key)}, ${one(ENTRIES)}];
 		const box = boxOf([...list.querySelectorAll('label')].find((el) => el.textContent === ${JSON.stringify(value)}).querySelector('input'));
-		const all = [...${found(`${ENTRIES} [data-key^="filter "]`)}, ${keyed('menu sort')}].filter((el) => el != null && el.offsetParent !== null);
+		const all = [...${FILTERS_AND_MORE}, ${keyed('menu sort')}].filter((el) => el !== undefined);
 		const over = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 		return {
 			list: [boxOf(list).left - boxOf(button).left, boxOf(list).top - boxOf(button).bottom],
+			// Where it ends, from the right edge that it may not pass.
+			ends: boxOf(list).right - boxOf(list.closest('.sheetsmith-compendium-editor-listing')).right,
 			box: [box.left, box.top],
 			buttons: all.map((el) => [boxOf(el).left, boxOf(el).top, boxOf(el).width]),
+			search: ((at) => [at.left, at.top, at.width])(boxOf(${keyed('search')})),
 			overlaps: all.filter((el, at) => all.slice(at + 1).some((other) => over(boxOf(el), boxOf(other)))).map((el) => el.dataset.key),
 			past: [...all, list].filter((el) => boxOf(el).left < boxOf(scroller).left || boxOf(el).right > boxOf(scroller).left + scroller.clientWidth + 0.5).length,
 			cut: all.filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1).map((el) => el.dataset.key),
@@ -543,28 +606,37 @@ async function tickHeld(ctx, key, values, by, where) {
 		await until(() => ctx.evaluate(`${box}.querySelector('input').checked`), OPEN_BOUND_MS, `${value} of ${key} was not ticked.`);
 		const has = await listDrawn(ctx, key, value);
 		ctx.log(`${value} of ${key} ticked ${where}: ${JSON.stringify(has)}`);
-		ctx.expect([Math.abs(has.list[0]) <= 1, has.list[1] >= -1 && has.list[1] <= 5], [true, true], `the list is under its own button after ${value} ${where}`);
+		ctx.expect([Math.abs(has.list[0]) <= 1 || (has.list[0] < 0 && Math.abs(has.ends) <= 1), has.list[1] >= -1 && has.list[1] <= 5], [true, true], `the list is under its own button after ${value} ${where}`);
 		ctx.expect(same(has.box, before.box), true, `the box of ${value} does not move as it is ticked ${where}`);
-		ctx.expect(same(has.buttons.flat(), first.buttons.flat()), true, `no button moves or grows at ${value} ${where}`);
+		ctx.expect([same(has.buttons.flat(), first.buttons.flat()), same(has.search, first.search)], [true, true], `no button moves or grows at ${value} ${where}, and nor does the search`);
 		ctx.expect([has.overlaps, has.past, has.cut, has.sideways], [[], 0, [], false], `no button is over another, past the edge or cut off after ${value} ${where}`);
 	}
 }
 
-/** Open a table where its filters just fit beside the search, and answer how wide the tab is then. */
+/**
+ * Open a table, and answer the least width of the tab at which all of its filters are
+ * beside the search. Sought and not reckoned, since **Sort by** is among them until the
+ * table has a heading for every column, and may be what does not fit.
+ */
 async function justFits(ctx, open, where) {
-	let width = 1000;
-	for (let pass = 0; pass < 6; pass++) {
-		let off = 0;
-		await inTab(ctx, { width }, async () => {
-			await open();
+	let [under, beside] = [720, 1400];
+	await inTab(ctx, { width: beside }, async () => {
+		await open();
+		const fits = async (at) => {
 			const has = await filterRow(ctx);
-			expectRow(ctx, has, `${where} on a tab of ${width}px`);
-			off = Math.ceil(has.needs - has.table);
-		});
-		if (off === 0) break;
-		width += off;
-	}
-	return width;
+			expectRow(ctx, has, `${where} on a tab of ${at}px`);
+			return has.beside === has.parts;
+		};
+		ctx.expect(await fits(beside), true, `all of them are beside the search on a tab of ${beside}px ${where}`);
+		while (beside - under > 1) {
+			const at = Math.floor((under + beside) / 2);
+			await tabTo(ctx, at);
+			if (await fits(at)) beside = at;
+			else under = at;
+		}
+	});
+	ctx.log(`the filters are beside the search from ${beside}px ${where}`);
+	return beside;
 }
 
 /**
@@ -578,7 +650,8 @@ const filterRow = (ctx) =>
 		const search = ${found('.sheetsmith-compendium-editor-search')}.find(shown).getBoundingClientRect();
 		const row = ${found('.sheetsmith-compendium-editor-filters')}.find(shown);
 		const scroller = ${one(ENTRIES)}.getBoundingClientRect();
-		const parts = [...row.children].filter(shown).map((el) => el.getBoundingClientRect());
+		// Without the panel of **More**, which lies over the table.
+		const parts = [...row.children].filter((el) => shown(el) && getComputedStyle(el).position !== 'absolute').map((el) => el.getBoundingClientRect());
 		const gap = (el) => parseFloat(getComputedStyle(el).columnGap) || 0;
 		const table = listing.querySelector('table').getBoundingClientRect();
 		const box = row.getBoundingClientRect();
@@ -606,6 +679,475 @@ function expectRow(ctx, has, where) {
 		`the search has its line alone, or at least 200px beside all of them, ${where}`,
 	);
 }
+
+/** Each value in a column of the table that is open, with the name of its row and whether it is cut. */
+const cellsOf = (ctx) =>
+	ctx.evaluate(`${found(`${ENTRIES} tbody td`)}.filter((el) => el.offsetParent !== null && el.textContent !== '').map((el) => ({
+		name: el.closest('tr').querySelector('.sheetsmith-compendium-editor-entry').textContent,
+		value: el.textContent,
+		cut: el.scrollWidth > el.clientWidth,
+	}))`);
+
+/** What a value says with the mouse on it, by its row's name. */
+async function hoverSays(ctx, { name, value }) {
+	const cell = `[...${entryRow(name)}.closest('tr').querySelectorAll('td')].find((el) => el.textContent === ${JSON.stringify(value)})`;
+	await hoverAt(ctx, cell, `"${value}" of ${name}`);
+	await wait(150);
+	return ctx.evaluate(`${cell}.getAttribute('title')`);
+}
+
+/** Rest the mouse on a value: one that is cut then says all of itself, and one that fits says nothing. */
+async function expectRead(ctx, { name, value, cut }) {
+	const title = await hoverSays(ctx, { name, value });
+	ctx.log(`"${value}" of ${name} is ${cut ? 'cut' : 'whole'}, and with the mouse on it says ${JSON.stringify(title)}`);
+	ctx.expect(title, cut ? value : null, `"${value}" ${cut ? 'is cut, and the mouse on it shows all of it' : 'fits, and the mouse on it shows nothing'}`);
+}
+
+/** Rest the mouse on one cell of every value that is cut, and answer what each then says. All of them are logged before anything is asked. */
+async function expectCutRead(ctx, where) {
+	const cut = [...new Map((await cellsOf(ctx)).filter((cell) => cell.cut).map((cell) => [cell.value, cell])).values()];
+	const said = [];
+	for (const { name, value } of cut) {
+		said.push({ value, of: name, says: await hoverSays(ctx, { name, value }) });
+	}
+	ctx.log(`the ${cut.length} values that are still cut ${where}, and what each says with the mouse on it: ${JSON.stringify(said)}`);
+	ctx.expect(said.filter(({ value, says }) => says !== value), [], `every value that is cut ${where} is shown whole by the mouse`);
+}
+
+/* --- The look of the buttons over a table -------------------------------------------- */
+
+/** The main buttons that are in sight in the tab, by their words. */
+const mainsIn = (ctx) => ctx.evaluate(`${found('.mod-cta')}.filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height > 0).map((el) => el.textContent)`);
+
+/** One main button at the most is in sight, and it is this one. */
+const expectMain = async (ctx, words, where) => ctx.expect(await mainsIn(ctx), words, `${words.length === 0 ? 'no main button is' : 'one main button is'} in sight ${where}`);
+
+/** The same for one of `SCREENS`, whose main button goes by `main`. */
+async function expectScreenMain(ctx, main, where) {
+	const words = await mainsIn(ctx);
+	ctx.log(`the main buttons in sight, ${where}: ${JSON.stringify(words)}`);
+	ctx.expect([words.length, words.every((name) => main?.test(name))], [main === null ? 0 : 1, true], main === null ? `no main button is in sight, ${where}` : `one main button is in sight, ${where}`);
+}
+
+/** How each filter that is in sight is drawn, **More** and **Filter** among them, and **Edit fields** where it is there. */
+const looksOf = (ctx) =>
+	ctx.evaluate(`(() => {
+		${PAGE_HELPERS}
+		const lookOf = (button) => {
+			// Where its list opens in place its card has the edge, and the button none.
+			const card = button.closest('.sheetsmith-compendium-editor-filter');
+			const isCard = card !== null && getComputedStyle(button).borderTopWidth === '0px';
+			const [el, other] = isCard ? [card, button] : [button, card];
+			const style = { ...Object.fromEntries(['borderTopColor', 'borderTopWidth', 'borderTopStyle', 'boxShadow'].map((name) => [name, getComputedStyle(el)[name]])), ...Object.fromEntries(['backgroundColor', 'outlineStyle', 'outlineWidth', 'outlineOffset', 'outlineColor'].map((name) => [name, getComputedStyle(button)[name]])) };
+			const edge = readColour(style.borderTopColor);
+			const is = (value) => sameColour(edge, colourIn(el, value));
+			return {
+				words: button.textContent,
+				isCard,
+				// Another edge or shadow than that one, on the other of the two.
+				twice: other !== null && (getComputedStyle(other).borderTopWidth !== '0px' || getComputedStyle(other).boxShadow !== 'none'),
+				fill: style.backgroundColor,
+				clear: readColour(style.backgroundColor)?.[3] === 0,
+				tinted: sameColour(readColour(style.backgroundColor), colourIn(el, 'color-mix(in srgb, var(--text-normal) 8%, transparent)')),
+				shadow: style.boxShadow,
+				width: style.borderTopWidth,
+				line: style.borderTopStyle,
+				color: style.borderTopColor,
+				plain: is('var(--background-modifier-border)'),
+				accent: is('var(--interactive-accent)'),
+				ring: [style.outlineStyle, style.outlineWidth, style.outlineOffset].join(' '),
+				ringAccent: sameColour(readColour(style.outlineColor), colourIn(el, 'var(--interactive-accent)')),
+				ground: groundOf(button),
+			};
+		};
+		const shown = (el) => el != null && el.offsetParent !== null;
+		const [edit, main] = [${keyed('edit-fields')}, ${keyed('new')}].map((el) => (shown(el) ? lookOf(el) : null));
+		const filters = [...new Set([...${FILTERS_AND_MORE}, ${keyed('filter')}])].filter(shown).map(lookOf);
+		// How far each is from the main button's fill, by the level that differs most, and from the first of them that has none.
+		const page = filters.find(({ clear }) => clear)?.ground ?? null;
+		const ratio = (one, other) => (one == null || other == null ? null : Math.round(contrastRatio(one, other) * 100) / 100);
+		const far = (one, other) => (one == null || other == null ? null : Math.round(Math.max(...[0, 1, 2].map((at) => Math.abs(one[at] - other[at])))));
+		return { filters: filters.map((look) => ({ ...look, fromMain: far(look.ground, main?.ground), fromPage: ratio(look.ground, page) })), edit, main };
+	})()`);
+
+/**
+ * **Every filter is an outline**: no fill, no shadow and an edge of 1px in the theme's
+ * color for one, or in the accent where it is set. `set` has the words of those. **Edit
+ * fields**, where it is there, is filled or shaded, so the two are told apart. What each
+ * lies on has to be read for that, so one that could not be is said and fails.
+ */
+async function expectOutlines(ctx, where, set = []) {
+	const { filters, edit } = await looksOf(ctx);
+	ctx.log(`the filters ${where}: ${JSON.stringify(filters.map(({ words, fill, shadow, width, line, color }) => ({ words, fill, shadow, edge: `${width} ${line} ${color}` })))}`);
+	if (edit !== null) ctx.log(`Edit fields ${where}: ${JSON.stringify({ fill: edit.fill, shadow: edit.shadow, ground: edit.ground })}`);
+	ctx.expect([...filters, edit].filter((look) => look !== null && look.ground === null).map(({ words }) => words), [], `the color under each could be read ${where}`);
+	ctx.expect(filters.length > 0, true, `there are filters in sight ${where}`);
+	ctx.expect(filters.filter(({ clear, twice, shadow, width, line }) => !clear || twice || shadow !== 'none' || width !== '1px' || line !== 'solid').map(({ words }) => words), [], `each has no fill, no shadow and one edge of 1px ${where}`);
+	ctx.expect(filters.filter(({ accent }) => accent).map(({ words }) => words), set, `the accent edge is on what is set and on nothing else ${where}`);
+	ctx.expect(filters.filter(({ words, plain }) => !set.includes(words) && !plain).map(({ words }) => words), [], `the others have the theme's color for an edge ${where}`);
+	const apart = filters.every(({ ground }) => ground.some((at, index) => Math.abs(at - (edit?.ground[index] ?? at)) >= 1));
+	if (edit !== null) ctx.expect([edit.clear, apart || edit.shadow !== 'none'], [false, true], `Edit fields is filled, and not as a filter is ${where}`);
+}
+
+/**
+ * How far a filter's color under the mouse has to be from the main button's, by the red,
+ * green or blue that differs most, of 255. Not by contrast: ITS Theme's dark main button is
+ * a red about as dark as the page, and the theme's own hover color there is the same red.
+ */
+const FROM_MAIN = 40;
+
+/** The mouse on a filter: the light tint alone, not the main button's color, with its edge as it was and the others with nothing. */
+async function expectHovered(ctx, key, where, isSet) {
+	await hoverAt(ctx, filterButton(key), `the filter ${key}`);
+	await wait(300);
+	const { filters } = await looksOf(ctx);
+	const [on, ...rest] = filters;
+	ctx.log(`with the mouse on ${on.words} ${where}: ${JSON.stringify(on)}`);
+	ctx.expect([on.clear, on.tinted, on.shadow, on.accent, on.plain], [false, true, 'none', isSet, !isSet], `the mouse gives it a light tint, over an edge that is ${isSet ? 'set' : 'not set'} ${where}`);
+	ctx.expect(rest.filter(({ clear }) => !clear).map(({ words }) => words), [], `and gives the others nothing ${where}`);
+	ctx.expect([on.fromPage !== null && on.fromPage >= 1.1, on.fromMain !== null && on.fromMain >= FROM_MAIN], [true, true], `it can be told from the page (${on.fromPage}:1) and from the main button (by ${on.fromMain} of 255) ${where}`);
+}
+
+/** Take the focus off everything, so that no ring is in a picture. */
+const unfocused = (ctx) => ctx.evaluate(`(() => { document.activeElement?.blur(); return true; })()`);
+
+/** How far round a filter its picture goes, in pixels, and how far from it the middle of its ring is. */
+const ROUND = 12;
+const RING = 2;
+/** The same for a filter that is the top of a card, whose ring is inside it. */
+const RING_IN_CARD = -2;
+
+/**
+ * **The ring is whole round a filter**, by its pixels in a picture of it: one color on all
+ * four sides, which is not the page's. And nothing shows in the gap before the first one,
+ * where rows go behind it. Compared with each other, since a screen has colors of its own.
+ */
+async function expectRingWhole(ctx, key, name, where, ring = RING) {
+	const { width, height } = await ctx.evaluate(`((box) => ({ width: box.width, height: box.height }))(${filterButton(key)}.getBoundingClientRect())`);
+	const file = await ctx.shotOf(filterButton(key), name, { pad: ROUND, whole: true });
+	ctx.log(`shot: ${file}`);
+	const image = pixelsOf(readFileSync(file));
+	const scale = image.width / (width + 2 * ROUND);
+	const at = (x, y) => image.at((ROUND + x) * scale, (ROUND + y) * scale);
+	const far = (one, other) => Math.max(...one.map((level, index) => Math.abs(level - other[index])));
+	const sides = [at(-ring, height / 2), at(width + ring, height / 2), at(width / 2, -ring), at(width / 2, height + ring)];
+	const gap = Array.from({ length: Math.floor(height) + 12 }, (_, y) => at(-5, y - 6));
+	ctx.log(`the ring ${where}, left, right, over and under: ${JSON.stringify(sides)}, beside the page's ${JSON.stringify(gap[0])}`);
+	ctx.expect([sides.every((side) => far(side, sides[1]) <= 8), sides.every((side) => far(side, gap[0]) > 30)], [true, true], `the ring is whole on all four sides ${where}`);
+	ctx.expect(gap.filter((one) => far(one, gap[0]) > 3), [], `and no row shows in the gap beside it ${where}`);
+}
+
+/**
+ * Where the filters lie over the owner's own table at 1178px in the default theme, in
+ * pixels: from the table's right edge to the left one of each, and how wide each is.
+ */
+const ROW = { 'filter level': [396, 87], 'filter school': [303, 89], 'filter casting': [208, 123.5], 'more-filters': [78.5, 78.5] };
+/** The same of what is in sight now, by its key, with the search, and how high each is. */
+const rowBoxes = (ctx) =>
+	ctx.evaluate(`((right) => Object.fromEntries([${keyed('search')}, ...${FILTERS_AND_MORE}.filter((el) => !${MORE_PANEL}?.contains(el))].map((el) => [el.dataset.key, ((box) => [right - box.left, box.width, box.height])(el.getBoundingClientRect())])))(${found(`${ENTRIES} table`)}.find((el) => el.offsetParent !== null).getBoundingClientRect().right)`);
+
+/** The search and every button of the row lie where they did in `rest`, as wide and as high, to half a pixel. */
+async function expectRowKept(ctx, rest, where) {
+	const has = await rowBoxes(ctx);
+	ctx.log(`the search and the buttons ${where}: ${JSON.stringify(has)}`);
+	ctx.expect(Object.keys(has), Object.keys(rest), `the same ones are there ${where}`);
+	ctx.expect(Object.entries(has).filter(([key, box]) => box.some((at, index) => Math.abs(at - rest[key][index]) > 0.5)), [], `neither the search nor a button moved or has another size ${where}`);
+}
+
+/**
+ * Each filter in sight whose list opens in place, from the top: its card, the name in it,
+ * the arrow after that, and its values where they are open. In pixels.
+ */
+const cardsDrawn = (ctx) =>
+	ctx.evaluate(`(() => {
+		${PAGE_HELPERS}
+		const boxOf = (el) => el.getBoundingClientRect();
+		const edges = (el) => ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(getComputedStyle(el)['border' + side + 'Width']));
+		return ${FILTERS}.filter((el) => el.closest('.sheetsmith-compendium-editor-more-panel') !== null || ${MORE} === undefined).map((name) => {
+			const card = name.closest('.sheetsmith-compendium-editor-filter');
+			const list = card.querySelector('.sheetsmith-compendium-editor-options');
+			const arrow = name.querySelector('.sheetsmith-compendium-editor-filter-arrow');
+			const words = document.createRange();
+			words.selectNodeContents(name.querySelector('.sheetsmith-compendium-editor-filter-words'));
+			const open = list.offsetParent !== null;
+			const last = open ? list : name;
+			const [outer, top] = [boxOf(card), boxOf(name)];
+			return {
+				words: name.textContent,
+				open,
+				expanded: name.getAttribute('aria-expanded'),
+				edge: edges(card),
+				within: [...edges(name), ...edges(list)],
+				accent: sameColour(readColour(getComputedStyle(card).borderTopColor), colourIn(card, 'var(--interactive-accent)')),
+				// How far its name is inside its edge, and how far what is last in it.
+				inset: [top.left - outer.left, top.top - outer.top, outer.right - top.right, outer.bottom - boxOf(last).bottom],
+				between: open ? boxOf(list).top - top.bottom : null,
+				top: outer.top,
+				bottom: outer.bottom,
+				high: outer.height,
+				nameHigh: top.height,
+				valuesHigh: open ? Math.min(...[...list.querySelectorAll('label')].map((el) => boxOf(el).height)) : null,
+				arrow: arrow === null || arrow.getClientRects().length === 0 ? null : {
+					hidden: arrow.getAttribute('aria-hidden'),
+					wide: boxOf(arrow).width,
+					// Down is the glyph as it is, and up is that turned half round.
+					points: new DOMMatrix(getComputedStyle(arrow).transform).d < 0 ? 'up' : 'down',
+					fromEnd: top.right - boxOf(arrow).right,
+					fromWords: boxOf(arrow).left - words.getBoundingClientRect().right,
+				},
+			};
+		}).sort((one, other) => one.top - other.top);
+	})()`);
+
+/**
+ * **A filter whose list opens in place is one card**: one edge round its name and its
+ * values with nothing between them, further from the next card than those are from each
+ * other, and an arrow that is down, or up while it is open. `set` has the words of those
+ * with the accent, and `open` of the one that is open. `least` is how high a name and a
+ * value are at least.
+ */
+async function expectCards(ctx, where, { open = null, set = [], least = 28 } = {}) {
+	const cards = await cardsDrawn(ctx);
+	ctx.log(`the cards ${where}: ${JSON.stringify(cards)}`);
+	const wrong = (is) => cards.filter((card) => !is(card)).map(({ words }) => words);
+	ctx.expect(cards.length > 1, true, `there are cards ${where}`);
+	ctx.expect(cards.filter((card) => card.open).map(({ words }) => words), open === null ? [] : [open], `which is open ${where}`);
+	ctx.expect(wrong(({ edge, within }) => edge.every((wide) => wide === 1) && within.every((wide) => wide === 0)), [], `each has one edge, and its name and values have none ${where}`);
+	ctx.expect(wrong(({ inset }) => inset.every((far) => Math.abs(far - 1) <= 0.1)), [], `its name and values fill it ${where}`);
+	ctx.expect(wrong(({ between }) => between === null || Math.abs(between) <= 0.1), [], `nothing is between its name and its values ${where}`);
+	const gaps = cards.slice(1).map(({ top }, at) => top - cards[at].bottom);
+	ctx.expect(gaps.filter((gap) => Math.abs(gap - 8) > 0.5), [], `each is 8px from the next ${where}`);
+	ctx.expect(cards.filter(({ accent }) => accent).map(({ words }) => words), set, `the accent is round what is set alone ${where}`);
+	ctx.expect(wrong(({ arrow, expanded }) => arrow?.hidden === 'true' && arrow.wide >= 14 && arrow.points === (expanded === 'true' ? 'up' : 'down')), [], `the arrow is down, or up where the list is open ${where}`);
+	ctx.expect(wrong(({ arrow }) => arrow.fromEnd >= 0 && arrow.fromEnd <= 24 && arrow.fromWords >= 4), [], `it is at the end of the name, and no words are under it ${where}`);
+	ctx.expect(wrong(({ nameHigh, valuesHigh }) => nameHigh >= least - 0.1 && (valuesHigh === null || valuesHigh >= Math.min(least, 24) - 0.1) && (least < 44 || valuesHigh === null || valuesHigh >= 44)), [], `each name and each value is high enough to press ${where}`);
+	return cards;
+}
+
+/** The mouse on the name of an open card tints that row alone, and on one of its values nothing. */
+async function expectNameTinted(ctx, key, where) {
+	const fills = () => ctx.evaluate(`((name) => [name, name.closest('.sheetsmith-compendium-editor-filter'), ${filterList(key)}].map((el) => getComputedStyle(el).backgroundColor))(${filterButton(key)})`);
+	const none = 'rgba(0, 0, 0, 0)';
+	await hoverAt(ctx, filterButton(key), `the filter ${key}`);
+	await wait(300);
+	const onName = await fills();
+	await hoverAt(ctx, `${filterList(key)}.querySelector('label')`, `the first value of ${key}`);
+	await wait(300);
+	const onValue = await fills();
+	await pointerAway(ctx);
+	ctx.log(`the fill of ${key}'s name, card and values with the mouse on its name, and on a value, ${where}: ${JSON.stringify([onName, onValue])}`);
+	ctx.expect([onName[0] !== none, onName.slice(1), onValue], [true, [none, none], [none, none, none]], `the mouse tints the name alone, and only when it is on that ${where}`);
+}
+
+/** What the button of a filter says, what it is called where that is more, and how high it is. */
+const nameOf = (ctx, key) => ctx.evaluate(`((el) => ({ words: el.textContent, called: el.getAttribute('aria-label'), high: el.getBoundingClientRect().height }))(${filterButton(key)})`);
+
+/**
+ * With the text of the editor's buttons this many pixels high for as long as `each` takes,
+ * by a style of the page's own, as for a reader who set it large.
+ */
+async function inLargeText(ctx, size, each) {
+	await ctx.evaluate(`((el) => { el.id = 'sheetsmith-vault-check-large'; el.textContent = '.sheetsmith-compendium-editor-filters button { font-size: ${size}px !important; }'; document.head.append(el); return true; })(document.createElement('style'))`);
+	try {
+		await wait(200);
+		await each();
+	} finally {
+		await ctx.evaluate(`(() => { document.getElementById('sheetsmith-vault-check-large')?.remove(); return true; })()`);
+	}
+}
+
+/** The name of a filter is whole in sight on a narrow tab, below the search row that sticks there. */
+async function expectNameInSight(ctx, key, where) {
+	const [top, bottom, from, to] = await ctx.evaluate(`((name, search, room) => [name.top, name.bottom, search.bottom, room.bottom])(...[${filterButton(key)}, ${keyed('search')}, ${one(ENTRIES)}].map((el) => el.getBoundingClientRect()))`);
+	ctx.log(`the name of ${key} is from ${top} to ${bottom}px, and what is in sight from ${from} to ${to}px, ${where}`);
+	ctx.expect([top >= from, bottom <= to], [true, true], `the name of ${key} is in sight below the search row ${where}`);
+}
+
+/**
+ * Turn a value of an open list on or off, and hold it to leaving that
+ * box where it was, to half a pixel, and the name to its height. Answers how high that is.
+ */
+async function expectBoxStays(ctx, key, value, by, where) {
+	const label = `[...${filterList(key)}.querySelectorAll('label')].find((el) => el.textContent === ${JSON.stringify(value)})`;
+	const drawn = () => ctx.evaluate(`[${label}.getBoundingClientRect().top, ${filterButton(key)}.getBoundingClientRect().height, ${label}.querySelector('input').checked, ${filterButton(key)}.textContent]`);
+	// As a press here scrolls to what it is on, which the reader's own does not.
+	await ctx.evaluate(`(() => { ${label}.scrollIntoView({ block: 'center' }); return true; })()`);
+	await wait(200);
+	const before = await drawn();
+	await by(ctx, label, `${value} of ${key}`);
+	await until(async () => (await drawn())[2] !== before[2], OPEN_BOUND_MS, `${value} of ${key} was not turned.`);
+	await wait(200);
+	const after = await drawn();
+	ctx.log(`${value} of ${key} turned ${where}, its top, how high the name is, and its words: ${JSON.stringify([before, after])}`);
+	ctx.expect(Math.abs(after[0] - before[0]) <= 0.5, true, `the box of ${value} does not move as it is turned ${where}`);
+	ctx.expect(Math.abs(after[1] - before[1]) <= 0.1, true, `and the name of ${key} is as high ${where}`);
+	return after[1];
+}
+
+/** How long the app takes to show a tooltip, and longer. */
+const TOOLTIP_MS = 1600;
+const TOOLTIPS = `[...document.querySelectorAll('.tooltip')].map((el) => el.textContent)`;
+
+/** Rest the mouse on a filter until the app shows its name, or for long enough that it would have. `says` is null where it shows none. The mouse stays. */
+async function expectTooltip(ctx, key, says, where) {
+	await pointerAway(ctx);
+	await until(async () => (await ctx.evaluate(TOOLTIPS)).length === 0, OPEN_BOUND_MS, 'A tooltip stays with the mouse away.');
+	await hoverAt(ctx, filterButton(key), `the filter ${key}`);
+	await wait(TOOLTIP_MS);
+	const shown = await ctx.evaluate(TOOLTIPS);
+	ctx.log(`with the mouse on ${key} ${where}, the app shows ${JSON.stringify(shown)}`);
+	ctx.expect(shown, says === null ? [] : [says], says === null ? `${key} has no tooltip ${where}` : `the tooltip of ${key} has all that it is set to ${where}`);
+	if (says === null) return;
+	const box = await ctx.evaluate(`((box) => [box.left, box.top, innerWidth - box.right, innerHeight - box.bottom])(document.querySelector('.tooltip').getBoundingClientRect())`);
+	ctx.expect(box.filter((room) => room < 0), [], `it is whole inside the window ${where}`);
+}
+
+/** In each theme: which values are cut, whether each of these fits, and each heading, with its lines and how far its last part is past its cell. With `shot` a picture of each first. */
+async function themesDrawn(ctx, values, shot = null) {
+	const themes = {};
+	await withThemeMatrix(ctx, async (combo) => {
+		const { theme } = combo;
+		if (shot !== null) ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName(shot, combo))}`);
+		const cells = await cellsOf(ctx);
+		themes[theme] = {
+			cut: [...new Set(cells.filter(({ cut }) => cut).map(({ value }) => value))],
+			fits: values.map((value) => [value, cells.some((cell) => cell.value === value) && !cells.some((cell) => cell.value === value && cell.cut)]),
+			heads: await ctx.evaluate(`${found(`${ENTRIES} thead th`)}.filter((el) => el.offsetParent !== null).map((el) => {
+				const words = document.createRange();
+				words.selectNodeContents(el.querySelector('button > span'));
+				const parts = [...el.querySelectorAll('button > span')].map((part) => part.getBoundingClientRect());
+				return {
+					words: el.textContent,
+					width: Math.round(el.getBoundingClientRect().width * 10) / 10,
+					lines: new Set([...words.getClientRects()].map((box) => Math.round(box.top))).size,
+					arrow: parts.length > 1,
+					oneLine: parts.every((part) => part.top < parts[0].bottom && part.bottom > parts[0].top),
+					past: Math.round((parts.at(-1).right - el.getBoundingClientRect().right) * 10) / 10,
+				};
+			})`),
+		};
+	}, { combos: combinations(THEMES, ['light']) });
+	return themes;
+}
+
+/** Hold the headings to one line each, inside their cells, in both themes. */
+function expectHeads(ctx, themes, where) {
+	for (const [theme, { heads }] of Object.entries(themes)) {
+		ctx.log(`the headings ${where} in ${theme}: ${JSON.stringify(heads)}`);
+		ctx.expect(heads.filter(({ lines, oneLine, past }) => lines !== 1 || !oneLine || past > 0), [], `each heading is one line high and inside its cell ${where} in ${theme}`);
+	}
+}
+
+/** Whether a row is as high as one of one line is by a mouse, in pixels: about 32. */
+const isOneLine = (high) => high >= 31 && high <= 34;
+
+/** The rows that are not one line high, each by its name. */
+const notOneLine = async (ctx) =>
+	(await ctx.evaluate(`${found(`${ENTRIES} tbody tr`)}.filter((el) => el.offsetParent !== null).map((el) => [el.querySelector('.sheetsmith-compendium-editor-entry').textContent, Math.round(el.getBoundingClientRect().height * 10) / 10])`)).filter(([, high]) => !isOneLine(high));
+
+/** With six filters and nothing set: three and **More** on one line beside the search, a heading for each column, and rows of one line. */
+async function expectOneLine(ctx, where, { words, heads }) {
+	const has = await filterRow(ctx);
+	expectRow(ctx, has, where);
+	ctx.expect(await wordsInOrder(ctx), [...words, 'More'], `the first three filters and More are there, in that order ${where}`);
+	ctx.expect([has.beside, has.parts], [4, 4], `the four of them are on one line beside the search ${where}`);
+	ctx.expect(await ctx.evaluate(`${found(`${ENTRIES} thead th`)}.filter((el) => el.offsetParent !== null).map((el) => el.textContent)`), heads, `each field has a column ${where}`);
+	const count = (await rowsIn(ctx)).length;
+	const high = await notOneLine(ctx);
+	ctx.log(`${count} rows ${where}, and those that are not 31 to 34px high: ${JSON.stringify(high)}`);
+	ctx.expect([count > 0, high], [true, []], `every row is one line high ${where}`);
+}
+
+/**
+ * The pictures of six filters: nothing set, the rest of them in sight, and a list open
+ * among those with values ticked. The rest are behind **More** on a wide tab, where the
+ * panel is pictured closed again too, and behind **Filter** on a phone. Nothing is asked
+ * of what is drawn, so what is wrong is in them. A phone keeps what is ticked.
+ */
+async function filterPictures(ctx, name, { key, values }, what, by) {
+	await inThemes(ctx, name, what);
+	const isWide = await ctx.evaluate(`${MORE} !== undefined`);
+	await by(ctx, isWide ? MORE : keyed('filter'), isWide ? 'More' : 'Filter');
+	await until(() => ctx.evaluate(`${filterButton(key)} !== undefined`), OPEN_BOUND_MS, `The filter ${key} did not come into sight.`);
+	if (isWide) await pointerAway(ctx);
+	await inThemes(ctx, `${name}-open`, what);
+	await tickIn(ctx, key, values, by);
+	if (isWide) await pointerAway(ctx);
+	await inThemes(ctx, `${name}-list`, what);
+	await closeList(ctx, key);
+	if (isWide) await press(ctx, 'Escape');
+	else {
+		// From the first of them, with no ring on the one that was closed.
+		await unfocused(ctx);
+		await ctx.evaluate(`((el) => { el.scrollTop = 0; return true; })(${one(ENTRIES)})`);
+		await wait(200);
+	}
+	await inThemes(ctx, `${name}-set`, what);
+	if (!isWide) return;
+	await by(ctx, button('Clear filters'), 'Clear filters');
+}
+
+/**
+ * Log how the table that is open is laid out, a line of JSON for each of its rows, its
+ * columns and what is over it. It only reads, and asks nothing: what cannot be measured
+ * is logged as that, and the check goes on.
+ */
+async function logTable(ctx) {
+	const measured = async (what, read) => {
+		try {
+			ctx.log(`${what}: ${JSON.stringify(await read())}`);
+		} catch (error) {
+			ctx.log(`${what} could not be measured: ${error?.message ?? error}`);
+		}
+	};
+	await measured('the rows', () =>
+		ctx.evaluate(`(() => {
+			const heights = ${found(`${ENTRIES} tbody tr`)}.filter((el) => el.offsetParent !== null).map((el) => Math.round(el.getBoundingClientRect().height * 100) / 100);
+			const each = {};
+			for (const high of heights) each[high] = (each[high] ?? 0) + 1;
+			return { count: heights.length, lowest: Math.min(...heights), highest: Math.max(...heights), rowsOfEachHeight: each };
+		})()`));
+	await measured('the columns', () =>
+		ctx.evaluate(`(() => {
+			const rows = ${found(`${ENTRIES} tbody tr`)}.filter((el) => el.offsetParent !== null);
+			const tenth = (at) => Math.round(at * 10) / 10;
+			return ${found(`${ENTRIES} thead th`)}.map((head, at) => ({ head, at })).filter(({ head }) => head.offsetParent !== null).map(({ head, at }) => {
+				const cells = rows.map((row) => row.children[at]).filter((el) => el !== undefined);
+				const cut = {};
+				const whole = new Set();
+				for (const el of cells) {
+					const value = (el.querySelector('.sheetsmith-compendium-editor-entry') ?? el).textContent;
+					if (el.scrollWidth > el.clientWidth) cut[value] = { scrollWidth: el.scrollWidth, rows: (cut[value]?.rows ?? 0) + 1 };
+					else if (value !== '') whole.add(value);
+				}
+				const style = cells.length === 0 ? null : getComputedStyle(cells[0]);
+				return {
+					heading: head.textContent,
+					width: tenth(head.getBoundingClientRect().width),
+					textRoom: style === null ? null : tenth(cells[0].clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+					clientWidth: cells[0]?.clientWidth ?? null,
+					cut,
+					valuesNotCut: [...whole].filter((value) => !(value in cut)).length,
+				};
+			});
+		})()`));
+	await measured('the tab, the table, Search and the buttons', () =>
+		ctx.evaluate(`(() => {
+			const tenth = (at) => Math.round(at * 10) / 10;
+			const boxOf = (el) => el?.getBoundingClientRect() ?? null;
+			const widthOf = (el) => (el == null ? null : tenth(boxOf(el).width));
+			return {
+				tab: widthOf(${one('.sheetsmith-compendium-editor')}),
+				table: widthOf(${found(`${ENTRIES} table`)}.find((el) => el.offsetParent !== null)),
+				search: widthOf(${keyed('search')}),
+				buttons: ${FILTERS_AND_MORE}.map((el) => ({ words: el.textContent, left: tenth(boxOf(el).left), top: tenth(boxOf(el).top), width: widthOf(el) })),
+			};
+		})()`));
+}
+
+/** The routes of the charters, and the book they are in. */
+const ROUTES = ['Reedmouth to Gull point', 'Bellwick to Reedmouth', 'Gull point, round the outer bank, to Bellwick', 'Bellwick to Gull point', 'Reedmouth'];
+const REVISED = 'Core rules, revised';
 
 /* --- An entry to read ----------------------------------------------------------------- */
 
@@ -735,7 +1277,7 @@ async function expectQuiet(ctx, where) {
 async function expectFilterInk(ctx, where, kinds) {
 	const has = await ctx.evaluate(`(() => {
 		${PAGE_HELPERS}
-		return Object.fromEntries(Object.entries({ button: '[data-key^="filter "]', value: '.sheetsmith-compendium-editor-option', switch: '.sheetsmith-compendium-editor-switch' }).map(([what, selector]) => {
+		return Object.fromEntries(Object.entries({ button: '${FILTER}', value: '.sheetsmith-compendium-editor-option', switch: '.sheetsmith-compendium-editor-switch' }).map(([what, selector]) => {
 			const drawn = [...${EDITOR}.querySelectorAll('.sheetsmith-compendium-editor-filters ' + selector)].filter((el) => el.offsetParent !== null);
 			return [what, { drawn: drawn.length, off: drawn.filter((el) => !sameColour(inkOf(el), colourIn(el, 'var(--text-normal)'))).map((el) => el.textContent) }];
 		}));
@@ -749,8 +1291,11 @@ async function expectFilterInk(ctx, where, kinds) {
  * Under a finger, the first tick and the last untick move no row, with the list open and
  * closed. An open list pushes the table down there, so each is told from its own three.
  * The table's top is within what scrolls: a tap may scroll that on its way to a box.
+ * With `always` the line over the table is there before the first tick too, and is as
+ * high as a finger's button each time, also where its words take two lines. Answers the
+ * most lines they took.
  */
-async function expectTableStays(ctx, key, by) {
+async function expectTableStays(ctx, key, by, { shot = 'phone-first-tick', always = false } = {}) {
 	const measured = async () => {
 		await wait(200);
 		return ctx.evaluate(`(() => {
@@ -760,6 +1305,8 @@ async function expectTableStays(ctx, key, by) {
 			return {
 				top: Math.round(top * 10) / 10,
 				line: heightOf(scroller.querySelector('.sheetsmith-compendium-editor-shows')),
+				says: scroller.querySelector('.sheetsmith-compendium-editor-shows')?.innerText ?? null,
+				lines: [...scroller.querySelectorAll('.sheetsmith-compendium-editor-shows > span')].filter((el) => el.offsetParent !== null).map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))),
 				clear: heightOf(${button('Clear filters')}),
 				finger: matchMedia('(pointer: coarse)').matches,
 			};
@@ -776,11 +1323,12 @@ async function expectTableStays(ctx, key, by) {
 		await until(() => ctx.evaluate(`${box}.querySelector('input').checked === ${ticked}`), OPEN_BOUND_MS, `The first value of ${key} was not ${ticked ? 'ticked' : 'unticked'}.`);
 	};
 	const closed = [await measured()];
+	if (always) ctx.log(`shot: ${await ctx.shotOf('document.body', `${shot}-before`)}`);
 	await toggle();
 	const open = [await measured()];
 	await turn(true);
 	open.push(await measured());
-	ctx.log(`shot: ${await ctx.shotOf('document.body', 'phone-first-tick')}`);
+	ctx.log(`shot: ${await ctx.shotOf('document.body', shot)}`);
 	await toggle();
 	closed.push(await measured());
 	await toggle();
@@ -791,19 +1339,608 @@ async function expectTableStays(ctx, key, by) {
 	ctx.log(`the table under a finger, before the first tick, after it and after the last untick: ${JSON.stringify({ open, closed })}`);
 	ctx.expect([...open, ...closed].every(({ finger }) => finger), true, 'the pointer is a finger');
 	ctx.expect([open, closed].map((all) => all.map(({ clear }) => (clear === null ? null : clear >= 44))), [[null, true, null], [null, true, null]], 'Clear filters is there after the tick alone, at least 44px high');
+	if (always) ctx.expect([...open, ...closed].filter(({ line }) => line === null || Math.abs(line - 44) > 1).map(({ line, says }) => [line, says]), [], 'the line over the table is 44px high before the tick, after it and after the last untick');
 	for (const [where, all] of Object.entries({ open, closed })) {
 		const tops = all.map(({ top }) => top);
 		ctx.expect(Math.max(...tops) - Math.min(...tops) < 1, true, `with the list ${where}, the table stays where it is at the first tick and at the last untick: ${tops.join('px, ')}px`);
 	}
+	return Math.max(0, ...[...open, ...closed].flatMap(({ lines }) => lines));
+}
+
+/** Give the tab that `inTab` has open another width, as dragging the edge of the window does. */
+async function tabTo(ctx, width) {
+	const has = await ctx.evaluate(`({ tab: ${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width, width: innerWidth, height: innerHeight })`);
+	await ctx.send('Emulation.setDeviceMetricsOverride', { width: Math.ceil(has.width + width - has.tab), height: has.height, deviceScaleFactor: 0, mobile: false });
+	await wait(500);
+	const now = await ctx.evaluate(`${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width`);
+	ctx.expect(now >= width && now < width + 1, true, `the tab is ${width}px wide now, and has ${now}`);
+}
+
+/** The game's own file. */
+const SYSTEM_FILE = inVault(`${layout.FOLDER}/system.sheetbook`);
+/** That with one more kind, which has no field and no entry. */
+function withOmen() {
+	const held = JSON.parse(BUILT[SYSTEM_FILE].toString('utf8'));
+	held.kinds.push({ id: 'omen', name: 'Omen' });
+	return Buffer.from(`${JSON.stringify(held, null, 2)}\n`);
+}
+
+/** The table and the page of that kind lead with **Add field**, and the page has one button of that name. */
+async function expectAddField(ctx, by, where, what) {
+	const begins = (selector) => ctx.evaluate(`${found(`${selector} button`)}.filter((el) => el.offsetParent !== null && ['Add field', 'Write the first omen'].includes(el.textContent)).map((el) => [el.textContent, el.matches('.mod-cta')])`);
+	await openKind(ctx, 'Omen', by);
+	await inThemes(ctx, `table-${where}`, what);
+	ctx.expect(await begins('.sheetsmith-compendium-editor-none'), [['Add field', true], ['Write the first omen', false]], `Add field leads in the empty table on ${where}`);
+	await expectMain(ctx, ['Add field'], `over a kind with no fields on ${where}`);
+	await by(ctx, keyed('edit-fields'), 'Edit fields');
+	await opened(ctx, 'Omen');
+	await inThemes(ctx, `page-${where}`, what, TWO_THEMES);
+	ctx.expect((await begins(PAGE)).map(([words]) => words), ['Add field', 'Write the first omen'], `the page of the kind has one Add field on ${where}, before its first entry`);
+	await expectFits(ctx, `the page of a kind with no fields on ${where}`);
 }
 
 /* --- The checks -------------------------------------------------------------------- */
 
 const ofUndertow = (...ids) => ids.map((id) => `${books.SYSTEM}/${id}`);
 
+/** Open the editor with no games, and picture what it says, named for `where`. **Nothing there is pressed**: both of its buttons start something. */
+const noGamesPictured = (ctx, where, what) =>
+	withNoGames(ctx, async () => {
+		const says = `((el) => [el.textContent, el.offsetParent !== null])(${one(ENTRIES)})`;
+		const wanted = ['You have no games yet. A game holds the spells, items and other entries your sheets pick from.New gameImport', true];
+		const pictured = async () => {
+			await until(async () => (await ctx.evaluate(says))[0] !== '', OPEN_BOUND_MS, 'The editor says nothing with no games.');
+			await pointerAway(ctx);
+			ctx.expect(await ctx.evaluate(says), wanted, 'with no games it says what a game is, over New game and Import, and nothing else');
+			await expectFits(ctx, `the page with no games on ${where}`);
+			await inThemes(ctx, where, what, combinations([THEMES[0]]));
+			ctx.expect(await ctx.evaluate(says), wanted, 'and still does once it is pictured');
+		};
+		await ctx.command('command', { id: 'sheetsmith:open-compendium-editor' });
+		await until(() => ctx.evaluate(`${one(ENTRIES)} != null`), OPEN_BOUND_MS, 'The compendium editor did not open.');
+		await (where === 'desktop' ? inTab(ctx, {}, pictured) : pictured());
+	});
+
 const steps = [
 	{
-		name: 'how high seven filters and Book are over Relics on a tab of 720px, with none set and with all',
+		name: "the owner's own table: Spells of Lamplight at 1178px, with More closed, open and with a list open",
+		built: LAMPLIGHT,
+		async run(ctx) {
+			await openGame(ctx, scale.GAME);
+			await inTab(ctx, { width: 1178, height: 656 }, async () => {
+				await openKind(ctx, 'Spell', click);
+				await pointerAway(ctx);
+				// Taken before anything is asked of them, so a failure leaves them.
+				try {
+					await filterPictures(ctx, 'spells', { key: 'classes', values: ['Bellringer', 'Ferryman'] }, EDITOR, click);
+				} finally {
+					// Also where a press among them failed, for the numbers of what is there then.
+					await logTable(ctx);
+				}
+				await pointerAway(ctx);
+				const GUIDE = "Lamplighter's guide";
+				const byName = await themesDrawn(ctx, [GUIDE]);
+				for (const [theme, { cut, fits: [[, fits]] }] of Object.entries(byName)) ctx.log(`in ${theme}, "${GUIDE}" ${fits ? 'fits' : 'does not fit'}, and these are still cut: ${JSON.stringify(cut)}`);
+				await click(ctx, keyed('sort level'), 'the heading Level');
+				await pointerAway(ctx);
+				const byLevel = await themesDrawn(ctx, [], 'spells-by-level');
+				await click(ctx, keyed('sort /name'), 'the heading Name');
+				await pointerAway(ctx);
+				await expectCutRead(ctx, 'over Spells of Lamplight');
+
+				await expectOneLine(ctx, 'over Spells of Lamplight', { words: ['Level', 'School', 'Casting time'], heads: ['Name', 'Level', 'School', 'Casting time', 'Components', 'Classes', 'Book'] });
+				const cells = await cellsOf(ctx);
+				const wrapped = [GUIDE, 'Ferryman, Lamplighter', 'Voice, Hand, Token'].flatMap((value) => cells.find((cell) => cell.value === value) ?? []);
+				ctx.expect([wrapped.length, wrapped.some(({ cut }) => cut)], [3, true], 'the three that wrapped in the picture are there, and one of them at least is cut');
+				for (const cell of wrapped) await expectRead(ctx, cell);
+				expectHeads(ctx, byName, 'sorted by name');
+				ctx.expect(Object.values(byLevel).map(({ heads }) => heads.filter(({ arrow }) => arrow).map(({ words }) => words)), [['Level'], ['Level']], 'Level has the arrow once it is sorted by');
+				expectHeads(ctx, byLevel, 'sorted by Level');
+				ctx.expect(byName.default.fits, [[GUIDE, true]], 'the name of the book fits its column in the default theme');
+			});
+		},
+	},
+	{
+		name: 'the two groups of buttons over Spells of Lamplight, and over a kind with no entries',
+		built: LAMPLIGHT,
+		async run(ctx) {
+			await openGame(ctx, scale.GAME);
+			await inTab(ctx, { width: 1178, height: 656 }, async () => {
+				const level = filterButton('level');
+				/** By keyboard from the search, so the ring is drawn. */
+				const reach = async () => {
+					await click(ctx, keyed('search'), 'the search');
+					await tabUntil(ctx, focusOn(level), 'the filter Level');
+					await pointerAway(ctx);
+				};
+				/** The ring is outside the edge and twice as wide, and the edge says still whether it is set. */
+				const ringed = async (where, isSet) => {
+					const { filters } = await looksOf(ctx);
+					const [on, ...rest] = filters;
+					ctx.log(`with the focus on ${on.words} ${where}: ${JSON.stringify(on)}`);
+					ctx.expect([on.ring, on.ringAccent, on.accent, on.clear, on.shadow], ['solid 2px 1px', true, isSet, true, 'none'], `the ring is there, over an edge that is ${isSet ? 'set' : 'not set'} ${where}`);
+					ctx.expect(rest.filter(({ ring }) => ring.startsWith('solid')).map(({ words }) => words), [], `and on no other filter ${where}`);
+				};
+
+				await openKind(ctx, 'Spell', click);
+				await pointerAway(ctx);
+				// Taken before anything is asked of them, so a failure leaves them.
+				await inThemes(ctx, 'nothing-set', EDITOR);
+				await expectMain(ctx, ['New spell'], 'over Spells');
+				await withThemeMatrix(ctx, ({ name }) => expectOutlines(ctx, `with nothing set in ${name}`));
+				await withThemeMatrix(ctx, async () => {
+					const rest = await rowBoxes(ctx);
+					const { search, ...filters } = rest;
+					ctx.log(`the search is ${search[1]}px wide, and from the table's right edge, how wide and how high: ${JSON.stringify(filters)}`);
+					ctx.expect(Object.keys(filters).toSorted(), Object.keys(ROW).toSorted(), 'the four are there');
+					ctx.expect(Object.entries(filters).filter(([key, [from, wide, high]]) => Math.abs(from - ROW[key][0]) > 1 || Math.abs(wide - ROW[key][1]) > 1 || Math.abs(high - 30) > 0.5), [], 'each has room for all of its values, and is 30px high');
+					await hoverAt(ctx, level, 'the filter Level');
+					await wait(300);
+					await expectRowKept(ctx, rest, 'with the mouse on one');
+					await pointerAway(ctx);
+				}, { combos: combinations([THEMES[0]], ['light']) });
+				/** Pictured whole and cut here, since a picture of a part takes the mouse off what it is on. */
+				const hovered = (suffix, isSet) =>
+					withThemeMatrix(ctx, async (combo) => {
+						await hoverAt(ctx, level, 'the filter Level');
+						await wait(300);
+						ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName(suffix, combo), { whole: true })}`);
+						await expectHovered(ctx, 'level', `in ${combo.name}`, isSet);
+						await pointerAway(ctx);
+					});
+				await hovered('hovered', false);
+
+				await reach();
+				await withThemeMatrix(ctx, async (combo) => {
+					await ringed(`in ${combo.name}`, false);
+					ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('ring-not-set', combo))}`);
+					await expectRingWhole(ctx, 'level', shotName('ring-not-set-close', combo), `in ${combo.name}`);
+				});
+
+				await tickIn(ctx, 'level', ['1'], click);
+				await closeList(ctx, 'level');
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'level-set', EDITOR);
+				await expectMain(ctx, ['New spell'], 'with a filter set');
+				await withThemeMatrix(ctx, ({ name }) => expectOutlines(ctx, `with one set in ${name}`, ['Level (1)']));
+				await hovered('hovered-set', true);
+				await reach();
+				await withThemeMatrix(ctx, async (combo) => {
+					await ringed(`in ${combo.name}, with it set`, true);
+					ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('ring-set', combo))}`);
+					await expectRingWhole(ctx, 'level', shotName('ring-set-close', combo), `in ${combo.name}, with it set`);
+				});
+				/** With rows behind the search and the gap: the line between two is in it at one of these at least, since a row is no higher than they go. */
+				const overRowsRinged = async (suffix, where) => {
+					for (const top of [100, 109, 118, 127]) {
+						await ctx.evaluate(`((el) => { el.scrollTop = ${top}; return true; })(${one(ENTRIES)})`);
+						await wait(200);
+						ctx.expect(await ctx.evaluate(`[${one(ENTRIES)}.scrollTop, ${focusOn(level)}, ${one('.sheetsmith-compendium-editor-filters')}.matches('.is-beside.is-stuck')]`), [top, true, true], `the rows are behind the filters, which are beside the search, ${where}`);
+						await expectRingWhole(ctx, 'level', `${suffix}-${top}`, `over rows scrolled by ${top}px ${where}`);
+					}
+				};
+				await withThemeMatrix(ctx, (combo) => overRowsRinged(shotName('ring-over-rows', combo), `in ${combo.name}`));
+				await inForcedColors(ctx, () => overRowsRinged('ring-over-rows-forced-colors', 'in forced colors'));
+				await ctx.evaluate(`((el) => { el.scrollTop = 0; return true; })(${one(ENTRIES)})`);
+				await wait(200);
+				await inForcedColors(ctx, async () => {
+					const { filters: [set, ...rest], edit } = await looksOf(ctx);
+					ctx.log(`in forced colors, set and on: ${JSON.stringify(set)}, not set: ${JSON.stringify(rest)}, Edit fields: ${JSON.stringify(edit)}`);
+					ctx.expect([set.line, set.width, rest.map(({ line, width }) => `${width} ${line}`), edit.line], ['solid', '1px', rest.map(() => '1px dashed'), 'solid'], 'in forced colors a set filter is a line, one that is not is dashes, and Edit fields is a line');
+					ctx.expect([set.color !== edit.color, set.ring], [true, 'solid 2px 1px'], 'the line of a set filter has a color of its own, and the ring is still there');
+					ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'forced-colors')}`);
+				});
+
+				// Behind More, where More is set too.
+				await tickIn(ctx, 'classes', ['Ferryman'], click);
+				await closeList(ctx, 'classes');
+				await pointerAway(ctx);
+				await withThemeMatrix(ctx, ({ name }) => expectOutlines(ctx, `with the panel of More open in ${name}`, ['Level (1)', 'Classes: Ferryman', 'More (1)']));
+				await closeMore(ctx);
+				await click(ctx, button('Clear filters'), 'Clear filters');
+
+				await openKind(ctx, 'Charm', click);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'empty-kind', EDITOR);
+				await expectMain(ctx, ['Write the first charm'], 'over a kind with no entries');
+			});
+		},
+	},
+	{
+		name: 'no tick over Spells of Lamplight resizes the search or a button, which counts its values',
+		built: LAMPLIGHT,
+		async run(ctx) {
+			await openGame(ctx, scale.GAME);
+			await inTab(ctx, { width: 1178, height: 656 }, async () => {
+				/** The first values of a filter whose list is open, as many as are asked for. */
+				const valuesOf = (key, many) => ctx.evaluate(`[...${filterList(key)}.querySelectorAll('label')].slice(0, ${many}).map((el) => el.textContent)`);
+				const ROWS = { level: 'Level', school: 'School', casting: 'Casting time' };
+				const BEHIND = { classes: 'Classes', '/book': 'Book' };
+				const saysOf = (key) => ctx.evaluate(`((el) => [el.textContent, el.getAttribute('aria-label')])(${filterButton(key)})`);
+
+				await openKind(ctx, 'Spell', click);
+				await pointerAway(ctx);
+				const rest = await rowBoxes(ctx);
+				ctx.log(`with nothing set: ${JSON.stringify(rest)}`);
+				// A theme's own letters are of another width.
+				const restIn = {};
+				await withThemeMatrix(ctx, async ({ name }) => { restIn[name] = await rowBoxes(ctx); });
+				await expectTooltip(ctx, 'level', null, 'with nothing set');
+
+				for (const [key, label] of Object.entries(ROWS)) {
+					await tickIn(ctx, key, [], click);
+					await expectRowKept(ctx, rest, `with the list of ${label} open and nothing ticked`);
+					const [value] = await valuesOf(key, 1);
+					await tickHeld(ctx, key, [value], click, 'with nothing else set');
+					await expectRowKept(ctx, rest, `with one value of ${label} ticked and its list open`);
+					ctx.expect(await saysOf(key), [`${label} (1)`, `${label}: ${value}`], `${label} says one, and is called by it`);
+					await closeList(ctx, key);
+					await expectRowKept(ctx, rest, `with one value of ${label} ticked`);
+					await click(ctx, button('Clear filters'), 'Clear filters');
+				}
+
+				const names = {};
+				for (const [key, label] of Object.entries({ ...ROWS, ...BEHIND })) {
+					await tickIn(ctx, key, [], click);
+					const values = await valuesOf(key, 3);
+					await tickHeld(ctx, key, values, click, 'with the others set');
+					await expectRowKept(ctx, rest, `with ${values.length} values of ${label} ticked and its list open`);
+					if (key in BEHIND) ctx.expect(await saysOf(key), [`${label} (${values.length})`, `${label}: ${values.join(', ')}`], `${label} counts them too while its list is open, and is called by all of them`);
+					await closeList(ctx, key);
+					names[key] = `${label}: ${values.join(', ')}`;
+					if (key in ROWS) ctx.expect(await saysOf(key), [`${label} (${values.length})`, names[key]], `${label} says how many, and is called by all of them`);
+					else ctx.expect((await saysOf(key))[0].startsWith(`${label}: ${values[0]}`), true, `${label} is behind More, and says its values itself`);
+				}
+				// What its words say already is said by nothing else.
+				await expectTooltip(ctx, 'classes', null, 'in the panel of More');
+				await pointerAway(ctx);
+				await closeMore(ctx);
+				await expectRowKept(ctx, rest, 'with several values ticked in five filters, two of them behind More');
+				const COUNTED = [...Object.entries(ROWS).map(([key, label]) => `${label} (${names[key].split(', ').length})`), 'More (2)'];
+				ctx.expect(await wordsInOrder(ctx), COUNTED, 'each says how many, and More how many of its filters');
+				await unfocused(ctx);
+				await inThemes(ctx, 'all-set', EDITOR);
+				await withThemeMatrix(ctx, async ({ name }) => {
+					await expectRowKept(ctx, restIn[name], `with five set in ${name}`);
+					await expectOutlines(ctx, `with five set in ${name}`, COUNTED);
+				});
+				await withThemeMatrix(ctx, async (combo) => {
+					await expectTooltip(ctx, 'level', names.level, `in ${combo.name}`);
+					ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('mouse-on-a-set-filter', combo), { whole: true })}`);
+				});
+				// Under it the ticked boxes say the same.
+				await click(ctx, filterButton('level'), 'the filter Level');
+				await until(() => ctx.evaluate(`${filterList('level')}?.offsetParent != null`), OPEN_BOUND_MS, 'The list of Level did not open.');
+				await expectTooltip(ctx, 'level', null, 'with its list open');
+				ctx.expect((await saysOf('level'))[1], names.level, 'and is still called by all of them');
+				await closeList(ctx, 'level');
+				await pointerAway(ctx);
+
+				// One set and three not, so that they can be told apart where more contrast is asked for.
+				await click(ctx, button('Clear filters'), 'Clear filters');
+				await tickIn(ctx, 'level', [], click);
+				await tickHeld(ctx, 'level', await valuesOf('level', 2), click, 'after Clear filters');
+				await closeList(ctx, 'level');
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				await inMoreContrast(ctx, () =>
+					withThemeMatrix(ctx, async (combo) => {
+						ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('more-contrast', combo))}`);
+						const { filters: [set, ...others] } = await looksOf(ctx);
+						ctx.log(`with more contrast in ${combo.name}, set: ${JSON.stringify(set)}, not set: ${JSON.stringify(others)}`);
+						ctx.expect([set.accent, set.width, set.shadow.endsWith('0px 0px 0px 1px inset')], [true, '1px', true], `a set filter has a second line inside its edge in ${combo.name}`);
+						ctx.expect(others.filter(({ shadow, width }) => shadow !== 'none' || width !== '1px').map(({ words }) => words), [], `the others have one in ${combo.name}`);
+						await expectRowKept(ctx, restIn[combo.name], `with more contrast in ${combo.name}`);
+					}));
+
+				// The same tab narrow and back, with a list open.
+				const some = (await saysOf('level'))[1];
+				await click(ctx, filterButton('level'), 'the filter Level');
+				await tabTo(ctx, 640);
+				await focused(ctx, keyed('filter'), 'Filter, from the list of Level');
+				await click(ctx, keyed('filter'), 'Filter');
+				ctx.expect(await saysOf('level'), [some, null], 'on a narrow tab it says its values, and is called by its words');
+				await expectTooltip(ctx, 'level', null, 'on a narrow tab');
+				await click(ctx, filterButton('level'), 'the filter Level');
+				await tabTo(ctx, 1178);
+				await focused(ctx, filterButton('level'), 'the filter Level, from its list');
+				ctx.expect(await saysOf('level'), ['Level (2)', some], 'and on a wide one it counts them again');
+				await expectRowKept(ctx, rest, 'once the tab is wide again');
+				await click(ctx, button('Clear filters'), 'Clear filters');
+			});
+		},
+	},
+	{
+		name: 'an open filter is one card, behind More, on a narrow tab and on a phone',
+		built: LAMPLIGHT,
+		async run(ctx) {
+			const OPEN = { open: 'Classes' };
+			const toFirstBox = async (key) => {
+				await focused(ctx, `${filterList(key)}.querySelector('input')`, 'the first value');
+			};
+			await openGame(ctx, scale.GAME);
+			await inTab(ctx, { width: 1178, height: 656 }, async () => {
+				await openKind(ctx, 'Spell', click);
+				// In the row there is none, and no arrow is drawn.
+				ctx.expect(await ctx.evaluate(`${FILTERS}.filter((el) => el.querySelector('.sheetsmith-compendium-editor-filter-arrow')?.getClientRects().length > 0).length`), 0, 'no filter in the row has an arrow');
+				await openMore(ctx, click);
+				await expectCards(ctx, 'behind More, all closed');
+				await tickIn(ctx, 'classes', [], click);
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				// Taken before anything is asked of them, so a failure leaves them.
+				await inThemes(ctx, 'more-with-classes-open-nothing-ticked', EDITOR);
+				await withThemeMatrix(ctx, async ({ name }) => {
+					await expectCards(ctx, `behind More, with Classes open in ${name}`, OPEN);
+					await expectNameTinted(ctx, 'classes', `in ${name}`);
+				});
+				const values = ['Bellringer', 'Ferryman'];
+				await tickHeld(ctx, 'classes', values, click, 'in its card');
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'more-with-classes-open-two-ticked', EDITOR);
+				/** An open card counts what is ticked on one line, and is called by all of it. */
+				const expectCounted = (count, all) =>
+					withThemeMatrix(ctx, async ({ name }) => {
+						const words = `Classes (${count})`;
+						const cards = await expectCards(ctx, `with ${count} of Classes ticked in ${name}`, { open: words, set: [words] });
+						ctx.expect(cards.map(({ nameHigh }) => nameHigh), cards.map(() => 28), `every name is on one line in ${name}`);
+						ctx.expect((await nameOf(ctx, 'classes')).called, `Classes: ${all.join(', ')}`, `and it is called by every value in ${name}`);
+					});
+				await expectCounted(2, values);
+				await tickHeld(ctx, 'classes', ['Lamplighter'], click, 'in its card, as the third');
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'more-with-classes-open-three-ticked', EDITOR);
+				await expectCounted(3, [...values, 'Lamplighter']);
+				// Closed it says which, on two lines where they need them, and open again it is on one.
+				await click(ctx, filterButton('classes'), 'the name of Classes, open');
+				await focused(ctx, filterButton('classes'), 'the name of Classes');
+				const shut = await nameOf(ctx, 'classes');
+				ctx.log(`with three ticked and closed: ${JSON.stringify(shut)}`);
+				ctx.expect([shut.words, shut.called, shut.high > 33], ['Classes: Bellringer, Ferryman and 1 more', null, true], 'closed it names two values and counts the rest, on two lines');
+				await click(ctx, filterButton('classes'), 'the name of Classes, closed on two lines');
+				await toFirstBox('classes');
+				ctx.expect((await nameOf(ctx, 'classes')).high, 28, 'it is on one line as it opens');
+				for (const value of ['Mason', 'Mason', 'Lamplighter']) await expectBoxStays(ctx, 'classes', value, click, 'after its closed name took two lines');
+				await click(ctx, filterButton('classes'), 'the name of Classes, open');
+				await focused(ctx, filterButton('classes'), 'the name of Classes');
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'more-with-classes-closed-two-ticked', EDITOR);
+				const named = 'Classes: Bellringer, Ferryman';
+				await withThemeMatrix(ctx, async ({ name }) => {
+					await expectCards(ctx, `with two of Classes ticked and closed in ${name}`, { set: [named] });
+					const has = await nameOf(ctx, 'classes');
+					ctx.log(`closed with two ticked in ${name}: ${JSON.stringify(has)}`);
+					ctx.expect([has.words, has.called], [named, null], `closed it names both values, and is called by its words in ${name}`);
+				});
+				await click(ctx, filterButton('classes'), 'the name of Classes, closed');
+				await toFirstBox('classes');
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				const said = 'Classes (2)';
+				await inMoreContrast(ctx, () =>
+					withThemeMatrix(ctx, async (combo) => {
+						ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('card-more-contrast', combo))}`);
+						const { filters } = await looksOf(ctx);
+						const cards = filters.filter(({ isCard }) => isCard);
+						ctx.expect(cards.map(({ words, shadow, twice }) => [words, shadow.endsWith('0px 0px 0px 1px inset'), twice]), cards.map(({ words }) => [words, words === said, false]), `the second line is inside the set card alone, and round all of it, in ${combo.name}`);
+					}));
+				await inForcedColors(ctx, async () => {
+					ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'card-forced-colors')}`);
+					const { filters } = await looksOf(ctx);
+					const cards = filters.filter(({ isCard }) => isCard);
+					ctx.expect(cards.map(({ words, width, line }) => [words, width, line]), cards.map(({ words }) => [words, '1px', words === said ? 'solid' : 'dashed']), 'in forced colors a set card is a line, and the others are dashes');
+					const [arrow, name] = await ctx.evaluate(`((name) => [name.querySelector('.sheetsmith-compendium-editor-filter-arrow'), name].map((el) => getComputedStyle(el).color))(${filterButton('classes')})`);
+					ctx.expect(arrow, name, 'and the arrow has the color of the words');
+				});
+
+				// By keyboard back to the name, whose ring is inside the card.
+				await click(ctx, `${filterList('classes')}.querySelector('label')`, 'the first value of Classes');
+				await click(ctx, `${filterList('classes')}.querySelector('label')`, 'the first value of Classes, back');
+				await toFirstBox('classes');
+				await tabUntil(ctx, focusOn(filterButton('classes')), 'the filter Classes', { shift: true });
+				await pointerAway(ctx);
+				await withThemeMatrix(ctx, async (combo) => {
+					const { filters } = await looksOf(ctx);
+					ctx.expect(filters.filter(({ ring }) => ring.startsWith('solid')).map(({ words, ring, ringAccent, accent }) => [words, ring, ringAccent, accent]), [[said, 'solid 2px -3px', true, true]], `the ring is on the name alone, inside its card, in ${combo.name}`);
+					await expectRingWhole(ctx, 'classes', shotName('ring-in-a-card', combo), `in the card of Classes in ${combo.name}`, RING_IN_CARD);
+				});
+				// Its name closes it, and so does Escape.
+				await press(ctx, 'Space');
+				await until(() => ctx.evaluate(`${filterList('classes')}.offsetParent === null`), OPEN_BOUND_MS, 'The name of Classes did not close its list.');
+				await click(ctx, filterButton('classes'), 'the name of Classes, closed');
+				await toFirstBox('classes');
+				await click(ctx, filterButton('classes'), 'the name of Classes, open');
+				await focused(ctx, filterButton('classes'), 'the name of Classes');
+				await pointerAway(ctx);
+				await expectCards(ctx, 'with Classes set and closed', { set: [named] });
+				await tickIn(ctx, '/book', [], click);
+				// A press on another name closes this one, and leads to the values of that.
+				await click(ctx, filterButton('classes'), 'the name of Classes, with Book open');
+				await until(() => ctx.evaluate(`${filterList('classes')}.offsetParent !== null && ${filterList('/book')}.offsetParent === null && ${filterList('classes')}.contains(document.activeElement)`), OPEN_BOUND_MS, 'Classes did not open in place of Book.');
+				for (const value of values) await expectBoxStays(ctx, 'classes', value, click, 'as it is taken back, with no other left');
+				await closeList(ctx, 'classes');
+				await closeMore(ctx);
+			});
+			// Low enough that the panel scrolls.
+			await inTab(ctx, { width: 1178, height: 260 }, async () => {
+				await openKind(ctx, 'Spell', click);
+				await openMore(ctx, click);
+				for (const key of ['classes', '/book']) {
+					await tickIn(ctx, key, [], click);
+					const all = await ctx.evaluate(`[...${filterList(key)}.querySelectorAll('label')].map((el) => el.textContent)`);
+					const last = all.slice(-3).reverse();
+					for (const value of last) await expectBoxStays(ctx, key, value, click, 'in a panel that scrolls');
+					ctx.log(`the panel is scrolled by ${await ctx.evaluate(`${MORE_PANEL}.scrollTop`)}px with ${key} open`);
+					for (const value of last) await expectBoxStays(ctx, key, value, click, 'as it is taken back, in a panel that scrolls');
+					await closeList(ctx, key);
+				}
+				await closeMore(ctx);
+			});
+			await inTab(ctx, { width: 600, height: 656 }, async () => {
+				await openKind(ctx, 'Spell', click);
+				await click(ctx, keyed('filter'), 'Filter');
+				await tickIn(ctx, 'classes', [], click);
+				await unfocused(ctx);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'narrow-tab-classes-open', EDITOR);
+				await expectCards(ctx, 'on a narrow tab', OPEN);
+				await expectNameTinted(ctx, 'classes', 'on a narrow tab');
+				await click(ctx, filterButton('classes'), 'the name of Classes');
+				await expectCards(ctx, 'on a narrow tab, all closed');
+			});
+			await onPhone(ctx, async () => {
+				await openGame(ctx, scale.GAME);
+				await openKind(ctx, 'Spell', tap);
+				await tap(ctx, keyed('filter'), 'Filter');
+				await expectCards(ctx, 'on a phone, all closed', { least: 44 });
+				await tickIn(ctx, 'level', ['1', '2'], tap);
+				await unfocused(ctx);
+				await ctx.evaluate(`((el) => { el.scrollTop = 0; return true; })(${one(ENTRIES)})`);
+				await wait(200);
+				await inThemes(ctx, 'phone-level-open-and-set', 'document.body');
+				await expectNameInSight(ctx, 'level', 'as it is pictured');
+				await withThemeMatrix(ctx, ({ name }) => expectCards(ctx, `on a phone, with Level open and set in ${name}`, { open: 'Level (2)', set: ['Level (2)'], least: 44 }));
+				ctx.expect((await nameOf(ctx, 'level')).called, 'Level: 1, 2', 'it is called by both on a phone');
+				await expectFits(ctx, 'an open card on a phone');
+				// What closes is over the one that is pressed, and takes it up with it.
+				// Pressed by the page, at places where that leaves it in part or whole behind the search
+				// row: a tap here first scrolls to the middle.
+				for (const left of [20, 45, 70, 95, 120]) {
+					const places = await ctx.evaluate(`(() => {
+						const [name, list, scroller] = [${filterButton('classes')}, ${filterList('level')}, ${one(ENTRIES)}];
+						scroller.scrollTop += name.getBoundingClientRect().top - list.getBoundingClientRect().height - ${left};
+						const at = name.getBoundingClientRect().top;
+						name.click();
+						return { pressed: at, list: list.hidden };
+					})()`);
+					await focused(ctx, `${filterList('classes')}.querySelector('input')`, 'the first value of Classes');
+					await wait(200);
+					ctx.log(`pressed on a phone: ${JSON.stringify(places)}`);
+					await expectNameInSight(ctx, 'classes', `once Level closed over it, which would leave it at ${left}px`);
+					await tap(ctx, filterButton('level'), 'the name of Level');
+					await focused(ctx, `[...${filterList('level')}.querySelectorAll('input')].find((el) => el.checked)`, 'the first ticked value of Level');
+				}
+				await tap(ctx, filterButton('level'), 'the name of Level');
+				await until(() => ctx.evaluate(`${filterList('level')}.offsetParent === null`), OPEN_BOUND_MS, 'The name of Level did not close its list.');
+				await expectCards(ctx, 'on a phone, with Level set and closed', { set: ['Level: 1, 2'], least: 44 });
+				// Text so large that a count takes a line more at some of these sizes.
+				const lines = [];
+				for (const size of [30, 36, 42, 48, 54]) {
+					await inLargeText(ctx, size, async () => {
+						const where = `on a phone with text of ${size}px`;
+						await tickIn(ctx, 'casting', [], tap);
+						const all = await ctx.evaluate(`[...${filterList('casting')}.querySelectorAll('label')].map((el) => el.textContent)`);
+						for (const value of [all.at(-1), all[0], all[0], all.at(-1)]) lines.push([size, await expectBoxStays(ctx, 'casting', value, tap, where)]);
+						await tap(ctx, filterButton('casting'), 'the name of Casting time');
+						await until(() => ctx.evaluate(`${filterList('casting')}.offsetParent === null`), OPEN_BOUND_MS, 'The name of Casting time did not close its list.');
+						lines.push([size, 'closed', (await nameOf(ctx, 'casting')).high]);
+					});
+				}
+				ctx.log(`how high the name of Casting time is, open and then closed with nothing ticked, by the size of its text: ${JSON.stringify(lines)}`);
+			});
+		},
+	},
+	{
+		name: 'Charters at 1190px: six filters on one line, rows of one line, and More ticked, scrolled and closed',
+		async run(ctx) {
+			await openGame(ctx, TIDEWATER);
+			await inTab(ctx, { width: 1190, height: 656 }, async () => {
+				await openKind(ctx, 'Charter', click);
+				await pointerAway(ctx);
+				await filterPictures(ctx, 'charters', { key: 'cargo', values: ['Oil', 'Salt'] }, EDITOR, click);
+				await pointerAway(ctx);
+				await expectOneLine(ctx, 'over Charters', { words: ['Route', 'Season', 'Tonnage'], heads: ['Name', 'Route', 'Season', 'Tonnage', 'Cargo', 'Sealed', 'Book'] });
+				const cells = await cellsOf(ctx);
+				const read = [cells.find(({ value, cut }) => cut && value === REVISED), cells.find(({ value, cut }) => cut && ROUTES.includes(value)), cells.find(({ cut }) => !cut)];
+				ctx.expect(read.map((cell) => cell !== undefined), [true, true, true], 'a book and a route that are cut are there to rest on, and one that fits');
+				for (const cell of read) await expectRead(ctx, cell);
+
+				// One value of each filter behind **More**, with the panel open throughout.
+				await openMore(ctx, click);
+				for (const [at, [key, value]] of [['cargo', 'Salt'], ['sealed', 'yes'], ['/book', REVISED]].entries()) {
+					await tickIn(ctx, key, [], click);
+					await tickHeld(ctx, key, [value], click, 'in the panel of More');
+					ctx.expect(await moreSays(ctx), `More (${at + 1})`, `More counts ${key}`);
+					await expectMoreLies(ctx, `with ${key} ticked`);
+				}
+				ctx.expect((await rowsIn(ctx)).toSorted(), ['Herring run', 'Lamp round'], 'the three filters leave what matches all of them');
+				await closeList(ctx, '/book');
+				await closeMore(ctx);
+				await click(ctx, entryRow('Lamp round'), 'the row of Lamp round');
+				await opened(ctx, 'Lamp round');
+				await click(ctx, keyed('back'), 'the way back');
+				await focused(ctx, entryRow('Lamp round'), 'the row it was opened from');
+				ctx.expect([await moreSays(ctx), (await rowsIn(ctx)).length], ['More (3)', 2], 'the ticks behind More are kept through an entry');
+				await click(ctx, button('Clear filters'), 'Clear filters');
+			});
+			// Low enough that the table scrolls and the panel does too.
+			await inTab(ctx, { width: 1190, height: 260 }, async () => {
+				await openKind(ctx, 'Charter', click);
+				for (const scrolled of [false, true]) {
+					const where = scrolled ? 'on a low tab, with the table scrolled' : 'on a low tab';
+					await ctx.evaluate(`((el) => { el.scrollTop = ${scrolled ? 'el.scrollHeight' : '0'}; return true; })(${one(ENTRIES)})`);
+					await wait(200);
+					ctx.expect((await ctx.evaluate(`${one(ENTRIES)}.scrollTop`)) > 0, scrolled, `the table is ${scrolled ? '' : 'not '}scrolled`);
+					await openMore(ctx, click);
+					await tickIn(ctx, '/book', [], click);
+					const last = `[...${filterList('/book')}.querySelectorAll('input')].at(-1)`;
+					for (let left = 20; left > 0 && !(await ctx.evaluate(focusOn(last))); left--) await press(ctx, 'ArrowDown');
+					await wait(200);
+					await expectMoreLies(ctx, where);
+					await inThemes(ctx, scrolled ? 'low-tab-scrolled' : 'low-tab', EDITOR, TWO_THEMES);
+					const has = await ctx.evaluate(`(() => {
+						const [panel, value] = [${MORE_PANEL}, ${last}.closest('label')].map((el) => el.getBoundingClientRect());
+						return { focused: ${focusOn(last)}, over: value.top - panel.top, under: panel.bottom - value.bottom };
+					})()`);
+					ctx.log(`the last book ${where}: ${JSON.stringify(has)}`);
+					ctx.expect([has.focused, has.over >= 0, has.under >= 0], [true, true, true], `the panel scrolls to the last value of Book, with room for its ring ${where}`);
+					await closeList(ctx, '/book');
+					await closeMore(ctx);
+				}
+			});
+		},
+	},
+	{
+		name: 'by keyboard alone: from the search to More, two ticks behind it, a row, its entry and back',
+		async run(ctx) {
+			await openGame(ctx, TIDEWATER);
+			await inTab(ctx, { width: 1190 }, async () => {
+				await openKind(ctx, 'Charter', click);
+				await click(ctx, keyed('search'), 'the search');
+				await tabUntil(ctx, focusOn(MORE), 'More');
+				await press(ctx, 'Enter', { text: '\r' });
+				await focused(ctx, filterButton('cargo'), 'the first filter behind More');
+				await inThemes(ctx, 'ring-on-a-button', EDITOR, TWO_THEMES);
+				await press(ctx, 'Space');
+				const boxes = `[...(${filterList('cargo')}?.querySelectorAll('input') ?? [])]`;
+				await focused(ctx, `${boxes}[0]`, 'the first value');
+				await press(ctx, 'Space');
+				await press(ctx, 'ArrowDown');
+				await focused(ctx, `${boxes}[1]`, 'the next value');
+				await inThemes(ctx, 'ring-on-a-box', EDITOR, TWO_THEMES);
+				await press(ctx, 'Space');
+				await until(async () => (await saidOf(ctx, 'cargo')) === 'Cargo: Bells, Herring', OPEN_BOUND_MS, 'The two values were not ticked.');
+				await closeList(ctx, 'cargo');
+				await closeMore(ctx);
+				ctx.expect([await moreSays(ctx), (await rowsIn(ctx)).toSorted()], ['More (1)', ['Bell haul', 'Herring run']], 'one filter behind More is set, and two charters match');
+				const first = `${found(`${ENTRIES} .sheetsmith-compendium-editor-entry`)}[0]`;
+				const name = await ctx.evaluate(`${first}.textContent`);
+				await tabUntil(ctx, focusOn(first), 'the first row');
+				await press(ctx, 'Enter', { text: '\r' });
+				await opened(ctx, name);
+				await tabUntil(ctx, focusOn(keyed('back')), 'the way back', { shift: true });
+				await press(ctx, 'Space');
+				await focused(ctx, first, 'the row it was opened from');
+				ctx.expect(await moreSays(ctx), 'More (1)', 'it is still set');
+			});
+		},
+	},
+	{
+		name: 'how high three filters and More are over Relics on a tab of 720px, with none set and with all',
 		async run(ctx) {
 			await openGame(ctx, TIDEWATER);
 			await inTab(ctx, { width: 720 }, async () => {
@@ -822,20 +1959,72 @@ const steps = [
 						ctx.log(`with ${state}: the buttons take ${has.buttonLines} lines, and Sort by is ${has.sortBy}; ${has.stays}px stays in view and leaves ${has.leaves}px; at ${has.rowHigh}px a row that is ${has.rowsFit} rows, and ${has.rowsFitAsOpened} as it opens; ${has.rowsSeen} rows are seen`);
 					}, { combos: combinations([THEMES[0]], ['light']) });
 					ctx.expect(has.filtersShown, true, `the filters are in sight with ${state}, on a tab of ${has.tab}px, which is wide from 720`);
-					ctx.expect([has.words.length, has.past], [8, []], `all eight are there and end inside the table, with ${state}`);
-					ctx.expect(has.beside === 0 ? Math.abs(has.search - has.table) <= 1 : has.beside === 8 && has.search >= 200, true, `the search has its line alone, or 200px beside all of them, with ${state}`);
-					ctx.expect(has.sortBy !== 'not there', true, `Sort by is there, where fields have no heading, with ${state}`);
+					ctx.expect([has.words.length, has.past], [4, []], `three filters and More are there and end inside the table, with ${state}`);
+					ctx.expect(has.beside === 0 ? Math.abs(has.search - has.table) <= 1 : has.beside === 4 && has.search >= 199.5, true, `the search has its line alone, or 200px beside all of them, with ${state}`);
+					ctx.expect(has.sortBy, 'not there', `Sort by is not in the row, with ${state}`);
 					await expectFits(ctx, `Relics with ${state}`);
 					return has;
 				};
-				const none = await pictured('nothing set', 'relics-720-none-set');
-				ctx.expect(none.words, ['Rank', 'Slot', 'Weight', 'Attuned', 'Origin', 'Charges', 'Tags', 'Book'], "they are in the kind's order, and Book is last");
+				const rest = await pictured('nothing set', 'relics-720-none-set');
+				ctx.expect(await wordsInOrder(ctx), ['Rank', 'Slot', 'Weight', 'More'], "they are the first three in the kind's order, and More");
+				await openMore(ctx, click);
+				ctx.expect(
+					await ctx.evaluate(`[...${MORE_PANEL}.querySelectorAll('button, select')].filter((el) => el.offsetParent !== null).map((el) => (el.matches('select') ? 'Sort by' : el.textContent))`),
+					['Attuned', 'Origin', 'Charges', 'Tags', 'Book', 'Sort by'],
+					"the rest are behind it in the kind's order, then Book, and Sort by where fields have no heading",
+				);
+				await pointerAway(ctx);
+				await inThemes(ctx, 'relics-720-panel', EDITOR, TWO_THEMES);
+				await closeMore(ctx);
 				for (const [key, values] of Object.entries(RELIC_TICKS)) {
 					await tickIn(ctx, key, values, click);
 					await closeList(ctx, key);
 				}
-				ctx.expect((await saysOver(ctx)).startsWith('2 of 5 relics match'), true, 'every filter is set, and two relics match them all');
-				await pictured('every filter set', 'relics-720-all-set');
+				await closeMore(ctx);
+				ctx.expect([(await saysOver(ctx)).startsWith('2 of 5 relics match'), await moreSays(ctx)], [true, 'More (5)'], 'every filter is set, five of them behind More, and two relics match them all');
+				const set = await pictured('every filter set', 'relics-720-all-set');
+				ctx.expect([set.buttonLines, set.search, set.stays], [rest.buttonLines, rest.search, rest.stays], 'the search and what stays in view are as they were with nothing set');
+			});
+		},
+	},
+	{
+		name: 'the focus goes to what leads on as the tab turns narrow and wide, from More, a button behind it and Sort by',
+		async run(ctx) {
+			await openGame(ctx, TIDEWATER);
+			await inTab(ctx, { width: 800 }, async () => {
+				// Which has more fields than columns, so Sort by is there at every width.
+				await openKind(ctx, 'Relic', click);
+				await click(ctx, keyed('search'), 'the search');
+				await tabUntil(ctx, focusOn(MORE), 'More');
+				await tabTo(ctx, 640);
+				await focused(ctx, keyed('filter'), 'Filter, from More');
+				await press(ctx, 'Enter', { text: '\r' });
+				for (const [key, what] of [['menu sort', 'Sort by'], ['filter attuned', 'a button that goes behind More']]) {
+					await tabUntil(ctx, focusOn(keyed(key)), what);
+					await tabTo(ctx, 800);
+					await focused(ctx, MORE, `More, from ${what}`);
+					await tabTo(ctx, 640);
+					await focused(ctx, keyed('filter'), 'Filter, from More with the filters in sight');
+				}
+				await tabUntil(ctx, focusOn(filterButton('slot')), 'the second filter');
+				for (const width of [800, 640]) {
+					await tabTo(ctx, width);
+					await focused(ctx, filterButton('slot'), `the second filter, which is in sight at ${width}px too`);
+				}
+				await click(ctx, keyed('filter'), 'Filter');
+			});
+		},
+	},
+	{
+		name: 'a kind with no entries and no fields leads with Add field, in its table and on its page',
+		async run(ctx) {
+			// The runner puts the file back after the check.
+			await outside(ctx, SYSTEM_FILE, withOmen());
+			await openGame(ctx, TIDEWATER);
+			await inTab(ctx, {}, () => expectAddField(ctx, click, 'desktop', EDITOR));
+			await onPhone(ctx, async () => {
+				await openGame(ctx, TIDEWATER);
+				await expectAddField(ctx, tap, 'phone', 'document.body');
 			});
 		},
 	},
@@ -1216,7 +2405,7 @@ const steps = [
 					await pointerAway(ctx);
 					rows.kind = await oneLineRows(ctx);
 					ctx.log(`rows of one line in ${name}: ${JSON.stringify(rows)}`);
-					for (const [of, heights] of Object.entries(rows)) ctx.expect([heights.length > 0, heights.filter((high) => high < 31 || high > 34)], [true, []], `a row of one line in the table of a ${of} is about 32px high`);
+					for (const [of, heights] of Object.entries(rows)) ctx.expect([heights.length > 0, heights.filter((high) => !isOneLine(high))], [true, []], `a row of one line in the table of a ${of} is about 32px high`);
 
 					await openBooksPage(ctx, click);
 					await pointerAway(ctx);
@@ -1264,7 +2453,7 @@ const steps = [
 			await openGame(ctx, UNDERTOW);
 			await inTab(ctx, { height: 760 }, async () => {
 				const heads = {};
-				for (const [name, open] of SCREENS) {
+				for (const [name, open, main = null] of SCREENS) {
 					await open(ctx, click);
 					await pointerAway(ctx);
 					await expectWhole(ctx, name);
@@ -1275,6 +2464,7 @@ const steps = [
 						ctx.expect(await ctx.evaluate(`${found('.sheetsmith-compendium-editor-page tbody :is(button, input, select, a)')}.filter((el) => !el.matches('.sheetsmith-compendium-editor-entry')).length`), 0, 'and has no control but its name');
 					}
 					await inThemes(ctx, name, EDITOR);
+					await expectScreenMain(ctx, main, name);
 					if (name === 'all-books') await inThemes(ctx, 'editing-column', EDITING_COLUMN);
 				}
 				ctx.log(`the name and the line under it: ${JSON.stringify(heads)}`);
@@ -1289,22 +2479,22 @@ const steps = [
 			await inTab(ctx, {}, async () => {
 				const CREWED = ['Back before supper', 'Nine days of fog', SLOW_BOAT, 'The lantern run'];
 				for (const [where, open, first] of [
-					['the kind', () => openKind(ctx, 'Voyage', click), { season: 'Season', crew: 'Crew', ports: 'Ports', escorted: 'Escorted', '/book': 'Book' }],
-					['the book', () => openBook(ctx, 'voyages', 'Voyages', click), { season: 'Season', crew: 'Crew', ports: 'Ports', escorted: 'Escorted' }],
+					['the kind', () => openKind(ctx, 'Voyage', click), ['Season', 'Crew', 'Ports', 'More']],
+					['the book', () => openBook(ctx, 'voyages', 'Voyages', click), ['Season', 'Crew', 'Ports', 'Escorted']],
 				]) {
 					await open();
-					ctx.expect(await wordsOf(ctx), first, `nothing is set, over ${where}`);
+					ctx.expect(await wordsInOrder(ctx), first, `nothing is set, over ${where}`);
 					await tickIn(ctx, 'crew', ['2', '4'], click);
 					ctx.expect(await saidOf(ctx, 'crew'), 'Crew: 2, 4', `the button is called by both, over ${where}`);
 					ctx.expect((await rowsIn(ctx)).toSorted(), CREWED, `the entries of both are listed, over ${where}`);
 					ctx.expect((await saysOver(ctx)).startsWith('4 of 6 voyages match'), true, `the line says how many, over ${where}`);
 					await closeList(ctx, 'crew');
-					ctx.expect((await wordsOf(ctx)).crew, 'Crew: 2, 4', `the button shows both once its list is closed, over ${where}`);
+					ctx.expect([(await wordsOf(ctx)).crew, await saidOf(ctx, 'crew')], ['Crew (2)', 'Crew: 2, 4'], `the button counts both once its list is closed, and is still called by them, over ${where}`);
 					await click(ctx, entryRow('The lantern run'), 'the row of The lantern run');
 					await opened(ctx, 'The lantern run');
 					await click(ctx, keyed('back'), 'the way back');
 					await focused(ctx, entryRow('The lantern run'), 'the row it was opened from');
-					ctx.expect([(await wordsOf(ctx)).crew, (await rowsIn(ctx)).length], ['Crew: 2, 4', 4], `both are still ticked, over ${where}`);
+					ctx.expect([(await wordsOf(ctx)).crew, (await rowsIn(ctx)).length], ['Crew (2)', 4], `both are still ticked, over ${where}`);
 				}
 			});
 		},
@@ -1344,7 +2534,6 @@ const steps = [
 		name: 'the filters stand beside the search where all of them fit, under it where they do not, and stay in view',
 		async run(ctx) {
 			await openGame(ctx, TIDEWATER);
-			// The width at which they just fit, from what they need where they are.
 			const width = await justFits(ctx, () => openBook(ctx, 'voyages', 'Voyages', click), 'over the book');
 			const line = async (where) => {
 				await tickIn(ctx, 'season', ['Autumn'], click);
@@ -1358,9 +2547,9 @@ const steps = [
 				const has = await filterRow(ctx);
 				expectRow(ctx, has, 'where they just fit');
 				ctx.expect(has.beside, has.parts, 'all of them are beside the search');
-				const grown = await line('where they just fit');
-				expectRow(ctx, grown, 'where a tick made one wider');
-				ctx.expect(grown.beside, 0, 'a button that a tick made wider sends all of them down');
+				const ticked = await line('where they just fit');
+				expectRow(ctx, ticked, 'where one is set');
+				ctx.expect([ticked.beside, Math.abs(ticked.search - has.search) <= 0.5], [has.parts, true], 'they stay beside it with one set, and it is as wide');
 			});
 			await inTab(ctx, { width: width - 3 }, async () => {
 				const has = await filterRow(ctx);
@@ -1400,7 +2589,7 @@ const steps = [
 		},
 	},
 	{
-		name: 'an open list stays under its button as values are ticked, the buttons wrap once it closes, and what is pressed to close it is what is meant',
+		name: 'an open list stays under its button as values are ticked, no button moves once it closes, and what is pressed to close it is what is meant',
 		async run(ctx) {
 			await openGame(ctx, TIDEWATER);
 			for (const [where, name, open] of [
@@ -1423,11 +2612,11 @@ const steps = [
 						await tickHeld(ctx, 'crew', VALUES, click, where);
 						const [held] = await beside('with the list open');
 						ctx.expect(held, parts, `they are still beside it with three values ticked and the list open ${where}`);
-						ctx.expect(await saidOf(ctx, 'crew'), 'Crew: 2, 4 and 1 more', `the button is called by what is ticked ${where}`);
+						ctx.expect(await saidOf(ctx, 'crew'), 'Crew: 2, 4, 7', `the button is called by what is ticked ${where}`);
 					};
-					const wrapped = async (how) => {
-						const [now] = await beside(how);
-						ctx.expect([now, (await wordsOf(ctx)).crew], [0, 'Crew: 2, 4 and 1 more'], `the buttons wrap ${how} ${where}`);
+					const stay = async (how) => {
+						const [now, parts] = await beside(how);
+						ctx.expect([now, (await wordsOf(ctx)).crew], [parts, 'Crew (3)'], `the buttons stay beside it ${how} ${where}`);
 					};
 
 					await ticked();
@@ -1435,16 +2624,20 @@ const steps = [
 					// Kept first, so a failure under this leaves it.
 					await inThemes(ctx, name, EDITOR);
 					await closeList(ctx, 'crew');
-					await wrapped('once Escape closed the list');
+					await stay('once Escape closed the list');
 					await click(ctx, button('Clear filters'), 'Clear filters');
 
 					await ticked();
+					// In the row over the book, and behind **More** over the kind.
+					const isBehind = await toFilter(ctx, 'escorted', click);
+					if (isBehind) await expectMoreLies(ctx, `${where}, once it closed the list of Crew`);
 					await click(ctx, filterButton('escorted'), 'the filter Escorted, with the list of Crew open');
 					await until(() => ctx.evaluate(`${filterList('escorted')}?.offsetParent != null`), OPEN_BOUND_MS, 'The list of Escorted did not open.');
 					ctx.expect(await ctx.evaluate(`${filterList('crew')}.offsetParent === null`), true, `the list of Crew closed ${where}`);
-					await wrapped('once another list opened');
+					await stay('once another list opened');
 					await tickHeld(ctx, 'escorted', ['yes'], click, `${where}, after another list`);
 					await closeList(ctx, 'escorted');
+					if (isBehind) await closeMore(ctx);
 					await click(ctx, button('Clear filters'), 'Clear filters');
 
 					await ticked();
@@ -1457,7 +2650,7 @@ const steps = [
 					await opened(ctx, 'The lantern run');
 					await click(ctx, keyed('back'), 'the way back');
 					await focused(ctx, entryRow('The lantern run'), 'the row it was opened from');
-					await wrapped('once a row was opened');
+					await stay('once a row was opened');
 					await click(ctx, button('Clear filters'), 'Clear filters');
 				});
 			}
@@ -1535,12 +2728,9 @@ const steps = [
 				await withThemeMatrix(ctx, ({ name }) => expectQuiet(ctx, name));
 				await click(ctx, keyed('back'), 'the way back');
 				await tickIn(ctx, 'crew', ['2'], click);
-				// Opened again, with room in its button for what it is set to.
-				await closeList(ctx, 'crew');
-				await tickIn(ctx, 'crew', [], click);
 				await withThemeMatrix(ctx, ({ name }) => expectFilterInk(ctx, name, ['button', 'value']));
 				await inForcedColors(ctx, async () => {
-					ctx.expect((await wordsOf(ctx)).crew, 'Crew: 2', 'its words tell that it is set');
+					ctx.expect((await wordsOf(ctx)).crew, 'Crew (1)', 'its words tell that it is set');
 					ctx.log(`shot: ${await ctx.shotOf(EDITOR, 'forced-colors')}`);
 				});
 				await closeList(ctx, 'crew');
@@ -1659,10 +2849,11 @@ const steps = [
 		async run(ctx) {
 			await onPhone(ctx, async () => {
 				await openGame(ctx, UNDERTOW);
-				for (const [name, open] of SCREENS) {
+				for (const [name, open, main = null] of SCREENS) {
 					await open(ctx, tap);
 					await expectWhole(ctx, name);
 					await inThemes(ctx, name, 'document.body');
+					await expectScreenMain(ctx, name === 'left-side' ? null : main, `${name} on a phone`);
 					if (name === 'all-books') await withThemeMatrix(ctx, (combo) => expectDrawn(ctx, `the page of all books on a phone in ${combo.name}`, { level: false }));
 				}
 			});
@@ -1679,12 +2870,23 @@ const steps = [
 				await tap(ctx, keyed('filter'), 'Filter');
 				await tickIn(ctx, 'level', [], tap);
 				await expectFilterInk(ctx, 'the open filters on a phone', ['button', 'value', 'switch']);
+				await closeList(ctx, 'level');
+				// Its four replaced entries are hidden, so the line over the table is there from the start.
+				const most = {};
+				for (const width of [380, 360, 320]) {
+					await phoneScreen(ctx, width);
+					most[width] = await expectTableStays(ctx, 'level', tap, { shot: `phone-first-tick-replaced-${width}`, always: true });
+				}
+				ctx.log(`the most lines its words took, by the width of the phone: ${JSON.stringify(most)}`);
+				ctx.expect(Math.max(...Object.values(most)) >= 2, true, 'its words took two lines on one of them at least, so 44px was held with those too');
+				await phoneScreen(ctx);
 				await tap(ctx, keyed('filter'), 'Filter');
 
 				await openKind(ctx, 'Creature', tap);
 				ctx.expect(await wordsOf(ctx), {}, 'no filter is in sight');
+				await withThemeMatrix(ctx, ({ name }) => expectOutlines(ctx, `on a phone with Filter closed in ${name}`));
 				await tap(ctx, keyed('filter'), 'Filter');
-				ctx.expect(await wordsOf(ctx), { level: 'Level', habitat: 'Habitat', '/book': 'Book' }, 'Filter shows them');
+				ctx.expect(await wordsInOrder(ctx), ['Level', 'Habitat', 'Book'], 'Filter shows them');
 				await expectTall(ctx, 'the open filters');
 				await expectTableStays(ctx, 'level', tap);
 				await tap(ctx, filterButton('level'), 'the filter Level');
@@ -1737,6 +2939,70 @@ const steps = [
 		},
 	},
 	{
+		name: 'Charters under a finger: the filters on a phone, and More on a wide tab',
+		async run(ctx) {
+			/**
+			 * The two longest routes, on, and off again after the list was closed and opened with
+			 * both. Answers how much higher than open the name is closed, where it says both.
+			 */
+			const routesTurned = async (by, where) => {
+				const [long, less] = await ctx.evaluate(`[...${filterList('route')}.querySelectorAll('label')].map((el) => el.textContent).toSorted((one, other) => other.length - one.length).slice(0, 2)`);
+				const open = [];
+				for (const value of [long, less]) open.push(await expectBoxStays(ctx, 'route', value, by, where));
+				await closeList(ctx, 'route');
+				const shut = await nameOf(ctx, 'route');
+				ctx.log(`Route closed with both ${where}: ${JSON.stringify(shut)}`);
+				ctx.expect([shut.words.includes(long), shut.words.includes(less), shut.called], [true, true, null], `closed the name says both ${where}`);
+				await by(ctx, filterButton('route'), 'the name of Route, with both ticked');
+				await focused(ctx, `[...${filterList('route')}.querySelectorAll('input')].find((el) => el.checked)`, 'the first ticked route');
+				for (const value of [less, long]) open.push(await expectBoxStays(ctx, 'route', value, by, `after its closed name said both ${where}`));
+				await closeList(ctx, 'route');
+				ctx.expect(open.filter((high) => Math.abs(high - open[0]) > 0.1), [], `the open name has one height ${where}`);
+				return shut.high - open[0];
+			};
+			await openGame(ctx, TIDEWATER);
+			await inTab(ctx, { width: 400 }, async () => {
+				await openKind(ctx, 'Charter', click);
+				await click(ctx, keyed('filter'), 'Filter');
+				await tickIn(ctx, 'route', [], click);
+				ctx.expect((await routesTurned(click, 'on a tab of 400px')) > 5, true, 'closed, the name takes a line more for both');
+			});
+			await onPhone(ctx, async () => {
+				await openGame(ctx, TIDEWATER);
+				await openKind(ctx, 'Charter', tap);
+				const folded = await ctx.evaluate(`${keyed('filter')}.getBoundingClientRect().width`);
+				await filterPictures(ctx, 'charters', { key: 'cargo', values: ['Oil', 'Salt'] }, 'document.body', tap);
+				await withThemeMatrix(ctx, ({ name }) => expectOutlines(ctx, `on a phone with Filter open in ${name}`, ['Cargo: Oil, Salt', 'Filter']));
+				ctx.expect(await ctx.evaluate(`${keyed('filter')}.getBoundingClientRect().width`), folded, 'Filter is as wide open as closed');
+				await expectMain(ctx, ['New charter'], 'over Charters on a phone');
+				ctx.expect(
+					await wordsInOrder(ctx),
+					['Route', 'Season', 'Tonnage', 'Cargo: Oil, Salt', 'Sealed', 'Book'],
+					'all six are behind Filter on a phone, with no More',
+				);
+				await tickIn(ctx, 'route', [], tap);
+				await routesTurned(tap, 'on a phone');
+				await tickIn(ctx, '/book', [], tap);
+				await expectTall(ctx, 'the six filters on a phone');
+				await expectFits(ctx, 'the six filters on a phone');
+				await closeList(ctx, '/book');
+
+				await phoneScreen(ctx, 1180);
+				const wide = await ctx.evaluate(`${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width`);
+				ctx.expect([wide >= 720, await ctx.evaluate("matchMedia('(pointer: coarse)').matches")], [true, true], `the tab is wide under a finger: ${wide}px`);
+				ctx.expect(await moreSays(ctx), 'More (1)', 'More counts what was ticked on the narrow tab');
+				await openMore(ctx, tap);
+				await tickIn(ctx, 'cargo', [], tap);
+				const drawn = await ctx.evaluate(`[${MORE}, ${button('Clear filters')}, ...${MORE_PANEL}.querySelectorAll('button, select, label.sheetsmith-entry-check')].filter((el) => el != null && el.offsetParent !== null).map((el) => [el.textContent, Math.round(el.getBoundingClientRect().height * 10) / 10])`);
+				ctx.log(`More, Clear filters and what is in the panel under a finger: ${JSON.stringify(drawn)}`);
+				ctx.expect([drawn.length >= 10, drawn.filter(([, high]) => high < 44)], [true, []], 'each is at least 44px high');
+				ctx.log(`shot: ${await ctx.shotOf('document.body', 'wide-under-a-finger')}`);
+				await closeList(ctx, 'cargo');
+				await closeMore(ctx);
+			});
+		},
+	},
+	{
 		name: 'a voyage, its form and the filters on a phone, in the four themes',
 		own: [`${layout.SYSTEM}/my-table`],
 		async run(ctx) {
@@ -1746,14 +3012,26 @@ const steps = [
 			});
 		},
 	},
+	// Last, since it is the one that has the plugin look elsewhere for a while.
+	{
+		name: 'the page with no games, on desktop and on a phone, and the games again after it',
+		async run(ctx) {
+			await noGamesPictured(ctx, 'desktop', EDITOR);
+			await openGame(ctx, TIDEWATER);
+			await onPhone(ctx, async () => {
+				await noGamesPictured(ctx, 'phone', 'document.body');
+				await openGame(ctx, TIDEWATER);
+			});
+		},
+	},
 ];
 
-export const checks = steps.map(({ name, run, own = [] }) => ({
+export const checks = steps.map(({ name, run, own = [], built = BUILT }) => ({
 	name,
 	async run(ctx) {
 		if (lost !== null) throw new Error(`Not run: the page did not hear the press on ${lost}. Run again.`);
 		await staged(ctx, own, async () => {
-			await asBuilt(ctx, BUILT);
+			await asBuilt(ctx, built);
 			const before = noteBytes(ctx, note);
 			await run(ctx);
 			expectBytes(noteBytes(ctx, note), before, "the character's note is byte-identical");

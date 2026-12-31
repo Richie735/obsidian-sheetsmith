@@ -38,8 +38,9 @@ describe('the game to try the layout on', () => {
 			['Creature', 2],
 			['Vow', 1],
 			['Voyage', 4],
+			['Charter', 5],
 		]);
-		expect(Object.fromEntries(countsOf(system))).toEqual({ spell: 4, species: 3, feats: 4, rumor: 4, relic: 5, creature: 400, vow: 0, voyage: 6 });
+		expect(Object.fromEntries(countsOf(system))).toEqual({ spell: 4, species: 3, feats: 4, rumor: 4, relic: 5, creature: 400, vow: 0, voyage: 6, charter: 5 });
 		expect(system.entries.filter(({ tie }) => isReplaced(system, tie))).toHaveLength(4);
 	});
 
@@ -76,6 +77,19 @@ describe('the game to try the layout on', () => {
 		const long = system.kinds.find(({ id }) => id === 'voyage')?.fields.flatMap(({ id, type }) => (type === 'prose' ? [id] : []));
 		expect(long).toEqual(['log', 'aftermath']);
 		expect(long?.map((id) => String(voyages[0]?.values.get(id)).split('\n\n').length > 2)).toEqual([true, true]);
+	});
+
+	it('has five charters in the book that replaces, whose filters leave what the recipe says', () => {
+		const charters = of('charter');
+		expect(charters.every(({ tie }) => tie.startsWith('core-revised/'))).toBe(true);
+		expect(system.entries.filter(({ tie }) => tie.startsWith('core-revised/'))).toHaveLength(9);
+		expect(charters.map(({ name, values }) => [name, ...['route', 'season', 'tonnage', 'cargo', 'sealed'].map((id) => values.get(id))])).toEqual([
+			['Herring run', 'Reedmouth to Gull point', 'Autumn', 40, ['Herring', 'Salt'], true],
+			['Bell haul', 'Bellwick to Reedmouth', 'Spring', 12, ['Bells'], false],
+			['Lamp round', 'Gull point, round the outer bank, to Bellwick', 'Winter', 8, ['Oil', 'Wicks', 'Salt'], true],
+			['Salt loop', 'Reedmouth', 'Summer', 40, ['Salt'], false],
+			['Fog passage', 'Bellwick to Gull point', 'Autumn', 12, ['Oil'], true],
+		]);
 	});
 
 	it('gives every other entry a value for each field, but for one with no charges, one with no flag and one that says nothing of an escort', () => {

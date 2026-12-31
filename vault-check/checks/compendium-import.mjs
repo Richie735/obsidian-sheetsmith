@@ -25,9 +25,12 @@ import {
 	button,
 	choose,
 	EDITOR,
+	expectFits,
+	expectTall,
 	fill,
 	hand,
 	inApp,
+	keyed,
 	openBooksPage,
 	openEntry,
 	openGame,
@@ -40,10 +43,11 @@ import {
 	toSheet,
 } from '../compendium-editor-drive.mjs';
 import { staged } from '../compendium-editor-state.mjs';
-import { ADD, boxOf, listed, openPicker, PICKER, row, shut } from '../compendium-drive.mjs';
+import { ADD, boxOf, listed, onDesktop, onPhone, openPicker, PICKER, row, shut } from '../compendium-drive.mjs';
 import { EDITION, FIRST, fixtureFiles, LAYOUT, MADE, NEXT, NOTE, TREE } from '../compendium-import-fixture.mjs';
-import { clickAt, noteBytes, OPEN_BOUND_MS, PLUGIN, press, reloadPlugin, settle, until, wait, waitForWrite, writtenOnce } from '../drive.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, PLUGIN, press, reloadPlugin, settle, tapAt, until, wait, waitForWrite, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
+import { shotName, TWO_THEMES, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note every check opens, as a vault path. */
 export const note = NOTE;
@@ -71,10 +75,10 @@ const handFrom = (ctx, path) => hand(ctx, path.split('/').at(-1), noteBytes(ctx,
 const menusOf = (ctx) => ctx.evaluate(`['book', 'game', 'kind'].filter((key) => ${EDITOR}?.querySelector('[data-field="' + key + '"] select') != null)`);
 const gamesIn = (ctx) => ctx.evaluate(`(async () => (await ${PLUGIN}.compendiums.list()).systems.length)()`);
 
-/** Import the first file into a game of its own, by the command. */
-async function importFirst(ctx) {
+/** Import the first file, or what `handIt` hands over under its name, into a game of its own, by the command. `match` changes the match before it is imported. */
+async function importFirst(ctx, handIt = () => handFrom(ctx, FIRST), match = async () => undefined) {
 	await ctx.command('command', { id: 'sheetsmith:import-compendium-entries' });
-	await handFrom(ctx, FIRST);
+	await handIt();
 	// The page has no such menu in a vault with no game, where there is nothing else to choose.
 	await until(() => ctx.evaluate(`${boxIn('bookName')} != null`), OPEN_BOUND_MS, 'The page did not ask for the name of a book.');
 	if (await ctx.evaluate(`${boxIn('game', 'select')} != null`)) await choose(ctx, boxIn('game', 'select'), 'New game…');
@@ -82,20 +86,21 @@ async function importFirst(ctx) {
 	ctx.expect(await menusOf(ctx), (await gamesIn(ctx)) > 0 ? ['game'] : [], 'a menu is there only while it has a choice');
 	await pageSays(ctx, 'This is how one entry will be saved. If something is in the wrong place, change its menu.');
 	await fill(ctx, 'gameName', MADE.name);
+	await match();
 	await clickAt(ctx, button('Import 12 entries'), 'Import 12 entries');
 	await inApp(ctx, MADE.book);
 	await opened(ctx, 'Imported 12 entries');
 	await pageSays(ctx, `delete the folder ${MADE.name} in Sheetsmith compendiums`);
 }
 
-/** Press **Update from a file** on the book's page, reached from **Books**, and hand it one. */
-async function updateFrom(ctx, path) {
+/** Press **Update from a file** on the book's page, reached from **Books**, and hand it one of the vault's, or what `handIt` does. */
+async function updateFrom(ctx, path, handIt = () => handFrom(ctx, path)) {
 	await openGame(ctx, MADE.name);
 	await openBooksPage(ctx);
 	await clickAt(ctx, pageRow(BOOK), `the row of ${BOOK}`);
 	await tableOpened(ctx, BOOK);
 	await clickAt(ctx, button('Update from a file'), 'Update from a file');
-	await handFrom(ctx, path);
+	await handIt();
 }
 
 const QUESTION = `[...document.querySelectorAll('.modal')].find((el) => el.textContent.includes(${JSON.stringify(`Update ${BOOK}?`)}))`;
@@ -146,6 +151,43 @@ async function takeAway(ctx) {
 	// Only where they are empty: anything else in them is not the check's.
 	for (const folder of [`${MADE.folder}/imported`, MADE.folder]) if (existsSync(join(ctx.vault, folder))) rmdirSync(join(ctx.vault, folder));
 	await until(() => ctx.evaluate(`app.vault.getFolderByPath(${JSON.stringify(MADE.folder)}) === null`), OPEN_BOUND_MS, 'The app still has the folder of the game that was made.');
+}
+
+/** The headings in sight, each with how far it starts from its column in the first row under it, in pixels. */
+const headsDrawn = (ctx) =>
+	ctx.evaluate(`(() => {
+		const heads = ${EDITOR}?.querySelector('.sheetsmith-compendium-import-heads');
+		if (heads == null || heads.offsetParent === null) return [];
+		const row = heads.parentElement.querySelector('.sheetsmith-compendium-import-heads ~ .sheetsmith-compendium-import-row');
+		return [...heads.children].map((el, at) => [el.textContent, Math.round((el.getBoundingClientRect().left - row.children[at].getBoundingClientRect().left) * 10) / 10]);
+	})()`);
+
+/** The buttons of the example in sight, and how far the second starts from the end of the first, in pixels. */
+const stepsApart = (ctx) =>
+	ctx.evaluate(`((buttons) => [buttons.map((el) => el.textContent), Math.round((buttons[1]?.getBoundingClientRect().left - buttons[0]?.getBoundingClientRect().right) * 10) / 10])([...(${EDITOR}?.querySelectorAll('.sheetsmith-compendium-import-example button') ?? [])].filter((el) => el.offsetParent !== null))`);
+
+/**
+ * Hand the page the first file, and picture its rows with **Recognized by** closed and
+ * open, each named for `where`. Closed, the picture starts at the example's name, with
+ * **Previous** and **Next** beside it, and open, at what was opened. Nothing is imported.
+ */
+async function rowsPictured(ctx, by, what, where) {
+	await ctx.command('command', { id: 'sheetsmith:import-compendium-entries' });
+	await handFrom(ctx, FIRST);
+	const summary = keyed('recognized');
+	await until(() => ctx.evaluate(`${summary} !== undefined`), OPEN_BOUND_MS, 'The page does not say what it recognizes an entry by.');
+	const opens = () => ctx.evaluate(`${summary}.closest('details').open`);
+	const pictures = (name, from) =>
+		withThemeMatrix(ctx, async (combo) => {
+			await ctx.evaluate(`(() => { ${from}.scrollIntoView({ block: 'start' }); return true; })()`);
+			ctx.log(`shot: ${await ctx.shotOf(what, shotName(name, combo))}`);
+		});
+	await pictures(`${where}-closed`, `${EDITOR}.querySelector('.sheetsmith-compendium-import-example')`);
+	ctx.expect([await opens(), await ctx.evaluate(`${summary}.textContent`)], [false, 'Recognized by index'], 'it is closed, and says what was chosen');
+	await by(ctx, summary, 'Recognized by');
+	await until(opens, OPEN_BOUND_MS, 'Recognized by did not open.');
+	await pictures(`${where}-open`, summary);
+	ctx.expect(await ctx.evaluate(`${boxIn('id', 'select')}.offsetParent !== null`), true, 'open, it has its menu');
 }
 
 const steps = [
@@ -257,6 +299,50 @@ const steps = [
 			await until(() => ctx.evaluate(older), OPEN_BOUND_MS, 'The older one is not behind Show replaced entries.');
 			await press(ctx, 'Escape');
 			await shut(ctx);
+		},
+	},
+	{
+		name: 'the rows have their headings, and what recognizes an entry is folded, on desktop and on a phone',
+		async run(ctx) {
+			await onDesktop(ctx, async () => {
+				await rowsPictured(ctx, clickAt, EDITOR, 'desktop');
+				const heads = await headsDrawn(ctx);
+				ctx.log(`the headings on desktop, and how far each is off its column: ${JSON.stringify(heads)}`);
+				ctx.expect(heads.map(([words]) => words), ['In the file', 'Example', 'Goes to'], 'the three headings are there');
+				ctx.expect(heads.filter(([, off]) => Math.abs(off) > 1), [], 'each starts where its column does');
+				ctx.expect(await stepsApart(ctx), [['Previous', 'Next'], 8], 'Previous and Next are 8px apart');
+			});
+			await onPhone(ctx, async () => {
+				await rowsPictured(ctx, tapAt, 'document.body', 'phone');
+				ctx.expect(await headsDrawn(ctx), [], 'a phone has no headings');
+				await expectFits(ctx, 'the page of an import on a phone');
+				await expectTall(ctx, 'the page of an import on a phone');
+			});
+			ctx.expect(existsSync(join(ctx.vault, MADE.folder)), false, 'nothing was written');
+		},
+	},
+	{
+		name: 'Recognized by opens by itself on an update by ids that are only numbers, and warns',
+		async run(ctx) {
+			// The first file with a number for each entry in place of its key. Neither is a file of the vault.
+			const list = JSON.parse(noteBytes(ctx, FIRST).toString('utf8').replace(/^\uFEFF/, '')).map(({ index: _, ...one }, at) => ({ id: at + 1, ...one }));
+			const handList = (entries) => () => hand(ctx, FIRST.split('/').at(-1), Buffer.from(JSON.stringify(entries)));
+			const summary = keyed('recognized');
+			const stands = () => ctx.evaluate(`[${summary}?.textContent, ${summary}?.closest('details').open]`);
+			const WARNS = 'These are only numbers.';
+			await importFirst(ctx, handList(list), async () => {
+				ctx.expect(await stands(), ['Recognized by name', false], 'such ids are not guessed, and it is closed');
+				await clickAt(ctx, summary, 'Recognized by');
+				await choose(ctx, boxIn('id', 'select'), await ctx.evaluate(`[...${boxIn('id', 'select')}.options].find((el) => el.value === '["id"]')?.textContent ?? 'id'`));
+				await pageSays(ctx, WARNS);
+			});
+			await updateFrom(ctx, FIRST, handList(list.map((one, at) => (at === 0 ? { ...one, name: 'Ember whip' } : one))));
+			await pageSays(ctx, WARNS);
+			ctx.expect(await stands(), ['Recognized by id, as last time', true], 'on an update by them it is open from the start');
+			await withThemeMatrix(ctx, async (combo) => {
+				await ctx.evaluate(`(() => { ${summary}.scrollIntoView({ block: 'start' }); return true; })()`);
+				ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName('warns', combo))}`);
+			}, { combos: TWO_THEMES });
 		},
 	},
 	{

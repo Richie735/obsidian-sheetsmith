@@ -56,7 +56,8 @@ import {
 	tabUntil,
 	tick,
 } from '../compendium-drive.mjs';
-import { choose as chooseIn } from '../compendium-editor-drive.mjs';
+import { button as buttonIn, choose as chooseIn, keyed, opened as pageOpened } from '../compendium-editor-drive.mjs';
+import { staged } from '../compendium-editor-state.mjs';
 import * as fixture from '../compendium-fixture.mjs';
 import { fixtureFiles, inVault, LAYOUT, NOTE, record, TWO_PICKS } from '../compendium-fixture.mjs';
 import { scaleChecks } from '../compendium-scale-checks.mjs';
@@ -81,7 +82,7 @@ import {
 	waitForWrite,
 	writtenOnce,
 } from '../drive.mjs';
-import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
+import { shotName, TWO_THEMES, withThemeMatrix } from '../theme-matrix.mjs';
 
 /** The note every check opens, as a vault path. */
 export const note = NOTE;
@@ -124,6 +125,9 @@ async function pick(ctx, label, ...names) {
 	await shut(ctx);
 	return writtenOnce(ctx, note, before);
 }
+
+/** What opens the entry of the record at `at` in Spells, on the line saying where it came from. */
+const sourceButton = (at) => `${recordAt(SPELLS, at)}?.querySelector('.sheetsmith-record-source-open')`;
 
 /** The two picks are the only change, at the end, with every byte before them as it was. */
 function expectTwoPicks(ctx, before, after) {
@@ -444,6 +448,56 @@ const steps = [
 		},
 	},
 	{
+		name: "the line of a picked record opens its entry, by mouse and by keyboard, and the way back is to that line",
+		async run(ctx) {
+			// The editor's own tabs and unsaved text are set aside, and put back after it.
+			await staged(ctx, [], async () => {
+				const before = noteBytes(ctx, note);
+				const back = `Back to ${note.split('/').at(-1).replace('.md', '')}`;
+				const isBack = (at) => until(() => ctx.evaluate(`document.activeElement === ${sourceButton(at)}`), OPEN_BOUND_MS, `The way back did not lead to the line of record ${at + 1}.`);
+
+				ctx.log(await sourceOf(ctx, SPELLS, TIED.ember));
+				ctx.log(`shot: ${await ctx.shotOf(recordAt(SPELLS, TIED.ember), 'line', { scroll: true })}`);
+				await clickAt(ctx, sourceButton(TIED.ember), 'the line of Ember lash');
+				await pageOpened(ctx, 'Ember lash');
+				await clickAt(ctx, buttonIn(back), back);
+				await isBack(TIED.ember);
+
+				await sourceOf(ctx, SPELLS, TIED.tide);
+				await ctx.evaluate(`(() => { ${recordAt(SPELLS, TIED.tide)}.querySelector('.sheetsmith-record-disclosure').focus(); return true; })()`);
+				await tabUntil(ctx, `document.activeElement === ${sourceButton(TIED.tide)}`, 'the line of Tide step');
+				await press(ctx, 'Enter', { text: '\r' });
+				await pageOpened(ctx, 'Tide step');
+				ctx.expect(await ctx.evaluate(`${keyed('back')} !== undefined`), true, 'the page has its own way back too, to the table');
+				await tabUntil(ctx, `document.activeElement === ${buttonIn(back)}`, back, { shift: true });
+				await press(ctx, 'Space');
+				await isBack(TIED.tide);
+				// Reached by a key, so it has its ring.
+				await withThemeMatrix(ctx, async (combo) => {
+					ctx.log(`shot: ${await ctx.shotOf(recordAt(SPELLS, TIED.tide), shotName('focused', combo), { scroll: true })}`);
+				}, { combos: TWO_THEMES });
+				ctx.expect((await settle(ctx, note)).equals(before), true, 'the note is byte-identical');
+			});
+		},
+	},
+	{
+		name: 'on a phone: the line of a picked record, which is a button, and that of an entry that is gone, which is text',
+		async run(ctx) {
+			await onPhone(ctx, async () => {
+				const before = noteBytes(ctx, note);
+				for (const [what, at, opens] of [['found', TIED.ember, true], ['gone', TIED.gone, false]]) {
+					ctx.log(await sourceOf(ctx, SPELLS, at, tapAt));
+					await withThemeMatrix(ctx, async (combo) => {
+						ctx.log(`shot: ${await ctx.shotOf(recordAt(SPELLS, at), shotName(what, combo), { scroll: true })}`);
+					}, { combos: TWO_THEMES });
+					const high = await ctx.evaluate(`((el) => (el?.offsetParent == null ? null : el.getBoundingClientRect().height))(${sourceButton(at)})`);
+					ctx.expect(opens ? high >= 44 : high === null, true, `the line of an entry that is ${what} ${opens ? 'is a button at least 44px high' : 'is text'}: ${high}`);
+				}
+				ctx.expect((await settle(ctx, note)).equals(before), true, 'the note is byte-identical');
+			});
+		},
+	},
+	{
 		name: 'a book taken away while the sheet is open leaves its records whole',
 		async run(ctx) {
 			const before = noteBytes(ctx, note);
@@ -473,6 +527,11 @@ const steps = [
 				'the record names both entries that replaced its own',
 			);
 			ctx.expect(await sourceOf(ctx, SPELLS, TIED.gone), `${missing('gone')} ${keeps}`, 'an entry nothing replaced is only missing');
+			ctx.expect(
+				await ctx.evaluate(`[${[TIED.ember, TIED.tide, TIED.gone].map(sourceButton).join(', ')}].map((el) => el?.offsetParent == null)`),
+				[true, true, true],
+				'each of the three lines is text, with nothing to press',
+			);
 			await openPicker(ctx, SPELLS);
 			ctx.expect(await problems(ctx), found, 'the picker reports no new problem');
 			await press(ctx, 'Escape');

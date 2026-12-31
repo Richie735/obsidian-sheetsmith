@@ -482,6 +482,8 @@ async function main() {
 		command: cli.command,
 		expect,
 		appState,
+		// What is put back or taken away after a check (`outside` in `compendium-editor-drive.mjs`).
+		mayWrite: [...feature.fixtures, ...feature.created],
 		// Before a check opens a tab of its own among them.
 		editorTabs: await editorTabs(cli),
 	};

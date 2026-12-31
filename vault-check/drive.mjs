@@ -121,16 +121,18 @@ export async function thenAlways(body, after) {
 	if (failure !== null) throw failure;
 }
 
-/** Run `body` with forced colors emulated, once the page says they are on, and end it whatever it threw. */
-export const inForcedColors = (ctx, body) =>
+/** Run `body` with a media feature emulated, once the page says it is on, and end it whatever it threw. */
+const withMedia = (ctx, name, value, body) =>
 	thenAlways(
 		async () => {
-			await ctx.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
-			await until(() => ctx.evaluate(`matchMedia('(forced-colors: active)').matches`), OPEN_BOUND_MS, 'Forced colors did not come on.');
+			await ctx.send('Emulation.setEmulatedMedia', { features: [{ name, value }] });
+			await until(() => ctx.evaluate(`matchMedia('(${name}: ${value})').matches`), OPEN_BOUND_MS, `${name}: ${value} did not come on.`);
 			await body();
 		},
 		() => ctx.send('Emulation.setEmulatedMedia', { features: [] }),
 	);
+export const inForcedColors = (ctx, body) => withMedia(ctx, 'forced-colors', 'active', body);
+export const inMoreContrast = (ctx, body) => withMedia(ctx, 'prefers-contrast', 'more', body);
 
 /**
  * Open a vault note as a sheet in a new tab, and wait for it to draw.
