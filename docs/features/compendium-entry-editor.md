@@ -76,7 +76,10 @@ written.
   version** and **This book is mine**. **This book is mine** asks once: `Mark Core rules as yours?
   Saving an entry then changes its file. If someone else sends you a newer copy of that
   file, replacing it loses what you changed.` **Mark as mine** or **Cancel**.
-- **Which button leads.** Plugin settings often differ between a user's devices, for example where
+- **Which button leads.** *Replaced on 2026-12-30: **Edit a copy** comes first in every folder,
+  **Allow editing** is in the `[...]` beside it, and the folder chooses only the sentence in
+  **Details** (`docs/features/compendium-editor-layout.md`, **A read-only entry's page**).*
+  Plugin settings often differ between a user's devices, for example where
   the phone has its own settings folder, so a user meets their own books unmarked there. Where
   the book is in a homebrew folder, **This book is mine** comes first and is the main button.
   Anywhere else **Make my version** does. Both are always there, and both do the same as ever.
@@ -338,6 +341,9 @@ is kept.
 tab, focus after opening, and the empty states. The field controls and what the head says stand. The game's books have left
 its page: each has a page of its own, and one more page lists them all (**A book's page**, **The page of all books**).
 
+**What is marked [C] here was agreed on 2026-12-30 and is built.** It is part of the run described in that document under
+**The entry page and the filter buttons**, which has its criteria, its tests and what it leaves out.
+
 ```
 +-- Compendium editor -------------------------------------------------+
 | Game [Emberfall v] [New game]    | Tide step, the long way           |
@@ -364,6 +370,25 @@ its page: each has a page of its own, and one more page lists them all (**A book
   repeated id) has no row. It is named under the problems with its fix, as in the picker,
   and is repaired in a text editor.
 - **The form.** Name first, then the kind's fields in order, then **Modifiers**.
+- **[C] The form's order**, in place of that and of the picture. Tab goes the same way, and so does **Save** when it looks
+  for the first thing that is wrong:
+  1. The name, on a line of its own.
+  2. What needs action or changes what the picker offers: `Replaces …`, `… also replaces …`, `Once saved, it no longer
+     replaces …`, and `… is not in … any more` with **Stop replacing it**, after which focus is on the title. Messages and
+     questions stay above the name.
+  3. The short fields: Text, Number, Yes or no, and List, in the kind's order. They are side by side in equal columns of at
+     least 200px, and in one column below 560px of the tab.
+  4. The long texts, as wide as the form, in the kind's order. Then **Modifiers**. Each keeps its visible name, the first
+     too, since every box needs one. There are no rules here as there are on the page to read.
+  5. What is only good to know: what another person needs to use this book, what no field shows, and the text left from a
+     field the kind no longer has, which was at the end already.
+  6. For a new entry, `Saves to …` with **Change**. For a saved one, **Details**, closed, then **Delete**. **Details**
+     holds the id line, `Spell in My table, as my-table/long-tide-step`, which was under the name. A new entry has no id,
+     so it has no **Details**.
+- **[C] In a row of short fields** the boxes start level, and each field grows down by itself: a wrapped sentence, a list,
+  an error, `Core rules says 2` with **Use this**, which has 8px between it and the box. What comes under one box moves the next row and nothing beside it. A
+  field never changes its group or its place while someone types. Every field is drawn, an empty one too.
+- **[C] The form keeps its width of 680px and its head**, with the way back, the name, **Discard** and **Save**.
 
 | Field type | Control |
 | --- | --- |
