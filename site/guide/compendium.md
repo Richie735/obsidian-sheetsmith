@@ -21,14 +21,15 @@ Each field has three parts:
 
 - **Field name** is what a reader sees.
 - **Holds** is **Text**, **Number**, **Yes or no**, **List** (several short texts) or **Long text** (markdown of any length, links included).
-- **Offer as a filter** gives the field a button of checkboxes, over the editor's table of entries and when someone picks from the compendium, and a column in that table. The first three, leaving out the one the list is grouped by, also have a column in the list a player picks from.
+- **Show as a column and filter** gives the field a column in the editor's table of entries, and a button of checkboxes over that table and when someone picks from the compendium. The first three such fields, leaving out the one the list is grouped by, also have a column in the list a player picks from.
 
 ### Find your way around
 
 The game is at the top, and its **Kinds** and its **Books** are listed under it, each with how many entries it has. **Add kind** is below the kinds, and **Import a book** below the books. Select a kind to see its entries in a table, or a book to see everything in it. On a narrow screen the lists and the table take turns, and the arrow beside the search leads back.
 
 - **Select a heading** to sort by it, and again to turn it round. Where a field has no heading, **Sort by** has it. The line above the table then says what it is sorted by, such as `400 creatures, by Level`.
-- **Find an entry** with **Search** and the buttons beside or under it, one for each filter field and one for the book. Each opens a list of checkboxes, and you can tick several: **Level: 1, 2** lists the entries of both levels. **Clear filters** empties the search and the buttons. On a narrow screen the buttons and **Sort by** are behind **Filter**.
+- **Find an entry** with **Search** and the buttons beside or under it, one for each filter field and one for the book. Each opens a list of checkboxes, and you can tick several: tick 1 and 2 under **Level** to list the entries of both levels. The button then says how many are ticked, **Level (2)**. Rest the mouse on it to read which. **Clear filters** empties the search and the buttons. With more than four buttons, the first three are there and the rest are behind **More**, with **Sort by** where that is needed. **More (2)** says that two of those behind it are set. On a narrow screen the buttons and **Sort by** are behind **Filter**.
+- **A value too long for its column is cut**, and ends in `…`. Rest the mouse on it to read all of it, or open the entry.
 - **The search and the ticked books stay** while you go through the kinds. Selecting the game's file in the file explorer clears them. A book has a search and buttons of its own.
 - **Edit fields**, above the table, opens the kind itself: its name and its fields.
 - **Replaced entries are hidden and counted**, such as `4 spells · 3 replaced hidden`. Select **Show** to see them.
@@ -56,7 +57,7 @@ If somebody has already typed up the spells or monsters of your game as a JSON f
 1. Select **Import**, beside **New game**, or run **Import compendium entries from a file** from the command palette. Select **Choose a file**.
 2. Where the file holds several lists, choose one under **List**. Each list becomes a book of its own.
 3. Check the names of the book, the game and the kind. For a new game, type its name.
-4. Look at the example. Each row shows one thing the file says and what will be written of it, and its menu says where that goes: one of the kind's fields, a new field, or **Leave out**. **Next** shows another entry.
+4. Look at the example. Each row shows one thing the file says: its name **In the file**, an **Example** of what will be written, and what it **Goes to**, which is one of the kind's fields, a new field, or **Leave out**. A narrow screen has no headings over them. **Next** shows another entry.
 5. Select **Import**, which counts the entries, such as **Import 319 entries**.
 
 The page after it says what was left out and why, and beside it are the kinds of the game the entries went into. In a game of your own the new kind and its fields go into the game's own file, `system.sheetbook`. In any other they go into the imported book. **Show the entries** opens the book.
@@ -82,7 +83,7 @@ If the new file is laid out differently, the page says so and starts a new book 
 Two editions of the same rules are two books, and an entry in both would show twice. Import the older one first. When you import the newer one into the same kind, **Newer version of** offers the older book. Choose it, and the picker shows the newer of each entry and keeps the older one behind **Show replaced entries**.
 
 - **If the page opens on the older book**, with **Book** on an option such as **Update Emberfall spells**, choose **New book** under **Book** to keep both editions. A newer edition with the same ids and the same layout starts that way.
-- **If the two files give the same entry different ids**, such as `old_ember-lash` and `new_ember-lash`, **Newer version of** is not there, and every shared entry shows twice. Under **Recognized by**, choose the field that holds the name, usually **name**, in both imports. Do this from the first import, because it cannot be changed later.
+- **If the two files give the same entry different ids**, such as `old_ember-lash` and `new_ember-lash`, **Newer version of** is not there, and every shared entry shows twice. Open **Recognized by**, the line under the name that says what was chosen, such as **Recognized by index**. Choose the field that holds the name, usually **name**, in both imports. Do this from the first import, because it cannot be changed later.
 
 ### Take an import back
 
@@ -211,7 +212,7 @@ Select **From compendium** at the foot of the list. Tick what you want, then sel
 - A warning on a row says what that entry would lose or change here, such as **Range left blank**. Where there is more than one thing, it counts the rest: **Cost left blank and 1 more**. Select the row to read them all.
 - A line above the list says what is set up wrongly for the whole list, such as a field that takes a number while most of the entries hold text. **Open layout editor** goes to that list, where you put it right.
 - An opened row says each modifier in words, such as **While active: adds 3 to Armor class (ward)**. **Also in the compendium** lists what the entry says that no field of your list takes.
-- An opened record ends with a line saying where it came from. In the note that is the `Compendium entry` line in the record's block. Delete the line and the record keeps everything else.
+- An opened record ends with a line saying where it came from. Select it to open that entry in the compendium editor, and **Back to**, at the top there, to return to the record. A line whose entry is no longer in the compendium is only text. In the note that is the `Compendium entry` line in the record's block. Delete the line and the record keeps everything else.
 
 ## Let an entry change a number
 

@@ -1,6 +1,7 @@
 # Compendium import
 
-Status: shipped (the full design, not the smallest version, approved by the owner on 2026-12-26)
+Status: shipped (the full design, not the smallest version, approved by the owner on 2026-12-26). **The headings over the
+rows and the fold of Recognized by, marked [D], were agreed on 2026-12-31 and built** that day (**The headings and the fold**)
 Brief: a user picks a JSON file somebody else made, checks how its fields match, and its entries
 become a book in their compendium. Run 3 of 4 for the compendium. The four runs ship together in
 0.15.0, so nothing here is released before run 4.
@@ -270,8 +271,8 @@ of the page, which stays in view, so nobody has to scroll past the rows to impor
 ### Q3. What gives an entry its id
 
 **The first of `id`, `_id`, `index`, `slug`, `key`, `pk` and `uuid` that every entry has, that no two share and
-that is not only whole numbers, and otherwise the name.** **Recognized by**, the second row of the page, shows it
-and can change it: `A later import finds each entry by this, so choose something that will not change.`
+that is not only whole numbers, and otherwise the name.** **Recognized by**, under the name on the page, shows it
+and can change it. **[D]** It is folded, and its closed line says which was chosen (**The page**). Open, it says: `A later import finds each entry by this, so choose something that will not change.`
 
 - A value that is already a legal id is used as it is. Any other goes through `idFromName`, so
   `classic/moves/swear` becomes `classic-moves-swear`.
@@ -528,7 +529,9 @@ game it went into**, which reversed on 2026-12-28 the owner's choice of 2026-12-
 | This is how one entry will be saved. If something is in     |
 | the wrong place, change its menu.                           |
 | Name           Lantern ward              [name v]           |
-| Recognized by  lantern-ward              [index v]          |
+| > Recognized by index                                       |
+| In the file    Example                   Goes to            |
+|-------------------------------------------------------------|
 | Level          1                         [New: Number v]    |
 | Casting time   1 action                  [New: Text v]      |
 | Mishap         In 90 of 319              [New: Long text v] |
@@ -549,6 +552,20 @@ game it went into**, which reversed on 2026-12-28 the owner's choice of 2026-12-
   what is there, also while the page is open, and whoever was in one that goes is taken to the title.
 - **Above the rows** it says `This is how one entry will be saved. If something is in the wrong place, change its
   menu.` On an update **Recognized by** has no menu, and says `By index, as last time.` instead.
+- **[D] Previous and Next are 8px apart** from 560px of the tab, as they are from the example's name. They touched. Narrower than
+  that, and so on a phone, they are as they were.
+- **[D] The rows of what the file holds have headings:** `In the file`, `Example` and `Goes to`. **They are under Name and
+  Recognized by**, since those two go the other way: their first word is the plugin's, and the menu names the field of the file.
+  They are there only while such a row is in sight, and are not repeated among the fields left out. They are plain text, read
+  once, before the rows. Each menu is still named by its own row and described by its example. **Below 560px of the tab, where a
+  row is stacked and has no columns, there are none.** The sentence about new fields of an updated file comes before them.
+- **[D] Recognized by is folded.** Closed, it is one line that says what was chosen, `Recognized by index`, or on an update
+  `Recognized by index, as last time`. Open, it has the row it had. It is the browser's own disclosure, as the one of the fields
+  left out is, and 44px high under a finger.
+  - **It is open from the start only where it warns**, which is where the ids are only numbers, on an update too.
+  - Once the user opens or closes it, it stays so while the page is drawn again, so a choice in its menu keeps the focus there.
+    Another file starts afresh. It opens by itself where a choice brings the warning.
+  - With **Name** not chosen it is not there, as now.
 - **Filled in for the user:** the book's name from the file's name, with `-` and `_` as spaces and, in a file
   of several lists, the list's key after it; the game that is open; and the kind.
   **That is first the one that at least half of the entries are of already**, by
@@ -838,6 +855,38 @@ are picked from the game the check makes, `import-workshop`.
 **Update from a file** on its book with the second: 1 new, 3 changed, 1 not in this file, and
 Mishap named as new. With the third it says the file is laid out differently, and **Newer version of** offers the
 first book, with 12 of 12 shared, since the update kept the entry that was gone. The fifth is refused.
+
+### The headings and the fold
+
+**[D]** From the run in `docs/features/compendium-editor-layout.md`, **More, one line per cell, and smaller items**. The design is
+in **The page**. That document has the run's other parts and what it leaves out.
+
+**The owner decided on 2026-12-31:** the headings are under **Name** and **Recognized by**, with none below 560px, and
+**Recognized by** is open only when it warns. It asks most people nothing, and it stands second on a page they read from the
+top. *Against:* a wrong guess is easier to miss, and a later update cannot change it. It never needs a choice, since it falls
+back to the name. It warns only of ids that are only numbers, and those are never guessed. So it is closed in nearly every
+import, and the closed line has to say what was guessed. **The case where a guess is wrong** is two editions with different ids
+for the same entries: there the user has to choose the name, and the guide says so.
+
+Held by tests, in `compendium-import-page.test.ts`:
+
+- [x] The three headings are after **Name** and **Recognized by** and before the first row of the file, once. They are not there
+      with no such row in sight, before a list is chosen, or after the import.
+- [x] **Recognized by** is closed for ids by a key and by the name, and its line names which. On an update it says `as last
+      time`. It is open for ids that are only numbers, in a first import and in an update.
+- [x] A choice in its menu keeps it open with focus on the menu. Another file closes it.
+- [x] Every shipped case about **Recognized by**, what an import writes and what an update writes passes with the same bytes. The
+      cases that read its row find it in the fold.
+
+Held by `npm run vault:check -- compendium-import`, with the owner's word:
+
+- [x] Pictures of the rows with the fold closed and open, on desktop and phone. On desktop each heading starts level with its
+      column to within 1px, and **Previous** and **Next**, which the closed picture shows, are 8px apart. On a phone there are no
+      headings and nothing scrolls sideways.
+- [x] A list whose ids are only numbers, imported by those, and then updated: **Recognized by** is open from the start with its
+      warning, and is pictured.
+
+`docs/UI.md` §9 and the guide change as that document says.
 
 ## Docs edits `/land-it` writes
 

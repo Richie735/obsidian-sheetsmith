@@ -224,6 +224,9 @@ the sheet needs the entry. The opened record ends with one quiet line:
 | System gone | From core-rules/lantern-ward. The compendium "emberfall" was not found. This spell keeps everything it holds. |
 | The layout names no system | No line |
 
+**The found line opens the entry** in the compendium editor, and the way back there returns to that record's line. The others
+are text. Added on 2026-12-31 (`docs/features/compendium-editor-layout.md`, **The line a picked record came from**).
+
 The line is drawn only in an opened record, so a sheet nobody opens a picked record
 on reads no compendium file.
 
@@ -1355,6 +1358,9 @@ Nothing outside Record set learns that it exists, and Record set never sees a fi
   field id, and the modifiers with their names already translated, since `names` is
   the layout's.
 - **`context.compendium.source(tie)`** resolves to the source line's facts.
+- **`context.compendium.open(tie, at)`** opens that entry in the compendium editor, from the found line. `at` is the record's
+  place in the list, which the way back finds it by, since two records may hold one tie. It is optional: without it the line
+  is text.
 - **`add` calls the component's ordinary `onChange`.** `RecordList.added` widens from
   `{ name }` to `{ name, fields?, body?, tie? }`. Stat block shares that type and
   passes only a name, as today.
