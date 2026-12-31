@@ -7817,6 +7817,25 @@ describe('the filters over the compendium editor\'s table', () => {
 		expect(off.map(({ context, selector, body }) => [context, selector.trim(), body.trim()])).toEqual([[[], '.sheetsmith-compendium-editor-filters :is(.sheetsmith-compendium-editor-options, .sheetsmith-compendium-editor-more-panel, .sheetsmith-compendium-editor-filter-button[aria-expanded=\'true\'])', '--no-tooltip: true;']]);
 	});
 
+	it('are over a table where a column of numbers gives the book\'s its width, from 880px alone', () => {
+		const at880 = CSS.slice(CSS.indexOf('@container sheetsmith-compendium-table (min-width: 880px)'));
+		const widthOf = (name: string): string | undefined => new RegExp(`\\.sheetsmith-compendium-editor-table \\.sheetsmith-compendium-editor-column-${name} \\{\\s*width: ([^;]*);`).exec(at880)?.[1];
+		expect([widthOf('gives'), widthOf('takes')]).toEqual(['8%', 'calc(74% / 3 - 8%)']);
+		expect(CSS.slice(0, CSS.length - at880.length)).not.toMatch(/column-(gives|takes)/);
+		// What six columns have beside a name of 26%, two of them.
+		expect(/min-width: 770px\) \{\s*\.sheetsmith-compendium-editor-table \.sheetsmith-compendium-editor-column-name \{\s*width: 26%;/.test(CSS)).toBe(true);
+	});
+
+	it('are over a table whose values are cut to one line, and whose names and headings are not', () => {
+		const cut = rules(CSS_WITHOUT_COMMENTS).filter(({ selector, body }) => selector.includes('compendium-editor-table') && body.includes('white-space: nowrap'));
+		expect(cut.map(({ selector }) => selector.trim())).toEqual([
+			'.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-table tbody td',
+			// A name of five letters, which nothing cuts.
+			'.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-gives button',
+		]);
+		expect(cut[0]?.body).toMatch(/overflow: hidden;\s*text-overflow: ellipsis;/);
+	});
+
 	// With two classes, over the one of a checkbox's label, which is muted.
 	it.each(['option', 'switch'])('have the words of an %s in the normal color', (name) => {
 		const own = rules(CSS_WITHOUT_COMMENTS).filter(({ selector }) => selectorList(selector).some((one) => one.trim() === `.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-${name}`));

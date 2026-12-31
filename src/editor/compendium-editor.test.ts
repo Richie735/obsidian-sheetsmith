@@ -796,13 +796,13 @@ describe('by hand', () => {
 		expect(document.activeElement).toBe(search);
 	});
 
-	it('listens for no hover and no drag', async () => {
+	it('listens for no drag, and for no hover but over a value in the table, which its entry has whole', async () => {
 		const heard = new Set<string>();
 		// The document's own, which here is not Node's of the same name.
 		const proto = Object.getPrototypeOf(Node.prototype) as { addEventListener: (this: EventTarget, ...args: unknown[]) => void };
 		const real = proto.addEventListener;
 		proto.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
-			heard.add(type);
+			if (!(type === 'pointerenter' && this instanceof HTMLTableCellElement && this.tagName === 'TD')) heard.add(type);
 			real.call(this, type, ...rest);
 		} as typeof real;
 		try {

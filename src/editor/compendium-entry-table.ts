@@ -31,6 +31,7 @@ import { EntryReading, orderEntries, SortDirection } from '../parse/entry-order'
 import { valueText } from '../parse/entry-template';
 import { series } from '../parse/spelled';
 import type { CompendiumKind, EntryValue, KindFieldType } from '../types';
+import { revealWhenTruncated } from '../ui/truncation';
 import { countOf, grouped, nounInSentence, pluralInSentence, pluralOf } from '../ui/noun-in-sentence';
 import { allReplacedSaid, BookFacts, bookOf, factsOfBook, nameApart } from './compendium-book-facts';
 import { BookHeadHost, drawBookHead, drawNewEntry, drawTabs, newSaid } from './compendium-book-head';
@@ -44,6 +45,9 @@ import { drawLost, drawUnsaved } from './compendium-unsaved';
 
 /** The most fields that are columns, each of which the stylesheet has a rule for. Any more are under the name at every width. */
 export const COLUMNS = 5;
+
+/** A name that has room beside the arrow of a sorted heading in the narrowest column: five characters at most, of Latin, Greek or Cyrillic, whose letters are about as wide as each other's. */
+const SHORT_NAME = /^[ -\u052f]{1,5}$/;
 
 const EDIT_FIELDS = 'Edit fields';
 
@@ -828,10 +832,14 @@ export class EntryTable {
 		const table = into.createEl('table', { cls: `sheetsmith-compendium-editor-table${ofBook ? ' sheetsmith-compendium-editor-table-of-book' : ''}`, attr: ofBook ? { 'aria-label': pluralOf(this.kind?.name ?? '') } : { 'aria-labelledby': `${this.id}-title` } });
 		const clsOf = (at: number, by: string): string =>
 			`sheetsmith-compendium-editor-column-${by === NAME ? 'name' : by === BOOK ? 'book' : String(at)}`;
+		// With every column there is, the first of numbers that has a short name is narrower, and the book's as much wider.
+		const gives = ofBook || columns.length < COLUMNS + 2 ? undefined : columns.find(({ type, label }) => type === 'number' && SHORT_NAME.test(label));
+		const widthOf = (by: string): string =>
+			gives === undefined ? '' : by === gives.by ? ' sheetsmith-compendium-editor-column-gives' : by === BOOK ? ' sheetsmith-compendium-editor-column-takes' : '';
 		const up = sort.dir === 'asc';
 		const heads = table.createEl('thead').createEl('tr');
 		columns.forEach(({ by, label }, at) => {
-			const th = heads.createEl('th', { cls: clsOf(at, by), attr: { scope: 'col' } });
+			const th = heads.createEl('th', { cls: clsOf(at, by) + widthOf(by), attr: { scope: 'col' } });
 			const sorted = sort.by === by;
 			if (sorted) th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
 			const button = drawButton(th, '', () => this.sortBy({ by, dir: sorted && up ? 'desc' : 'asc' }));
@@ -864,7 +872,9 @@ export class EntryTable {
 			});
 			if (!ofBook) under.createSpan({ cls: UNDER_BOOK, text: its });
 			columns.forEach(({ by }, at) => {
-				if (by !== NAME) row.createEl('td', { cls: clsOf(at, by), text: by === BOOK ? its : cellText(values.get(by)) });
+				if (by === NAME) return;
+				// One line, which the stylesheet cuts, and the whole of it to who rests on it.
+				revealWhenTruncated(row.createEl('td', { cls: clsOf(at, by), text: by === BOOK ? its : cellText(values.get(by)) }));
 			});
 		}
 	}

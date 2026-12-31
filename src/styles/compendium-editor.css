@@ -1109,6 +1109,15 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* **A value is one line in a table of entries**, and where it is cut, resting on it shows
+   it whole (`ui/truncation.ts`). A name and a heading wrap, and so does all of the page of
+   all books, whose table has this class too and whose values nothing shows whole. */
+.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-table tbody td {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* **Fainter between rows than under the headings**, whose own line wins where the two meet. */
 .sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table tbody :is(th, td) {
 	border-top-color: color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
@@ -1327,6 +1336,22 @@
 @container sheetsmith-compendium-table (min-width: 880px) {
 	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-5 {
 		display: table-cell;
+	}
+
+	/* **A column of numbers gives the book what it has no use for**, where the table has all
+	   of its columns. The two are as wide together as any other two, so no other changes. */
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-gives {
+		width: 8%;
+	}
+
+	.sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-takes {
+		width: calc(74% / 3 - 8%);
+	}
+
+	/* Its short name and the arrow are on one line: in a font with wide letters they take
+	   the button's padding first. */
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table .sheetsmith-compendium-editor-column-gives button {
+		white-space: nowrap;
 	}
 
 	:is(.sheetsmith-compendium-editor-under, .sheetsmith-compendium-editor-shows) .sheetsmith-compendium-editor-under-5 {

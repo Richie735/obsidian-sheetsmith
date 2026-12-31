@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CORE_REVISED, CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
 import { EditorTab, enter, openEditorTab, tick } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
+import { hoverClip, setClip } from '../test/clipped';
 import { watchListeners } from '../test/listeners';
 import { WIDE_FILES } from '../test/wide-compendium';
 
@@ -76,6 +77,57 @@ describe('the columns', () => {
 	it('are said again under the name, the number with what it is a number of', async () => {
 		const tab = await openEditorTab();
 		expect(under(tab, 'core-revised/lantern-ward')).toEqual(['Level 1', '1 reaction', 'Ash, Tide', 'Core rules, revised']);
+	});
+
+	it('have each value whole for who rests on one that is cut, and no other says it twice', async () => {
+		const tab = await openEditorTab({ files: WIDE_FILES });
+		const row = tab.row('core-rules/salt-compass').closest('tr')!;
+		const values = Array.from(row.querySelectorAll('td'));
+		expect(values.map((one) => one.textContent)).toEqual(['3', 'Pocket', '0.5', 'Yes', 'A drowned town', 'Core rules']);
+		for (const [at, one] of values.entries()) {
+			setClip(one, at % 2 === 0 ? 100 : 200, 100);
+			hoverClip(one);
+		}
+		expect(values.map((one) => one.getAttribute('title'))).toEqual([null, 'Pocket', null, 'Yes', null, 'Core rules']);
+		// A name and a heading wrap, so there is nothing to show.
+		for (const one of [row.querySelector('th')!, tab.row('core-rules/salt-compass'), ...all(tab, 'thead :is(th, button)')]) {
+			setClip(one, 200, 100);
+			hoverClip(one);
+			expect(one.hasAttribute('title')).toBe(false);
+		}
+	});
+
+	/** A game of one kind with a field for each of these, `Level: number`, with an entry in one book. */
+	const ofFields = (...fields: string[]): Record<string, unknown> => ({
+		'system.json': { system: { id: 'emberfall', name: 'Emberfall' }, kinds: [{ id: 'boat', name: 'Boat', fields: fields.map((one, at) => ({ id: `f${at}`, name: one.split(': ')[0], type: one.split(': ')[1], filter: true })) }] },
+		'a.json': { book: { id: 'a', name: 'A' }, entries: [{ id: 'gull', kind: 'boat', name: 'Gull', fields: {} }] },
+	});
+	const headsWith = (tab: EditorTab, name: string): (string | null)[] => all(tab, `thead .sheetsmith-compendium-editor-column-${name}`).map((one) => one.textContent);
+	const TEXTS = ['One: text', 'Two: text', 'Three: text', 'Four: text'];
+
+	it.each<[string, string[], string[]]>([
+		['one of numbers', ['Level: number', ...TEXTS], ['Level']],
+		['the first of several', ['One: text', 'Rank: number', 'Level: number', 'Cost: number', 'Two: text'], ['Rank']],
+		['the first with a short name', ['Movement: number', 'Level: number', ...TEXTS.slice(1)], ['Level']],
+		['one in Cyrillic', ['\u0420\u0430\u043d\u0433: number', ...TEXTS], ['\u0420\u0430\u043d\u0433']],
+		['one in Greek', ['\u0392\u03b1\u03b8\u03bc\u03cc: number', ...TEXTS], ['\u0392\u03b1\u03b8\u03bc\u03cc']],
+		['none of numbers', [...TEXTS, 'Five: text'], []],
+		['only one with a long name', ['Tonnage: number', ...TEXTS], []],
+		['one whose five letters are wide', ['\u5341\u5206\u306a\u9577\u3055: number', ...TEXTS], []],
+		['one that is no column, being the sixth', [...TEXTS, 'Five: text', 'Level: number'], []],
+		['fewer than five', ['Level: number', ...TEXTS.slice(1)], []],
+	])('have one that gives the book its width, where there is one to: %s', async (_, fields, gives) => {
+		const tab = await openEditorTab({ files: ofFields(...fields) });
+		expect([headsWith(tab, 'gives'), headsWith(tab, 'takes')]).toEqual([gives, gives.length === 0 ? [] : ['Book']]);
+	});
+
+	it('give nothing in a book, which has no column for it, and the same ones while sorted', async () => {
+		const tab = await openEditorTab({ files: ofFields('Level: number', ...TEXTS) });
+		all(tab, 'thead button')[1]?.click();
+		expect([all(tab, 'thead [aria-sort]').map((one) => one.textContent), headsWith(tab, 'gives')]).toEqual([['Level'], ['Level']]);
+		await book(tab, 'a');
+		expect(headings(tab)).not.toContain('Book');
+		expect([headsWith(tab, 'gives'), headsWith(tab, 'takes')]).toEqual([[], []]);
 	});
 
 	it('are five at most, with the rest under the name at every width', async () => {
