@@ -8,9 +8,10 @@
  * On `compendium-fixture.mjs`'s terms: over nothing already there, and into no
  * vault but the one `SHEETSMITH_TEST_VAULT` names.
  *
- * **It holds one of each thing the table has to show**: a kind whose plural is its
- * name, one with no columns and one with too many, one of four hundred entries and
- * one of none, a book replaced in part and one with nothing in it.
+ * **It holds one of each thing the table and an entry's page have to show**: a kind
+ * whose plural is its name, one with no columns and one with too many, one of four
+ * hundred entries and one of none, one with long fields among its short ones, a book
+ * replaced in part and one with nothing in it.
  * `checks/compendium-editor-layout.mjs` counts what is in it, so a change here
  * changes that too.
  */
@@ -37,6 +38,25 @@ const KINDS = [
 	kind('Relic', field('Rank', 'number'), field('Slot', 'text'), field('Weight', 'number'), field('Attuned', 'toggle'), field('Origin', 'text'), field('Charges', 'number'), field('Tags', 'list')),
 	kind('Creature', field('Level', 'number'), field('Habitat', 'text')),
 	kind('Vow', field('Rank', 'number')),
+	// Ten short fields and two long ones among them, so that a page which groups them shows it.
+	{
+		id: 'voyage',
+		name: 'Voyage',
+		fields: [
+			field('Season', 'text'),
+			field('Log', 'prose', false),
+			field('Crew', 'number'),
+			field('Ports', 'list'),
+			field('Escorted', 'toggle'),
+			field('Captain', 'text', false),
+			field('Cargo', 'text', false),
+			field('Days', 'number', false),
+			field('Hull', 'text', false),
+			field('Terms', 'text', false),
+			field('Flag', 'text', false),
+			field('Aftermath', 'prose', false),
+		],
+	},
 ];
 
 /* --- The entries ------------------------------------------------------------------ */
@@ -86,6 +106,35 @@ const MY_TABLE = [
 	entry('rumor', 'The mayor owns two hats', ['Overheard at my table', 'One of them talks.']),
 ];
 
+const LOG = `We left on the evening tide with one lamp and no wind. By the second bell we had:
+
+- lost the cook's hat
+- found it again
+- lost the cook
+
+Gull point came up on the third morning, with a fire on the pier. It is told in [[The night at Gull point]].
+
+At Reedmouth nobody would take our rope until the bell had rung.`;
+
+const AFTERMATH = `The bells of Reedmouth were paid for twice, and nobody has asked for the change.
+
+Two of the crew stayed there. One of them sells lamps.
+
+The boat is still slow.`;
+
+const VOYAGES = [
+	entry('voyage', 'Slow boat to Reedmouth', [
+		'Autumn', LOG, 4, ['Reedmouth', 'Gull point'], true, 'Ines Marrow', 'Lamp oil', 9, 'Pitch and oak',
+		'The crew is paid in salt and lamp oil on the first dry morning after landing, unless the captain has sung on deck, in which case nobody is paid and nobody complains.',
+		'A gray heron', AFTERMATH,
+	]),
+	entry('voyage', 'The lantern run', ['Winter', 'Every lamp was lit, and every one was seen.', 2, ['Gull point'], false, 'Old Tamsin', 'Lanterns', 3, 'Willow', 'Half before, half after.', undefined, 'The pier has been bright since.']),
+	entry('voyage', 'Nine days of fog', ['Autumn', 'We steered by the smell of the reeds.', 4, ['Reedmouth'], undefined, 'Bram Sedge', 'Turnips', 9, 'Tarred pine', 'By the day.', 'A white sheet', 'Nobody has eaten a turnip since.']),
+	entry('voyage', 'A load of bells', ['Spring', 'They rang at every wave.', 7, ['Bellwick', 'Reedmouth'], true, 'Ines Marrow', 'Eleven bells', 5, 'Pitch and oak', 'By the bell.', 'A gray heron', 'One of the eleven does not ring.']),
+	entry('voyage', 'The long way home', ['Summer', 'We turned left where the chart says right.', 11, ['Bellwick', 'Gull point', 'Reedmouth'], false, 'Pell Corran', 'Nothing at all', 40, 'Larch', 'A share each.', 'Two stripes', 'The chart was right.']),
+	entry('voyage', 'Back before supper', ['Spring', 'Out with the tide and in with it.', 2, ['Gull point'], false, 'Old Tamsin', 'Letters', 1, 'Willow', 'Supper.', 'A spoon', 'Supper was late.']),
+];
+
 const FIRST = ['Ashen', 'Brackish', 'Candlelit', 'Drifting', 'Ebbing', 'Fogbound', 'Gilded', 'Hollow', 'Inkstained', 'Kelpwound', 'Lantern', 'Mossy', 'Ninefold', 'Oaken', 'Pale', 'Quiet', 'Rustling', 'Saltworn', 'Tidal', 'Umber'];
 const SECOND = ['adder', 'badger', 'crab', 'dormouse', 'egret', 'ferret', 'grebe', 'heron', 'ibis', 'jackdaw', 'kestrel', 'lamprey', 'marten', 'newt', 'otter', 'pike', 'quail', 'raven', 'stoat', 'toad'];
 const HABITATS = ['marsh', 'reef', 'loft', 'quarry', 'orchard', 'cellar', 'dune'];
@@ -110,6 +159,7 @@ export function fixtureFiles() {
 		[`${FOLDER}/bestiary.sheetbook`]: book('Bestiary', CREATURES),
 		[`${FOLDER}/homebrew/my-table.sheetbook`]: book('My table', MY_TABLE),
 		[`${FOLDER}/homebrew/blank-pages.sheetbook`]: book('Blank pages', []),
+		[`${FOLDER}/voyages.sheetbook`]: book('Voyages', VOYAGES),
 	};
 }
 

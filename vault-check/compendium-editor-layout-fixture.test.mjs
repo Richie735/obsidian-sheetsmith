@@ -25,7 +25,7 @@ const of = (kind, book = '') => system.entries.filter((entry) => entry.kind === 
 describe('the game to try the layout on', () => {
 	it('is read with nothing wrong in it', () => {
 		expect([system.id, system.name, system.problems]).toEqual([SYSTEM, 'Tidewater archive', []]);
-		expect(system.books.map(({ name }) => name).sort()).toEqual(['Bestiary', 'Blank pages', 'Core rules', 'Core rules, revised', 'My table']);
+		expect(system.books.map(({ name }) => name).sort()).toEqual(['Bestiary', 'Blank pages', 'Core rules', 'Core rules, revised', 'My table', 'Voyages']);
 	});
 
 	it('has the kinds, counts and columns of its table', () => {
@@ -37,8 +37,9 @@ describe('the game to try the layout on', () => {
 			['Relic', 7],
 			['Creature', 2],
 			['Vow', 1],
+			['Voyage', 4],
 		]);
-		expect(Object.fromEntries(countsOf(system))).toEqual({ spell: 4, species: 3, feats: 4, rumor: 4, relic: 5, creature: 400, vow: 0 });
+		expect(Object.fromEntries(countsOf(system))).toEqual({ spell: 4, species: 3, feats: 4, rumor: 4, relic: 5, creature: 400, vow: 0, voyage: 6 });
 		expect(system.entries.filter(({ tie }) => isReplaced(system, tie))).toHaveLength(4);
 	});
 
@@ -61,11 +62,27 @@ describe('the game to try the layout on', () => {
 		expect(creatures.filter(({ name }) => name.includes('heron'))).toHaveLength(20);
 	});
 
-	it('gives every other entry a value for each filter field, but for one with no charges', () => {
+	it('has six voyages, whose filters leave what the recipe says', () => {
+		const voyages = of('voyage', 'voyages/');
+		expect(system.books.at(-1)?.name).toBe('Voyages');
+		expect(voyages.map(({ values }) => ['season', 'crew', 'ports', 'escorted'].map((id) => values.get(id)))).toEqual([
+			['Autumn', 4, ['Reedmouth', 'Gull point'], true],
+			['Winter', 2, ['Gull point'], false],
+			['Autumn', 4, ['Reedmouth'], undefined],
+			['Spring', 7, ['Bellwick', 'Reedmouth'], true],
+			['Summer', 11, ['Bellwick', 'Gull point', 'Reedmouth'], false],
+			['Spring', 2, ['Gull point'], false],
+		]);
+		const long = system.kinds.find(({ id }) => id === 'voyage')?.fields.flatMap(({ id, type }) => (type === 'prose' ? [id] : []));
+		expect(long).toEqual(['log', 'aftermath']);
+		expect(long?.map((id) => String(voyages[0]?.values.get(id)).split('\n\n').length > 2)).toEqual([true, true]);
+	});
+
+	it('gives every other entry a value for each field, but for one with no charges, one with no flag and one that says nothing of an escort', () => {
 		const missing = system.entries.flatMap(({ kind, name, values }) =>
 			kind === 'creature' ? [] : (system.kinds.find(({ id }) => id === kind)?.fields ?? []).filter(({ id }) => !values.has(id)).map(({ id }) => [name, id]),
 		);
-		expect(missing).toEqual([['Moth lantern', 'charges']]);
+		expect(missing).toEqual([['Moth lantern', 'charges'], ['The lantern run', 'flag'], ['Nine days of fog', 'escorted']]);
 	});
 
 	it('is the same files at every run, and none of another fixture', () => {

@@ -337,8 +337,8 @@ async function letWrite(ctx) {
 const LINE = 24;
 
 /**
- * What has focus, and whether the row that sticks to the top of `scroller` leaves
- * a line of it or all of it clear. **The foot is another matter**: the browser
+ * What has focus, and whether what sticks to the top of `scroller` leaves a line of
+ * it or all of it clear, or has it whole where it is part of that. **The foot is another matter**: the browser
  * brings a text box in by its caret and may leave the box's edge below, which
  * `measured` tells and only a control wholly out of sight fails.
  */
@@ -346,14 +346,16 @@ const clearOfTop = (scroller, sticky) => `(() => {
 	const el = document.activeElement;
 	const box = el.getBoundingClientRect();
 	const scrolled = ${EDITOR}.querySelector(${JSON.stringify(scroller)});
-	const top = ${EDITOR}.querySelector(${JSON.stringify(sticky)}).getBoundingClientRect().bottom;
+	const stays = [...${EDITOR}.querySelectorAll(${JSON.stringify(sticky)})].filter((one) => one.offsetParent !== null);
 	const room = scrolled.getBoundingClientRect();
+	const within = stays.some((one) => one.contains(el));
+	const top = within ? room.top : Math.max(...stays.map((one) => one.getBoundingClientRect().bottom));
 	const under = box.bottom - Math.max(box.top, top);
 	const shows = Math.min(box.bottom, room.bottom) - Math.max(box.top, top);
 	const px = (value) => Math.round(value * 10) / 10;
 	return {
 		on: el.dataset.key ?? el.closest('[data-field]')?.dataset.field ?? el.textContent.slice(0, 20),
-		clear: under >= Math.min(box.height, ${LINE}) - 1 && shows > 0,
+		clear: under >= (within ? box.height : Math.min(box.height, ${LINE})) - 1 && shows > 0,
 		measured: { tag: el.tagName, shows: px(shows), box: [px(box.top), px(box.bottom)], covered: px(top), room: [px(room.top), px(room.bottom)], scrollTop: px(scrolled.scrollTop), padding: getComputedStyle(scrolled).scrollPaddingTop, margin: getComputedStyle(el).scrollMarginTop },
 	};
 })()`;
@@ -560,25 +562,26 @@ const steps = [
 			ctx.expect(await scrolled(), 0, 'a letter typed on a desktop moves nothing while a result is in sight');
 			await press(ctx, 'Backspace');
 
-			// As much of the table as a keyboard leaves, with the menus open over it.
-			await clickAt(ctx, keyed('filter'), 'Filter');
-			await clickAt(ctx, search, 'Search');
-			await ctx.evaluate(`((el) => { el.style.maxHeight = '200px'; el.scrollTop = 10; return true; })(${EDITOR}.querySelector('${ENTRIES}'))`);
+			// So little of the table that its first row is not in sight, however many lines are over it.
+			await ctx.evaluate(`((el) => {
+				const first = el.querySelector('tbody tr').getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop;
+				el.style.maxHeight = first - 20 + 'px';
+				el.scrollTop = 10;
+				return true;
+			})(${EDITOR}.querySelector('${ENTRIES}'))`);
 			const rest = await scrolled();
 			await type(ctx, 'o');
 			ctx.expect((await scrolled()) > rest, true, 'the results come up where none would be in sight');
-			// Down to the last row, and back up past every heading and menu.
+			// Down to the last row, and back up past every heading and filter.
 			await tabUntil(ctx, focusOn(`${found('.sheetsmith-compendium-editor-entry')}.at(-1)`), 'the last row');
 			const passed = [];
-			for (let back = 0; back < 40; back++) {
+			const firstFilter = await ctx.evaluate(`${found('[data-key^="filter "]')}.find((el) => el.offsetParent !== null).dataset.key`);
+			for (let back = 0; back < 40 && passed.at(-1)?.on !== firstFilter; back++) {
 				await press(ctx, 'Tab', { shift: true });
-				const at = await ctx.evaluate(clearOfTop(ENTRIES, '.sheetsmith-compendium-editor-search'));
-				// It stands in the row that stays.
-				if (at.on === 'filter') break;
-				passed.push(at);
+				passed.push(await ctx.evaluate(clearOfTop(ENTRIES, '.sheetsmith-compendium-editor-search, .sheetsmith-compendium-editor-filters')));
 			}
 			ctx.log(passed.map(({ on }) => on).join(', '));
-			ctx.expect([passed.length > 5, passed.filter(({ clear }) => !clear)], [true, []], 'nothing reached on the way back is behind the search');
+			ctx.expect([passed.length > 5, passed.at(-1)?.on, passed.filter(({ clear }) => !clear)], [true, firstFilter, []], 'nothing reached on the way back to the first filter is behind the search and the filters');
 			await clickAt(ctx, search, 'Search');
 			await selectAll(ctx);
 			await press(ctx, 'Backspace');
@@ -937,6 +940,7 @@ const steps = [
 				});
 			await openEntry(ctx, 'Spell', 'Tide step, the long way');
 			await fill(ctx, 'field-range', '45 paces');
+			await clickAt(ctx, keyed('details'), 'Details');
 			await inThemes('editor', async (combo) => {
 				const chip = await ctx.evaluate(`(() => {
 					${PAGE_HELPERS}
@@ -946,9 +950,9 @@ const steps = [
 				ctx.log(`the id chip in ${combo.name}: ${chip}:1`);
 				ctx.expect(chip >= MIN_RATIO, true, `the id chip reads at least ${MIN_RATIO}:1 in ${combo.name}`);
 			});
-			// With the one entry that is not saved, and the menus open.
+			// With the one entry that is not saved, and the list of a filter open.
 			await openKind(ctx, 'Spell');
-			await clickAt(ctx, keyed('filter'), 'Filter');
+			await clickAt(ctx, keyed('filter level'), 'Level');
 			await inThemes('table');
 			await openKindPage(ctx, 'Spell');
 			await inThemes('kind-page');

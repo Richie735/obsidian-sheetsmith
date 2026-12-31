@@ -101,7 +101,7 @@ const shown = (ctx) =>
 			title: root?.querySelector('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-title')?.textContent ?? null,
 			kind: root?.querySelector('[data-key^="kind "][aria-current]')?.firstElementChild.textContent ?? null,
 			over: root?.querySelector('.sheetsmith-compendium-editor-entries .sheetsmith-compendium-editor-title')?.textContent ?? null,
-			book: root?.querySelector('[data-key="menu book"]')?.selectedOptions[0]?.textContent ?? null,
+			book: root?.querySelector('[data-key="filter /book"]')?.textContent ?? null,
 		};
 	})(${ACTIVE})`);
 
@@ -118,8 +118,8 @@ async function shows(ctx, wanted, how) {
 	);
 	return last;
 }
-const showsGame = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', over: 'Spells', book: 'All' }, how);
-/** The book's page, which is no kind's and has no menu of books. */
+const showsGame = (ctx, how) => shows(ctx, { title: null, kind: 'Spells', over: 'Spells', book: 'Book' }, how);
+/** The book's page, which is no kind's and has no button of books. */
 const showsBook = (ctx, how) => shows(ctx, { title: null, kind: null, over: 'Homebrew', book: null }, how);
 
 const editors = (ctx) => ctx.evaluate(`app.workspace.getLeavesOfType(${JSON.stringify(TAB)}).length`);

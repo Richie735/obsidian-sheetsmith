@@ -261,6 +261,31 @@ export const expectTall = async (ctx, where) =>
 export const expectFits = async (ctx, where) =>
 	ctx.expect(await ctx.evaluate(`((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)(${EDITOR})`), true, `nothing of ${where} scrolls sideways`);
 
+/**
+ * What is said under the boxes of the form that is open and lies over another field's
+ * name or box, over its own box, or outside its own field, and how many lines there are.
+ * By their text, since a line may be drawn away from where its element stands.
+ */
+export const linesOver = `(() => {
+	const seen = (el) => el.offsetParent !== null && el.getBoundingClientRect().height > 0;
+	const fields = ${found('[data-field]')}.filter(seen);
+	const textOf = (el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		return range.getBoundingClientRect();
+	};
+	const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+	const own = (field, selector) => [...field.querySelectorAll(selector)].filter((el) => seen(el) && el.closest('[data-field]') === field);
+	const lines = fields.flatMap((field) => own(field, '.sheetsmith-compendium-editor-line').map((el) => ({ field, el, box: textOf(el) })));
+	const over = lines.flatMap(({ field, el, box }) => {
+		const on = fields.flatMap((other) => [...own(other, '.sheetsmith-compendium-editor-control'), ...(other === field ? [] : own(other, 'label'))].filter((part) => meet(box, part.getBoundingClientRect())).map(() => other.dataset.field));
+		const { top, bottom } = field.getBoundingClientRect();
+		const out = box.top < top - 1 || box.bottom > bottom + 1 ? ['outside ' + field.dataset.field] : [];
+		return [...on, ...out].map((where) => el.textContent + ' of ' + field.dataset.field + ' over ' + where);
+	});
+	return { over, lines: lines.map(({ field, el }) => field.dataset.field + ': ' + el.textContent) };
+})()`;
+
 /* --- An import, and a press that is watched ---------------------------------------- */
 
 /** Hand the page of an import a file of this name and these bytes, as the device's picker would. */
