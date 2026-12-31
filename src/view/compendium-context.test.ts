@@ -132,6 +132,63 @@ describe('a picked record whose book\'s file has another name', () => {
 	});
 });
 
+describe('an edit under a record that is open', () => {
+	const held = PICKED.replace('core-rules/tide-step\n', 'core-rules/tide-step\nRange: Far\n');
+	type Sheet = Awaited<ReturnType<typeof openEmberfall>>;
+	const lineOf = (sheet: Sheet): HTMLButtonElement => sheet.section('spells').querySelectorAll<HTMLButtonElement>('.sheetsmith-record-source-open')[0]!;
+	const field = (sheet: Sheet, name: string): HTMLInputElement => sheet.section('spells').querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!;
+	/** Type in Lash, go on to something else, and answer about the entry only when told. */
+	async function editing(sheet: Sheet, to: (sheet: Sheet) => HTMLElement, fails = false): Promise<() => Promise<void>> {
+		const { compendiums } = sheet.plugin;
+		const real = compendiums.open.bind(compendiums);
+		let go = (): void => undefined;
+		const gate = new Promise<void>((resolve) => (go = resolve));
+		compendiums.open = async (id) => {
+			await gate;
+			if (fails) throw new Error('disk gone');
+			return real(id);
+		};
+		const range = field(sheet, 'Lash Range');
+		range.focus();
+		range.value = 'Near';
+		range.dispatchEvent(new Event('input', { bubbles: true }));
+		const next = to(sheet);
+		next.focus();
+		range.dispatchEvent(new Event('change', { bubbles: true }));
+		await settled();
+		expect([next.isConnected, sheet.text().includes('Range: Near')]).toEqual([false, true]);
+		return async () => {
+			go();
+			await settled();
+		};
+	}
+	async function lashOpen(): Promise<Sheet> {
+		const sheet = await openEmberfall(held);
+		registerCompendiumEvents({ ...sheet.plugin, registerEvent: () => undefined } as never);
+		open(sheet.section('spells'), 'Lash');
+		await settled();
+		return sheet;
+	}
+
+	it('leaves focus on the line of a found entry, before its answer and after', async () => {
+		const sheet = await lashOpen();
+		const answer = await editing(sheet, lineOf);
+		expect([document.activeElement === lineOf(sheet), lineOf(sheet).textContent]).toEqual([true, '']);
+		await answer();
+		expect([document.activeElement === lineOf(sheet), lineOf(sheet).textContent]).toEqual([true, 'From Ember lash (Core rules)']);
+	});
+
+	it.each<[string, boolean, boolean]>([['found', false, false], ['gone', true, false], ['not to be read', false, true]])('leaves focus on a field of a later record, with an entry that is %s', async (_, gone, fails) => {
+		const sheet = await lashOpen();
+		if (gone) await sheet.app.vault.delete(sheet.app.vault.getFileByPath(`${EMBERFALL_PATH}/core-rules.json`)!);
+		await settled();
+		const answer = await editing(sheet, (one) => field(one, 'Step Range'), fails);
+		expect(document.activeElement).toBe(field(sheet, 'Step Range'));
+		await answer();
+		expect([document.activeElement === field(sheet, 'Step Range'), lineOf(sheet).hidden]).toEqual([true, gone || fails]);
+	});
+});
+
 describe('a pick that cannot be written', () => {
 	it('says so where the check itself fails, and adds nothing', async () => {
 		const { app, plugin } = await openEmberfall(PICKED);

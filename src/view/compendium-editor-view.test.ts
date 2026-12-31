@@ -8,10 +8,12 @@ import { COMPENDIUM_FOLDER, EMBERFALL_PATH, openEmberfall, OpenedSheet, settled,
 import { SPELLS, textOf } from '../test/import-example';
 import { App, Notice, Scope, WorkspaceLeaf } from '../test/obsidian-stub';
 import { commandOf, loadPlugin, pressCommand } from '../test/plugin-shell';
+import { OPENS_RECORD_ATTRIBUTE, OPENS_TIE_ATTRIBUTE } from '../types';
 import { CompendiumEditorView, openCompendiumEditor, VIEW_TYPE_COMPENDIUM_EDITOR } from './compendium-editor-view';
 import { showFile } from '../test/workspace';
 import { SheetView } from './sheet-view';
 import { VIEW_TYPE_SHEET } from './sheet-view-type';
+import { sortStoreFor } from './sort-store';
 
 /*
  * The editor's tab as the workspace holds it: opened from a picker on a real
@@ -33,8 +35,8 @@ interface Opened {
 }
 
 /** A sheet open, with a workspace that swaps views in as the app does. */
-async function opened(): Promise<Opened> {
-	const sheet = await openEmberfall(character('\n## Spells\n\n### Ember lash\n\nBurns.\n'));
+async function opened(note = character('\n## Spells\n\n### Ember lash\n\nBurns.\n')): Promise<Opened> {
+	const sheet = await openEmberfall(note);
 	const { app, plugin } = sheet;
 	app.workspace.swapsViews = true;
 	app.viewRegistry.viewByType[VIEW_TYPE_COMPENDIUM_EDITOR] = (leaf) => new CompendiumEditorView(leaf as never, plugin) as never;
@@ -67,6 +69,73 @@ async function fromPicker(on: Opened): Promise<void> {
 	document.querySelector<HTMLButtonElement>('.sheetsmith-compendium-picker-edit')?.click();
 	await settled();
 }
+
+describe('opened from the line of a picked record', () => {
+	const record = (name: string, tie: string): string => `\n### ${name}\n\n\`\`\`sheet\nCompendium entry: ${tie}\n\`\`\`\n`;
+	const lines = (sheet: OpenedSheet): HTMLButtonElement[] => Array.from(sheet.section('spells').querySelectorAll<HTMLButtonElement>('.sheetsmith-record-source-open'));
+	const disclose = async (sheet: OpenedSheet): Promise<void> => {
+		for (const one of Array.from(sheet.section('spells').querySelectorAll<HTMLButtonElement>('.sheetsmith-record-disclosure'))) one.click();
+		await settled();
+	};
+	const go = async (on: Opened, at: number): Promise<void> => {
+		lines(on.sheet)[at]?.click();
+		await settled();
+	};
+	const back = async (on: Opened): Promise<void> => {
+		on.button('Back to Mira')?.click();
+		await settled();
+	};
+	const NOTE = character(`\n## Spells\n${record('First', 'core-rules/ember-lash')}${record('Second', 'core-rules/ember-lash')}${record('Third', 'core-rules/tide-step')}`);
+
+	it('shows the entry, and goes back to the line of the very record, with the note as it was', async () => {
+		const on = await opened(NOTE);
+		await disclose(on.sheet);
+		for (const at of [1, 0, 2]) {
+			await go(on, at);
+			expect(on.editor().contentEl.querySelector('.sheetsmith-compendium-editor-beside h3')?.textContent).toBe(at === 2 ? 'Tide step' : 'Ember lash');
+			await back(on);
+			expect(lines(on.sheet).indexOf(document.activeElement as HTMLButtonElement)).toBe(at);
+		}
+		expect(on.sheet.text()).toBe(NOTE);
+	});
+
+	it('goes to the first line of the same entry where another record has the place, and to the pick button with none', async () => {
+		const on = await opened(NOTE);
+		await disclose(on.sheet);
+		await go(on, 1);
+		const [, second, third] = lines(on.sheet);
+		// As a list that was drawn anew since has them.
+		second!.setAttribute(OPENS_TIE_ATTRIBUTE, 'core-rules/tide-step');
+		await back(on);
+		expect(document.activeElement).toBe(lines(on.sheet)[0]);
+		await go(on, 2);
+		third!.hidden = second!.hidden = true;
+		await back(on);
+		expect(document.activeElement).toBe(on.sheet.section('spells').querySelector('.sheetsmith-record-pick'));
+	});
+
+	it('finds the record by its place in the note where the list is sorted', async () => {
+		const on = await opened(NOTE);
+		sortStoreFor(on.sheet.app).contextFor('Emberfall', 'spells', () => ['spells']).onSort?.([{ by: '', dir: 'desc' }]);
+		// Drawn again, as an edit does.
+		on.sheet.view.setViewData(`${NOTE}\n`, false);
+		await settled();
+		await disclose(on.sheet);
+		expect(lines(on.sheet).map((one) => one.getAttribute(OPENS_RECORD_ATTRIBUTE))).toEqual(['2', '1', '0']);
+		for (const at of [1, 2]) {
+			await go(on, at);
+			await back(on);
+			expect(lines(on.sheet).indexOf(document.activeElement as HTMLButtonElement)).toBe(at);
+		}
+	});
+
+	it('keeps the record out of what the tab remembers', async () => {
+		const on = await opened(NOTE);
+		await disclose(on.sheet);
+		await go(on, 1);
+		expect(on.editor().getState().back).toEqual({ note: 'Mira.md', component: 'spells' });
+	});
+});
 
 describe('opened from a picker', () => {
 	it('leaves the sheet\'s tab as it was, then and after a save, and shows it again', async () => {

@@ -9409,8 +9409,58 @@ body {
 	overflow-wrap: anywhere;
 }
 
-.sheetsmith-record-source:empty {
+/* No room until it has words, not even the grid's gap. What opens the entry is in it all
+   the same and can hold focus, which an edit may put there before the answer comes. */
+.sheetsmith-record-source:not(.sheetsmith-record-source-said) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	overflow: hidden;
+	/* Not `clip-path`, for the reason beside this file's own hidden text. */
+	clip: rect(0, 0, 0, 0);
+}
+
+/* **The line it was, and a button**: the underline is there always, since a finger has
+   no hover. The class three times, over the app's tablet padding at (0,2,1). */
+.sheetsmith-record-source-said > .sheetsmith-record-source-open.sheetsmith-record-source-open.sheetsmith-record-source-open {
+	display: inline-flex;
+	align-items: center;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+	text-decoration: underline;
+}
+
+.sheetsmith-record-source-said > .sheetsmith-record-source-open.sheetsmith-record-source-open.sheetsmith-record-source-open[hidden] {
 	display: none;
+}
+
+.sheetsmith-record-source-said > .sheetsmith-record-source-open:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+	.sheetsmith-record-source-said > .sheetsmith-record-source-open.sheetsmith-record-source-open.sheetsmith-record-source-open {
+		min-height: 44px;
+	}
+}
+
+@media (hover: hover) {
+	.sheetsmith-record-source-said > .sheetsmith-record-source-open:hover {
+		color: var(--text-normal);
+	}
 }
 
 /* The pairs wrap and a pair never splits: each field is the summary line's own

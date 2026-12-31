@@ -4212,6 +4212,7 @@ describe("a sheet button's padding outranks Obsidian's tablet rule", () => {
 		'sheetsmith-record-modifier',
 		'sheetsmith-record-remove',
 		'sheetsmith-record-add',
+		'sheetsmith-record-source-open',
 		'sheetsmith-tabset-tab',
 		'sheetsmith-panel-line',
 		'sheetsmith-panel-add',
@@ -7770,6 +7771,23 @@ describe('a line under a box of the compendium editor\'s forms', () => {
 			.flatMap(({ selector }) => selectorList(selector))
 			.filter((selector) => /^\.sheetsmith-compendium-editor-(?:error|break|cost|hint|now|original)$/.test(selector.trim()));
 		expect(bare).toEqual([]);
+	});
+});
+
+describe('the line a picked record came from', () => {
+	const bodyOf = (selector: string): string => rules(CSS_WITHOUT_COMMENTS).filter((one) => one.selector.trim() === selector).map(({ body }) => body).join(' ');
+
+	it('takes no room before it has words, and still has something that can hold focus', () => {
+		const waiting = bodyOf('.sheetsmith-record-source:not(.sheetsmith-record-source-said)');
+		expect(waiting).toContain('position: absolute;');
+		expect(waiting).toContain('clip: rect(0, 0, 0, 0);');
+		expect(waiting).not.toMatch(/display: none|visibility: hidden/);
+	});
+
+	it('is underlined with no pointer over it, and goes where it opens nothing', () => {
+		const button = '.sheetsmith-record-source-said > .sheetsmith-record-source-open.sheetsmith-record-source-open.sheetsmith-record-source-open';
+		expect(bodyOf(button)).toContain('text-decoration: underline;');
+		expect(bodyOf(`${button}[hidden]`)).toContain('display: none;');
 	});
 });
 

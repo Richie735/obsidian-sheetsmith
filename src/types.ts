@@ -1944,6 +1944,14 @@ export type TintColour = (typeof TINT_COLOURS)[number];
 export const TINT_ATTRIBUTE = 'data-sheetsmith-tint';
 
 /**
+ * What a control that opens a record's compendium entry says of itself: the tie of
+ * that entry, and the record's place in the data. A component stamps both on it, and
+ * the way back from the entry finds it by them, whichever component that was.
+ */
+export const OPENS_TIE_ATTRIBUTE = 'data-sheetsmith-opens-tie';
+export const OPENS_RECORD_ATTRIBUTE = 'data-sheetsmith-opens-record';
+
+/**
  * A stored word as a tint, or null where it is none: trimmed and matched
  * without case, so `Green` is green, which is the same word and not a guess.
  * Anything outside the list is null, never its nearest neighbour.
@@ -3122,6 +3130,12 @@ export interface CompendiumContext {
 	pick(request: PickRequest): void;
 	/** What the compendium knows of a record's tie. Reads it the first time. */
 	source(tie: string): Promise<TieSource>;
+	/**
+	 * Open the entry a record's tie names, to read or to edit. `at` is the record's
+	 * place in the data, which the way back finds it by: two records may hold one
+	 * tie. Absent where nothing here can open one.
+	 */
+	open?(tie: string, at: number): void;
 	/** A copy of this sheet, for the component with this id to try a record on. */
 	trial(id: string): SheetTrial;
 }

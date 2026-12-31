@@ -9287,6 +9287,8 @@ describe('a record picked from a compendium', () => {
 		loses = false;
 		source: TieSource | Error = { state: 'found', title: 'Lantern ward (Core rules)' };
 		opened: number[] = [];
+		/** What was opened, by its tie and its record's place, or null where nothing here can open one. */
+		led: [string, number][] | null = [];
 
 		constructor(
 			readonly id: string,
@@ -9321,6 +9323,7 @@ describe('a record picked from a compendium', () => {
 							compendium: {
 								pick: (request: PickRequest) => (this.request = request),
 								trial: (id: string) => trialOf(this.layout, this.note, id),
+								...(this.led === null ? {} : { open: (tie: string, at: number) => this.led?.push([tie, at]) }),
 								source: async (tie: string) => {
 									this.asked.push(tie);
 									if (this.source instanceof Error) throw this.source;
@@ -9713,6 +9716,52 @@ describe('a record picked from a compendium', () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(host.el.querySelector('.sheetsmith-record-source')?.textContent).toContain(said);
+		// Nothing to open, so nothing to press or to come to by a key.
+		expect(host.el.querySelector<HTMLElement>('.sheetsmith-record-source-open')?.hidden).toBe(true);
+	});
+
+	it('opens the entry of a found record from its line, by its tie and its own place', async () => {
+		const host = new Host('spells');
+		host.opened.push(0, 1);
+		host.pick('core-rules/lantern-ward');
+		host.pick('core-rules/lantern-ward');
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
+		const lines = Array.from(host.el.querySelectorAll<HTMLButtonElement>('.sheetsmith-record-source-open'));
+		expect(lines.map((one) => [one.textContent, one.hidden, one.title, one.type])).toEqual(Array(2).fill(['From Lantern ward (Core rules)', false, 'Open in compendium editor', 'button']));
+		lines[1]?.click();
+		expect(host.led).toEqual([['core-rules/lantern-ward', 1]]);
+	});
+
+	it('is text where the line has nowhere to lead, and where the read failed', async () => {
+		const host = new Host('spells');
+		host.led = null;
+		host.opened.push(0);
+		host.pick('core-rules/lantern-ward');
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
+		const line = (): HTMLElement | null => host.el.querySelector('.sheetsmith-record-source');
+		expect([line()?.textContent, line()?.querySelector('button')]).toEqual(['From Lantern ward (Core rules)', null]);
+		host.led = [];
+		host.source = new Error('disk gone');
+		host.draw();
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
+		expect([line()?.textContent, line()?.querySelector('button')?.hidden]).toEqual(['The compendium could not be read: disk gone', true]);
+	});
+
+	it('holds focus on its line before the answer comes, and gives it to the disclosure where that is text', async () => {
+		const host = new Host('spells');
+		host.opened.push(0);
+		host.pick('core-rules/lantern-ward');
+		const button = (): HTMLButtonElement => host.el.querySelector('.sheetsmith-record-source-open')!;
+		const answered = (): Promise<unknown> => new Promise((resolve) => window.setTimeout(resolve, 0));
+		expect([button().hidden, button().textContent]).toEqual([false, '']);
+		button().focus();
+		await answered();
+		expect([document.activeElement === button(), button().textContent]).toEqual([true, 'From Lantern ward (Core rules)']);
+		host.source = { state: 'gone', system: 'Emberfall', replacedBy: [] };
+		host.draw();
+		button().focus();
+		await answered();
+		expect([button().hidden, document.activeElement]).toEqual([true, host.el.querySelector('.sheetsmith-record-disclosure')]);
 	});
 
 	it('draws no source line for a record typed by hand, or whose line is no tie', () => {

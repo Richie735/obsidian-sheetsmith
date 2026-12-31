@@ -98,6 +98,8 @@ import {
 	FieldValue,
 	ModifierPush,
 	ModifierSource,
+	OPENS_RECORD_ATTRIBUTE,
+	OPENS_TIE_ATTRIBUTE,
 	PickGroup,
 	PickGrouping,
 	ReadResult,
@@ -155,6 +157,7 @@ import {
 } from './record-controls';
 
 export type { RecordEntry, RecordField } from './record-fields';
+import { TEXT } from '../en';
 import { messageOf } from '../error-message';
 import { tieOf } from '../parse/compendium';
 import { EntryReading, orderEntries, withHeldLast } from '../parse/entry-order';
@@ -2207,7 +2210,7 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 			}
 
 			drawBody(bodyEl, row, record, at, named);
-			const showSource = drawSource(bodyEl, record);
+			const showSource = drawSource(bodyEl, row, record, at);
 			if (opened.has(at)) showSource();
 		}
 
@@ -2216,21 +2219,45 @@ export const recordSet: ComponentDefinition<RecordSetConfig, RecordSetData> = {
 		 * each time it is opened, so a sheet nobody opens one on reads no compendium
 		 * file and a compendium that changed is answered for as it is now. Nothing where the record holds no tie, or where the host
 		 * has no compendium to ask.
+		 *
+		 * **A found entry's line opens it, by a button that is there whatever the
+		 * answer is.** The view puts focus back by counting a list's controls, at once
+		 * after an edit and so before any answer: one that came with the answer would
+		 * renumber every record after this one. Until there are words it is out of sight
+		 * and can hold focus; where they lead nowhere it is hidden, and focus goes to
+		 * the record's own disclosure.
 		 */
-		function drawSource(into: HTMLElement, record: RecordEntry): () => void {
+		function drawSource(into: HTMLElement, row: HTMLElement, record: RecordEntry, at: number): () => void {
 			const tie = record.error === null ? tieOf(record.fields) : null;
 			const { compendium: asked } = context;
 			if (tie === null || asked === undefined) return () => undefined;
 			const line = element('div', 'sheetsmith-record-source', into);
+			const words = element('span', 'sheetsmith-record-source-words', line);
+			const button = asked.open === undefined ? null : element('button', 'sheetsmith-record-source-open', line);
+			if (button !== null) {
+				button.type = 'button';
+				button.title = TEXT.openInCompendiumEditor;
+				button.setAttribute(OPENS_TIE_ATTRIBUTE, tie);
+				button.setAttribute(OPENS_RECORD_ATTRIBUTE, String(at));
+				button.addEventListener('click', () => asked.open?.(tie, at));
+			}
 			/** The latest question, so an answer overtaken by another is not drawn. */
 			let latest = 0;
 			return () => {
 				const mine = ++latest;
-				const say = (said: string): void => {
-					if (mine === latest) line.textContent = said;
+				const say = (said: string, found = false): void => {
+					if (mine !== latest) return;
+					const opens = button !== null && found;
+					words.textContent = opens ? '' : said;
+					line.classList.add('sheetsmith-record-source-said');
+					if (button === null) return;
+					button.textContent = opens ? said : '';
+					const had = button.ownerDocument.activeElement === button;
+					button.hidden = !opens;
+					if (had && !opens) row.querySelector<HTMLElement>('.sheetsmith-record-disclosure')?.focus();
 				};
 				asked.source(tie).then(
-					(source) => say(sourceLine(tie, source, noun)),
+					(source) => say(sourceLine(tie, source, noun), source.state === 'found'),
 					(error: unknown) => say(`The compendium could not be read: ${messageOf(error)}`),
 				);
 			};

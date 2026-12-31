@@ -802,12 +802,12 @@ export class SheetView extends TextFileView {
 					names: compendiumNames(layout),
 					refusal: () => this.pickRefusal(file, note.layoutName, layout),
 					trial: (record) => sheetTrial(drawn, record),
-					edit: (target) => {
+					edit: (target, record) => {
 						if (file === null) return;
 						void openCompendiumEditor(
 							this.plugin,
 							{ ...target, game: system },
-							{ note: file.path, component: id, leaf: this.leaf },
+							{ note: file.path, component: id, leaf: this.leaf, ...(record === undefined ? {} : { record }) },
 						);
 					},
 					editList: () => {

@@ -1,7 +1,7 @@
 /*
  * What a sheet answers a component that asks for its compendium
- * (`docs/features/compendium.md`, **Who asks and who answers**): the picker, and
- * where a picked record came from.
+ * (`docs/features/compendium.md`, **Who asks and who answers**): the picker, where
+ * a picked record came from, and the way to that entry.
  *
  * **The component never sees a file and this never sees a component**: an entry
  * crosses as plain data, its modifiers already in the layout's names, and a pick
@@ -69,6 +69,12 @@ export function leftOut(records: readonly PickedRecord[]): DocumentFragment | nu
 	});
 }
 
+/** A picked record on a sheet: its place in the component's data, and the entry it names. */
+export interface PickedPlace {
+	at: number;
+	tie: string;
+}
+
 export interface CompendiumHost {
 	app: App;
 	compendiums: Compendiums;
@@ -79,8 +85,8 @@ export interface CompendiumHost {
 	trial: (id: string) => SheetTrial;
 	/** Why a pick made on this render may not be written now, or null where it may. */
 	refusal: () => Promise<PickRefusal | null>;
-	/** Open the compendium editor, on what a picker opened here asks for. */
-	edit?: (target: PickerEdit) => void;
+	/** Open the compendium editor, on what a picker opened here asks for or on the entry of `record`, which the way back leads to. */
+	edit?: (target: PickerEdit, record?: PickedPlace) => void;
 	/** Open the layout editor on the list a picker was opened from. */
 	editList?: () => (() => void) | null;
 }
@@ -115,6 +121,7 @@ export function compendiumContext(host: CompendiumHost): CompendiumContext {
 				...(host.editList === undefined ? {} : { editList: host.editList }),
 			}).open(),
 		source: async (tie) => tieSource(tie, system, await compendiums.open(system)),
+		...(host.edit === undefined ? {} : { open: (tie, at) => host.edit?.({ entry: tie }, { at, tie }) }),
 		trial: host.trial,
 	};
 }
