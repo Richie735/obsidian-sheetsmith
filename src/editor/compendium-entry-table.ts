@@ -699,11 +699,11 @@ export class EntryTable {
 			if (at === 0) this.drawSortSaid(part);
 		});
 		if (!settings.replaced && replaced > 0) {
-			const show = drawButton(line, 'Show', () => this.showReplaced(true));
+			const show = drawButton(line, 'Show', () => this.showReplaced(true), SHOWS_REPLACED);
 			show.setAttribute('aria-label', TEXT.showReplacedEntries);
 			show.dataset.key = 'show-replaced';
 		}
-		if (settings.replaced && this.listed.some((one) => one.replaced)) drawButton(line, 'Hide replaced', () => this.showReplaced(false)).dataset.key = 'show-replaced';
+		if (settings.replaced && this.listed.some((one) => one.replaced)) drawButton(line, 'Hide replaced', () => this.showReplaced(false), SHOWS_REPLACED).dataset.key = 'show-replaced';
 		if (narrowed) this.drawClear(line);
 		this.drawHint(line, id);
 		return said.join(', ');
@@ -908,6 +908,9 @@ const sortKey = ({ system }: OpenSystem, { id }: CompendiumKind): string => tieK
 /** What is shown only where a field, by its place among them, has no column. The later ones never have one. */
 const underOf = (at: number): string => (at < COLUMNS ? `sheetsmith-compendium-editor-under-${at + 1}` : '');
 const UNDER_BOOK = 'sheetsmith-compendium-editor-under-book';
+
+/** What the line over the rows shows replaced entries with, which a narrow tab leaves to the filters while they are in sight. */
+const SHOWS_REPLACED = 'sheetsmith-compendium-editor-shows-replaced';
 
 const GONE_BOOK = 'sheetsmith-compendium-editor-gone-book';
 

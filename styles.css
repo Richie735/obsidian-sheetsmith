@@ -20957,6 +20957,26 @@ body {
 	min-height: 0;
 }
 
+/* **On a narrow tab its words wrap beside its buttons, and no button goes under them**, so
+   the first tick, which brings **Clear filters**, moves no row. Two lines of them are then
+   no higher than a finger's button. */
+@container sheetsmith-compendium-editor (max-width: 719.98px) {
+	.sheetsmith-compendium-editor-shows {
+		line-height: var(--line-height-tight);
+	}
+
+	.sheetsmith-compendium-editor-shows > span {
+		flex: 1 1 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	/* While the filters are in sight, **Show replaced entries** is with them. */
+	.sheetsmith-compendium-editor-filters.sheetsmith-compendium-editor-filtering ~ .sheetsmith-compendium-editor-shows > .sheetsmith-compendium-editor-shows-replaced {
+		display: none;
+	}
+}
+
 /* Over a table alone: a form's fields have a line of this name, which stands in a column,
    where the whole of it is a height. */
 .sheetsmith-compendium-editor-shows > .sheetsmith-compendium-editor-hint {

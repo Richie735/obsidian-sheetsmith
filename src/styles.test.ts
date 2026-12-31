@@ -7788,6 +7788,14 @@ describe('the filters over the compendium editor\'s table', () => {
 		expect(line.exec(under)?.[1]?.trim()).toBe('min-height: 44px;');
 	});
 
+	it('have a line under them on a narrow tab whose words wrap beside its buttons, two of them within a finger\'s 44px', () => {
+		const narrow = Array.from(CSS.matchAll(/@container sheetsmith-compendium-editor \(max-width: 719\.98px\) \{([\s\S]*?)\n\}/g), ([, body]) => body ?? '').find((body) => body.includes('compendium-editor-shows')) ?? '';
+		expect(/\.sheetsmith-compendium-editor-shows \{([^}]*)\}/.exec(narrow)?.[1]).toContain('line-height: var(--line-height-tight);');
+		expect(/\.sheetsmith-compendium-editor-shows > span \{([^}]*)\}/.exec(narrow)?.[1]).toMatch(/flex: 1 1 0;\s*min-width: 0;/);
+		// **Show** is not said twice while **Show replaced entries** is right over it.
+		expect(narrow).toMatch(/\.sheetsmith-compendium-editor-filtering ~ \.sheetsmith-compendium-editor-shows > \.sheetsmith-compendium-editor-shows-replaced \{\s*display: none;/);
+	});
+
 	it('are as wide in the row with a count as without, and as high in a card while its list is open, whatever is ticked', () => {
 		const IN_ROW = '.sheetsmith-compendium-editor-filters > .sheetsmith-compendium-editor-filter > .sheetsmith-compendium-editor-filter-button[data-longest]';
 		const OPEN = ".sheetsmith-compendium-editor-filter-button[data-longest][aria-expanded='true']";
