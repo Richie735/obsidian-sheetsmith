@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../test/obsidian-stub';
 import { openEditorTab } from '../test/compendium-editor-tab';
 import { WorkspaceLeaf } from '../test/obsidian-stub';
-import { createCoveredTop, STUCK } from './covered-top';
+import { BESIDE, createCoveredTop, STUCK } from './covered-top';
 
 /** The window's own observer, saying what it was asked and calling back when told to. */
 class StubObserver {
@@ -93,6 +93,47 @@ describe('what covers the top of a scroller', () => {
 		expect(next.classList.contains(STUCK)).toBe(true);
 		covered.stop();
 		expect(scrollTo(60, 0)).toBe(false);
+	});
+
+	describe('with the filters beside the row or under it', () => {
+		/** The row 40.4 high and 300 wide, and the filters where they are said to be. */
+		function two(at: { left: number; width: number; height: number }, position = 'sticky') {
+			const scroller = document.body.createDiv();
+			const [row, filters] = [scroller.createDiv(), scroller.createDiv()];
+			row.getBoundingClientRect = () => new DOMRect(0, 0, 300, 40.4);
+			filters.getBoundingClientRect = () => new DOMRect(at.left, 0, at.width, at.height);
+			filters.setCssStyles({ position });
+			const stands = (): unknown[] => [
+				said(scroller),
+				filters.style.getPropertyValue('--sheetsmith-sticks-at'),
+				...[row, filters].map((one) => one.classList.contains(STUCK)),
+				filters.classList.contains(BESIDE),
+			];
+			return { scroller, row, filters, stands };
+		}
+
+		it('is the one line of both, or the two together, with an edge under the lower one', () => {
+			const at = { left: 308, width: 200, height: 40.4 };
+			const { scroller, row, filters, stands } = two(at);
+			scroller.scrollTop = 60;
+			const covered = createCoveredTop(document.body);
+			expect(covered.watch(scroller, row, filters)).toBe(41);
+			expect(stands()).toEqual(['41px', '0px', true, true, true]);
+			// A value ticked, so they no longer fit beside it.
+			Object.assign(at, { left: 0, width: 280, height: 70 });
+			expect(covered.watch(scroller, row, filters)).toBe(111);
+			expect(stands()).toEqual(['111px', '40px', false, true, false]);
+			scroller.scrollTop = 0;
+			scroller.dispatchEvent(new Event('scroll'));
+			expect(stands().slice(2)).toEqual([false, false, false]);
+		});
+
+		it('is the row alone where the filters scroll away', () => {
+			const { scroller, row, filters, stands } = two({ left: 0, width: 300, height: 200 }, 'static');
+			scroller.scrollTop = 60;
+			createCoveredTop(document.body).watch(scroller, row, filters);
+			expect(stands()).toEqual(['41px', '0px', true, false, false]);
+		});
 	});
 
 	it('is measured once where the window has no observer', () => {

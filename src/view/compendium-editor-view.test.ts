@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEXT } from '../en';
 import { character } from '../test/compendium-sheet';
-import { chooseFile, EditorTab, enter, openEditorTab, unsavedRows } from '../test/compendium-editor-tab';
+import { chooseFile, EditorTab, enter, openEditorTab, restarted, tick, unsavedRows } from '../test/compendium-editor-tab';
 import { CORE_RULES, EMBERFALL_FILES, MY_TABLE } from '../test/compendium-example';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, openEmberfall, OpenedSheet, settled, writeCompendium } from '../test/emberfall-vault';
 import { SPELLS, textOf } from '../test/import-example';
@@ -238,6 +238,50 @@ describe('opened by its command', () => {
 		expect(box.value).toBe('salt');
 		expect(rows()).toEqual(found);
 		expect(rows()[0]).toBe(found[0]);
+	});
+});
+
+describe('the books the table is of, over a restart', () => {
+	const words = (tab: EditorTab): string | null | undefined => tab.el.querySelector('[data-key="filter /book"]')?.textContent;
+	const again = async (from: EditorTab, state: Record<string, unknown>): Promise<EditorTab> => {
+		const tab = await restarted(from);
+		await tab.view.setState(JSON.parse(JSON.stringify(state)), { history: false });
+		await settled();
+		return tab;
+	};
+
+	it('are one by itself, as it always was, or a list, and the fields start over', async () => {
+		const tab = await openEditorTab();
+		expect(tab.view.getState()).not.toHaveProperty('book');
+		tick(tab, '/book', 'My table');
+		tick(tab, 'level', '2');
+		expect(tab.view.getState()).toMatchObject({ book: 'my-table' });
+		const one = await again(tab, tab.view.getState());
+		expect([words(one), one.el.querySelector('[data-key="filter level"]')?.textContent]).toEqual(['Book: My table', 'Level']);
+		tick(one, '/book', 'Core rules, revised');
+		expect(one.view.getState()).toMatchObject({ book: ['core-revised', 'my-table'] });
+		expect(words(await again(one, one.view.getState()))).toBe('Book: Core rules, revised, My table');
+	});
+
+	it('are all that is kept: the search, the sort and Show start over', async () => {
+		const tab = await openEditorTab();
+		const line = ({ el }: EditorTab): string | null | undefined => el.querySelector('.sheetsmith-compendium-editor-shows')?.textContent;
+		const sorted = ({ el }: EditorTab): (string | null | undefined)[] => Array.from(el.querySelectorAll('thead [aria-sort]'), (one) => one.querySelector('[data-key]')?.getAttribute('data-key'));
+		const first = [line(tab), sorted(tab)];
+		await tab.press('Show replaced entries');
+		tab.el.querySelector<HTMLElement>('[data-key="sort level"]')?.click();
+		enter(tab.el.querySelector<HTMLInputElement>('[data-key="search"]')!, 'tide');
+		expect([line(tab), sorted(tab)]).not.toEqual(first);
+		const over = await again(tab, tab.view.getState());
+		expect([line(over), sorted(over), over.el.querySelector<HTMLInputElement>('[data-key="search"]')?.value]).toEqual([...first, '']);
+	});
+
+	it('leave out one that is gone, and what is no book', async () => {
+		const tab = await openEditorTab();
+		await tab.view.setState({ ...tab.view.getState(), book: ['my-table', 'burned', 7, null] }, { history: false });
+		expect(words(tab)).toBe('Book: My table');
+		await tab.view.setState({ ...tab.view.getState(), book: 7 }, { history: false });
+		expect(words(tab)).toBe('Book');
 	});
 });
 

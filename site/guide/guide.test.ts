@@ -72,6 +72,13 @@ describe("a guide page's steps", () => {
 		expect(compendium).toContain(`select the three dots on its page, and choose **${TEXT.allowEditing}**`);
 	});
 
+	it('name the ways on from a read-only entry in their own words', () => {
+		const compendium = page('compendium');
+		expect(compendium).toContain(`Its entries say **${TEXT.readOnly}** under the name`);
+		expect(compendium).toContain(`- **${TEXT.editACopy}** copies the entry into a book of your own`);
+		expect(compendium).toContain(`select the three dots beside its name, and choose **${TEXT.allowEditing}**`);
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);

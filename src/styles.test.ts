@@ -7864,3 +7864,46 @@ describe('a disclosure on the left side of the compendium editor, in forced colo
 		expect(forced).toMatch(/fold > \.sheetsmith-compendium-editor-line-row,\s*\.sheetsmith-compendium-editor-fold > summary > \.sheetsmith-compendium-editor-count \{\s*color: ButtonText;/);
 	});
 });
+
+describe('a line under a box of the compendium editor\'s forms', () => {
+	it('is laid out by no rule of its bare name, which something over a table has too', () => {
+		const bare = rules(CSS_WITHOUT_COMMENTS)
+			.flatMap(({ selector }) => selectorList(selector))
+			.filter((selector) => /^\.sheetsmith-compendium-editor-(?:error|break|cost|hint|now|original)$/.test(selector.trim()));
+		expect(bare).toEqual([]);
+	});
+});
+
+describe('the filters over the compendium editor\'s table', () => {
+	const under = Array.from(CSS.matchAll(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/g), ([, body]) => body ?? '').find((body) => body.includes('compendium-editor-filter-button')) ?? '';
+
+	it('are held no lower than they were under a finger too, by a rule that comes after its 44px', () => {
+		const held = /\.sheetsmith-compendium-editor-pane \.sheetsmith-compendium-editor-filters \.sheetsmith-compendium-editor-filter-button \{\s*min-height: max\(44px, var\(--sheetsmith-filter-held-height, 0px\)\);/;
+		expect(under).toMatch(held);
+		expect(under.search(held)).toBeGreaterThan(under.indexOf('min-height: 44px;'));
+	});
+
+	it('have a line under them that is as high without a button as with one, by a mouse and under a finger', () => {
+		const line = /\.sheetsmith-compendium-editor-shows \{([^}]*)\}/;
+		expect(line.exec(CSS)?.[1]).toContain('min-height: var(--input-height);');
+		expect(line.exec(under)?.[1]?.trim()).toBe('min-height: 44px;');
+	});
+
+	// With two classes, over the one of a checkbox's label, which is muted.
+	it.each(['option', 'switch'])('have the words of an %s in the normal color', (name) => {
+		const own = rules(CSS_WITHOUT_COMMENTS).filter(({ selector }) => selectorList(selector).some((one) => one.trim() === `.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-${name}`));
+		expect(own.map(({ body }) => body).join(' ')).toContain('color: var(--text-normal);');
+	});
+});
+
+describe('the heading of a long text on the compendium editor\'s page of an entry', () => {
+	it('is as large as the text, with more room over it than under it', () => {
+		const heading = /\.sheetsmith-compendium-editor-pane \.sheetsmith-compendium-editor-text > h4 \{([^}]*)\}/.exec(CSS)?.[1] ?? '';
+		expect(heading).toContain('font-size: inherit;');
+		const below = /margin-block: 0 var\(--size-4-(\d)\);/.exec(heading)?.[1];
+		const above = /\.sheetsmith-compendium-editor-text \+ \.sheetsmith-compendium-editor-text \{\s*margin-top: var\(--size-4-(\d)\);/.exec(CSS)?.[1];
+		expect(Number(above)).toBeGreaterThan(Number(below));
+		// A paragraph has 16px over it.
+		expect(Number(above) * 4).toBeGreaterThan(16);
+	});
+});

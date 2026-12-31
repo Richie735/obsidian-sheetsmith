@@ -313,11 +313,15 @@ src/
                    an entry's text drawn by the app, from text made safe and
                    with its links inert, and what was changed in it said, shared
                    by the same two
+  compendium-filters.ts
+                   a button for each filter, with its list of checkboxes and
+                   what opens and closes it, shared by the same two. Each
+                   says where the lists stand and draws what is round them
   compendium-picker.ts
-                   the modal a player picks compendium entries from. Its
-                   filters, the order and groups of its list, what the sheet
-                   already holds of an entry, one row, and the preview are
-                   each a file of its own beside it, compendium-picker-*.ts
+                   the modal a player picks compendium entries from. What is
+                   round its filters, the order and groups of its list, what
+                   the sheet already holds of an entry, one row, and the preview
+                   are each a file of its own beside it, compendium-picker-*.ts
   compendium-file-place.ts
                    what a compendium file somebody selects comes to: a game,
                    a book of one, or why it is neither
@@ -327,7 +331,7 @@ src/
                    renames a compendium file
   compendium-own.ts
                    which books and games the user said are theirs, and which
-                   button leads where a book is not
+                   book may be theirs where it is not
   compendium-kind-home.ts
                    which file a kind, or a field added to one, goes into
   compendium-writer.ts
@@ -535,9 +539,9 @@ argument: a list of trigger names, each a title and a click, with nothing to
 fill in. The third is `editor/compendium-game-bar.ts`, the menu beside the
 compendium editor's games, on the same one: **New game**, **Import** and **Game
 settings** are commands, and none asks for anything before it is pressed. The
-fourth is `editor/compendium-book-head.ts`, the menu over a book there: a new entry
-of each kind the book has none of, and **Allow editing**, which asks its question
-after it is pressed.
+fourth is `editor/compendium-more.ts`, which draws the `[...]` of a book and of an
+entry there: a new entry of each kind the book has none of, and **Allow editing**,
+which asks its question after it is pressed.
 
 The allowlist has since gained no name. The sibling list is recorded in
 `eslint.config.mts`, each entry beside its argument, and driven through
@@ -1001,12 +1005,17 @@ while a question waits and is twice as tall at a large text size, and a font or
 a width change moves it with nothing drawn. It is the editor's and not the
 view's because the editor is what draws both and closes them, as
 `layout-editor.ts` is to its own pane. **One for both rows**: they ask one question,
-so whoever draws a row names it and gets no observer of its own. **It also says
+so whoever draws a row names it and gets no observer of its own. **It measures
+whichever row sticks, and what sticks with it**: the table's filters may lie beside
+the search row, under it, or scroll away. Where they lie is the stylesheet's, so it is
+read off what is drawn, and only the row is observed. **It also says
 whether anything is behind the row**, by the class `is-stuck`, for the line that is
 under the search row only then. That changes with a scroll and not with a size, so it
 hears each scroller's `scroll` as well, in a passive listener. The callback writes
-one custom property that only scroll margin and padding read, and that class, which
-colors a border that always has its room. Neither resizes a row, so it cannot loop.
+one custom property that only scroll margin and padding read, one for how far down the
+filters stick, and two classes: `is-stuck`, which colors a border that always has its
+room, and `is-beside`, which draws a ground behind a gap. None resizes a row, so it
+cannot loop.
 The observer and the listeners go when the editor is destroyed.
 
 ### The paint closure

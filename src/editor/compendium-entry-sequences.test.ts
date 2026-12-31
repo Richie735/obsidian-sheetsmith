@@ -112,7 +112,7 @@ class Player {
 
 	/** The entry whose form is showing, by the id it says: an Undo may have taken the tab to another. */
 	private get open(): Id | null {
-		const said = this.tab.page().querySelector('.sheetsmith-compendium-editor-about .sheetsmith-copyable')?.textContent;
+		const said = this.tab.page().querySelector('.sheetsmith-compendium-editor-details .sheetsmith-copyable')?.textContent;
 		return this.tab.has('Save') ? (IDS.find((id) => said === `my-table/${id}`) ?? null) : null;
 	}
 

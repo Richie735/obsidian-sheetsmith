@@ -3,26 +3,24 @@
  * with it, and a tab for each kind it has an entry of
  * (`docs/features/compendium-editor-layout.md`, **A book's page**).
  *
- * **It opens the app's own `Menu`**, as one of the files that
- * `components/isolation.test.ts` lets: a list of commands, each a title and a press
- * with nothing to fill in. One list of the kinds the book has no tab for fills both
- * `[...]` and **New entry**, so an empty book offers what it offers later.
+ * One list of the kinds the book has no tab for fills both `[...]` and **New entry**
+ * (`compendium-more.ts`), so an empty book offers what it offers later.
  *
  * The tabs have the roles and the keys of the sheet's own (`components/tab-set.ts`,
  * `interaction/tab-keys.ts`) and classes of the editor's, since the sheet's are scoped to a
  * sheet.
  */
 
-import { Menu, setIcon } from 'obsidian';
+import { setIcon } from 'obsidian';
 import type { OpenSystem } from '../compendiums';
 import { TEXT } from '../en';
 import { bookName } from '../parse/compendium-edit';
 import type { CompendiumKind } from '../types';
-import { showMenuFrom } from '../ui/menu-under-button';
 import { grouped, nounInSentence, pluralOf } from '../ui/noun-in-sentence';
 import { onTabArrows } from '../interaction/tab-keys';
 import { BookFacts, countSaid, kindSaid } from './compendium-book-facts';
 import { importedOf } from './compendium-import-session';
+import { Command, drawMore, opensCommands } from './compendium-more';
 import { BOOK_MORE, NEW_ENTRY, tabKey } from './compendium-open-book';
 import { askMine, drawButton, drawTitle, focusKey, PageHost } from './compendium-page';
 
@@ -69,43 +67,34 @@ export function drawBookHead(into: HTMLElement, host: BookHeadHost, { opened, fa
 	const buttons = top.createDiv('sheetsmith-compendium-editor-buttons');
 	if (imported !== undefined) drawButton(buttons, TEXT.updateFromFile, () => host.startImport({ game: system.id, book: bookName(book) })).dataset.key = 'update';
 	drawNew(buttons);
-	const more = buttons.createEl('button', {
-		cls: 'clickable-icon',
-		attr: { type: 'button', 'aria-label': `More options for ${book.name}`, 'aria-haspopup': 'menu', 'data-key': BOOK_MORE },
-	});
-	setIcon(more, 'ellipsis');
-	more.addEventListener('click', (event) => openMore(host, { opened, facts }, own, into, event, more));
+	drawMore(buttons, book.name, BOOK_MORE, () => moreOf(host, { opened, facts }, own, into));
 }
 
-function openMore(host: BookHeadHost, { opened, facts }: Pick<BookSays, 'opened' | 'facts'>, own: boolean, into: HTMLElement, event: MouseEvent, button: HTMLElement): void {
+function moreOf(host: BookHeadHost, { opened, facts: { book, without } }: Pick<BookSays, 'opened' | 'facts'>, own: boolean, into: HTMLElement): readonly Command[] {
 	const { system } = opened;
-	const { book, without } = facts;
-	const menu = new Menu();
-	if (own && without.length > 0) {
-		addNewOf(menu, host, without);
-		menu.addSeparator();
-	}
+	const kinds = own ? newOf(host, without) : [];
 	const back = (): void => void focusKey(into, BOOK_MORE);
-	menu.addItem((item) =>
-		item
-			.setTitle(TEXT.allowEditing)
-			.setChecked(own)
-			.onClick(() => {
+	return [
+		...kinds,
+		{
+			words: TEXT.allowEditing,
+			ticked: own,
+			ruled: kinds.length > 0,
+			press: () => {
 				if (!own) {
 					askMine(host, opened, book, back);
 					return;
 				}
 				void host.own.takeBack(system.id, book.id);
 				back();
-			}),
-	);
-	showMenuFrom(menu, event, button);
+			},
+		},
+	];
 }
 
 /** A new entry of each kind the book has no tab for. */
-function addNewOf(menu: Menu, host: BookHeadHost, kinds: readonly CompendiumKind[]): void {
-	for (const kind of kinds) menu.addItem((item) => item.setTitle(newSaid(kind)).setIcon('plus').onClick(() => host.write(kind.id, '')));
-}
+const newOf = (host: BookHeadHost, kinds: readonly CompendiumKind[]): readonly Command[] =>
+	kinds.map((kind) => ({ words: newSaid(kind), icon: 'plus', press: () => host.write(kind.id, '') }));
 
 /** The one button of an empty book: the kind's own in a game of one, and else a menu of them all. */
 export function drawNewEntry(into: HTMLElement, host: BookHeadHost, { without }: BookFacts): void {
@@ -114,12 +103,8 @@ export function drawNewEntry(into: HTMLElement, host: BookHeadHost, { without }:
 		drawButton(into, newSaid(only), () => host.write(only.id, ''), 'mod-cta').dataset.key = NEW_ENTRY;
 		return;
 	}
-	const button = into.createEl('button', { cls: 'mod-cta', text: 'New entry', attr: { type: 'button', 'aria-haspopup': 'menu', 'data-key': NEW_ENTRY } });
-	button.addEventListener('click', (event) => {
-		const menu = new Menu();
-		addNewOf(menu, host, without);
-		showMenuFrom(menu, event, button);
-	});
+	const button = into.createEl('button', { cls: 'mod-cta', text: 'New entry', attr: { type: 'button', 'data-key': NEW_ENTRY } });
+	opensCommands(button, () => newOf(host, without));
 }
 
 /** The tabs, and the panel under them that holds what the open one shows. */

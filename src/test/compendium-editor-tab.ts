@@ -56,6 +56,17 @@ export function enter(control: HTMLTextAreaElement | HTMLSelectElement | HTMLInp
 	control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
 }
 
+/** Tick a value of a filter over the table, or untick it, in the list its button opens. `/book` is **Book**. */
+export function tick({ el }: Pick<EditorTab, 'el'>, filter: string, value: string): void {
+	const button = el.querySelector<HTMLElement>(`[data-key="filter ${filter}"]`);
+	if (button === null) throw new Error(`no filter "${filter}"`);
+	if (button.getAttribute('aria-expanded') !== 'true') button.click();
+	const labels = Array.from(el.querySelectorAll<HTMLElement>(`#${button.getAttribute('aria-controls') ?? ''} label`));
+	const box = labels.find((label) => label.textContent === value)?.querySelector('input');
+	if (box == null) throw new Error(`"${filter}" has no "${value}"`);
+	box.click();
+}
+
 /**
  * Choose a file in an import, as the device's picker hands one over. **Its bytes are
  * here already**: the browser reads a real one on a clock of its own, which a shot on

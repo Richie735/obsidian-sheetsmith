@@ -21,14 +21,15 @@ Each field has three parts:
 
 - **Field name** is what a reader sees.
 - **Holds** is **Text**, **Number**, **Yes or no**, **List** (several short texts) or **Long text** (markdown of any length, links included).
-- **Offer as a filter** gives the field a button of checkboxes when someone picks from the compendium, and a column in the editor's table of entries. The first three, leaving out the one the list is grouped by, also have a column in the list a player picks from.
+- **Offer as a filter** gives the field a button of checkboxes, over the editor's table of entries and when someone picks from the compendium, and a column in that table. The first three, leaving out the one the list is grouped by, also have a column in the list a player picks from.
 
 ### Find your way around
 
 The game is at the top, and its **Kinds** and its **Books** are listed under it, each with how many entries it has. **Add kind** is below the kinds, and **Import a book** below the books. Select a kind to see its entries in a table, or a book to see everything in it. On a narrow screen the lists and the table take turns, and the arrow beside the search leads back.
 
-- **Select a heading** to sort by it, and again to turn it round. **Filter** holds a menu for the book, one for each filter field, and **Sort by**. On a narrow screen, the line above the table says what it is sorted by, such as `400 creatures, by Level`.
-- **Search** and the menus stay as you set them while you go through the kinds. Selecting the game's file in the file explorer clears them. A book has a search and menus of its own.
+- **Select a heading** to sort by it, and again to turn it round. Where a field has no heading, **Sort by** has it. The line above the table then says what it is sorted by, such as `400 creatures, by Level`.
+- **Find an entry** with **Search** and the buttons beside or under it, one for each filter field and one for the book. Each opens a list of checkboxes, and you can tick several: **Level: 1, 2** lists the entries of both levels. **Clear filters** empties the search and the buttons. On a narrow screen the buttons and **Sort by** are behind **Filter**.
+- **The search and the ticked books stay** while you go through the kinds. Selecting the game's file in the file explorer clears them. A book has a search and buttons of its own.
 - **Edit fields**, above the table, opens the kind itself: its name and its fields.
 - **Replaced entries are hidden and counted**, such as `4 spells · 3 replaced hidden`. Select **Show** to see them.
 - **The three dots beside the game's name** hold **Game settings**, where the game's name is, and what you deleted lately.
@@ -111,10 +112,10 @@ The first entry you save makes a book for it, called **Homebrew** unless you nam
 
 ## Change an entry that is read-only
 
-A book you were given is read and never changed, so a newer copy of its file can replace it without losing anything of yours. Its entries say **Read-only**. For a book in a folder called `homebrew`, which may be your own, the page asks you to allow editing if it is. Open one and choose:
+A book you were given is read and never changed, so a newer copy of its file can replace it without losing anything of yours. Its entries say **Read-only** under the name, and **Details**, at the end of the page, says why. Open one and choose:
 
 - **Edit a copy** copies the entry into a book of your own, for you to change. The picker then offers yours in place of the original, and **Show replaced entries** brings the original back.
-- **Allow editing** lets you change the book itself. [Allow editing a book or a game](#allow-editing-a-book-or-a-game) says when.
+- **Allow editing**, under the three dots beside that, lets you change the book itself. [Allow editing a book or a game](#allow-editing-a-book-or-a-game) says when.
 
 Where your copy differs from the original, the form says what the original says now, such as `Core rules says 10 paces`, with **Use this** to take it. So when a book is corrected, open your copy to see what changed.
 
@@ -132,7 +133,7 @@ You can always edit a game you made in the editor. One whose `system.sheetbook` 
 
 You can always edit a book the editor made for you, too. For one whose file you wrote by hand:
 
-- open one of its entries and select **Allow editing**,
+- open one of its entries, select the three dots beside its name, and choose **Allow editing**,
 - choose **Allow editing** and the book's name under **Change** when you write a new entry, which offers it for a book in a folder called `homebrew`, or
 - open the book, select the three dots on its page, and choose **Allow editing**.
 
@@ -337,7 +338,7 @@ Leave out any field an entry has nothing for. A book may be split over several f
 
 ### Homebrew
 
-Homebrew is a book like any other. Give it a file of its own, so it stays apart from the books you were given. In a folder called `homebrew`, the editor suggests **Allow editing** first.
+Homebrew is a book like any other. Give it a file of its own, so it stays apart from the books you were given. For one in a folder called `homebrew`, which may be your own, **Details** on an entry's page says to allow editing if it is.
 
 ```json
 {

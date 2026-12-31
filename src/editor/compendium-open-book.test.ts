@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES } from '../test/compendium-example';
-import { chooseFile, EditorTab, enter, heard, openEditorTab, pick, restarted, undo, unsavedRows } from '../test/compendium-editor-tab';
+import { chooseFile, EditorTab, enter, heard, openEditorTab, pick, restarted, tick, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { SPELLS, SPELLS_NEXT, textOf } from '../test/import-example';
 import { bookOf, gameOf } from '../test/many-books';
@@ -55,12 +55,12 @@ beforeEach(() => {
 afterEach(() => document.body.replaceChildren());
 
 describe('the table of a book', () => {
-	it('has no Book column, no Book under a name, no Book menu and no Show', async () => {
+	it('has no Book column, no Book under a name, no Book filter and no Show', async () => {
 		const tab = await openEditorTab();
 		await tab.press('Core rules, read-only, 5 entries');
 		expect(Array.from(entries(tab).querySelectorAll('thead th'), (one) => heard(one))).toEqual(['Name', 'Level', 'Casting time', 'Paths']);
 		expect(entries(tab).querySelector('.sheetsmith-compendium-editor-under-book')).toBeNull();
-		expect(Array.from(entries(tab).querySelectorAll('[data-key^="menu "]'), (one) => (one as HTMLElement).dataset.key)).not.toContain('menu book');
+		expect(Array.from(entries(tab).querySelectorAll('[data-key^="filter "]'), (one) => (one as HTMLElement).dataset.key)).toEqual(['filter level', 'filter casting', 'filter paths']);
 		expect(entries(tab).querySelector('[data-key="replaced"], [data-key="show-replaced"]')).toBeNull();
 		expect(entries(tab).textContent).not.toMatch(/Hide replaced|Show replaced/);
 	});
@@ -149,7 +149,7 @@ describe('what is set in a book', () => {
 	it('is not set over a kind, nor the other way, and another book starts with none', async () => {
 		const tab = await openEditorTab({ files: GAME, own: [] });
 		enter(search(tab), 'songs');
-		enter(key(tab, 'menu level') as HTMLSelectElement, '1');
+		tick(tab, 'level', '1');
 		await toBook(tab, 'core');
 		expect([search(tab).value, names(tab).length, key(tab, 'filter').textContent]).toEqual(['', 3, 'Filter']);
 		enter(search(tab), 'spell 2');
@@ -159,13 +159,35 @@ describe('what is set in a book', () => {
 		expect([search(tab).value, names(tab), key(tab, 'filter').textContent]).toEqual(['songs', ['Songs spell 2'], 'Filter (1)']);
 	});
 
-	it('keeps the search and lets go of the field menus in another tab', async () => {
+	it('keeps the search and lets go of the fields\' filters in another tab', async () => {
 		const tab = await openEditorTab({ files: GAME, own: [] });
 		await toBook(tab, 'core');
 		enter(search(tab), '1');
-		enter(key(tab, 'menu level') as HTMLSelectElement, '0');
+		tick(tab, 'level', '0');
 		await tab.press('Relics, 2 entries', entries(tab));
 		expect([search(tab).value, names(tab), key(tab, 'filter').textContent]).toEqual(['1', ['Core relic 1'], 'Filter']);
+	});
+
+	it('leaves only what every filter that is set has', async () => {
+		const half = { id: 'half', name: 'Half', type: 'text', filter: true };
+		const level = { id: 'level', name: 'Level', type: 'number', filter: true };
+		const tab = await openEditorTab({
+			files: {
+				'system.json': { system: { id: 'emberfall', name: 'Emberfall' }, kinds: [{ id: 'spell', name: 'Spell', fields: [level, half] }] },
+				'core.json': {
+					book: { id: 'core', name: 'Core' },
+					entries: ['a', 'b', 'c', 'd'].map((id, at) => ({ id, kind: 'spell', name: id, fields: { level: at % 2, half: at < 2 ? 'First' : 'Second' } })),
+				},
+			},
+			own: [],
+		});
+		await toBook(tab, 'core');
+		tick(tab, 'half', 'First');
+		expect(names(tab)).toEqual(['a', 'b']);
+		tick(tab, 'level', '1');
+		expect(names(tab)).toEqual(['b']);
+		tick(tab, 'half', 'First');
+		expect(names(tab)).toEqual(['b', 'd']);
 	});
 
 	it('stays as the row of the open book is pressed', async () => {
@@ -184,6 +206,7 @@ describe('going back to a book', () => {
 		await toBook(tab, 'bestiary');
 		enter(search(tab), 'e');
 		await tab.press('Filter');
+		for (const level of ['0', '1', '2', '3', '4', '5', '6']) tick(tab, 'level', level);
 		key(tab, 'sort level').click();
 		key(tab, 'sort level').click();
 		key(tab, 'more').click();
@@ -201,6 +224,7 @@ describe('going back to a book', () => {
 		expect([names(tab), entries(tab).scrollTop, search(tab).value]).toEqual([was, 4321, 'e']);
 		expect(entries(tab).querySelector('[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
 		expect(key(tab, 'filter').getAttribute('aria-expanded')).toBe('true');
+		expect(key(tab, 'filter level').textContent).toBe('Level: 0, 1 and 5 more');
 		expect(document.activeElement).toBe(key(tab, CSS.escape(which)));
 	});
 
@@ -288,13 +312,13 @@ describe('going back from a new entry', () => {
 		const tab = await openEditorTab({ files: GAME, own: ['emberfall/songs'] });
 		await toBook(tab, 'songs');
 		enter(search(tab), 'spell 2');
-		enter(key(tab, 'menu level') as HTMLSelectElement, '1');
-		const set = (): unknown[] => [search(tab).value, (key(tab, 'menu level') as HTMLSelectElement).value];
+		tick(tab, 'level', '1');
+		const set = (): unknown[] => [search(tab).value, key(tab, 'filter level').textContent];
 		await tab.press('New spell');
 		tab.type('name', 'Low water');
 		await tab.press('Save');
 		await tab.press('Back to Songs');
-		expect([set(), names(tab), open(tab)]).toEqual([['spell 2', '1'], ['Songs spell 2'], 'Spells, 3 entries']);
+		expect([set(), names(tab), open(tab)]).toEqual([['spell 2', 'Level: 1'], ['Songs spell 2'], 'Spells, 3 entries']);
 		await pick(tab, 'book-more', 'New vow');
 		tab.type('name', 'Low water');
 		await tab.press('Save');

@@ -37,6 +37,16 @@ it('names the control, and describes it with what is said, the error first', () 
 	expect(made.failed).toBe(false);
 });
 
+it('gives a line that has a button more room, and no other line', () => {
+	const { field: made } = field();
+	const roomy = (): string[] => Array.from(made.el.querySelectorAll('.sheetsmith-compendium-editor-offers'), (one) => one.textContent ?? '');
+	made.say('hint', 'One a line.');
+	made.say('original', { text: 'Core rules says 60 feet', button: { text: 'Use this', press: () => undefined } });
+	expect(roomy()).toEqual(['Core rules says 60 feetUse this']);
+	made.say('original', { text: 'Core rules says nothing' });
+	expect(roomy()).toEqual([]);
+});
+
 it('keeps whoever is on a line’s button on it, or on the control once the line goes', () => {
 	const { field: made, control } = field();
 	const press = vi.fn();

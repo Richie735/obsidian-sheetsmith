@@ -18,10 +18,11 @@ import type { EntryDraft } from '../compendium-drafts';
 import { TEXT } from '../en';
 import { gameNames } from '../parse/compendium-modifier';
 import { untouchedModifiers } from '../parse/compendium-typed';
-import { CompendiumKind } from '../types';
+import { CompendiumKind, KindField } from '../types';
 import { nounInSentence } from '../ui/noun-in-sentence';
 import { BookField, bookKey, drawBookField } from './compendium-book-field';
-import { deletingSaid, NotePresses, paintAbout, paintLeftover, sayOfFields, sayOfModifiers, sayOfName } from './compendium-entry-notes';
+import { EntryDetails } from './compendium-entry-details';
+import { deletingSaid, NotePresses, paintLeftover, paintNotes, paintReplaces, sayOfFields, sayOfModifiers, sayOfName } from './compendium-entry-notes';
 import { EntrySession, EntryStanding } from './compendium-entry-session';
 import { offerPart } from './compendium-entry-undo';
 import { FormField } from './compendium-form-field';
@@ -41,13 +42,18 @@ export class EntryForm implements Page, FormView {
 	private book: BookField | null = null;
 	/** Whether the menu of its books was opened. */
 	private choosing = false;
+	/** What it replaces, over the fields. */
 	private about!: HTMLElement;
 	private values: readonly ValueField[] = [];
 	/** The fields of `values`, by the id of the kind's field. */
 	private readonly fields = new Map<string, FormField>();
 	private modifiersField: FormField | null = null;
 	private modifierForm: ModifierForm | null = null;
+	/** What is only good to know, after them. */
+	private notes!: HTMLElement;
 	private leftover!: HTMLElement;
+	/** What it is, by its id, which a new one has none of. */
+	private details: EntryDetails | null = null;
 	private deleteFoot: HTMLElement | null = null;
 	/** Every field's check, in the form's order. Each marks what is wrong and answers it. */
 	private checks: (() => FormField | null)[] = [];
@@ -109,14 +115,11 @@ export class EntryForm implements Page, FormView {
 
 			this.drawName(kind);
 			this.about = into.createDiv('sheetsmith-compendium-editor-about');
-			this.values = (kind?.fields ?? []).map((field) => {
-				const value = drawValueField(session, into, field);
-				this.fields.set(field.id, value.field);
-				if (value.check !== undefined) this.checks.push(value.check);
-				return value;
-			});
+			this.drawValues(kind);
 			this.drawModifiers();
+			this.notes = into.createDiv('sheetsmith-compendium-editor-about');
 			this.leftover = into.createDiv('sheetsmith-compendium-editor-note');
+			this.details = draft.id === null ? null : new EntryDetails(into, this.details);
 			if (draft.id !== null) this.drawDelete();
 			else {
 				this.book = this.drawBook();
@@ -124,6 +127,31 @@ export class EntryForm implements Page, FormView {
 			}
 			this.paint();
 		});
+	}
+
+	/** The short ones side by side, then the long texts, each in the kind's order. By type, so that none moves as someone types. */
+	private drawValues(kind: CompendiumKind | null): void {
+		const { into, session } = this;
+		const draw = (within: HTMLElement, field: KindField): ValueField => {
+			const value = drawValueField(session, within, field);
+			this.fields.set(field.id, value.field);
+			if (value.check !== undefined) this.checks.push(value.check);
+			return value;
+		};
+		const fields = kind?.fields ?? [];
+		const long = fields.filter(({ type }) => type === 'prose');
+		const short = fields.filter((field) => !long.includes(field));
+		const values: ValueField[] = [];
+		if (short.length > 0) {
+			const row = into.createDiv('sheetsmith-compendium-editor-side-by-side');
+			for (const field of short) {
+				const value = draw(row, field);
+				value.field.inRow();
+				values.push(value);
+			}
+		}
+		for (const field of long) values.push(draw(into, field));
+		this.values = values;
 	}
 
 	private closeValues(): void {
@@ -244,10 +272,17 @@ export class EntryForm implements Page, FormView {
 		this.paintDelete();
 		if (this.name !== null) sayOfName(session, this.name);
 		this.book?.paint();
-		paintAbout(session, this.about, this.frame.title, presses);
+		paintReplaces(session, this.about, this.frame.title, presses);
 		sayOfFields(session, this.fields, presses);
 		if (this.modifiersField !== null) sayOfModifiers(session, this.modifiersField, presses);
+		paintNotes(session, this.notes);
 		paintLeftover(session, this.leftover);
+		this.sayDetails();
+	}
+
+	private sayDetails(): void {
+		const { kind, draft } = this.session;
+		if (draft.id !== null) this.details?.say({ kind: kind?.name ?? draft.kind, book: draft.book.name, tie: `${draft.book.id}/${draft.id}`, why: null });
 	}
 
 	paintState(): void {

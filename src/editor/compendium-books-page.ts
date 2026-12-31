@@ -21,7 +21,7 @@ import { BookFacts, factsOfBooks, holdsSaid, replacesSaid } from './compendium-b
 import { drawLocked } from './compendium-book-head';
 import { askNewBook } from './compendium-new-book';
 import { bookRowKey } from './compendium-open-book';
-import { drawButton, focusedKey, focusKey, Page, PageHost, Shown } from './compendium-page';
+import { drawButton, focusedKey, focusKey, Page, PageHost, Shown, WHOLE } from './compendium-page';
 import { drawPageHead } from './compendium-page-head';
 
 const COLUMNS = ['Name', 'Holds', 'Replaces', 'Editing'] as const;
@@ -136,7 +136,6 @@ function drawItems(into: HTMLElement, items: readonly string[]): void {
 	});
 }
 
-const WHOLE = 'sheetsmith-compendium-editor-whole';
 /** What is said only under its column's heading, and what says it where there is none. */
 const IN_COLUMNS = 'sheetsmith-compendium-editor-in-columns';
 const IN_ONE = 'sheetsmith-compendium-editor-in-one';

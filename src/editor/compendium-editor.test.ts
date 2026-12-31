@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convertJsonCompendiums } from '../compendium-conversion';
 import { DELETED_KEPT } from '../compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, bookMenu, countWrites, EditorTab, enter, openEditorTab, restarted, savesTo, undo, unsavedRows } from '../test/compendium-editor-tab';
+import { answer, bookMenu, countWrites, EditorTab, enter, offers, openEditorTab, pick, restarted, savesTo, tick, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../test/emberfall-vault';
 import { formsOf } from '../test/json-forms';
 import { lastNotice } from '../test/notice';
@@ -44,10 +44,9 @@ describe('the table', () => {
 		enter(search, 'step tide');
 		expect(names(tab)).toEqual(['Tide step', 'Tide step, the long way']);
 		enter(search, '');
-		const book = tab.el.querySelector<HTMLSelectElement>('[data-key="menu book"]')!;
-		enter(book, 'my-table');
+		tick(tab, '/book', 'My table');
 		expect(names(tab)).toEqual(['Tide step, the long way']);
-		enter(book, '');
+		tick(tab, '/book', 'My table');
 		tab.el.querySelector<HTMLInputElement>('[data-key="replaced"]')!.click();
 		expect(names(tab)).toHaveLength(7);
 		await tab.press('Knacks, 3 entries');
@@ -186,12 +185,13 @@ describe('searching', () => {
 	});
 });
 
-describe('the button that leads', () => {
+describe('the ways on from a read-only entry', () => {
 	const book = (id: string, entry = 'one'): Loose => ({
 		book: { id, name: 'House' },
 		entries: [{ id: entry, kind: 'spell', name: entry }],
 	});
-	async function buttons(files: Readonly<Record<string, unknown>>, folder = 'Emberfall'): Promise<string[]> {
+	/** The buttons after the way back, and which sentence **Details** has. */
+	async function ways(files: Readonly<Record<string, unknown>>, folder = 'Emberfall'): Promise<string[]> {
 		const app = new App();
 		await app.vault.createFolder(COMPENDIUM_FOLDER);
 		for (const [path, value] of Object.entries({ 'system.json': EMBERFALL_SYSTEM, ...files })) {
@@ -209,30 +209,33 @@ describe('the button that leads', () => {
 		expect(writes).toEqual([]);
 		expect(tab.plugin.settings.ownBooks).toEqual([]);
 		const shown = Array.from(tab.page().querySelectorAll<HTMLButtonElement>('button:not([data-key="back"])'));
-		expect(shown.map((one) => one.classList.contains('mod-cta'))).toEqual([true, false, ...shown.slice(2).map(() => false)]);
-		return shown.slice(0, 2).map((one) => one.textContent ?? '');
+		expect(shown.filter((one) => one.classList.contains('mod-cta'))).toEqual([]);
+		expect(await offers(tab, 'entry-more')).toEqual(['Allow editing']);
+		const said = tab.page().querySelector('.sheetsmith-compendium-editor-details')?.textContent ?? '';
+		return [...shown.map((one) => one.getAttribute('aria-label') ?? one.textContent ?? ''), said.includes('Allow editing if House is your book.') ? 'may be yours' : said.includes('House is not changed here') ? 'is not' : '?'];
 	}
-	const ALLOW_FIRST = ['Allow editing', 'Edit a copy'];
-	const COPY_FIRST = ['Edit a copy', 'Allow editing'];
+	const MAYBE = ['Edit a copy', 'More options for one', 'may be yours'];
+	const NOT = ['Edit a copy', 'More options for one', 'is not'];
 
-	it('is Allow editing only where every file is in a homebrew folder of the game', async () => {
-		expect(await buttons({ 'homebrew/house.json': book('house') })).toEqual(ALLOW_FIRST);
-		expect(await buttons({ 'Homebrew/house/house.json': book('house') })).toEqual(ALLOW_FIRST);
-		expect(await buttons({ 'homebrew/a.json': book('house'), 'homebrew/b.json': book('house', 'two') })).toEqual(ALLOW_FIRST);
-		expect(await buttons({ 'house.json': book('house') })).toEqual(COPY_FIRST);
-		expect(await buttons({ 'homebrew/a.json': book('house'), 'b.json': book('house', 'two') })).toEqual(COPY_FIRST);
-		expect(await buttons({ 'homebrew-old/house.json': book('house') })).toEqual(COPY_FIRST);
-		expect(await buttons({ 'house.json': book('house') }, 'homebrew')).toEqual(COPY_FIRST);
+	it('are the same in every folder, whose name chooses only the sentence', async () => {
+		expect(await ways({ 'homebrew/house.json': book('house') })).toEqual(MAYBE);
+		expect(await ways({ 'Homebrew/house/house.json': book('house') })).toEqual(MAYBE);
+		expect(await ways({ 'homebrew/a.json': book('house'), 'homebrew/b.json': book('house', 'two') })).toEqual(MAYBE);
+		expect(await ways({ 'house.json': book('house') })).toEqual(NOT);
+		expect(await ways({ 'homebrew/a.json': book('house'), 'b.json': book('house', 'two') })).toEqual(NOT);
+		expect(await ways({ 'homebrew-old/house.json': book('house') })).toEqual(NOT);
+		expect(await ways({ 'house.json': book('house') }, 'homebrew')).toEqual(NOT);
 	});
 
 	it('asks once, then the page is a form', async () => {
 		const tab = await openEditorTab({ own: [] });
 		const writes = countWrites(tab.app);
 		await tab.open({ entry: 'my-table/salt-oath' });
-		await tab.press('Allow editing');
+		await pick(tab, 'entry-more', 'Allow editing');
 		await answer('Allow editing');
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		expect(tab.has('Save')).toBe(true);
+		expect(document.activeElement).toBe(tab.page().querySelector('h3'));
 		expect(writes).toEqual([]);
 	});
 });

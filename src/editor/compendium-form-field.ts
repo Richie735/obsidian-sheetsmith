@@ -58,6 +58,12 @@ export class FormField {
 		return el;
 	}
 
+	/** Put what is under the label in one box, so that fields side by side can start their controls level. */
+	inRow(): void {
+		const rest = this.el.createDiv('sheetsmith-compendium-editor-under-label');
+		rest.append(this.body, ...this.lines.values());
+	}
+
 	/** Something beside the label, such as **Preview**. */
 	beside(text: string, press: () => void): HTMLButtonElement {
 		const head = this.el.createDiv('sheetsmith-compendium-editor-field-head');
@@ -74,6 +80,7 @@ export class FormField {
 		if (el === undefined) return;
 		const { text, quoted, after, button } = typeof content === 'string' ? { text: content } as LineContent : (content ?? { text: '' });
 		el.hidden = content === null;
+		el.toggleClass('sheetsmith-compendium-editor-offers', button !== undefined);
 		// Whoever is on its button keeps it where the line is said again.
 		const had = el.contains(el.ownerDocument.activeElement);
 		el.empty();

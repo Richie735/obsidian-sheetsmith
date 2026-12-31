@@ -232,7 +232,7 @@ describe('the first import', () => {
 		expect(said(tab)).toContain('To change one, open it and select Edit a copy.');
 		expect(tab.plugin.settings.ownBooks).toEqual(['emberfall/my-table']);
 		await tab.open({ entry: 'emberfall-spells/kindle' });
-		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Edit a copy');
+		expect(tab.has('Edit a copy')).toBe(true);
 	});
 
 	it('says of a game what is so after system.json changed under the page, and writes nothing until then', async () => {

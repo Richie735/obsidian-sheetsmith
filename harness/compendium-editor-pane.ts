@@ -9,7 +9,7 @@
  */
 
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../src/test/compendium-example';
-import { EditorTab, enter, openEditorTab } from '../src/test/compendium-editor-tab';
+import { EditorTab, enter, openEditorTab, tick } from '../src/test/compendium-editor-tab';
 import { COMPENDIUM_FOLDER, EMBERFALL_PATH, settled } from '../src/test/emberfall-vault';
 import { STRAY_TEXT } from '../src/test/entry-text-forms';
 import { TWENTY_KINDS, WIDE_FILES } from '../src/test/wide-compendium';
@@ -251,7 +251,7 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 		}
 		case 'only-replaced':
 			await toKind(tab, 'spell');
-			tab.el.querySelectorAll<HTMLSelectElement>('[data-key="menu book"]').forEach((one) => enter(one, 'core-rules'));
+			tick(tab, '/book', 'Core rules');
 			mustShow('are replaced by other entries.');
 			break;
 		case 'no-entries':
@@ -265,7 +265,8 @@ export async function renderCompendiumEditorPane(into: HTMLElement, state: Compe
 			await toKind(tab, 'spell');
 			await tab.press('Show');
 			await tab.press('Filter');
-			tab.el.querySelectorAll<HTMLSelectElement>('[data-key="menu book"], [data-key="menu casting"]').forEach((one, at) => enter(one, at === 0 ? 'core-rules' : '1 action'));
+			tick(tab, '/book', 'Core rules');
+			tick(tab, 'casting', '1 action');
 			await settled();
 			mustShow('match, 3 of them replaced');
 			break;

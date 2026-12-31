@@ -1521,14 +1521,6 @@
 	max-width: 100%;
 }
 
-.sheetsmith-compendium-editor-filter {
-	display: flex;
-	flex: 1 1 110px;
-	flex-direction: column;
-	gap: var(--size-2-1);
-	min-width: 0;
-}
-
 /* Every inherited button property set here, for the row's reason below, and past the
    padding a tablet gives every button. */
 .modal.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-filter-button {
@@ -1588,7 +1580,9 @@
 	box-shadow: var(--shadow-s);
 }
 
-.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-option {
+/* A value in an open list, in the compendium editor too. */
+.sheetsmith-compendium-picker-modal .sheetsmith-compendium-picker-option,
+.sheetsmith-compendium-editor-filters .sheetsmith-compendium-editor-option {
 	padding: var(--size-2-2) var(--size-4-2);
 	color: var(--text-normal);
 	cursor: pointer;

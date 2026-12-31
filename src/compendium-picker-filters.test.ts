@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Modal } from 'obsidian';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FilterOf, filterWords, PickerFilters } from './compendium-picker-filters';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FilterOf, filterWords } from './compendium-filters';
+import { PickerFilters } from './compendium-picker-filters';
 import { App } from './test/obsidian-stub';
 
 /* The filters alone. With a list under them they are `compendium-picker.test.ts`'s. */
@@ -16,6 +17,7 @@ let closed: { mock: unknown };
 let changed: ReturnType<typeof vi.fn<() => void>>;
 
 beforeEach(() => document.body.replaceChildren());
+afterEach(() => vi.restoreAllMocks());
 
 function filters(...given: FilterOf[]): PickerFilters {
 	modal = new Modal(new App() as never);
@@ -81,12 +83,25 @@ describe('PickerFilters', () => {
 		expect(made.set).toBe(false);
 	});
 
-	it('listens for no hover and no drag, as the rest of the picker', () => {
-		const here = dirname(fileURLToPath(import.meta.url));
-		for (const part of ['filters', 'row', 'preview']) {
-			const source = readFileSync(join(here, `compendium-picker-${part}.ts`), 'utf8');
-			const heard = [...source.matchAll(/addEventListener\('([a-z]+)'/g)].map((found) => found[1]);
-			expect([...new Set(heard)].sort()).toEqual(part === 'filters' ? ['change', 'click', 'focusout', 'keydown', 'pointerdown'] : []);
-		}
+	it('has an arrow in each button, which the editor\'s have not', () => {
+		const made = filters(RANKS, BOOKS);
+		expect(buttons(made).map((button) => button.querySelectorAll('.sheetsmith-compendium-picker-filter-arrow').length)).toEqual([1, 1]);
+	});
+
+	it('listens for no hover and no drag, with a list open and at a press outside', () => {
+		const outside = document.body.appendChild(document.createElement('div'));
+		// What every element and the document have it from here, and the window its own.
+		const added = [Object.getPrototypeOf(Node.prototype) as EventTarget, window].map((target) => vi.spyOn(target, 'addEventListener'));
+		const made = filters(RANKS, BOOKS);
+		buttons(made)[0]?.click();
+		made.el.querySelector('input')?.click();
+		outside.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(made.el.querySelector('[aria-expanded="true"]')).toBeNull();
+		// It follows a tab to another window by the animation the app runs there.
+		expect([...new Set(added.flatMap(({ mock }) => mock.calls.map(([type]) => type)))].sort()).toEqual(['animationstart', 'change', 'click', 'focusout', 'keydown', 'pointerdown']);
+	});
+
+	it.each(['row', 'preview'])('is over a %s that adds no listener of its own', (part) => {
+		expect(readFileSync(join(dirname(fileURLToPath(import.meta.url)), `compendium-picker-${part}.ts`), 'utf8')).not.toContain('addEventListener');
 	});
 });

@@ -936,6 +936,9 @@ One button for each `filter` field in the kind's order, then **Book**, as drawn.
 list is grouped by has one too, whether or not the kind offers it as a filter. The + on a
 sheet's heading needs it (below).
 
+The compendium editor's tables follow these rules, with the same code. What differs there is in
+`docs/features/compendium-editor-layout.md`, **Filter buttons**.
+
 - **A button opens a list of checkboxes under it**, each value the entries hold, in the sheet's
   words (below). An entry matches a filter that has *any* of the ticked values, and is listed
   when it matches *every* filter that is set. An entry with no value matches no set filter.
