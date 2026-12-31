@@ -238,6 +238,23 @@ export function installDomHelpers(): void {
 	proto.empty = function (this: HTMLElement): void {
 		this.replaceChildren();
 	};
+	/*
+	 * Transcribed from Obsidian 1.16.2's `app.js`: the app's stylesheet runs an
+	 * animation of this name on an element that is put into a document, and an
+	 * element whose window is another one by then has been moved there. No
+	 * stylesheet is here to run it, so a test moves the element and dispatches the
+	 * `animationstart` (`movedTo`). What the app also asks, `isShown`, is left out.
+	 */
+	proto.onWindowMigrated = function (this: HTMLElement, listener: (win: Window) => unknown): () => void {
+		let was = this.win;
+		const heard = (event: Event): void => {
+			if (event.target !== this || (event as AnimationEvent).animationName !== 'node-inserted' || this.win === was) return;
+			was = this.win;
+			listener(was);
+		};
+		this.addEventListener('animationstart', heard);
+		return () => this.removeEventListener('animationstart', heard);
+	};
 
 	// Obsidian's own guard: constructors are per-window, so `instanceof` is
 	// unreliable across a popout. The plugin uses it everywhere.
@@ -245,6 +262,14 @@ export function installDomHelpers(): void {
 		function (this: Element, type: new () => unknown): boolean {
 			return this instanceof type;
 		};
+}
+
+/** Put an element into another window's document, as the app does with a tab that is moved there. */
+export function movedTo(win: Window, el: HTMLElement): void {
+	win.document.body.appendChild(el);
+	for (const one of [el, ...Array.from(el.querySelectorAll('*'))]) {
+		one.dispatchEvent(Object.assign(new Event('animationstart'), { animationName: 'node-inserted' }));
+	}
 }
 
 // Only where there is a DOM to install onto. This module is the whole of

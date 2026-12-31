@@ -29,8 +29,9 @@
  */
 
 import { App, Component, Modal } from 'obsidian';
+import type { FilterOf } from './compendium-filters';
 import { answersSearch, folded, PAGE, problemsSummary, searchWords } from './compendium-list';
-import { FilterOf, PickerFilters } from './compendium-picker-filters';
+import { PickerFilters } from './compendium-picker-filters';
 import { inGroups } from './compendium-picker-groups';
 import { OnTheSheet } from './compendium-picker-marks';
 import { drawPickerPreview } from './compendium-picker-preview';
