@@ -1031,6 +1031,7 @@ export class CompendiumEditor implements PageHost {
 		this.page = draw();
 		const taken = had && this.page.shown.page !== 'none';
 		const again = page instanceof EntryPage && this.page instanceof EntryPage && keyOf(page.shown) === keyOf(this.page.shown);
+		if (page instanceof EntryPage && this.page instanceof EntryPage && again) this.page.follow(page);
 		if (taken && !(again && on !== null && focusKey(this.beside, on))) this.page.focus();
 		return taken;
 	}

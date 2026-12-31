@@ -382,6 +382,14 @@ describe('what is wrong', () => {
 		expect(tab.control('field-weight').getAttribute('aria-invalid')).toBeNull();
 	});
 
+	it('is gone to where it is first on the form', async () => {
+		const { tab } = await charm({ weight: 2 });
+		tab.type('field-weight', 'two');
+		await tab.press('Add modifier');
+		await tab.press('Save');
+		expect(document.activeElement).toBe(tab.control('field-weight'));
+	});
+
 	it('is said of a number as it is left', async () => {
 		const { tab } = await charm({});
 		tab.type('field-weight', 'two');
@@ -394,7 +402,7 @@ describe('what is wrong', () => {
 describe('a saved entry\'s kind', () => {
 	it('is text and not a control, and is never written', async () => {
 		const { tab } = await charm({ hue: 'red' }, { kind: 'Charm' });
-		expect(tab.page().querySelector('.sheetsmith-compendium-editor-about')?.textContent).toContain('Charm in My table, as ');
+		expect(tab.page().querySelector('.sheetsmith-compendium-editor-details')?.textContent).toBe('DetailsCharm in My table, as my-table/bell');
 		expect(Array.from(tab.page().querySelectorAll('label')).map((one) => one.textContent)).not.toContain('Kind');
 		tab.type('field-hue', 'blue');
 		await tab.press('Save');
@@ -457,6 +465,8 @@ describe('what the original says', () => {
 		const tab = await version({ replaces: 'core-rules/tide-walk' });
 		expect(tab.page().textContent).toContain('core-rules/tide-walk is not in Core rules any more.');
 		await tab.press('Stop replacing it');
+		// The button went with what it said.
+		expect(document.activeElement).toBe(tab.page().querySelector('h3'));
 		expect(await tab.text(MINE)).toContain('core-rules/tide-walk');
 		await undo();
 		expect(tab.has('Stop replacing it')).toBe(true);
@@ -1411,19 +1421,33 @@ describe('a refused save of a new entry', () => {
 });
 
 describe('an entry that is read-only', () => {
-	const block = (tab: EditorTab): string | null | undefined => tab.page().querySelector('.sheetsmith-compendium-editor-read-only')?.textContent;
+	/** The line under its name, what **Details** says over the id, and its first button after the way back. */
+	const says = (tab: EditorTab): readonly unknown[] => [
+		tab.page().querySelector('.sheetsmith-compendium-editor-book-line')?.textContent,
+		tab.page().querySelector('.sheetsmith-compendium-editor-details .sheetsmith-compendium-editor-about')?.firstChild?.textContent,
+		tab.page().querySelector('button:not([data-key="back"])')?.textContent,
+		tab.page().querySelectorAll('.mod-cta, .sheetsmith-compendium-editor-read-only').length,
+	];
 
-	it('says of a book in a homebrew folder that it may be the user\'s own, and leads with allowing it', async () => {
+	it('says of a book in a homebrew folder that it may be the user\'s own, and offers a copy first', async () => {
 		const tab = await openEditorTab({ own: [] });
 		await tab.open({ entry: 'my-table/long-tide-step' });
-		expect(block(tab)).toBe('Read-onlyAllow editing if My table is your book. If it is not, your own copy of this entry is offered in its place when you pick.Allow editingEdit a copy');
-		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Allow editing');
+		expect(says(tab)).toEqual([
+			'Spell · My table · Read-only',
+			'Allow editing if My table is your book. If it is not, your own copy of this entry is offered in its place when you pick.',
+			'Edit a copy',
+			0,
+		]);
 	});
 
-	it('says of any other that a newer copy would replace what is written, and leads with a copy', async () => {
+	it('says of any other that a newer copy would replace what is written, and offers a copy first', async () => {
 		const tab = await openEditorTab();
 		await tab.open({ entry: 'core-rules/ember-lash' });
-		expect(block(tab)).toBe('Read-onlyCore rules is not changed here, since a newer copy of it would replace what you wrote. Your own copy is offered in its place when you pick.Edit a copyAllow editing');
-		expect(tab.page().querySelector('.mod-cta')?.textContent).toBe('Edit a copy');
+		expect(says(tab)).toEqual([
+			'Spell · Core rules · Read-only',
+			'Core rules is not changed here, since a newer copy of it would replace what you wrote. Your own copy is offered in its place when you pick.',
+			'Edit a copy',
+			0,
+		]);
 	});
 });

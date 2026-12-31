@@ -96,9 +96,9 @@ export const IMPORTED_FOLDER = 'imported';
 export const HOMEBREW_BOOK = 'Homebrew';
 
 /**
- * Whether **Allow editing** leads for a book in these files: every one of
- * them sits in a folder named `homebrew`, in any case, inside the game's folder.
- * A hint for which button comes first and which books a menu offers to mark, since
+ * Whether a book in these files may be the user's own: every one of them sits in
+ * a folder named `homebrew`, in any case, inside the game's folder. A hint for what
+ * **Details** says on an entry's page and which books a menu offers to mark, since
  * plugin settings may not reach every device. It marks nothing.
  */
 export function looksOwn(files: readonly string[]): boolean {

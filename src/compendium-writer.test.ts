@@ -7,7 +7,7 @@ import type { OpenSystem } from './compendiums';
 import { BYTE_ORDER_MARK } from './parse/compendium';
 import type { CutItem, JsonObject } from './parse/compendium-edit';
 import { TypedEntry } from './parse/compendium-typed';
-import { answer, countWrites, enter, openEditorTab } from './test/compendium-editor-tab';
+import { answer, countWrites, enter, openEditorTab, pick } from './test/compendium-editor-tab';
 import { arrivesMidWrite, Bench, bench, COPIED, midWrite, TABLE, twice } from './test/compendium-writer-bench';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from './test/compendium-example';
 import { EMBERFALL_PATH } from './test/emberfall-vault';
@@ -1064,7 +1064,7 @@ describe('the tab over it', () => {
 		enter(kind!, 'spell');
 		enter(from!, 'my-table');
 		await tab.open({ entry: LONG });
-		await tab.press('Allow editing');
+		await pick(tab, 'entry-more', 'Allow editing');
 		await answer('Allow editing');
 		await tab.press('Preview Text');
 		tab.type('field-range', '60 paces');

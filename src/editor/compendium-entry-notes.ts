@@ -1,7 +1,8 @@
 /*
  * What an entry's form says about its values: what the entry it replaces says
  * now, what its file came to say, and what it holds that no field shows
- * (`docs/features/compendium-entry-editor.md`, **Q7**, **Q8**).
+ * (`docs/features/compendium-entry-editor.md`, **Q7**, **Q8**). **It is in two places**:
+ * what changes what is offered is over the fields, and what is good to know after them.
  *
  * All of it is worked out from what is held each time it is said, so none of it is
  * stored and none goes out of date. A press beside a line is the form's to answer
@@ -28,7 +29,6 @@ import {
 import { sameJson } from '../parse/json-splice';
 import { series } from '../parse/spelled';
 import { KindField } from '../types';
-import { copyableName } from './copyable-name';
 import { typeOfValue } from '../parse/compendium-typed-kind';
 import { TYPE_SAID } from './compendium-kind-costs';
 import type { EntrySession } from './compendium-entry-session';
@@ -131,16 +131,13 @@ export function sayOfName(session: EntrySession, field: FormField): void {
 	);
 }
 
-/** What it is, what its id is, what it replaces, and what it holds that no field shows. `title` takes focus where nothing here can. */
-export function paintAbout(session: EntrySession, about: HTMLElement, title: HTMLElement, { stopReplacing }: Pick<NotePresses, 'stopReplacing'>): void {
-	const { draft, kind } = session;
+/** What it replaces, which changes what the picker offers. `title` takes focus where nothing here can. */
+export function paintReplaces(session: EntrySession, about: HTMLElement, title: HTMLElement, { stopReplacing }: Pick<NotePresses, 'stopReplacing'>): void {
+	const { draft } = session;
 	const { system } = session.now.opened;
 	const had = about.contains(about.ownerDocument.activeElement);
 	about.empty();
 	const line = (text: string): HTMLElement => about.createDiv({ text });
-	if (draft.id !== null) {
-		copyableName(line(`${kind?.name ?? draft.kind} in ${draft.book.name}, as `), `${draft.book.id}/${draft.id}`);
-	}
 	if (draft.typed.stopReplacing === true) line(`Once saved, it no longer replaces ${String(draft.base.replaces)}.`);
 	const original = originalOf(session);
 	if (original !== null) {
@@ -155,6 +152,14 @@ export function paintAbout(session: EntrySession, about: HTMLElement, title: HTM
 			drawButton(gone, 'Stop replacing it', () => stopReplacing(tie));
 		}
 	}
+	if (had) (about.querySelector('button') ?? title).focus();
+}
+
+/** What is only good to know: what another person needs besides its book, and what it holds that no field shows. */
+export function paintNotes(session: EntrySession, notes: HTMLElement): void {
+	const { draft, kind } = session;
+	notes.empty();
+	const line = (text: string): void => void notes.createDiv({ text });
 	for (const said of neededWith(session)) line(said);
 	const { fields } = draft.base;
 	const known = new Set(kind?.fields.map(({ id }) => id));
@@ -165,7 +170,6 @@ export function paintAbout(session: EntrySession, about: HTMLElement, title: HTM
 	if (more.length > 0) {
 		line(`This entry also holds ${series(more)}, which no field shows. Saving keeps ${more.length === 1 ? 'it' : 'them'}.`);
 	}
-	if (had) (about.querySelector<HTMLElement>('button, [tabindex]') ?? title).focus();
 }
 
 /** What the original says and what the file now says, under each field. */

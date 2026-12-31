@@ -46,6 +46,9 @@ export type Shown =
 	/** Something with no place in a file yet, by its draft's tag. */
 	| { page: 'draft'; tag: string };
 
+/** On what holds a page, while that takes the whole width and not the one a form reads well at. */
+export const WHOLE = 'sheetsmith-compendium-editor-whole';
+
 /** What **Game settings** may be opened at. */
 export type GamePart = 'deleted';
 
@@ -182,6 +185,9 @@ export function saidValue(value: EntryValue): string {
 	if (typeof value === 'boolean') return value ? 'yes' : 'no';
 	return typeof value === 'object' ? value.join(', ') : String(value);
 }
+
+/** Yes or no where it stands alone under its name: in a column of the table, and on the page of an entry to read. */
+export const yesOrNo = (value: boolean): string => (value ? 'Yes' : 'No');
 
 /** An entry's name as its file holds it, or `none` where it holds nothing that is one. */
 export function heldName({ name }: JsonObject, none: string): string {

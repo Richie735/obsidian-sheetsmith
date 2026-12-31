@@ -3,8 +3,8 @@
  * title: a label, one sentence, and the ways on
  * (`docs/features/compendium-editor-layout.md`, **Read-only, said once**).
  *
- * What the sentence is and which button leads is the page's to say, and so is a label
- * that says less than all of it is read-only.
+ * What the sentence is, is the page's to say, and so is a label that says less than all
+ * of it is read-only.
  */
 
 import { TEXT } from '../en';
@@ -15,7 +15,6 @@ export interface ReadOnlyWay {
 	words: string;
 	key: string;
 	press: () => void;
-	leads?: true;
 }
 
 export function drawReadOnly(into: HTMLElement, said: string, ways: readonly ReadOnlyWay[], label: string = TEXT.readOnly): HTMLElement {
@@ -23,6 +22,6 @@ export function drawReadOnly(into: HTMLElement, said: string, ways: readonly Rea
 	el.createDiv({ cls: 'sheetsmith-compendium-editor-read-only-label', text: label });
 	el.createDiv({ text: said });
 	const buttons = el.createDiv('sheetsmith-compendium-editor-buttons');
-	for (const { words, key, press, leads } of ways) drawButton(buttons, words, press, leads === true ? 'mod-cta' : '').dataset.key = key;
+	for (const { words, key, press } of ways) drawButton(buttons, words, press).dataset.key = key;
 	return el;
 }

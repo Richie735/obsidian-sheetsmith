@@ -20460,8 +20460,26 @@ body {
 	align-self: baseline;
 }
 
-.sheetsmith-compendium-editor-over-book .clickable-icon {
+.clickable-icon.sheetsmith-compendium-editor-more {
 	min-height: var(--input-height);
+}
+
+/* An entry's name, what can be done with it, and a line of what it is. The buttons end
+   at the edge beside the name, and go under it where the two do not fit on one line. */
+.sheetsmith-compendium-editor-over-entry {
+	align-items: flex-start;
+}
+
+.sheetsmith-compendium-editor-over-entry .sheetsmith-compendium-editor-title {
+	flex: 1 1 auto;
+	max-width: 100%;
+	padding-block: var(--size-2-1);
+}
+
+.sheetsmith-compendium-editor-over-entry .sheetsmith-compendium-editor-book-line {
+	flex: 1 0 100%;
+	min-width: 0;
+	margin-top: calc(-1 * var(--size-2-2));
 }
 
 /* A tab for each kind a book has. They wrap, and never scroll sideways. The look is close
@@ -20603,7 +20621,9 @@ body {
 	min-height: 0;
 }
 
-.sheetsmith-compendium-editor-hint {
+/* Over a table alone: a form's fields have a line of this name, which stands in a column,
+   where the whole of it is a height. */
+.sheetsmith-compendium-editor-shows > .sheetsmith-compendium-editor-hint {
 	display: flex;
 	flex: 1 0 100%;
 	flex-wrap: wrap;
@@ -20897,7 +20917,8 @@ body {
 
 /* --- The page of all books ------------------------------------------------ */
 
-/* As wide as a table of entries, and not held to the width a form reads well at. */
+/* As wide as a table of entries, and not held to the width a form reads well at. An entry
+   to read is as wide, but for its long texts. */
 .sheetsmith-compendium-editor-beside.sheetsmith-compendium-editor-whole {
 	max-width: none;
 }
@@ -21394,6 +21415,11 @@ body {
 	font-size: var(--font-ui-smaller);
 }
 
+/* A button is as high as its line, so it is right under the box and its focus ring. */
+.sheetsmith-compendium-editor-line.sheetsmith-compendium-editor-offers {
+	margin-top: var(--size-2-2);
+}
+
 .sheetsmith-compendium-editor-line.sheetsmith-compendium-editor-error {
 	color: var(--text-error);
 }
@@ -21427,17 +21453,17 @@ body {
 }
 
 .sheetsmith-compendium-editor-preview > .sheetsmith-compendium-said,
-.sheetsmith-compendium-editor-facts dd > .sheetsmith-compendium-said {
+.sheetsmith-compendium-editor-text > .sheetsmith-compendium-said {
 	margin-block-end: var(--size-4-2);
 }
 
 .sheetsmith-compendium-editor-preview > div > :first-child,
-.sheetsmith-compendium-editor-facts dd > div > :first-child {
+.sheetsmith-compendium-editor-text > div > :first-child {
 	margin-top: 0;
 }
 
 .sheetsmith-compendium-editor-preview > div > :last-child,
-.sheetsmith-compendium-editor-facts dd > div > :last-child {
+.sheetsmith-compendium-editor-text > div > :last-child {
 	margin-bottom: 0;
 }
 
@@ -21560,26 +21586,127 @@ body {
 
 /* --- An entry to read, and a game's page ---------------------------------- */
 
-.sheetsmith-compendium-editor-facts {
-	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-3);
-	margin-block: var(--size-4-4);
+/* **The way back of an entry has its line to itself**, so it shows its words on a narrow
+   tab too. */
+.sheetsmith-compendium-editor-way-back .sheetsmith-compendium-editor-back-words {
+	position: static;
+	width: auto;
+	height: auto;
+	overflow: visible;
+	clip: auto;
+	white-space: normal;
 }
 
-.sheetsmith-compendium-editor-facts dt {
+/* What it says, under a rule: its short fields, and its long texts under those. */
+.sheetsmith-compendium-editor-facts {
+	margin-top: var(--size-4-4);
+	padding-top: var(--size-4-4);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+/* **As many equal columns as fit at 150px**, which the last row keeps, and one on a narrow
+   tab. A long value makes its row higher and its column no wider. */
+.sheetsmith-compendium-editor-short {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--size-4-3) var(--size-4-4);
+	margin: 0;
+}
+
+/* The second rule, where something is under them. */
+.sheetsmith-compendium-editor-short:not(:last-child) {
+	margin-bottom: var(--size-4-4);
+	padding-bottom: var(--size-4-4);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.sheetsmith-compendium-editor-short dt {
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 	font-weight: var(--font-normal);
 }
 
-.sheetsmith-compendium-editor-facts dd {
+.sheetsmith-compendium-editor-short dd {
 	margin: 0;
+}
+
+/* A line break in a value is one that was written. */
+.sheetsmith-compendium-editor-short dd,
+.sheetsmith-compendium-editor-by-line {
 	white-space: pre-wrap;
 }
 
-.sheetsmith-compendium-editor-facts dd > * {
-	white-space: normal;
+/* Where text reads well, however wide the page is. It also holds a heading that is only
+   heard, which is out of flow. */
+.sheetsmith-compendium-editor-text,
+.sheetsmith-compendium-editor-details {
+	position: relative;
+	max-width: 680px;
+}
+
+/* More than a paragraph has over it, and more than its heading has under it. */
+.sheetsmith-compendium-editor-text + .sheetsmith-compendium-editor-text {
+	margin-top: var(--size-4-6);
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-text > h4 {
+	margin-block: 0 var(--size-4-2);
+	font-size: inherit;
+}
+
+/* **Details**, last and quiet: closed, it is one small line. */
+.sheetsmith-compendium-editor-details {
+	margin-top: var(--size-4-6);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.sheetsmith-compendium-editor-details > summary {
+	width: fit-content;
+	cursor: pointer;
+}
+
+.sheetsmith-compendium-editor-details > .sheetsmith-compendium-editor-about {
+	margin-bottom: 0;
+}
+
+/* **The short fields of a form**, side by side at 200px and more. A field is two rows of
+   the grid, its name and all that is under that, so the boxes of a row start level where
+   a name takes two lines, and what comes under one box moves nothing beside it. */
+.sheetsmith-compendium-editor-side-by-side {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--size-2-2) var(--size-4-4);
+	margin-top: var(--size-4-3);
+}
+
+.sheetsmith-compendium-editor-side-by-side > .sheetsmith-compendium-editor-field {
+	display: grid;
+	grid-row: span 2;
+	grid-template-rows: subgrid;
+	margin-block: 0;
+}
+
+.sheetsmith-compendium-editor-side-by-side > .sheetsmith-compendium-editor-field > label {
+	align-self: end;
+}
+
+.sheetsmith-compendium-editor-under-label {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	min-width: 0;
+	padding-bottom: var(--size-4-2);
+}
+
+@container sheetsmith-compendium-editor (min-width: 560px) {
+	.sheetsmith-compendium-editor-short {
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	}
+
+	.sheetsmith-compendium-editor-side-by-side {
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	}
 }
 
 .sheetsmith-compendium-editor-books > li {
@@ -21798,7 +21925,7 @@ body {
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-scroller .sheetsmith-compendium-editor-line-row,
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-table thead button,
 	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-tabs .sheetsmith-compendium-editor-tab,
-	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-over-book .clickable-icon,
+	.sheetsmith-compendium-editor-pane .clickable-icon.sheetsmith-compendium-editor-more,
 	.sheetsmith-compendium-editor-pane .sheetsmith-grow > textarea,
 	.sheetsmith-compendium-editor-pane .sheetsmith-grow::after {
 		min-height: 44px;
@@ -21808,8 +21935,13 @@ body {
 		--sheetsmith-compendium-line: 44px;
 	}
 
-	.sheetsmith-compendium-editor-pane :is(.sheetsmith-compendium-editor-back, .sheetsmith-compendium-editor-game .clickable-icon, .sheetsmith-compendium-editor-over-book .clickable-icon) {
+	.sheetsmith-compendium-editor-pane :is(.sheetsmith-compendium-editor-back, .sheetsmith-compendium-editor-game .clickable-icon, .clickable-icon.sheetsmith-compendium-editor-more) {
 		min-width: 44px;
+	}
+
+	/* Its words in the middle of that. */
+	.sheetsmith-compendium-editor-details > summary {
+		padding-block: calc((44px - 1lh) / 2);
 	}
 
 	/* The row is what is pressed, and its name is at the top of it. */
