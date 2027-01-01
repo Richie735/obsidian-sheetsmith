@@ -15,6 +15,7 @@
 import type { App } from 'obsidian';
 import type { Compendiums, OpenSystem } from './compendiums';
 import {
+	bookFor,
 	Changed,
 	couldNotWrite,
 	Decided,
@@ -22,6 +23,10 @@ import {
 	Failed,
 	Gone,
 	fileRefuses,
+	inGame,
+	isBooks,
+	isOf,
+	isRefused,
 	keepsChanging,
 	PutBackOutcome,
 	Refused,
@@ -29,13 +34,12 @@ import {
 	Target,
 	WriterHands,
 } from './compendium-write-outcome';
-import { CompendiumSystem, fileNow, filesOf, kindGone, kindIn, KindPlace, placesOf, tieKey } from './parse/compendium';
+import { CompendiumSystem, fileNow, filesOf, kindGone, kindIn, placesOf, tieKey } from './parse/compendium';
 import {
 	addKind,
 	BookName,
 	changeKind,
 	CutItem,
-	gameOf,
 	isAsLeft,
 	JsonObject,
 	kindIndex,
@@ -127,8 +131,6 @@ interface Found {
 	raw: JsonObject;
 }
 
-const isRefused = (found: object): found is Refused => 'state' in found;
-
 const openAs = (book: BookName | null): ((whole: string, file: string) => OpenedKinds | { ok: false; said: string }) =>
 	book === null ? openSystem : openBookKinds;
 
@@ -155,14 +157,14 @@ export class KindWriter {
 
 	/** Write what was typed in one file's part of a kind, and nothing else in the file. */
 	save(request: SaveKindRequest): Promise<SaveKindOutcome> {
-		return this.inKinds<SaveKindOutcome>(request, (opened) =>
+		return inGame<SaveKindOutcome>(this.hands, this.compendiums, request, (opened) =>
 			request.id === null ? this.decideNew(opened, request) : this.decideSave(opened, request, request.id),
 		);
 	}
 
 	/** Take one file's part of a kind out of it. `before` is handed what was cut, before anything is written. */
 	remove(request: KindAddress & { base: JsonObject }, before: (cut: CutItem, file: string) => void): Promise<DeleteOutcome> {
-		return this.inKinds<DeleteOutcome>(request, async (opened) => {
+		return inGame<DeleteOutcome>(this.hands, this.compendiums, request, async (opened) => {
 			const found = await this.find(opened, request, request.base, request.id ?? '');
 			if (found === null) return { outcome: this.goneFrom(opened, request) };
 			if (isRefused(found)) return { outcome: found };
@@ -177,7 +179,7 @@ export class KindWriter {
 
 	/** Put back what a delete took out, in the file it was in, or in its book where that file is gone. */
 	putBack(request: KindAddress, cut: CutItem): Promise<PutBackOutcome> {
-		return this.inKinds<PutBackOutcome>(request, async (opened) => {
+		return inGame<PutBackOutcome>(this.hands, this.compendiums, request, async (opened) => {
 			const { folder, system } = opened;
 			const { book, file: was } = request;
 			const id = request.id ?? '';
@@ -207,7 +209,7 @@ export class KindWriter {
 
 	/** Give a game another name. `was` is what its file said when the form was drawn from it. */
 	rename(system: string, was: unknown, name: string): Promise<SaveGameOutcome> {
-		return this.inKinds<SaveGameOutcome>({ system, book: null }, async ({ folder, system: { id, file: own } }) => {
+		return inGame<SaveGameOutcome>(this.hands, this.compendiums, { system, book: null }, async ({ folder, system: { id, file: own } }) => {
 			const read = await this.hands.read(folder, own, openSystem);
 			if (read === null) return { outcome: keepsChanging(own) };
 			const { open, from, file } = read;
@@ -262,12 +264,6 @@ export class KindWriter {
 		}
 	}
 
-	/** Every change here depends on what every other file declares, so on nothing having changed since. */
-	private inKinds<T extends { state: string }>(target: Target, decide: (opened: OpenSystem) => Promise<Decided<T>>): Promise<T | Refused | Failed> {
-		const { system, book, newBook } = target;
-		return this.hands.inFile<T>({ system, book, ...(newBook === true ? { newBook } : {}) }, decide, (opened) => this.compendiums.isCurrent(opened));
-	}
-
 	private async decideSave(opened: OpenSystem, request: SaveKindRequest, id: string): Promise<Decided<SaveKindOutcome>> {
 		const { base, typed, book, again, reserve } = request;
 		const { system } = opened;
@@ -281,7 +277,7 @@ export class KindWriter {
 			if (taken !== null) return { outcome: refused(taken) };
 			const ids = idsForAdded(typed, [...declaredFieldIds(system, id), ...heldFields(base).map((field) => field.id)]);
 			const spelled = kindIn(system, id)?.id ?? id;
-			const into = this.bookFor(opened, request);
+			const into = bookFor(this.hands, opened, request);
 			reserve?.(id, into);
 			return this.decideAdded(opened, { ...request, book: into }, spelled, withTypedKind({ id: spelled, ...base }, typed, ids), ids);
 		}
@@ -302,17 +298,12 @@ export class KindWriter {
 	private async decideNew(opened: OpenSystem, request: SaveKindRequest): Promise<Decided<SaveKindOutcome>> {
 		const { typed, besides = [], reserve } = request;
 		const { system } = opened;
-		const book = this.bookFor(opened, request);
+		const book = bookFor(this.hands, opened, request);
 		// One that entries name and nothing declares is what putting a kind back has to give.
 		const id = freeId(idFromName(typed.name ?? '', 'kind'), [...system.declared.map((one) => one.id), ...besides], system.unread);
 		const ids = idsForAdded(typed, []);
 		reserve?.(id, book);
 		return this.decideAdded(opened, { ...request, book }, id, withTypedKind({ id }, typed, ids), ids);
-	}
-
-	/** The book it goes into: a new one's id afresh with each read, since a book may have come with it meanwhile. */
-	private bookFor(opened: OpenSystem, { book, newBook }: Target): BookName | null {
-		return newBook === true && book !== null ? this.hands.newBook(opened, book.name) : book;
 	}
 
 	/** Add a kind to the file its book, or the game, keeps them in. The book's file is made where it has none. */
@@ -384,14 +375,6 @@ export class KindWriter {
 
 /** Why a new game cannot have a folder. */
 const hasGame = (folder: string): string => `The folder "${folder}" has a game already. Give this one another name.`;
-
-/** Whether an open file is the book's, or the game's own: another game's may have taken its place. */
-function isOf(open: OpenedKinds, { system, book }: Pick<Target, 'system' | 'book'>): boolean {
-	return open.book === null ? book === null && tieKey(gameOf(open) ?? '') === tieKey(system) : book !== null && tieKey(open.book) === tieKey(book.id);
-}
-
-/** Whether what a file declares is a book's. */
-const isBooks = ({ id }: BookName) => ({ book }: KindPlace): boolean => book !== null && tieKey(book) === tieKey(id);
 
 /** Why a field cannot be added under the id it was to have: the kind has come to have one. */
 function takenBy(system: CompendiumSystem, kind: string, typed: TypedKind): string | null {

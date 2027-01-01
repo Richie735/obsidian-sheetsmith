@@ -1098,3 +1098,54 @@ it('leaves a book that is not the user\'s with its bytes', async () => {
 	expect(at.text('core-rules.json')).toBe(before);
 	expect(parsed(before).entries).toHaveLength(CORE_RULES.entries.length);
 });
+
+describe('an item that is written whole keeps the spelling of its numbers', () => {
+	const mine = 'mine.sheetbook';
+	const mineBook = { id: 'mine', name: 'Mine' };
+	const HELD = {
+		entries: { id: 'tide', kind: 'spell', name: 'Tide', weight: 2.5 },
+		kinds: { id: 'vessel', name: 'Vessel', fields: [], weight: 2.5 },
+		variables: { id: 'ward', name: 'Ward', weight: 2.5 },
+	};
+	type List = keyof typeof HELD;
+	const holding = (held: Partial<typeof HELD>): string => {
+		const lists = Object.fromEntries(Object.entries(held).map(([key, one]) => [key, [one]]));
+		return JSON.stringify({ book: mineBook, entries: [], ...lists }, null, 2).replace('2.5', '2.50');
+	};
+	const asked = (list: List) => ({ system: 'emberfall', book: mineBook, file: mine, id: HELD[list].id, base: HELD[list], spelled: { weight: '2.50' } });
+	const save = ({ writer }: Bench, list: List, more: { id?: null; again?: true }): Promise<{ state: string }> => {
+		const request = { ...asked(list), ...more, typed: { name: 'Other' } };
+		return list === 'entries' ? writer.save({ ...request, kind: 'spell' }) : list === 'kinds' ? writer.kinds.save(request) : writer.variables.save(request);
+	};
+	const start = (list: List): Promise<Bench> => bench({ ...EMBERFALL_FILES, [mine]: holding({ [list]: HELD[list] }) }, ['emberfall/mine']);
+
+	it.each(['entries', 'kinds', 'variables'] as const)('of %s, saved again or put back, in its file or in a new one', async (list) => {
+		for (const gone of ['item', 'file']) {
+			const at = await start(list);
+			if (gone === 'item') await at.outside(mine, holding({}));
+			else await at.app.vault.delete(at.file(mine));
+			expect(await save(at, list, { again: true })).toMatchObject({ state: 'saved', spelled: { weight: '2.50' } });
+			expect(at.text(mine)).toContain('"weight": 2.50');
+
+			const back = await start(list);
+			const { writer } = back;
+			const request = asked(list);
+			const cuts: CutItem[] = [];
+			const keep = (cut: CutItem): void => void cuts.push(cut);
+			const home = list === 'entries' ? writer : writer[list];
+			await (home as typeof writer).remove({ ...request, kind: 'spell' }, keep);
+			if (gone === 'item') await back.outside(mine, holding({}));
+			else await back.app.vault.delete(back.file(mine));
+			expect(await (home as typeof writer).putBack({ ...request, kind: 'spell' }, cuts[0]!)).toMatchObject({ state: 'back' });
+			expect(back.text(mine)).toContain('"weight": 2.50');
+		}
+	});
+
+	it.each(['entries', 'variables'] as const)('of %s, added with what it was begun from', async (list) => {
+		const at = await start('kinds');
+		const { id: _, ...base } = HELD[list];
+		const request = { ...asked(list), id: null, base, typed: {} };
+		expect(await (list === 'entries' ? at.writer.save({ ...request, kind: 'spell' }) : at.writer.variables.save(request))).toMatchObject({ state: 'saved', spelled: { weight: '2.50' } });
+		expect((at.text(mine).match(/"weight": 2\.50/g) ?? []).length).toBe(2);
+	});
+});

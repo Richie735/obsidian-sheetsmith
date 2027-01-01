@@ -12,6 +12,11 @@ describe('firstFew', () => {
 			'a, b, c, d, e and 3 more',
 		]);
 	});
+
+	it('takes a bound of its own, and groups the digits of what is past it', () => {
+		expect(firstFew(['a', 'b', 'c'], 3)).toBe('a, b and c');
+		expect(firstFew(Array.from({ length: 1203 }, () => 'a'), 3)).toBe('a, a, a and 1,200 more');
+	});
 });
 
 describe('tooManyToName', () => {

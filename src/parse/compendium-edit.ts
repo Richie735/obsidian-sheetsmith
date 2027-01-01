@@ -23,6 +23,7 @@ import { originsOf } from './compendium-origins';
 import { keepsNumbers, KnownItems, spellingOf } from './json-spelling';
 import {
 	appendElement,
+	appendLine,
 	cutElement,
 	elementsOf,
 	insertElement,
@@ -90,6 +91,14 @@ export interface OpenedKinds extends OpenedFile {
 export interface OpenedSystem extends OpenedKinds {
 	book: null;
 	system: JsonObject;
+}
+
+/** A file whose variables may be changed: a book's, or the game's own. */
+export interface OpenedVariables extends OpenedFile {
+	/** The book's id, as written, or null for the game's own. */
+	book: string | null;
+	/** None where the file has no such list yet. */
+	variables: readonly unknown[];
 }
 
 /** The id of the game a file is of, as written, or null where it is no game's own. */
@@ -167,6 +176,19 @@ export function openSystem(whole: string, file: string): OpenedSystem | Refusal 
 	return { ...open, root, book: null, kinds: root.kinds as unknown[], system: root.system as JsonObject };
 }
 
+/** Read a file for a change to a variable. One that lists none yet gets the list with its first. */
+function openVariables(open: OpenedBook | OpenedSystem | Refusal): OpenedVariables | Refusal {
+	if (!open.ok) return open;
+	const { variables } = open.root;
+	if (variables !== undefined && !Array.isArray(variables)) {
+		return { ok: false, said: `The "variables" of ${open.file} is not a list. Make it a list, then add this.` };
+	}
+	return { ...open, variables: (variables ?? []) as unknown[] };
+}
+
+export const openBookVariables = (whole: string, file: string): OpenedVariables | Refusal => openVariables(openBook(whole, file));
+export const openSystemVariables = (whole: string, file: string): OpenedVariables | Refusal => openVariables(openSystem(whole, file));
+
 /** Why a file that is not UTF-8 is not written. */
 export function notUtf8(file: string, line: number): string {
 	return `${file} is not saved as UTF-8 text (line ${line}), so saving here would damage it. Save it as UTF-8 in a text editor, then try again.`;
@@ -175,12 +197,13 @@ export function notUtf8(file: string, line: number): string {
 /** A list of a file's that a change is made in. */
 interface ListIn {
 	open: OpenedFile;
-	key: 'entries' | 'kinds';
+	key: 'entries' | 'kinds' | 'variables';
 	items: readonly unknown[];
 }
 
 const entriesOf = (open: OpenedBook): ListIn => ({ open, key: 'entries', items: open.entries });
 const kindsOf = (open: OpenedKinds): ListIn => ({ open, key: 'kinds', items: open.kinds });
+const variablesOf = (open: OpenedVariables): ListIn => ({ open, key: 'variables', items: open.variables });
 
 /** Where the list is in the text, or null where the file has none yet. */
 function listSpan({ open: { text }, key }: ListIn): Span | null {
@@ -262,6 +285,23 @@ export function addKind(open: OpenedKinds, kind: JsonObject, spelled?: Spelling)
 	return addTo(kindsOf(open), kind, spelled);
 }
 
+/** Turn the variable at `at` into `now`. */
+export function changeVariable(open: OpenedVariables, at: number, now: JsonObject, splice: Splice = spliceValue): Changed {
+	return changeIn(variablesOf(open), at, now, splice);
+}
+
+/** The text with these at the end of its `variables`, each on a line of its own. */
+function withVariables(text: string, added: readonly JsonObject[], spelled: readonly (Spelling | undefined)[]): string {
+	return added.reduce((held, one, at) => appendLine(held, memberSpan(held, rootSpan(held), 'variables') as Span, one, spelled[at]), text);
+}
+
+/** Add variables after the ones there are, their numbers spelled as they were. The first of a file adds the list. */
+export function addVariables(open: OpenedVariables, added: readonly JsonObject[], spelled: readonly (Spelling | undefined)[] = []): Changed {
+	const root = rootSpan(open.text);
+	const started = listSpan(variablesOf(open)) === null ? spliceValue(open.text, root, { ...open.root, variables: [] }) : open.text;
+	return checked(open, withVariables(started, added, spelled), { variables: [...open.variables, ...added] });
+}
+
 /** How the numbers of one item of a file that can be read are spelled. */
 export function spellingIn(whole: string, key: ListIn['key'], at: number): Spelling | undefined {
 	const text = withoutMark(whole);
@@ -275,6 +315,16 @@ export function kindIndex({ kinds }: Pick<OpenedKinds, 'kinds'>, id: string): nu
 	return kinds.findIndex((one) => tieKey(idOf(one)) === tieKey(id));
 }
 
+/** Which of a file's variables the reader uses first under a spelling, which it compares exactly, or -1. */
+export function variableIndex({ variables }: Pick<OpenedVariables, 'variables'>, id: string): number {
+	return variables.findIndex((one) => idOf(one) === id);
+}
+
+/** How many of a file's variables have a spelling. */
+export function spelledSo({ variables }: Pick<OpenedVariables, 'variables'>, id: string): number {
+	return variables.filter((one) => idOf(one) === id).length;
+}
+
 /** Give the game another name. */
 export function renameGame(open: OpenedSystem, name: string, splice: Splice = spliceValue): Changed {
 	const span = memberSpan(open.text, rootSpan(open.text), 'system') as Span;
@@ -282,7 +332,7 @@ export function renameGame(open: OpenedSystem, name: string, splice: Splice = sp
 	return checked(open, splice(open.text, span, system), { system });
 }
 
-/** What a delete of an entry or a kind took out, and what puts it back. */
+/** What a delete of an entry, a kind or a variable took out, and what puts it back. */
 export interface CutItem {
 	/** Its own characters. */
 	element: string;
@@ -295,6 +345,8 @@ export interface CutItem {
 	after: string | null;
 	/** The other files of its book that held its id already, which is no reason to refuse it back. */
 	beside?: readonly string[];
+	/** Of a variable, how many more its own file listed under its spelling, which is none either. */
+	twins?: number;
 }
 
 export type Removed = { ok: true; text: string; cut: CutItem } | Refusal;
@@ -355,6 +407,10 @@ export function removeKind(open: OpenedKinds, at: number): Removed {
 	return takeOut(kindsOf(open), at);
 }
 
+export function removeVariable(open: OpenedVariables, at: number): Removed {
+	return takeOut(variablesOf(open), at);
+}
+
 /**
  * Put a deleted entry back: byte for byte where the file is as the delete left
  * it, and otherwise after the entry it followed, or last where that one is gone.
@@ -365,6 +421,10 @@ export function putEntryBack(open: OpenedBook, cut: CutItem): Changed {
 
 export function putKindBack(open: OpenedKinds, cut: CutItem): Changed {
 	return putBackIn(kindsOf(open), cut);
+}
+
+export function putVariableBack(open: OpenedVariables, cut: CutItem): Changed {
+	return putBackIn(variablesOf(open), cut);
 }
 
 /** Every id in a file, those of entries the reader leaves out included. */
@@ -390,6 +450,11 @@ export function newEmptyBook(book: BookName): string {
 /** The same holding a kind, beside the empty list the reader asks every book for. */
 export function newBookOfKind(book: BookName, kind: JsonObject, spelled?: Spelling): string {
 	return newJson({ book: bookName(book), kinds: [kind], entries: [] }, { kinds: { 0: spelled } });
+}
+
+/** The same holding variables. */
+export function newBookOfVariables(book: BookName, variables: readonly JsonObject[], spelled: readonly (Spelling | undefined)[] = []): string {
+	return withVariables(newJson({ book: bookName(book), variables: [], entries: [] }), variables, spelled);
 }
 
 /** A new game's own file, with no kinds unless told. */

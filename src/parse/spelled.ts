@@ -11,6 +11,8 @@
  * a list may be before it is counted.
  */
 
+import { grouped } from '../ui/noun-in-sentence';
+
 /**
  * How many names a sentence spells out before it counts them instead: past this,
  * a `Notice` naming each is a paragraph nobody reads to the end.
@@ -53,10 +55,10 @@ export function namedOrCounted(counted: string, names: readonly string[]): strin
 /**
  * The names as a series, or past the bound the first few and how many more there
  * are: `a, b, c, d, e and 3 more`. For a list whose names the reader needs, where
- * a count alone would not do.
+ * a count alone would not do. A sentence that is short on room says its own bound.
  */
-export function firstFew(names: readonly string[]): string {
-	return tooManyToName(names) ? `${names.slice(0, NAMED_AT_MOST).join(', ')} and ${names.length - NAMED_AT_MOST} more` : series(names);
+export function firstFew(names: readonly string[], atMost = NAMED_AT_MOST): string {
+	return names.length > atMost ? `${names.slice(0, atMost).join(', ')} and ${grouped(names.length - atMost)} more` : series(names);
 }
 
 /** Quote a list as an English series: `"a"`, `"a" and "b"`, `"a", "b" and "c"`; `''` for none. */
