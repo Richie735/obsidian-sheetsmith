@@ -449,6 +449,8 @@ The rules of the format:
   first is used, and a later one of another type is reported. A kind takes the first name given
   for it, or its id where none is. Why a book may do this is in
   `docs/features/compendium-entry-editor.md`, **Whose `system.json` it is**.
+- **The game's own file and a book may also list `variables`**, the values that modifiers change or
+  read. This came later: `docs/features/compendium-variables.md`, **Data and file model**.
 - **What replaces what.** In a book that `updates` another, an entry with the same
   kind and id replaces the older one. In any book, `replaces` names one entry, of
   the same kind, by `book/entry`. A replaced entry sits behind the picker's switch,
@@ -589,7 +591,8 @@ and stores an open code block as typed, with that same effect on the rest of the
 player can see and fix their own text. They did not write this text and cannot fix it from
 the picker, so the picker changes the line instead of refusing it.
 
-**Names.** An entry's modifiers use the system's names, and `names` maps the ones
+**Names.** An entry's modifiers use the system's names, which a game may list as its variables
+(`docs/features/compendium-variables.md`), and `names` maps the ones
 this layout spells differently. A mapped name is replaced whole, on a dot boundary,
 the longest match first: `might`, `might.value` and `mod.might` become
 `abilities.MIG`, `abilities.MIG.value` and `mod.abilities.MIG`. It applies to the

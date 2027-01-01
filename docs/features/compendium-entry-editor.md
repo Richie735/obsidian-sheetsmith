@@ -59,7 +59,9 @@ ways in from the picker and the layout editor (a command only).
 
 **The words are replaced** by `docs/features/compendium-editor-layout.md` (**The names**, **Read-only, said once**): the names of the two
 buttons, the sentence, the confirmation and **Yours** on a row. The rule, and which button leads, stand. A book is allowed and
-taken back in the `[...]` menu of its own page, and no longer on the game's (**A book's page**).
+taken back in the `[...]` menu of its own page, and no longer on the game's (**A book's page**). The question now says
+`Saving an entry, a kind, a field or a variable then changes its file.`, since a book can hold all of them
+(`docs/features/compendium-variables.md`).
 
 **A book is the user's own when they say so, or when this editor created it. The mark is
 kept in the plugin's settings, not in the file.** An unmarked book is read and never
@@ -570,6 +572,10 @@ A file made here ends in `.sheetbook` since `docs/features/compendium-file-type.
   Obsidian. It is a preference of its own and not part of Q9's limit.
 
 ### Q6. Writing a modifier
+
+**A game can now list these names as its variables** (`docs/features/compendium-variables.md`, **The hint**). That replaces
+the sentence above the rows. In a game with a list, a name that is not in it gets its own hint in place of the one below, and
+**Changes** offers the listed spellings too. In a game with no list, the hint below stands. The rest of the form is as it was.
 
 **A form, one row per modifier, so the grammar is never needed.** Under it, the change as
 the file will hold it: `armor += 2 as ward`.

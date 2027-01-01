@@ -14,6 +14,7 @@ Run **Open compendium editor** from the command palette. It opens in a tab of it
 2. Select **Add kind**. A kind is one sort of thing the game has, such as a spell or an item. Name it for one of them: Spell, not Spells.
 3. Select **Add field** for each thing an entry of that kind says, such as its level or its range. The name is always there, so it needs no field.
 4. Select **Save**. Then select **Write the first spell**, or add the next kind.
+5. If entries of your game change numbers on a sheet, such as a ward that adds 2 to armor, select **Variables**, above the kinds, and list those numbers. [List the game's variables](#list-the-game-s-variables) says how. You can also do this later.
 
 Once you have a game, **New game** and **Import** are under the three dots beside the game's name.
 
@@ -25,7 +26,7 @@ Each field has three parts:
 
 ### Find your way around
 
-The game is at the top, and its **Kinds** and its **Books** are listed under it, each with how many entries it has. **Add kind** is below the kinds, and **Import a book** below the books. Select a kind to see its entries in a table, or a book to see everything in it. On a narrow screen the lists and the table take turns, and the arrow beside the search leads back.
+The game is at the top. Under it is **Variables**, with how many the game lists, and then its **Kinds** and its **Books**, each with how many entries it has. **Add kind** is below the kinds, and **Import a book** below the books. Select a kind to see its entries in a table, or a book to see everything in it. On a narrow screen the lists and the table take turns, and the arrow beside the search leads back.
 
 - **Select a heading** to sort by it, and again to turn it round. Where a field has no heading, **Sort by** has it. The line above the table then says what it is sorted by, such as `400 creatures, by Level`.
 - **Find an entry** with **Search** and the buttons beside or under it, one for each filter field and one for the book. Each opens a list of checkboxes, and you can tick several: tick 1 and 2 under **Level** to list the entries of both levels. The button then says how many are ticked, **Level (2)**. Rest the mouse on it to read which. **Clear filters** empties the search and the buttons. With more than four buttons, the first three are there and the rest are behind **More**, with **Sort by** where that is needed. **More (2)** says that two of those behind it are set. On a narrow screen the buttons and **Sort by** are behind **Filter**.
@@ -47,6 +48,23 @@ The game is at the top, and its **Kinds** and its **Books** are listed under it,
 **A name can change whenever you like.** Entries and layouts refer to a kind and its fields by an id, which the editor makes once from the first name and never changes. It is shown under the name, such as `In files and layouts, range`.
 
 **Removing a field, or changing what it holds, never touches your entries.** Before you save, the page counts the ones it affects, such as `41 entries hold a Casting time. It stays in their files and is no longer shown.` Add the field again under the same name and the values are back. If its id was spelled differently, select it under **Use a field already in the entries**.
+
+## List the game's variables
+
+A variable is a value on a sheet that this game's entries can change or read, such as an armor value or an ability. Listing them gives each a name people know and one spelling for everybody to use, so the editor can tell you when a modifier names something else by mistake. A game works without a list too.
+
+Select **Variables**, above the kinds. If entries use names already, a box at the top has them: select one to list it, or **Add all** for every one. To add your own, select **Add variable**, or **Add several** to type one name a line.
+
+- **Name** is what a reader sees, such as Armor class. You can change it whenever you like.
+- **In formulas** is how modifiers spell it, such as `armor_class`. It follows the name until you type your own. Capitals count: `Armor` and `armor` are two variables. For a group of values, write `@` and the group, such as `@saves`.
+- **Also called** takes other names for it, one a line. The search on this page finds it by these too.
+- **Heading** puts variables with the same heading together in the list.
+
+**Once an entry uses a spelling, it cannot change here**, since those entries would no longer mean this variable. The page says how many use it. Renaming or deleting a variable never changes an entry or a character. While entries still use a deleted one, its name is back in the box, unless another file of the game lists it too. Then that one is used instead.
+
+**A name used only in conditions stands apart in the box**, since it may be a field of the record, such as Worn, and not a variable. Leave such a name there.
+
+Each layout says which of its own values a variable is. [Let an entry change a number](#let-an-entry-change-a-number) shows where.
 
 ## Import a file
 
@@ -91,7 +109,7 @@ Sheetsmith never deletes a file, so the page after an import names what to delet
 
 ### Send it to a friend
 
-The book alone is enough where the game is not yours. In a game of your own, the kinds and fields are in `system.sheetbook`, so send that too, or the whole folder. Without it your friend sees no entries, or entries with fields missing.
+The book alone is enough where the game is not yours. In a game of your own, the kinds, fields and variables are in `system.sheetbook`, so send that too, or the whole folder. Without it your friend sees no entries, or entries with fields missing.
 
 ## Write an entry
 
@@ -126,11 +144,13 @@ A game you were given works the same way. Its `system.sheetbook` is never change
 
 Its kinds say **Fields are read-only**, since you can still add entries to them. Select the kind, then **Edit fields**, then **Add field**. **Add kind** does the same for a whole new kind. The end of the page says where it will go, such as `Saves to a new book, Homebrew (homebrew/homebrew.sheetbook)`, and **Change** offers another book. You cannot rename, change or remove what came with the game.
 
+**A variable you add goes into a book of yours too.** The **Variables** page says which before you add one, and **Change** offers another.
+
 **Someone you send a book to needs what it uses.** If an entry uses a kind or a field from another book of yours, the form says so: `Vessel is declared in My table. Anyone you send Homebrew to needs My table too.`
 
 ## Allow editing a book or a game
 
-You can always edit a game you made in the editor. One whose `system.sheetbook` you wrote by hand is read-only until you select **Allow editing** on any of its kinds, or in **Game settings**. Its name, kinds and fields are then saved in its `system.sheetbook`.
+You can always edit a game you made in the editor. One whose `system.sheetbook` you wrote by hand is read-only until you select **Allow editing** on any of its kinds or variables, or in **Game settings**. Its name, kinds, fields and variables are then saved in its `system.sheetbook`.
 
 You can always edit a book the editor made for you, too. For one whose file you wrote by hand:
 
@@ -146,18 +166,20 @@ This is one of Sheetsmith's settings, not part of the file. For a friend you sen
 
 ## Write a modifier
 
-A modifier changes a number on the sheet, such as a ward that adds 2 to armor. Select **Add modifier** at the end of the form, and fill in:
+A modifier changes a number on the sheet, such as a ward that adds 2 to armor. First [list the values it can change](#list-the-game-s-variables) under **Variables**, so that every entry spells them the same way. Then select **Add modifier** at the end of the entry's form, and fill in:
 
-- **Changes**: the name of the value, such as `armor`. Use one name for a value everywhere in the game. Each layout matches those names to its own.
+- **Changes**: the variable, spelled as it is listed, such as `armor`. The box suggests those spellings as you type. In a game that lists its variables, a name that is not one of them gets a hint, and you can still save it.
 - **How** and **Amount**: **Adds to**, **Sets** or **At least**, and a number or a formula.
 - **Bonus type** and **Only when**: both optional.
 - **Applies**: **Always** applies as long as the record is there. **While on** applies only while the record is switched on.
+
+**For something that works only while it is worn or active, choose While on**, and not a condition such as `worn` in **Only when**. The layout says which field of the record switches it on.
 
 A line under the row shows the modifier as the file holds it, such as `armor += 2 as ward`. What a layout needs for modifiers to work is under [Let an entry change a number](#let-an-entry-change-a-number).
 
 ## Delete something, and take it back
 
-**Delete** is at the foot of an entry in a book of yours, and of a kind you can change. It does not ask. Select **Undo** in the notice to put it back.
+**Delete** is at the foot of an entry in a book of yours, and of a kind or a variable you can change. It does not ask. Select **Undo** in the notice to put it back.
 
 **Deleting a kind keeps its entries.** They stay in their files and are no longer listed. The line beside **Delete** counts them.
 
@@ -185,7 +207,7 @@ What you typed is kept when you open something else, close the tab or close Obsi
 
 Unsaved text and what you deleted stay on this device. They are never synced, and clearing Obsidian's data removes them.
 
-If the same entry or kind changed in its file while you had unsaved text in it, the form shows what the file says now and asks which to keep. **Save my changes** writes what you typed and keeps the rest as the file has it. **Discard my changes** drops what you typed, and **Undo** in the notice brings it back.
+If the same entry, kind or variable changed in its file while you had unsaved text in it, the form shows what the file says now and asks which to keep. **Save my changes** writes what you typed and keeps the rest as the file has it. **Discard my changes** drops what you typed, and **Undo** in the notice brings it back.
 
 ## Use it in a layout
 
@@ -225,7 +247,7 @@ The list needs a **Modifier** field to hold them. Without one, or without a fiel
 
 A modifier is also left out if any part of it names something the sheet does not have, or reads the value it changes, even in a part that is not used today.
 
-**Match the names.** A compendium says `armor`, and your layout may call it `armor_class`. Under **Compendium** in the layout's settings, **Names** takes one line for each:
+**Match the names.** A compendium says `armor`, and your layout may call it `armor_class`. Under **Compendium** in the layout's settings, **Names** takes one line for each. On the left is the spelling the game's **Variables** page shows under **In formulas**, and on the right your layout's own name:
 
 ```
 armor = armor_class
@@ -278,6 +300,10 @@ Sheetsmith compendiums/
 				{ "id": "text", "name": "Text", "type": "prose" }
 			]
 		}
+	],
+	"variables": [
+		{ "id": "armor", "name": "Armor", "also": ["AC"], "heading": "Defense" },
+		{ "id": "might", "name": "Might" }
 	]
 }
 ```
@@ -285,6 +311,8 @@ Sheetsmith compendiums/
 - **`id`** is the name the files and the layout use for it. Choose it once and keep it: the ids are what a character remembers. **`name`** is what a reader sees, and you can change it whenever you like.
 - **`type`** is one of `text`, `number`, `toggle` (`true` or `false`), `list` (several short texts) and `prose` (markdown of any length, links included).
 - **`"filter": true`** gives the field a button of checkboxes in the picker, and a column in the editor's table. The first three, in the order the file has them and leaving out the one the list is grouped by, also have a column in the picker.
+
+- **`variables`** lists the values that modifiers change or read. Here **`id`** is the spelling in a formula, capitals included, and may be a group such as `@saves`. **`also`** and **`heading`** are optional, and so is the whole list.
 
 ### A book and its entries
 
@@ -373,6 +401,8 @@ Homebrew is a book like any other. Give it a file of its own, so it stays apart 
 **`replaces` puts your entry in place of another**, named by its book's id and its own. The picker then offers yours, and **Show replaced entries** brings the old one back. Leave the line out to offer both.
 
 **`kinds` adds to the game.** It sits beside `entries` and is spelled as in `system.sheetbook`. A kind the game already has gains the fields you list, so here every spell can have a **Mishap**. Any other is a new kind, such as **Vessel**. Leave `kinds` out if your book adds none.
+
+**`variables` may be in a book too**, spelled the same way. Where two files list one spelling, the first is used: the game's own, and then the books in the order of their paths.
 
 Where two files list the same field, the game's own is used, or else the one in the first file by path.
 
