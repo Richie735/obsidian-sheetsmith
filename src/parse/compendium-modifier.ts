@@ -13,6 +13,8 @@ import { expressionProblem, nameSpans, RESERVED_NAMES } from '../formula/express
 import { namesRead } from '../formula/translate-names';
 import { TypedEffect } from '../types';
 import { CompendiumSystem, readModifiers, tieKey } from './compendium';
+import { countsUnder, namesUsed, sameButCapitals } from './compendium-variable-uses';
+import { bareName, isValueName, spellingProblem } from './compendium-variables';
 import { changeText, readModifier, TypedModifier } from './compendium-typed';
 import { groupTargetOf, holdsSeparator, isNoteOnly, isOptionChange } from './modifier-cell';
 import { series } from './spelled';
@@ -26,12 +28,6 @@ export interface Said {
 }
 
 const ONE_CHANGE = 'A change cannot hold a semicolon. Write each change as a modifier of its own.';
-
-/** Whether the text is one name a sheet could publish, dotted or not. */
-function isValueName(text: string): boolean {
-	const [span, ...more] = nameSpans(text) ?? [];
-	return span !== undefined && more.length === 0 && span.text === text && !span.call;
-}
 
 /** What is wrong with a part that is worked out: a condition or an amount. */
 function formulaFault(source: string, target: string): string | null {
@@ -106,14 +102,17 @@ export function modifierFaults({ typed }: TypedModifier): readonly Said[] {
 
 /** The names a game's modifiers use, for the offers and the hints. */
 export interface GameNames {
-	/** The values they change or read. */
+	/** The values they change or read, and those the game lists. */
 	values: readonly string[];
+	/** The spelling of every variable the game lists, groups included. Empty where it has no list. */
+	variables: readonly string[];
 	bonusTypes: readonly string[];
 }
 
-/** Every name the modifiers of a game use, but for those of `besides`. */
+/** Every name the modifiers of a game use, but for those of `besides`, and every variable it lists. */
 export function gameNames(system: CompendiumSystem, besides: string | null): GameNames {
-	const values = new Set<string>();
+	const variables = system.variables.map(({ id }) => id);
+	const values = new Set(variables.filter(isValueName));
 	const types = new Map<string, string>();
 	for (const { tie, modifiers } of system.entries) {
 		if (besides !== null && tieKey(tie) === tieKey(besides)) continue;
@@ -126,11 +125,31 @@ export function gameNames(system: CompendiumSystem, besides: string | null): Gam
 		}
 	}
 	const sorted = (names: Iterable<string>): string[] => [...names].sort((a, b) => a.localeCompare(b));
-	return { values: sorted(values), bonusTypes: sorted(types.values()) };
+	return { values: sorted(values), variables, bonusTypes: sorted(types.values()) };
 }
 
 /** How many names a hint lists before it says there are more. */
 const LISTED = 5;
+
+/** What is said of a name that no other modifier uses, in a game that lists no variables. */
+function unusedSaid(name: string, game: string, { values }: GameNames): string | null {
+	if (values.includes(name)) return null;
+	const known = values.slice(0, LISTED);
+	const listed = series(values.length > known.length ? [...known, 'others'] : known);
+	return `No other ${game} modifier uses "${name}".${known.length === 0 ? '' : ` They use ${listed}.`}`;
+}
+
+/** What is said of a name that is none of the game's variables. A name is judged as its use is counted. */
+function unlistedSaid(name: string, game: string, variables: ReadonlySet<string>, condition: boolean): string | null {
+	if (countsUnder(name, variables) !== null) return null;
+	const bare = bareName(name);
+	const strange = `"${bare}" is not one of ${game}'s variables`;
+	const like = sameButCapitals(bare, variables);
+	if (like !== null) return `${strange}, but ${like} is. Formulas tell capitals apart.`;
+	// One that cannot be listed is not told to be added.
+	const fix = spellingProblem(bare) === null ? 'Check the spelling, or add it under Variables.' : 'Check the spelling.';
+	return `${strange}. ${fix}${condition ? ' It may also be a field of the record.' : ''}`;
+}
 
 /** What is worth saying of a modifier that can be saved. */
 export function modifierHints({ typed }: TypedModifier, game: string, names: GameNames): readonly Said[] {
@@ -142,16 +161,20 @@ export function modifierHints({ typed }: TypedModifier, game: string, names: Gam
 			: typed.change;
 	if (effect === undefined) return [];
 	const hints: Said[] = [];
-	const add = (part: ModifierPart, said: string): void => void hints.push({ part: whole ? 'change' : part, said });
-	const known = names.values.slice(0, LISTED);
-	const listed = series(names.values.length > known.length ? [...known, 'others'] : known);
+	const add = (at: ModifierPart, said: string | null): void => {
+		const part = whole ? 'change' : at;
+		if (said !== null && !hints.some((one) => one.part === part && one.said === said)) hints.push({ part, said });
+	};
+	const variables = new Set(names.variables);
 	const strange = (part: ModifierPart, used: readonly string[]): void => {
-		for (const name of used.filter((one) => !names.values.includes(one))) {
-			add(part, `No other ${game} modifier uses "${name}".${known.length === 0 ? '' : ` They use ${listed}.`}`);
+		for (const name of used) {
+			add(part, variables.size === 0 ? unusedSaid(name, game, names) : unlistedSaid(name, game, variables, part === 'when'));
 		}
 	};
 	const target = effect.target.trim();
 	if (isValueName(target)) strange('target', [target]);
+	// A group is judged only against a list, since today's words are of the names that are read.
+	else if (variables.size > 0 && groupTargetOf(target) !== null) strange('target', namesUsed({ target, operator: 'add', amount: '' }).values);
 	for (const [part, source] of [['amount', effect.amount], ['when', effect.when ?? '']] as const) {
 		strange(part, namesRead({ target: '', operator: 'add', amount: source }).filter((name) => name !== target));
 		const calls = (nameSpans(source) ?? []).filter(({ text, call }) => call && !RESERVED_NAMES.includes(text));

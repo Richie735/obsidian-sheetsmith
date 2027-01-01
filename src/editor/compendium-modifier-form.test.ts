@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EMBERFALL_FILES, MY_TABLE } from '../test/compendium-example';
 import { EditorTab, openEditorTab, undo } from '../test/compendium-editor-tab';
+import { variablesTab } from '../test/compendium-variables';
 import { Notice } from '../test/obsidian-stub';
 
 type Loose = Record<string, unknown>;
@@ -37,7 +38,7 @@ afterEach(() => document.body.replaceChildren());
 describe('a modifier\'s fields', () => {
 	it('say whose names they are', async () => {
 		const tab = await oath([]);
-		expect(tab.page().textContent).toContain("Use this game's own names. Each layout matches them to its own under Compendium, Names.");
+		expect(tab.page().textContent).toContain("Use the game's variables. Each layout matches them to its own values under Compendium, Names, in the layout editor.");
 	});
 
 	it('write one change', async () => {
@@ -97,6 +98,20 @@ describe('a modifier\'s fields', () => {
 		await tab.press('Save');
 		expect(await saved(tab)).toEqual([{ change: 'armour += half(2)', applies: 'always' }]);
 	});
+});
+
+it('says a name is none of the game\'s variables, at its field, and still saves', async () => {
+	const tab = await variablesTab();
+	await tab.open({ entry: 'my-lantern/ember-ward' });
+	expect(line(tab, 'modifier-0-target', 'hint')).toBeNull();
+	tab.type('modifier-0-target', 'Armor');
+	expect(line(tab, 'modifier-0-target', 'hint')).toBe('"Armor" is not one of Emberfall\'s variables, but armor is. Formulas tell capitals apart.');
+	tab.type('modifier-0-when', 'worn');
+	expect(line(tab, 'modifier-0-when', 'hint')).toBe(
+		'"worn" is not one of Emberfall\'s variables. Check the spelling, or add it under Variables. It may also be a field of the record.',
+	);
+	await tab.press('Save');
+	expect(await tab.text('homebrew/my-lantern.sheetbook')).toContain('"Armor += 2 when worn"');
 });
 
 describe('a modifier the fields do not show whole', () => {
