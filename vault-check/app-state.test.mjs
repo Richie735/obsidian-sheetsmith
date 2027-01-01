@@ -223,6 +223,7 @@ describe('whose it is', () => {
 		expect(marksBack(held, now, SOON, ENDED)).toEqual({ marks: held.marks, kept: [] });
 		expect(marksBack(held, now, LATER, null)).toEqual({ marks: held.marks, kept: [] });
 		expect(marksBack(held, now, LATER, ENDED)).toEqual({ marks: { own: ['mine', 'since'], games: ['a game'] }, kept: ['the mark on since', 'the mark on a game'] });
+		expect(marksBack({ ...held, putGames: ['a game'] }, now, LATER, ENDED).marks.games).toEqual(held.marks.games);
 	});
 
 	it("of a tab is somebody's where it was used since, or was never looked at", () => {

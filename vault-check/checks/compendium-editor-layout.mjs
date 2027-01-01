@@ -2330,7 +2330,8 @@ const steps = [
 				await inThemes(ctx, 'left-side-618', one(SIDE));
 				ctx.expect([room.add, room.scrolled, room.of], [true, 0, 8], 'Add kind is in sight as it opens, with nothing scrolled');
 				ctx.expect([room.all.includes('12'), room.lines], [true, 3], 'there are twelve books, and one of them has a name on three lines');
-				ctx.expect(room.kinds >= 6, true, `at least six of the eight kinds are whole, and ${room.kinds} are`);
+				// Six before **Variables** took a row over them (`docs/features/compendium-variables.md`).
+				ctx.expect(room.kinds >= 5, true, `at least five of the eight kinds are whole, and ${room.kinds} are`);
 				ctx.expect(room.kinds === 8 || (room.next > 0 && room.fades), true, 'and the next one shows under the fade');
 
 				// By a wheel over the list, as a reader gets to the rest of it.
