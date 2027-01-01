@@ -58,7 +58,7 @@ describe('the game itself', () => {
 		expect(tab.page().querySelector('[data-field="name"]')).toBeNull();
 		expect(tab.has('Save', tab.page())).toBe(false);
 		await tab.press('Allow editing');
-		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing Emberfall? Saving its name, a kind or a field then changes its system.json.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing Emberfall? Saving its name, a kind, a field or a variable then changes its system.json.');
 		await answer('Cancel');
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 		await tab.press('Allow editing');
@@ -68,7 +68,7 @@ describe('the game itself', () => {
 		expect(tab.control('name').value).toBe('Emberfall');
 		box(tab, 'Emberfall').click();
 		await settled();
-		expect(text(tab)).toContain('Read-onlyThe name, kinds and fields of Emberfall cannot be changed here. What you add is saved in a book of yours.');
+		expect(text(tab)).toContain('Read-onlyThe name, kinds, fields and variables of Emberfall cannot be changed here. What you add is saved in a book of yours.');
 		expect(tab.plugin.settings.ownGames).toEqual([]);
 		expect(tab.page().querySelector('[data-field="name"]')).toBeNull();
 		expect(writes).toEqual([]);

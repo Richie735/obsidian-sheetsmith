@@ -28,6 +28,8 @@ import { BookName, CutItem, isJsonObject, JsonObject } from './parse/compendium-
 import { sameName } from './parse/compendium-file';
 import { conversionsOf, copiedFrom, isUntouched, settled, TypedEntry, TypedModifier, withoutNone, withTyped } from './parse/compendium-typed';
 import { settledKind, TypedKind, typedOnto } from './parse/compendium-typed-kind';
+import { settledVariable, TypedVariable } from './parse/compendium-typed-variable';
+import type { VariablePlace } from './parse/compendium-variables';
 import { restored } from './parse/json-spelling';
 import { sameJson, Spelling } from './parse/json-splice';
 
@@ -38,7 +40,7 @@ export interface DraftStorage {
 	save(key: string, value: unknown): void;
 }
 
-/** One thing with unsaved text: an entry, a kind, or a game's name. */
+/** One thing with unsaved text: an entry, a kind, a variable, or a game's name. */
 interface Unsaved<Typed> {
 	/** Which form it belongs to (`entryTag`). Never written to a file. */
 	tag: string;
@@ -78,6 +80,11 @@ export interface KindDraft extends Unsaved<TypedKind> {
 	what: 'kind';
 }
 
+/** A variable of the file that lists it, or a new one. */
+export interface VariableDraft extends Unsaved<TypedVariable> {
+	what: 'variable';
+}
+
 /** What was typed of a game: its name. */
 export interface TypedGame {
 	name?: string;
@@ -89,13 +96,13 @@ export interface GameDraft extends Unsaved<TypedGame> {
 	book: null;
 }
 
-export type Draft = EntryDraft | KindDraft | GameDraft;
+export type Draft = EntryDraft | KindDraft | VariableDraft | GameDraft;
 
 /** One thing deleted here, and what puts it back. */
 interface Gone {
 	tag: string;
 	system: string;
-	/** Its kind's id. A kind's own. */
+	/** Its kind's id. A kind's own, and nothing for a variable. */
 	kind: string;
 	file: string;
 	id: string;
@@ -119,7 +126,13 @@ export interface DeletedKind extends Gone {
 	draft?: KindDraft;
 }
 
-export type Deleted = DeletedEntry | DeletedKind;
+export interface DeletedVariable extends Gone {
+	what: 'variable';
+	book: BookName | null;
+	draft?: VariableDraft;
+}
+
+export type Deleted = DeletedEntry | DeletedKind | DeletedVariable;
 
 export const DRAFT_KEYS = 100;
 export const DELETED_KEY = 'sheetsmith-compendium-deleted';
@@ -154,6 +167,11 @@ export function kindTag(system: string, id: string): string {
 	return `kind:${tieKey(`${system}/${id}`)}`;
 }
 
+/** The one draft of a variable. Its spelling is told apart by its capitals, as a formula does. */
+export function variableTag(system: string, id: string): string {
+	return `variable:${tieKey(system)}/${id}`;
+}
+
 /** The draft of a game's name. */
 export function gameTag(system: string): string {
 	return `game:${tieKey(system)}`;
@@ -161,7 +179,14 @@ export function gameTag(system: string): string {
 
 /** The draft of what a deleted thing was. */
 export function tagOfDeleted(gone: Deleted): string {
-	return gone.what === 'kind' ? kindTag(gone.system, gone.id) : entryTag(gone.system, gone.book.id, gone.id);
+	switch (gone.what) {
+		case 'kind':
+			return kindTag(gone.system, gone.id);
+		case 'variable':
+			return variableTag(gone.system, gone.id);
+		default:
+			return entryTag(gone.system, gone.book.id, gone.id);
+	}
 }
 
 /**
@@ -182,6 +207,20 @@ export function kindPlaceOf(
 	);
 }
 
+/** One file's variable as things stand, whether or not it is the one of its spelling that is used. */
+export function variablePlaceOf(
+	{ listed }: Pick<CompendiumSystem, 'listed'>,
+	{ id, book, file }: Pick<VariableDraft, 'id' | 'book' | 'file'>,
+): VariablePlace | undefined {
+	return listed.find(
+		(one) =>
+			one.id === id &&
+			(book === null
+				? one.book === null
+				: one.book !== null && tieKey(one.book) === tieKey(book.id) && (file === null || sameName(one.file, file))),
+	);
+}
+
 /**
  * A draft over what its file says now, `spelled` being how that spells its numbers.
  * It takes both, so a draft moved to another reading never keeps the spelling of the last.
@@ -195,6 +234,7 @@ export function begunFrom<D extends Draft>(draft: D, now: JsonObject, spelled: S
 export function placeOf(draft: Draft, system: CompendiumSystem, id = draft.id): { file: string; raw: JsonObject; spelled?: Spelling } | null {
 	if (draft.what === 'game') return id === null ? null : { file: system.file, raw: system.raw };
 	if (draft.what === 'kind') return kindPlaceOf(system, { ...draft, id }) ?? null;
+	if (draft.what === 'variable') return variablePlaceOf(system, { ...draft, id }) ?? null;
 	return id === null ? null : (system.places.get(tieKey(`${draft.book.id}/${id}`)) ?? null);
 }
 
@@ -203,6 +243,8 @@ export function settledIn<D extends Draft>(draft: D, now: JsonObject): D['typed'
 	switch (draft.what) {
 		case 'kind':
 			return settledKind(draft.typed, now, draft.base);
+		case 'variable':
+			return settledVariable(draft.typed, now);
 		case 'game':
 			// Of a new one, an emptied name is nothing typed. Of a game whose file has none, it is a change, and cannot be saved.
 			return draft.typed.name === undefined || draft.typed.name.trim() === (now.name ?? (draft.id === null ? '' : undefined)) ? {} : draft.typed;
@@ -230,7 +272,9 @@ export function isSaved(draft: Draft, system: CompendiumSystem): boolean {
 	if (id === undefined) return false;
 	// A new game's draft names no game: it is the one it was about to be.
 	if (tieKey(system.id) !== tieKey(draft.what === 'game' ? id : draft.system)) return false;
-	const held = placeOf(draft, system, id);
+	// A variable saved under another spelling is found by that one, once the one it had is gone.
+	const respelled = draft.what === 'variable' && draft.pending !== undefined && placeOf(draft, system, id) === null ? draft.pending : id;
+	const held = placeOf(draft, system, respelled);
 	if (held === null) return false;
 	if (draft.id !== null || draft.what !== undefined) return isUntouched(settledIn(draft, held.raw));
 	// What it converts is no typing, so its draft never holds it, and its save writes it.
@@ -260,6 +304,7 @@ function isDraft(value: unknown): value is Draft {
 		case undefined:
 			return typeof value.kind === 'string' && isBook(value.book);
 		case 'kind':
+		case 'variable':
 			return value.book === null || isBook(value.book);
 		default:
 			return value.what === 'game' && value.book === null;
@@ -269,9 +314,9 @@ function isDraft(value: unknown): value is Draft {
 function isDeleted(value: unknown): value is Deleted {
 	return (
 		isJsonObject(value) &&
-		(value.what === undefined || value.what === 'kind') &&
+		(value.what === undefined || value.what === 'kind' || value.what === 'variable') &&
 		['tag', 'system', 'kind', 'file', 'id', 'name'].every((key) => typeof value[key] === 'string') &&
-		(isBook(value.book) || (value.what === 'kind' && value.book === null)) &&
+		(isBook(value.book) || (value.what !== undefined && value.book === null)) &&
 		isJsonObject(value.cut) &&
 		['element', 'cut', 'left'].every((key) => typeof (value.cut as JsonObject)[key] === 'string')
 	);
@@ -332,7 +377,7 @@ export class CompendiumDrafts {
 		return this.every(system).filter((draft): draft is EntryDraft => draft.what === undefined);
 	}
 
-	/** Every draft of a game, its kinds' and its name's included, the oldest first. A new game's is under no name. */
+	/** Every draft of a game, its kinds', its variables' and its name's included, the oldest first. A new game's is under no name. */
 	every(system: string): readonly Draft[] {
 		this.open();
 		return [...this.held.values()]
@@ -449,7 +494,7 @@ export class CompendiumDrafts {
 		return this.everyDeleted(system).filter((one): one is DeletedEntry => one.what === undefined);
 	}
 
-	/** The same with its kinds. */
+	/** The same with its kinds and its variables. */
 	everyDeleted(system: string): readonly Deleted[] {
 		this.open();
 		return this.gone.filter((one) => tieKey(one.system) === tieKey(system));

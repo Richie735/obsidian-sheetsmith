@@ -18,6 +18,8 @@ import {
 	newTag,
 	NO_ROOM,
 	TOO_MANY,
+	VariableDraft,
+	variableTag,
 	versionTag,
 } from './compendium-drafts';
 import { CORE_RULES, EMBERFALL_FILES, MY_TABLE, systemOf } from './test/compendium-example';
@@ -721,5 +723,67 @@ describe('something in Deleted lately, once its file has another name', () => {
 		await tab.choose('Game settings');
 		await tab.press('Put back Salt oath');
 		expect(await tab.text(to)).toBe(before);
+	});
+});
+
+describe('a variable', () => {
+	const variable = (more: Partial<VariableDraft> = {}): VariableDraft => ({
+		tag: variableTag('emberfall', 'armor'),
+		what: 'variable',
+		system: 'emberfall',
+		book: null,
+		file: 'system.json',
+		id: 'armor',
+		base: { id: 'armor', name: 'Armor' },
+		typed: { id: 'ward' },
+		...more,
+	});
+	const listing = (...ids: readonly string[]) =>
+		systemOf({
+			...EMBERFALL_FILES,
+			'system.json': { ...(EMBERFALL_FILES['system.json'] as object), variables: ids.map((id) => ({ id, name: 'Armor' })) },
+		});
+
+	it('is told apart by its capitals, as a formula tells it', () => {
+		expect(variableTag('Emberfall', 'might')).toBe(variableTag('emberfall', 'might'));
+		expect(variableTag('emberfall', 'Might')).not.toBe(variableTag('emberfall', 'might'));
+	});
+
+	it('comes back from the device, typed and deleted', () => {
+		const device = new Device();
+		const drafts = new CompendiumDrafts(device);
+		drafts.keep(variable());
+		drafts.flush();
+		drafts.keepDeleted({
+			tag: 'gone-armor',
+			what: 'variable',
+			system: 'emberfall',
+			kind: '',
+			book: null,
+			file: 'system.json',
+			id: 'armor',
+			name: 'Armor',
+			cut: { element: '{}', cut: '{}', at: 1, left: '[]', after: null },
+		});
+		const again = new CompendiumDrafts(device);
+		expect(again.every('emberfall')).toEqual([variable()]);
+		expect(again.everyDeleted('emberfall').map(({ id }) => id)).toEqual(['armor']);
+		// Neither is an entry.
+		expect(again.deletedIn('emberfall')).toEqual([]);
+	});
+
+	it('is saved between the write and the drop, under a changed spelling too', () => {
+		// The write is not there yet.
+		expect(isSaved(variable({ pending: 'ward' }), listing('armor'))).toBe(false);
+		expect(isSaved(variable({ pending: 'ward' }), listing('ward'))).toBe(true);
+		expect(isSaved(variable({ pending: 'ward', typed: { id: 'ward', name: 'Ward' } }), listing('ward'))).toBe(false);
+		// Another one of that spelling, while its own is where it was.
+		expect(isSaved(variable({ pending: 'ward' }), listing('armor', 'ward'))).toBe(false);
+	});
+
+	it('that is new is saved once what it was about to be is there', () => {
+		const made = variable({ tag: newTag(), id: null, file: null, base: {}, typed: { id: 'ward', name: 'Armor' } });
+		expect(isSaved(made, listing('ward'))).toBe(false);
+		expect(isSaved({ ...made, pending: 'ward' }, listing('ward'))).toBe(true);
 	});
 });

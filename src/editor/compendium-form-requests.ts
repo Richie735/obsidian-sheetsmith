@@ -161,6 +161,8 @@ async function deleting<D extends Draft, N, F, S extends Written>(session: FormS
 	const { host, called } = session;
 	const { drafts } = host;
 	const tag = newTag();
+	// As the files are before it goes.
+	const instead = session.deletedSaid?.() ?? null;
 	let held: Deleted | null = null;
 	/** Keep what brings it back, with what is typed in it now. */
 	const keep = (gone: Deleted): void => {
@@ -179,8 +181,9 @@ async function deleting<D extends Draft, N, F, S extends Written>(session: FormS
 		drafts.settleDeleted(tag);
 		const kept = drafts.everyDeleted(draft.system).find((one) => one.tag === tag);
 		const stays = drafts.deletedStay ? '' : ' There is no room on this device to keep it, so it can be put back only until Obsidian closes.';
-		if (kept !== undefined) offerUndo(`Deleted ${called} from ${outcome.file}.${stays}`, () => host.putBack(kept, true));
-		host.say(`Deleted ${called} from ${outcome.file}.`);
+		const said = instead ?? `Deleted ${called} from ${outcome.file}.`;
+		if (kept !== undefined) offerUndo(`${said}${stays}`, () => host.putBack(kept, true));
+		host.say(said);
 		if (!session.closed) session.leave();
 		return;
 	}

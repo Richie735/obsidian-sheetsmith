@@ -112,7 +112,7 @@ describe('[...]', () => {
 		const more = (): Element | null => entries(tab).querySelector('[data-key="book-more"]');
 
 		await pick(tab, 'book-more', 'Allow editing');
-		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing Core? Saving an entry then changes its file.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing Core? Saving an entry, a kind, a field or a variable then changes its file.');
 		await answer('Cancel');
 		expect([tab.plugin.settings.ownBooks, document.activeElement === more()]).toEqual([[], true]);
 		await pick(tab, 'book-more', 'Allow editing');

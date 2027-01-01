@@ -1288,7 +1288,7 @@ describe('the Book menu, on a device without the marks', () => {
 		const writes = countWrites(tab.app);
 		await choose(tab, 'Allow editing My table…');
 		// Not chosen until the question is answered.
-		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing My table? Saving an entry then changes its file.');
+		expect(document.querySelector('.modal')?.textContent).toContain('Allow editing My table? Saving an entry, a kind, a field or a variable then changes its file.');
 		expect([tab.control('book').value, face(tab), tab.control('book-name').value]).toEqual(['', 'New book…', 'Night book']);
 		expect(tab.plugin.settings.ownBooks).toEqual([]);
 

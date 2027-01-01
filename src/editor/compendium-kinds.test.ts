@@ -30,7 +30,7 @@ describe('the kinds', () => {
 	it('are all there with their counts, and Add kind after them, with nothing pressed', async () => {
 		const tab = await openEditorTab();
 		expect(side(tab)).toEqual([
-			'Spells, 4 entries', 'Knacks, 3 entries', 'Add kind',
+			'Variables, 0', 'Spells, 4 entries', 'Knacks, 3 entries', 'Add kind',
 			'Books, see all', 'Core rules, revised, read-only, 3 entries', 'Core rules, read-only, 5 entries', 'My table, 2 entries', 'Import a book',
 		]);
 		expect(tab.el.querySelector('[data-key="kind spell"]')?.textContent).toBe('Spells4');
@@ -41,14 +41,14 @@ describe('the kinds', () => {
 		const names = ['Species', 'Feats', 'Class', 'Ability', 'Spell', 'NPC'];
 		const files = { 'system.json': { ...EMBERFALL_SYSTEM, kinds: names.map((name) => ({ id: name.toLowerCase(), name, fields: [] })) } };
 		const tab = await openEditorTab({ files });
-		expect(side(tab).slice(0, 6)).toEqual(['Species', 'Feats', 'Classes', 'Abilities', 'Spells', 'NPCs'].map((name) => `${name}, 0 entries`));
+		expect(side(tab).slice(1, 7)).toEqual(['Species', 'Feats', 'Classes', 'Abilities', 'Spells', 'NPCs'].map((name) => `${name}, 0 entries`));
 		await tab.press('Species, 0 entries');
 		expect(tab.el.querySelector('.sheetsmith-compendium-editor-none')?.textContent).toContain('Emberfall has no species yet.');
 	});
 
 	it('count neither what is replaced nor what is unsaved, whatever the table shows', async () => {
 		const tab = await openEditorTab();
-		const counts = (): (string | null)[] => side(tab).slice(0, 2);
+		const counts = (): (string | null)[] => side(tab).slice(1, 3);
 		const was = counts();
 		enter(tab.el.querySelector<HTMLInputElement>('[type="search"]')!, 'tide');
 		tick(tab, '/book', 'My table');
