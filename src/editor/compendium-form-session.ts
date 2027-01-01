@@ -16,8 +16,9 @@
  * thing by then. So whatever comes after a wait reads what the store holds at that
  * moment (`latest`), and never what this one held when it asked.
  *
- * Three things have such a form: an entry (`compendium-entry-session.ts`), a kind
- * (`compendium-kind-session.ts`) and a game's name (`compendium-game-session.ts`).
+ * Four things have such a form: an entry (`compendium-entry-session.ts`), a kind
+ * (`compendium-kind-session.ts`), a variable (`compendium-variable-session.ts`) and a
+ * game's name (`compendium-game-session.ts`).
  * What each is and says is its own. The order of all this is here once, since
  * every fault found in it was one of order.
  */
@@ -86,6 +87,8 @@ export interface Deletes<D extends Draft> {
 	cut: (draft: D, before: (cut: CutItem, file: string) => void) => Promise<DeleteOutcome>;
 	/** What brings it back. */
 	deleted: (draft: D, tag: string, cut: CutItem, file: string) => Deleted;
+	/** What is said once it is gone, where that is more than from which file. */
+	deletedSaid?: () => string | null;
 }
 
 /**

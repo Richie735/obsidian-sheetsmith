@@ -65,7 +65,7 @@ interface Row {
 }
 
 /** Names the layout editor's own section and row, which is why it is capitalized inside. */
-const NAMES_SAID = "Use this game's own names. Each layout matches them to its own under Compendium, Names.";
+export const NAMES_SAID = "Use the game's variables. Each layout matches them to its own values under Compendium, Names, in the layout editor.";
 
 export class ModifierForm {
 	private modifiers: TypedModifier[];

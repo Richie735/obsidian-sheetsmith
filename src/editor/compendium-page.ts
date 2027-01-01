@@ -40,6 +40,9 @@ export type Shown =
 	| { page: 'entry'; tie: string }
 	/** A kind's own page, and what to do on it as it opens. */
 	| { page: 'kind'; id: string; at?: KindPart }
+	/** The variables of the game, and one of them by its spelling. */
+	| { page: 'variables' }
+	| { page: 'variable'; id: string }
 	/** A file being imported, which the tab holds while it is open. */
 	| { page: 'import' }
 	/** A file selected in Obsidian that is not used as it is, by its path in the vault. */
@@ -64,6 +67,8 @@ export function keyOf(shown: Shown): string {
 			return `draft ${shown.tag}`;
 		case 'kind':
 			return `kind ${tieKey(shown.id)}`;
+		case 'variable':
+			return `variable ${shown.id}`;
 		default:
 			return shown.page;
 	}
@@ -86,8 +91,16 @@ export function focusKey(into: HTMLElement, key: string): boolean {
 export function shownOf(draft: Draft): Shown {
 	const { tag, id } = draft;
 	if (id === null) return { page: 'draft', tag };
-	if (draft.what === 'game') return { page: 'game' };
-	return draft.what === 'kind' ? { page: 'kind', id } : { page: 'entry', tie: `${draft.book.id}/${id}` };
+	switch (draft.what) {
+		case 'game':
+			return { page: 'game' };
+		case 'kind':
+			return { page: 'kind', id };
+		case 'variable':
+			return { page: 'variable', id };
+		default:
+			return { page: 'entry', tie: `${draft.book.id}/${id}` };
+	}
 }
 
 /** What the way back is called on a tab with room for the kinds beside it, and on one without. */
@@ -160,7 +173,7 @@ export function askMine(
 ): void {
 	new ConfirmModal(
 		host.app,
-		`${TEXT.allowEditing} ${book.name}? Saving an entry then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		`${TEXT.allowEditing} ${book.name}? Saving an entry, a kind, a field or a variable then changes its file. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
 		TEXT.allowEditing,
 		() => {
 			void host.own.mark(opened.system.id, book.id);
@@ -175,7 +188,7 @@ export function askMine(
 export function askGameMine(host: Pick<PageHost, 'app' | 'own'>, { system: { id, name, file } }: OpenSystem, onClosed?: () => void): void {
 	new ConfirmModal(
 		host.app,
-		`${TEXT.allowEditing} ${name}? Saving its name, a kind or a field then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
+		`${TEXT.allowEditing} ${name}? Saving its name, a kind, a field or a variable then changes its ${file}. If someone else sends you a newer copy of that file, replacing it loses what you changed.`,
 		TEXT.allowEditing,
 		() => void host.own.markGame(id),
 		[],

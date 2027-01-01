@@ -153,8 +153,8 @@ async function putBack(session, target) {
 	session.expect([now.marks, marksIn(savedSettings(session).bytes)], [target.marks, target.marks], 'the marks are put back as the run found them, in the plugin and in its file');
 }
 
-/** Run `body` with these books, each as `<system>/<book>`, marked and nothing kept, and put both back after it. The tabs are opened again as the run ends. */
-export async function staged(ctx, own, body) {
+/** Run `body` with these books, each as `<system>/<book>`, and these games marked and nothing kept, and put both back after it. The tabs are opened again as the run ends. */
+export async function staged(ctx, own, body, games = []) {
 	const store = ctx.appState;
 	const { compendium: held } = store.read();
 	// What a check could not put back is still held as the run found it, and is what
@@ -163,9 +163,9 @@ export async function staged(ctx, own, body) {
 		const { keys, marks: marked } = await readKept(ctx);
 		return { keys, marks: marked, data: savedSettings(ctx).bytes?.toString('base64') ?? null, tabs: held?.tabs ?? ctx.editorTabs };
 	})();
-	store.hold({ compendium: { ...found, put: own } });
+	store.hold({ compendium: { ...found, put: own, putGames: games } });
 	await ctx.close();
-	await change(ctx, { own, games: [] }, CLEAR);
+	await change(ctx, { own, games }, CLEAR);
 	await thenAlways(async () => {
 		await ctx.open();
 		await body();
@@ -180,7 +180,7 @@ export async function staged(ctx, own, body) {
 /**
  * Put back whatever is still held, with the tabs, once the checks are over: by the run
  * itself, or by the next one where `ended` says when a run that was killed was last
- * alive. `put` is what the run marked while the text is set aside, or null once that is
+ * alive. `put`, with `putGames`, is what the run marked while the text is set aside, or null once that is
  * back and only the tabs, and what there was no place for, are held.
  *
  * Answers with the names of what somebody made since and is kept beside it, and of what

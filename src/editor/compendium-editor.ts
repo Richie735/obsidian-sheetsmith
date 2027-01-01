@@ -22,7 +22,7 @@
  */
 
 import { Notice } from 'obsidian';
-import { Deleted, Draft, EntryDraft, entryTag, gameTag, isSaved, KindDraft, kindTag, newTag, versionTag } from '../compendium-drafts';
+import { Deleted, Draft, EntryDraft, entryTag, gameTag, isSaved, KindDraft, kindTag, newTag, VariableDraft, variableTag, versionTag } from '../compendium-drafts';
 import { FilePlace, placeOfFile } from '../compendium-file-place';
 import type { OpenSystem, SystemList } from '../compendiums';
 import { answersSearch, folded, searchWords } from '../compendium-list';
@@ -30,6 +30,8 @@ import { messageOf } from '../error-message';
 import { HOMEBREW_BOOK } from '../compendium-own';
 import { EntryPlace, fileNow, isReplaced, kindIn, leftOut, leftOutIn, missingSystem, nameOnOneLine, problemText, tieKey } from '../parse/compendium';
 import { BookName, bookName, JsonObject } from '../parse/compendium-edit';
+import { heldVariable } from '../parse/compendium-typed-variable';
+import { sameJson } from '../parse/json-splice';
 import { pluralInSentence } from '../ui/noun-in-sentence';
 import { EntryForm } from './compendium-entry-form';
 import { EntryPage, ReadEntry, versionOf } from './compendium-entry-page';
@@ -52,6 +54,9 @@ import { CoveredTop, createCoveredTop } from './covered-top';
 import { BackWords, EditorServices, focusedKey, focusKey, keyOf, Page, PageHost, Shown, shownOf } from './compendium-page';
 import { sayBack } from './compendium-page-head';
 import { putBackDeleted } from './compendium-put-back';
+import { VariableForm } from './compendium-variable-form';
+import { fileOfVariable, variableDraftOf, VariableStanding } from './compendium-variable-session';
+import { VariableSettings, VariablesPage } from './compendium-variables-page';
 
 /** What the tab remembers. */
 export interface EditorState {
@@ -92,6 +97,7 @@ export interface EditorHost extends EditorServices {
 const NO_GAMES = 'You have no games yet. A game holds the spells, items and other entries your sheets pick from.';
 const NOTHING: Shown = { page: 'none' };
 const BOOKS: Shown = { page: 'books' };
+const VARIABLES: Shown = { page: 'variables' };
 
 /**
  * Where something is opened from: what is beside the kinds, the left side, or an
@@ -154,6 +160,8 @@ export class CompendiumEditor implements PageHost {
 	private saying = 0;
 	private readonly covered: CoveredTop;
 	private readonly settings = new TableSettings();
+	/** What the page of the variables is set to, of the game that is open. */
+	private variables = new VariableSettings();
 	private readonly stops: (() => void)[];
 
 	constructor(
@@ -191,6 +199,8 @@ export class CompendiumEditor implements PageHost {
 				addKind: () => this.beginKind('side'),
 				openBook: (id) => this.openBook(id),
 				books: () => this.seeBooks('side'),
+				variables: () => this.seeVariables(),
+				onVariables: () => this.showing.page === 'variables' || this.onVariable(this.showing),
 				importBook: () => this.beginImport({}, 'side'),
 				open: (shown) => this.go(shown, 'side'),
 				own: this.own,
@@ -379,6 +389,11 @@ export class CompendiumEditor implements PageHost {
 	 * unless they were opened from it or are of it. Anything else leaves it there.
 	 */
 	private settleBehind(shown: Shown, from: OpenedFrom): void {
+		// What is of the variables leads back to their page, whatever was open before.
+		if (shown.page === 'variables' || this.onVariable(shown)) {
+			this.leaveBook();
+			return;
+		}
 		const { book, showing } = this;
 		/** From the book's own page, or from what was opened from that. */
 		const here = from === 'here' && (showing.page === 'none' || this.overBook);
@@ -407,6 +422,13 @@ export class CompendiumEditor implements PageHost {
 	private isOfKind(shown: Shown): boolean {
 		if (shown.page === 'draft') return this.draftBy(shown.tag)?.what === undefined;
 		return shown.page === 'entry' || shown.page === 'kind';
+	}
+
+	/** Whether it is one variable's page, saved or not. The form of one just let go of is still that. */
+	private onVariable(shown: Shown): boolean {
+		const { page } = this;
+		if (shown.page !== 'draft') return shown.page === 'variable';
+		return this.draftBy(shown.tag)?.what === 'variable' || (page instanceof VariableForm && page.tag === shown.tag);
 	}
 
 	/** Keep which button of a book's page a new entry was begun with, and open its kind's tab where there is one. */
@@ -483,6 +505,10 @@ export class CompendiumEditor implements PageHost {
 	 */
 	goBack(): void {
 		const { showing: was, page, from, book } = this;
+		if (this.onVariable(was)) {
+			this.toVariables(was.page === 'variable' ? was.id : null);
+			return;
+		}
 		if (this.overBooks) {
 			this.toBooks(from);
 			return;
@@ -499,7 +525,7 @@ export class CompendiumEditor implements PageHost {
 		const focus = (): void => {
 			this.table.settle();
 			// To its heading, whichever row of it was open last.
-			if (was.page === 'books' && this.focusKey('books')) return;
+			if ((was.page === 'books' || was.page === 'variables') && this.focusKey(was.page)) return;
 			if (inBook !== null) this.focusInBook(inBook, was, from);
 			else if (was.page === 'entry' && this.showsRows && book === null) this.table.returnTo(was.tie);
 			else if (from !== null && this.focusKey(from)) return;
@@ -551,7 +577,7 @@ export class CompendiumEditor implements PageHost {
 		if (opened === null || !this.showsRows) return false;
 		if (this.book !== null) return this.overBook;
 		if (showing.page === 'kind') return kindIn(opened.system, showing.id) !== null;
-		return showing.page === 'entry' || (showing.page === 'draft' && !(page instanceof KindForm) && !(page instanceof NewGameForm));
+		return showing.page === 'entry' || (showing.page === 'draft' && !(page instanceof KindForm) && !(page instanceof NewGameForm) && !this.onVariable(showing));
 	}
 
 	/** What a narrow tab's way back to its first screen is called. */
@@ -563,8 +589,9 @@ export class CompendiumEditor implements PageHost {
 	backWords(): BackWords {
 		const { opened, book, backToFirst } = this;
 		if (opened === null) return { wide: 'Back', narrow: 'Back' };
+		if (this.onVariable(this.showing)) return { wide: BACK_TO_VARIABLES, narrow: BACK_TO_VARIABLES };
 		if (this.overBooks) return { wide: BACK_TO_BOOKS, narrow: BACK_TO_BOOKS };
-		if (this.showing.page === 'books') return { wide: backToFirst, narrow: backToFirst };
+		if (this.showing.page === 'books' || this.showing.page === 'variables') return { wide: backToFirst, narrow: backToFirst };
 		const kind = kindShown(opened.system, this.settings);
 		if (book === null && kind === null) return { wide: backToFirst, narrow: backToFirst };
 		const table = `Back to ${book?.name ?? pluralInSentence(kind?.name ?? '')}`;
@@ -618,6 +645,37 @@ export class CompendiumEditor implements PageHost {
 		this.fresh = null;
 		this.showing = BOOKS;
 		this.changed();
+	}
+
+	/* --- Variables ------------------------------------------------------------------- */
+
+	/** Show the game's variables. On a wide tab whoever pressed the row stays on it. */
+	private seeVariables(): void {
+		const stays = !this.narrow;
+		const again = this.page instanceof VariablesPage;
+		this.leaveTable();
+		this.showVariables((page) => {
+			if (!again) this.scroller.scrollTop = this.variables.at;
+			if (!stays) page.focus();
+		});
+	}
+
+	/** Go back to the page of the variables: to one of them by its spelling, or to what began a new one. */
+	private toVariables(id: string | null): void {
+		this.showVariables((page) => {
+			this.scroller.scrollTop = this.variables.at;
+			page.returnTo(id);
+		});
+	}
+
+	private showVariables(then: (page: VariablesPage) => void): void {
+		this.leaveBook();
+		this.fresh = null;
+		this.showing = VARIABLES;
+		this.changed();
+		void this.refresh().then(() => {
+			if (this.showing === VARIABLES && !this.closed && this.page instanceof VariablesPage) then(this.page);
+		});
 	}
 
 	/** Open a book's page. The one that is open stays as it is. */
@@ -953,10 +1011,18 @@ export class CompendiumEditor implements PageHost {
 					? page.refresh(opened)
 					: this.mount(() => new BooksPage(this, this.beside, opened, { open: (id) => this.openBook(id, true), made: (id) => this.openNewBook(id) }));
 		}
+		if (shown.page === 'variables') {
+			return () =>
+				page instanceof VariablesPage && tieKey(page.game) === tieKey(opened.system.id)
+					? page.refresh(opened)
+					: this.mount(() => new VariablesPage(this, this.beside, this.scroller, opened, this.variables));
+		}
 		if (shown.page === 'kind') return this.routeKind(opened, shown.id, shown);
+		if (shown.page === 'variable') return this.routeVariable(opened, shown.id, shown);
 		if (shown.page === 'draft') {
 			const draft = this.draftBy(shown.tag);
 			if (draft?.what === 'kind') return this.kindForm(opened, draft);
+			if (draft?.what === 'variable') return this.variableForm(opened, draft);
 			return this.form(draft?.what === undefined ? draft : null, { opened, place: null, problem: null }, shown);
 		}
 		if (shown.page === 'none' || shown.page === 'import' || shown.page === 'file') return () => this.mount(() => NO_PAGE);
@@ -1026,6 +1092,36 @@ export class CompendiumEditor implements PageHost {
 		return () => (open !== null && this.page === open ? open.refresh(standing) : this.mount(() => new KindForm(this, this.beside, draft, standing)));
 	}
 
+	/** The same for a variable: the one of its spelling that is used, unless text waits for another. */
+	private async routeVariable(opened: OpenSystem, id: string, shown: Shown): Promise<() => void> {
+		const { page } = this;
+		const { system } = opened;
+		const tag = variableTag(system.id, id);
+		const waiting = this.drafts.get<VariableDraft>(tag);
+		const used = system.variables.find((one) => one.id === id);
+		if (waiting !== null) return this.variableForm(opened, waiting);
+		if (used !== undefined) return this.variableForm(opened, variableDraftOf(system, used));
+		const last = page instanceof VariableForm && page.tag === tag ? page.held : null;
+		// In a file that cannot be read now, or being written, so not gone.
+		if (last !== null && (this.drafts.isWriting(tag) || system.unread.some(({ file }) => file === last.file))) return this.variableForm(opened, last);
+		// Told already, by the page that saw it go.
+		if (page instanceof MessagePage && page.shown === shown) return () => undefined;
+		const said = last === null ? `${id} is not a variable of ${system.name} any more.` : `${nameHeld(last)} is no longer in ${wasIn(opened, last)}.`;
+		return () => {
+			// Said by the focus on it where whoever was here is taken to it.
+			if (!this.mount(() => new MessagePage(this, this.beside, shown, said)) && last !== null) this.say(said);
+		};
+	}
+
+	/** A form on a variable's draft, knowing whether the file it goes into can be written. One with nothing typed follows the one that is used now. */
+	private async variableForm(opened: OpenSystem, draft: VariableDraft): Promise<() => void> {
+		const { page } = this;
+		const open = page instanceof VariableForm && page.tag === draft.tag && (draft.id === null || inOnePlace(page.held, draft)) ? page : null;
+		const at = open?.held ?? draft;
+		const standing: VariableStanding = { opened, problem: at.newBook === true ? null : await this.writer.problemIn(opened, fileOfVariable(this, opened, at), 'variables') };
+		return () => (open !== null && this.page === open ? open.refresh(standing) : this.mount(() => new VariableForm(this, this.beside, draft, standing)));
+	}
+
 	/** A form on a draft: the one that is open, or a new one. */
 	private form(draft: EntryDraft | null, standing: EntryStanding, shown: Shown): () => void {
 		if (draft === null) return () => this.mount(() => new MessagePage(this, this.beside, shown, 'This was saved or discarded.'));
@@ -1070,12 +1166,13 @@ export class CompendiumEditor implements PageHost {
 		this.leaveBook();
 		this.settings.clear();
 		this.settings.toKind(null);
+		this.variables = new VariableSettings(this.variables.several);
 	}
 
 	/** The kind the right side is of, by its id: its entries, one of them, or its own page. None where a book is open. */
 	private get kindOpen(): string | null {
 		const { opened, showing, page, settings, book } = this;
-		if (opened === null || book !== null || ['game', 'books', 'import', 'file'].includes(showing.page)) return null;
+		if (opened === null || book !== null || ['game', 'books', 'variables', 'variable', 'import', 'file'].includes(showing.page)) return null;
 		if (showing.page === 'draft' && !(page instanceof EntryForm)) return null;
 		return kindShown(opened.system, settings)?.id ?? null;
 	}
@@ -1180,6 +1277,7 @@ export class CompendiumEditor implements PageHost {
 	/** Something was typed, saved, dropped or deleted, here or in another tab. */
 	private onDraft(): void {
 		if (this.page instanceof GamePage) this.page.paintLists();
+		if (this.page instanceof VariablesPage) this.page.repaint();
 		this.drawBar();
 		if (this.saysGame) this.kinds.repaint(this.unsaved);
 		if (this.opened === null && !this.hasSide) this.drawTable();
@@ -1275,14 +1373,22 @@ export class CompendiumEditor implements PageHost {
 		}
 		this.say(said);
 		if (this.game === null || tieKey(this.game) !== tieKey(asked.system) || this.showing.page === 'game') return;
-		this.showAgain(asked.what === 'kind' ? { page: 'kind', id: asked.id } : { page: 'entry', tie: `${asked.book.id}/${asked.id}` });
+		this.showAgain(asked.what === undefined ? { page: 'entry', tie: `${asked.book.id}/${asked.id}` } : { page: asked.what, id: asked.id });
 	}
 }
 
 const BACK_TO_BOOKS = 'Back to books';
+const BACK_TO_VARIABLES = 'Back to variables';
 
-/** What a kind was in, as that is called now. */
-function wasIn({ system }: OpenSystem, { file, book }: KindDraft): string {
+/** What a variable's file calls it. */
+const nameHeld = ({ base }: VariableDraft): string => heldVariable(base).name;
+
+/** Whether two drafts are of one file's variable. A file that only has another name is found by its book. */
+const inOnePlace = (one: VariableDraft, other: VariableDraft): boolean =>
+	tieKey(one.book?.id ?? '/') === tieKey(other.book?.id ?? '/') && (one.file === other.file || sameJson(one.base, other.base));
+
+/** What a kind or a variable was in, as that is called now. */
+function wasIn({ system }: OpenSystem, { file, book }: Pick<KindDraft, 'file' | 'book'>): string {
 	if (book === null) return system.file;
 	return file === null ? book.name : (fileNow(system, file) ?? file);
 }

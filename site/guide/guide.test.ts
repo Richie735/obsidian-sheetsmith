@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NEW_LAYOUT_LABEL } from '../../src/editor/new-layout';
 import { TEXT } from '../../src/en';
 import { entryFor, isReplaced } from '../../src/parse/compendium';
+import { usesIn } from '../../src/parse/compendium-variable-uses';
 import { systemOf } from '../../src/test/compendium-example';
 import { BLANK_SOURCE_LABEL, PASTE_SOURCE_LABEL, START_FROM_LABEL } from '../generate/blocks';
 import { RECIPE_EXAMPLES } from '../samples/recipes';
@@ -88,6 +89,15 @@ describe("a guide page's steps", () => {
 		expect(compendium).not.toMatch(/offer(ed)? as a filter/i);
 	});
 
+	it("name the page of a game's variables and what is on it in their own words", () => {
+		const compendium = page('compendium');
+		expect(compendium).toContain(`Under it is **${TEXT.variables}**, with how many the game lists`);
+		expect(compendium).toContain(`Select **${TEXT.variables}**, above the kinds.`);
+		expect(compendium).toContain('select **Add variable**, or **Add several** to type one name a line');
+		for (const label of ['Name', TEXT.inFormulas, TEXT.alsoCalled, 'Heading']) expect(compendium).toContain(`- **${label}** `);
+		expect(compendium).toContain('choose While on**, and not a condition such as `worn` in **Only when**');
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);
@@ -122,6 +132,9 @@ describe('the compendium page', () => {
 		const [system, book, homebrew] = files;
 		const read = systemOf({ 'system.json': system, 'core-rules.json': book, 'homebrew/my-table.json': homebrew });
 		expect(read.problems).toEqual([]);
+		// What its entry changes is listed, and so is what its layout's lines match.
+		expect(read.variables.map(({ id }) => id)).toEqual(['armor', 'might']);
+		expect(usesIn(read).unlisted).toEqual([]);
 		expect(read.entries.map((entry) => entry.tie).sort()).toEqual([
 			'core-rules/ember-lash',
 			'core-rules/lantern-ward',

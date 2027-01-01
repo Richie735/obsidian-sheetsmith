@@ -20198,6 +20198,11 @@ body {
 	list-style: none;
 }
 
+/* The variables, over the kinds and scrolling with neither. */
+.sheetsmith-compendium-editor-scroller > .sheetsmith-compendium-editor-variables-row {
+	margin-top: var(--size-4-2);
+}
+
 /* How many of its rows stay in sight is said on it: up to three on a wide tab, and up
    to eight on a narrow one, where a list that scrolls in a side that scrolls is the
    worse of the two. */
@@ -20370,7 +20375,8 @@ body {
 /* Some themes draw a bullet of their own in front of every item, `list-style` or not. */
 .sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-rows.sheetsmith-compendium-editor-rows > li::before,
 .sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-books.sheetsmith-compendium-editor-books > li::before,
-.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-fixed-fields.sheetsmith-compendium-editor-fixed-fields > li::before {
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-fixed-fields.sheetsmith-compendium-editor-fixed-fields > li::before,
+.sheetsmith-compendium-several .sheetsmith-compendium-several-lines.sheetsmith-compendium-several-lines > li::before {
 	content: none;
 }
 
@@ -21502,6 +21508,140 @@ body {
 	}
 }
 
+/* --- The page of the variables --------------------------------------------- */
+
+/* It is the page of all books with other columns. What is beside the name is short here,
+   so where it stands under it, it is one line, and each part keeps the dot after it. */
+.sheetsmith-compendium-editor-variables tbody tr {
+	flex-flow: row wrap;
+	gap: var(--size-2-1) 0.35em;
+}
+
+.sheetsmith-compendium-editor-variables tbody th {
+	flex: 1 0 100%;
+}
+
+.sheetsmith-compendium-editor-variables tbody td:not(:last-child)::after {
+	content: ' \00b7';
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-variables .sheetsmith-compendium-editor-mark {
+	color: var(--text-normal);
+}
+
+/* A heading of the author's. No row to press, so it takes no hover. */
+.sheetsmith-compendium-editor-table tbody .sheetsmith-compendium-editor-variables-heading {
+	cursor: default;
+}
+
+.sheetsmith-compendium-editor-table tbody .sheetsmith-compendium-editor-variables-heading:hover {
+	background-color: transparent;
+}
+
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-variables .sheetsmith-compendium-editor-variables-heading th {
+	padding-top: var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+}
+
+.sheetsmith-compendium-editor-variables-search {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-2-2) var(--size-4-3);
+	margin-block: var(--size-4-3) var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-variables-search input[type='search'] {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.sheetsmith-compendium-editor-variables-count {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+}
+
+@container sheetsmith-compendium-books (min-width: 620px) {
+	.sheetsmith-compendium-editor-variables tbody td:not(:last-child)::after {
+		content: none;
+	}
+
+	.sheetsmith-compendium-editor-variables thead th:first-child {
+		width: 30%;
+	}
+
+	.sheetsmith-compendium-editor-variables thead th:nth-child(2) {
+		width: 22%;
+	}
+
+	.sheetsmith-compendium-editor-variables thead th:nth-child(3) {
+		width: 25%;
+	}
+
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-variables .sheetsmith-compendium-editor-variables-heading th {
+		padding-top: var(--size-4-4);
+		padding-bottom: var(--size-2-2);
+	}
+}
+
+/* What a formula is written with. In the size and color of what is around it, since the
+   app and themes give `code` their own, and a main button's text has to read on its ground. */
+.sheetsmith-compendium-editor-spelling {
+	color: inherit;
+	font-family: var(--font-monospace);
+	font-size: inherit;
+}
+
+/* The names that entries use and nobody listed. */
+.sheetsmith-compendium-editor-unlisted > p {
+	margin-block: var(--size-2-2);
+}
+
+/* The button stays on the sentence's first line, and the sentence wraps beside it. */
+.sheetsmith-compendium-editor-unlisted-head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-unlisted-head > p {
+	flex: 1 1 0;
+	min-width: 0;
+	margin-block: 0;
+}
+
+.sheetsmith-compendium-editor-unlisted-head > button {
+	flex: 0 0 auto;
+}
+
+.sheetsmith-compendium-editor-unlisted > :last-child {
+	margin-bottom: 0;
+}
+
+.sheetsmith-compendium-editor-unlisted .sheetsmith-compendium-editor-add-name {
+	gap: var(--size-2-2);
+	max-width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-editor-add-name > span:first-child {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+/* Inside the box, so not ruled off from it as at the end of a form. */
+.sheetsmith-compendium-editor-unlisted .sheetsmith-compendium-editor-saves-to {
+	margin-top: var(--size-4-2);
+	padding-top: 0;
+	border-top: 0;
+}
+
 /* --- The page ------------------------------------------------------------ */
 
 /* As wide as text reads well, and not centered: it belongs to the kinds. */
@@ -21690,7 +21830,9 @@ body {
 	font-size: var(--font-ui-medium);
 }
 
-/* What is not to be changed, and the ways on. It asks for nothing, so in no warning color. */
+/* What is not to be changed, and the ways on, and the names that nobody listed. Neither
+   asks for anything, so in no warning color. */
+.sheetsmith-compendium-editor-unlisted,
 .sheetsmith-compendium-editor-read-only {
 	margin-block: var(--size-4-3);
 	padding: var(--size-4-2) var(--size-4-3);
@@ -22380,7 +22522,8 @@ body {
 
 /* **An outline in the accent on every control**, the picker's mark and for its
    reasons: the app's own ring is a shadow, which forced colors discard. */
-.sheetsmith-compendium-editor-pane :is(button, select, input, textarea, summary):focus-visible {
+.sheetsmith-compendium-editor-pane :is(button, select, input, textarea, summary):focus-visible,
+.sheetsmith-compendium-several-lines:focus-visible {
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 1px;
 	box-shadow: none;
@@ -22531,4 +22674,114 @@ body {
 
 .sheetsmith-compendium-new-book-wrong {
 	color: var(--text-error);
+}
+
+/* --- The window of several variables ----------------------------------------- */
+
+.sheetsmith-compendium-several-both {
+	container-type: inline-size;
+	container-name: sheetsmith-compendium-several;
+	margin-block: var(--size-4-2);
+}
+
+.sheetsmith-compendium-several-columns {
+	display: grid;
+	gap: var(--size-4-2) var(--size-4-3);
+}
+
+/* The two break into the same lines, so what decides a line's height is set on both. */
+.sheetsmith-compendium-several textarea,
+.sheetsmith-compendium-several-lines {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	font-size: var(--font-ui-medium);
+	line-height: var(--line-height-normal);
+}
+
+.sheetsmith-compendium-several textarea {
+	padding: var(--size-4-2);
+	resize: vertical;
+}
+
+.sheetsmith-compendium-several-lines {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-several-lines > li:empty {
+	display: none;
+}
+
+.sheetsmith-compendium-several-why {
+	color: var(--text-muted);
+}
+
+.sheetsmith-compendium-several-wrong {
+	min-height: 1lh;
+	margin-block: var(--size-4-2);
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-several .sheetsmith-compendium-editor-saves-to {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
+}
+
+/* Side by side a line of one is the line of the other, so neither wraps, and the list
+   goes with the box as that scrolls down. Sideways each scrolls by itself, the list by
+   keys too (`editor/compendium-add-several.ts`). */
+@container sheetsmith-compendium-several (min-width: 420px) {
+	.sheetsmith-compendium-several-columns {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	.sheetsmith-compendium-several textarea {
+		grid-row: 1;
+	}
+
+	/* No height of its own, or a long list would hold the box open. */
+	.sheetsmith-compendium-several-lines {
+		height: 0;
+		min-height: 100%;
+		padding-block: var(--size-4-2);
+		overflow: auto hidden;
+	}
+
+	.sheetsmith-compendium-several-lines > li,
+	.sheetsmith-compendium-several-lines > li:empty {
+		display: block;
+		position: relative;
+		height: 1lh;
+		white-space: nowrap;
+	}
+
+	/* Beside its name already, which who does not see it is still told. At the start
+	   corner of its line, for the reason beside `sheet.css`'s own hidden text. */
+	.sheetsmith-compendium-several-name {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+	}
+}
+
+@media (pointer: coarse) {
+	.sheetsmith-compendium-several :is(button, select) {
+		min-height: 44px;
+	}
+
+	/* 16px, under which iOS zooms the page in on a tap. */
+	.sheetsmith-compendium-several textarea,
+	.sheetsmith-compendium-several-lines {
+		font-size: max(16px, var(--font-ui-medium));
+	}
 }

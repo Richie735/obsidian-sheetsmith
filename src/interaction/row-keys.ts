@@ -2,8 +2,8 @@
  * The arrow keys of a table whose rows each open something: Up and Down move
  * between the rows' own buttons, and stop at the ends (`docs/UI.md` §9).
  *
- * **One copy for both tables** of the compendium editor, the entries' and that of
- * all books. Enter and Space are a button's own, and each row is a Tab stop, so
+ * **One copy for the tables** of the compendium editor: of the entries, of all books
+ * and of the variables. Enter and Space are a button's own, and each row is a Tab stop, so
  * there is no roving index here.
  */
 

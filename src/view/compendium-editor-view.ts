@@ -41,9 +41,9 @@ function shownFrom(value: unknown): Shown {
 	const { page, tie, tag, id, path, at } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 	// **Game settings** at its books, which were a list there before they had a page.
 	if (page === 'books' || (page === 'game' && at === 'books')) return { page: 'books' };
-	if (page === 'game' || page === 'import') return { page };
+	if (page === 'game' || page === 'import' || page === 'variables') return { page };
 	if (page === 'entry' && typeof tie === 'string') return { page, tie };
-	if (page === 'kind' && typeof id === 'string') return { page, id };
+	if ((page === 'kind' || page === 'variable') && typeof id === 'string') return { page, id };
 	if (page === 'file' && typeof path === 'string') return { page, path };
 	return page === 'draft' && typeof tag === 'string' ? { page, tag } : { page: 'none' };
 }

@@ -333,7 +333,8 @@ src/
                    which books and games the user said are theirs, and which
                    book may be theirs where it is not
   compendium-kind-home.ts
-                   which file a kind, or a field added to one, goes into
+                   which file a kind, a field added to one, or a variable
+                   goes into
   compendium-writer.ts
                    every write into the compendium folder: a save, a delete
                    and an import. It reads the file it is about to change, by
@@ -341,16 +342,18 @@ src/
   compendium-kind-writer.ts
                    what a change to a game or a kind comes to. It decides, and
                    the writer above reads and writes for it
+  compendium-variable-writer.ts
+                   the same of a variable, and of several at once
   compendium-write-outcome.ts
-                   what a request to write comes to, shared by those two and
+                   what a request to write comes to, shared by those three and
                    the next
   compendium-import-writer.ts
                    what an import of a file comes to, and which book it may
                    write over. It decides, as the kind writer does
   compendium-drafts.ts
-                   compendium text not saved yet, of an entry, a kind or a
-                   game's name, and what was deleted lately, kept on the
-                   device and outside the vault
+                   compendium text not saved yet, of an entry, a kind, a
+                   variable or a game's name, and what was deleted lately,
+                   kept on the device and outside the vault
   characters.ts    creating a character note: its path, its bytes, and the
                    gesture that opens it
   component-rename-migration.ts
@@ -392,7 +395,11 @@ src/
                    are read in and what a copy is, by its name or by what it
                    holds. compendium-unread.ts is
                    what a file that cannot be read still says, and tie-key.ts
-                   what two spellings of one name share
+                   what two spellings of one name share.
+                   compendium-variables.ts reads the variables a game lists
+                   and says what a spelling may be, and
+                   compendium-variable-uses.ts which entries use which, and
+                   what nobody listed
   formula/         expression parsing and evaluation. Same rule [checked]
   interaction/     gesture vocabulary shared by every control, and the words a
                    gesture says where the words are the only channel it has.
@@ -406,7 +413,11 @@ src/
   editor/          the layout editor and its field widgets. Knows nothing
                    about a leaf: it renders into an element it is handed.
                    So does the compendium editor, whose page for a selected
-                   file that is not used is compendium-file-page.ts
+                   file that is not used is compendium-file-page.ts. A
+                   game's variables are compendium-variables-page.ts, with the
+                   box of names nobody listed beside it, and one of them is
+                   compendium-variable-form.ts. The three ways to add one ask
+                   compendium-variable-place.ts where it goes
   styles/          the stylesheet, split by area; styles.css is assembled
                    from these at build time and is not edited directly
   view/            sheet view, layout editor pane, auto-open, reset flow,

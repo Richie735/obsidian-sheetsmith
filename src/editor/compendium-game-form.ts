@@ -32,6 +32,9 @@ function draftOfGame({ system }: OpenSystem): GameDraft {
 	return { what: 'game', tag: gameTag(system.id), system: system.id, book: null, file: system.file, id: system.id, base: system.raw, typed: {} };
 }
 
+/** What something deleted is, where it is no entry. */
+const WHAT = { kind: 'Kind', variable: 'Variable' } as const;
+
 export class GamePage implements Page, FormView {
 	readonly shown: Shown = { page: 'game' };
 	private readonly session: GameSession;
@@ -148,7 +151,7 @@ export class GamePage implements Page, FormView {
 		if (!host.own.hasGame(system.id)) {
 			// Said by the message then, with what it stands in the way of.
 			if ((session.refusal ?? session.standing)?.then === 'mark' && !session.untouched) return;
-			drawReadOnly(locked, `The name, kinds and fields of ${system.name} cannot be changed here. What you add is saved in a book of yours.`, [
+			drawReadOnly(locked, `The name, kinds, fields and variables of ${system.name} cannot be changed here. What you add is saved in a book of yours.`, [
 				{ words: TEXT.allowEditing, key: 'allow', press: () => askGameMine(host, opened, () => void focusKey(this.into, 'allow')) },
 			]);
 			return;
@@ -156,7 +159,7 @@ export class GamePage implements Page, FormView {
 		const row = lists.createEl('ul', 'sheetsmith-compendium-editor-books').createEl('li');
 		const text = row.createDiv('sheetsmith-compendium-editor-row-text');
 		text.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: 'This game' });
-		text.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `Its name, kinds and fields are saved in ${system.file}.` });
+		text.createDiv({ cls: 'sheetsmith-compendium-editor-row-detail', text: `Its name, kinds, fields and variables are saved in ${system.file}.` });
 		// Only ever on: turning it off asks nothing, since nothing is lost, and what allows it again is the block over this.
 		const { el, box } = drawEntryCheck(row, 'sheetsmith-compendium-editor-switch');
 		box.setAttribute('aria-label', `${TEXT.allowEditing}, ${system.name}`);
@@ -184,7 +187,7 @@ export class GamePage implements Page, FormView {
 			const row = list.createEl('li');
 			const text = row.createDiv('sheetsmith-compendium-editor-row-text');
 			text.createDiv({ cls: 'sheetsmith-compendium-editor-row-name', text: gone.name });
-			const from = [...(gone.what === 'kind' ? ['Kind'] : []), ...(gone.book === null ? [] : [gone.book.name]), fileNow(system, gone.file) ?? []].flat();
+			const from = [...(gone.what === undefined ? [] : [WHAT[gone.what]]), ...(gone.book === null ? [] : [gone.book.name]), fileNow(system, gone.file) ?? []].flat();
 			text.createDiv({
 				cls: 'sheetsmith-compendium-editor-row-detail',
 				text: `${from.join(', ')}${gone.draft === undefined ? '' : ' · With text not saved'}`,

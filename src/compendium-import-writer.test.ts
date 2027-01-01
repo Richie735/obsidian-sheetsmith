@@ -104,6 +104,21 @@ describe('a first import', () => {
 		expect(root(at)).not.toHaveProperty('kinds');
 	});
 
+	it('keeps the list of a game it goes into, and of one it declares a kind in, and makes none', async () => {
+		const files = { ...EMBERFALL_FILES, 'system.json': { ...EMBERFALL_SYSTEM, variables: [{ id: 'tide', name: 'Tide' }] } };
+		for (const games of [[], ['emberfall']]) {
+			const at = await bench(files, [], games);
+			await done(at, asked(SPELLS));
+			expect(root(at, 'system.json').variables).toEqual([{ id: 'tide', name: 'Tide' }]);
+			expect(root(at)).not.toHaveProperty('variables');
+		}
+		const at = await bench(files);
+		await done(at, asked(SPELLS, { game: { name: 'Lantern court' } }));
+		expect(root(at, 'system.json').variables).toEqual([{ id: 'tide', name: 'Tide' }]);
+		const made = at.app.vault.getFiles().filter(({ path }) => path.includes('Lantern court')).map(({ path }) => at.app.vault.rawContent(path));
+		expect(made.join('')).not.toContain('variables');
+	});
+
 	it('makes a game, marks it and not its book, and says whether its folder was there', async () => {
 		const at = await bench();
 		const outcome = await done(at, asked(SPELLS, { game: { name: 'Lantern court' } }));
@@ -198,6 +213,18 @@ describe('an update', () => {
 			await done(at, again(file));
 			expect(entries(at).map(({ name }) => name)).toContain('My own');
 		}
+	});
+
+	it('keeps the variables its book lists, with their numbers and unknown keys, and asks first once one was added', async () => {
+		const at = await imported();
+		at.held.books = ['emberfall/emberfall-spells'];
+		expect((await plan(at, again(SPELLS_NEXT))).changed).toBe(false);
+		await at.writer.variables.add({ system: 'emberfall', book: SPELLS_BOOK }, [{ id: 'tide', name: 'Tide' }]);
+		await at.outside(BOOK, at.text(BOOK).replace('"name": "Tide"', '"name": "Tide", "weight": 2.50'));
+		expect((await plan(at, again(SPELLS_NEXT))).changed).toBe(true);
+		await done(at, again(SPELLS_NEXT));
+		expect(root(at).variables).toEqual([{ id: 'tide', name: 'Tide', weight: 2.5 }]);
+		expect(at.text(BOOK)).toContain('"weight": 2.50');
 	});
 
 	const SPELLS_BOOK = { id: 'emberfall-spells', name: 'Emberfall spells' };

@@ -34,6 +34,13 @@ describe('Convert JSON compendium files', () => {
 		expect((await plugin.compendiums.open('emberfall'))?.entries).toHaveLength(10);
 	});
 
+	it('keeps every byte of a file that lists variables', async () => {
+		const text = `${JSON.stringify({ ...EMBERFALL_SYSTEM, variables: [{ id: 'hp', weight: 0 }] }, null, 3).replace('"weight": 0', '"weight": 2.50')}\r\n`;
+		const { app, plugin } = await vault({ 'system.json': text });
+		await convertJsonCompendiums(plugin);
+		expect(held(app)).toEqual([[`${EMBERFALL_PATH}/system.sheetbook`, text]]);
+	});
+
 	it('skips a name that is taken, in any letter case, and leaves both', async () => {
 		const { app, plugin } = await vault({ 'system.sheetbook': EMBERFALL_SYSTEM, 'core-rules.json': CORE_RULES, 'Core-Rules.sheetbook': CORE_RULES });
 		const before = held(app);

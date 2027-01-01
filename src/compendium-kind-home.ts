@@ -1,6 +1,7 @@
 /*
  * Which file a kind, or a field added to one, goes into
- * (`docs/features/compendium-entry-editor.md`, **Whose `system.json` it is**).
+ * (`docs/features/compendium-entry-editor.md`, **Whose `system.json` it is**), and
+ * a variable by the same rules (`docs/features/compendium-variables.md`, **Where it is saved**).
  *
  * In the user's own game that is the game's own file, unless a book of theirs declares
  * part of the kind already. In any other game it is always a book of theirs, or a
@@ -43,7 +44,16 @@ export function homesOf(system: CompendiumSystem, own: Own, id: string | null): 
 	});
 }
 
-/** The place a form starts on: a book that declares some of the kind, or the book saved to `last`, or null for a new one. */
+/** The places there are for a new variable, besides a new book, each with the file there that lists some already. */
+export function variableHomesOf(system: CompendiumSystem, own: Own): readonly KindHome[] {
+	if (own.hasGame(system.id)) return [{ book: null, file: system.file }];
+	return own.booksOf(system).map((book): KindHome => ({
+		book: bookName(book),
+		file: system.listed.find((one) => one.book !== null && tieKey(one.book) === tieKey(book.id))?.file ?? null,
+	}));
+}
+
+/** The place a form starts on: a book that declares some of the kind or lists variables, or the book saved to `last`, or null for a new one. */
 export function startOf(homes: readonly KindHome[], last: string | null): KindHome | null {
 	const books = homes.filter(({ book }) => book !== null);
 	const declaring = books.filter(({ file }) => file !== null);

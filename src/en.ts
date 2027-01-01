@@ -143,6 +143,11 @@ export const TEXT = {
 	books: 'Books',
 	newBook: 'New book',
 	importBook: 'Import a book',
+	/** A game's variables: the row of the left side, the title of their page and what its table is called. */
+	variables: 'Variables',
+	/** Two columns of that table, and the two boxes of a variable's own page that they show. */
+	inFormulas: 'In formulas',
+	alsoCalled: 'Also called',
 	/** Said wherever a book's name is asked for and there is none. */
 	nameTheBook: 'Give the book a name.',
 	/**

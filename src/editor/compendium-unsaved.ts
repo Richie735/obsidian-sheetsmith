@@ -1,6 +1,6 @@
 /*
- * What is typed and not saved, a row for each by name: an entry, a kind, a game's
- * name (`docs/features/compendium-editor-layout.md`, **The left side**).
+ * What is typed and not saved, a row for each by name: an entry, a kind, a
+ * variable, a game's name (`docs/features/compendium-editor-layout.md`, **The left side**).
  *
  * **Whatever the filters say.** An entry whose kind or book is gone has no other
  * row, and no text may be out of reach. Text that could not be read back has no row
@@ -25,8 +25,13 @@ export function draftName(draft: Draft, noun: string): string {
 function saidOf(draft: Draft, opened: OpenSystem | null): { name: string; detail: string } {
 	const fresh = draft.id === null;
 	if (draft.what === 'game') return { name: draftName(draft, 'Game'), detail: fresh ? 'New game' : 'Name of the game' };
-	const known = opened === null ? null : kindIn(opened.system, draft.what === 'kind' ? (draft.id ?? '') : draft.kind);
 	const into = draft.book?.name ?? opened?.system.file ?? draft.file ?? SYSTEM_FILE;
+	if (draft.what === 'variable') {
+		// By the game where it goes into the game's own file.
+		const place = draft.book?.name ?? opened?.system.name ?? into;
+		return { name: draftName(draft, 'Variable'), detail: `${fresh ? 'New variable' : 'Variable'} in ${place}` };
+	}
+	const known = opened === null ? null : kindIn(opened.system, draft.what === 'kind' ? (draft.id ?? '') : draft.kind);
 	if (draft.what === 'kind') {
 		// A book's part of a kind may give no name, which another file does.
 		const named = draft.typed.name === undefined && draft.base.name === undefined ? (known?.name ?? draft.id) : null;

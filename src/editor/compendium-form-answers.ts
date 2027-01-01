@@ -3,7 +3,7 @@
  * ways on from a question or a refusal
  * (`docs/features/compendium-entry-editor.md`, **The editor**, **Q8**).
  *
- * The words are the same for an entry, a kind and a game's name, so that one
+ * The words are the same for an entry, a kind, a variable and a game's name, so that one
  * question is always answered the same way.
  */
 

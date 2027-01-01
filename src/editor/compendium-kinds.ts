@@ -1,5 +1,5 @@
 /*
- * The compendium editor's left side under the game: its kinds with how many entries
+ * The compendium editor's left side under the game: its variables, its kinds with how many entries
  * each has, **Add kind**, its books the same way, **Import a book**, and a line each
  * for what is not saved and what is wrong with its files
  * (`docs/features/compendium-editor-layout.md`, **The left side**).
@@ -34,6 +34,9 @@ export interface KindsHost {
 	openBook: (id: string) => void;
 	/** Show every book. */
 	books: () => void;
+	/** Show the game's variables, and whether their page or one of them is what is shown. */
+	variables: () => void;
+	onVariables: () => boolean;
 	importBook: () => void;
 	open: (shown: Shown) => void;
 	/** The kind whose table, entry or page is shown, by its id. */
@@ -100,9 +103,13 @@ export class Kinds {
 		this.paint();
 	}
 
-	/** Focus a kind's row, or the first of what there is. */
+	/** Focus a kind's row, or the first of them, or with none the way to add one. */
 	focus(kind: string | null): void {
-		if (kind === null || !focusKey(this.into, keyOf({ page: 'kind', id: kind }))) this.into.querySelector<HTMLElement>('button')?.focus();
+		const { into } = this;
+		if (kind !== null && focusKey(into, keyOf({ page: 'kind', id: kind }))) return;
+		const first = into.querySelector<HTMLElement>('.sheetsmith-compendium-editor-kinds button');
+		if (first !== null) first.focus();
+		else if (!focusKey(into, 'add-kind')) into.querySelector<HTMLElement>('button')?.focus();
 	}
 
 	/** Focus what has a key, where it is here. */
@@ -117,9 +124,9 @@ export class Kinds {
 
 	private paint(): void {
 		const { into, says: { opened, gone, wrong, drafts }, host, counts } = this;
-		const current = [host.kind(), host.book(), host.onBook(), keyOf(host.shown())];
+		const current = [host.kind(), host.book(), host.onBook(), host.onVariables(), keyOf(host.shown())];
 		const now = JSON.stringify([
-			opened === null ? null : [opened.system.name, opened.system.kinds.map(({ id, name }) => [id, name, counts.get(id)]), this.books.map(({ book, count }) => [book.id, book.name, count, host.own.has(opened.system.id, book.id)])],
+			opened === null ? null : [opened.system.name, opened.system.variables.length, opened.system.kinds.map(({ id, name }) => [id, name, counts.get(id)]), this.books.map(({ book, count }) => [book.id, book.name, count, host.own.has(opened.system.id, book.id)])],
 			gone, wrong, unsavedSaid(drafts, opened), host.drafts.lost, this.problems, current,
 		]);
 		if (now === this.drew) return;
@@ -129,6 +136,7 @@ export class Kinds {
 		into.empty();
 		if (gone !== null) drawGone(into.createDiv('sheetsmith-compendium-editor-on-narrow'), gone, wrong);
 		if (opened !== null) {
+			this.drawVariables(opened.system);
 			this.drawKinds(opened.system);
 			this.drawBooks(opened.system);
 		}
@@ -148,6 +156,16 @@ export class Kinds {
 			for (const text of problems) list.createEl('li', { text });
 		}
 		if (had !== null && !focusKey(into, had)) this.focus(host.kind());
+	}
+
+	/** The one row that is no kind's and no book's, over both, so that it is there in a game with none. */
+	private drawVariables({ variables: { length } }: CompendiumSystem): void {
+		const { into, host } = this;
+		const row = this.drawLine(into, TEXT.variables, length, () => host.variables());
+		row.addClass('sheetsmith-compendium-editor-variables-row');
+		row.setAttribute('aria-label', `${TEXT.variables}, ${grouped(length)}`);
+		row.dataset.key = keyOf({ page: 'variables' });
+		if (host.onVariables()) row.setAttribute('aria-current', 'true');
 	}
 
 	private drawKinds({ name: game, kinds }: CompendiumSystem): void {

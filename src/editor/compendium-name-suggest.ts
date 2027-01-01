@@ -1,14 +1,15 @@
 /*
- * The type-ahead on a modifier's fields in the compendium editor: the names this
- * game's modifiers already use (`docs/features/compendium-entry-editor.md`,
- * **Q6**).
+ * The type-ahead of the compendium editor, over whatever names it is given: on a
+ * modifier's fields those this game's modifiers use and its variables
+ * (`docs/features/compendium-entry-editor.md`, **Q6**), and on a variable's
+ * **Heading** the headings in use.
  *
  * `editor/formula-suggest.ts` offers a layout's own names, and there is no layout
  * here. What is shared with it is the rule for when a list may open
  * (`ui/arm-on-typing.ts`) and which fragment a caret is in
  * (`formula/completion.ts`).
  *
- * **It is bound to a text area**, since a modifier's fields show a line break.
+ * **It is bound to a text area**, since both show a line break.
  * The app's class reads and writes one as if it were a `div`, so the two members
  * that do are overridden.
  */

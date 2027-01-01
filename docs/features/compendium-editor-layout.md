@@ -261,6 +261,8 @@ From top to bottom:
   lately** where something was deleted. The last two open one page, the second at that heading. So
   `compendium-game-bar.ts` joins the files that may import `Menu` (`src/components/isolation.test.ts`), for the
   reason the two there have: it is a list of commands, with nothing to fill in.
+- **Variables** and its count, a row of its own over the kinds that does not scroll with them. It came later:
+  `docs/features/compendium-variables.md`, **The row on the left**.
 - **Kinds**, one row each: the kind's name in the plural, and its count. The row of the open kind has
   `aria-current`, a fill and an edge, so forced colors keeps it. Its accessible name is `Spells, 4 entries`.
 - **Add kind**, under them. **[B]** Muted, with a plus sign that starts where the names do and its words right after it. The
@@ -289,7 +291,8 @@ place while it is open. The rest are one more press away, under **See all 12**.
 stays. Where fewer than three would fit, as with very large text, the whole side scrolls instead.
 
 **[B] The books take room from the kinds.** In a column 618px high with twelve books, one of
-them with a name on three lines, at least six kinds are whole and the next one shows under the fade. The list scrolls to
+them with a name on three lines, at least five kinds are whole and the next one shows under the fade. *It was six, until the
+row for **Variables** took the room of one (`docs/features/compendium-variables.md`).* The list scrolls to
 the last kind, and **Add kind** is in sight without scrolling. On a phone's 44px rows the two do not fit at all. So **on
 a narrow tab the list of kinds keeps eight rows, or all it has**, before it scrolls in itself, and the side scrolls under it. A game with eight kinds or fewer has no list
 that scrolls inside another there. **Add kind** is in the first screen as it opens, and the last books may be a scroll
@@ -1636,7 +1639,8 @@ Held by `npm run vault:check -- compendium-editor-layout`, a new check over both
       button is at least 44px high. Nothing scrolls sideways.
 - [x] On a phone, **Add kind** is in the first screen of Undertow library as it opens. On desktop, with eight
       kinds and twelve books, one of them with a name on three lines, in a column 618px high: at least six kinds are
-      whole, the next one shows under the fade, the list scrolls to the last kind, and **Add kind** is in sight without
+      whole (five since `docs/features/compendium-variables.md`), the next one
+      shows under the fade, the list scrolls to the last kind, and **Add kind** is in sight without
       scrolling.
 - [x] Pictures of the left side, the page of all books, a book, an imported book, an empty book and one all replaced, on
       desktop and phone, in the four theme combinations of `docs/WORKFLOW.md` § Gates.
@@ -2221,6 +2225,7 @@ group of six or more.
 | No kinds | **Add kind** |
 | No games | **New game** |
 | The page of all books | **Import a book** |
+| The **Variables** page | By what is listed: `docs/features/compendium-variables.md`, **The main button** |
 | A form, or the page after an import | Its own, such as **Save**. A page replaces the table, so what is over that is not in sight |
 
 ### A set filter counts its values in the row

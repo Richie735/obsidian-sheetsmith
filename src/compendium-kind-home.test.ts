@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homesOf, sameHome, startOf } from './compendium-kind-home';
+import { homesOf, sameHome, startOf, variableHomesOf } from './compendium-kind-home';
 import { OwnBooks } from './compendium-own';
 import { EMBERFALL_FILES, MY_TABLE, systemOf } from './test/compendium-example';
 
@@ -49,5 +49,21 @@ describe("where a kind can go", () => {
 		expect(homes.map(({ file }) => file)).toEqual(expect.arrayContaining(['homebrew/my-table.json', MORE]));
 		const [one, other] = homes;
 		expect(one !== undefined && other !== undefined && sameHome(one, other)).toBe(false);
+	});
+});
+
+describe('where a new variable goes', () => {
+	const lists = systemOf({ ...EMBERFALL_FILES, 'homebrew/my-table.json': { ...MY_TABLE, variables: [{ id: 'hp' }] } });
+
+	it("is only the game's own file in the user's game, whatever a book of theirs lists", () => {
+		expect(variableHomesOf(lists, own(['my-table'], true))).toEqual([{ book: null, file: 'system.json' }]);
+	});
+
+	it('is otherwise a book of theirs, one that lists some before the one saved to last', () => {
+		const homes = variableHomesOf(lists, own(['my-table', 'core-rules']));
+		expect(homes.map(({ book, file }) => [book?.id, file])).toEqual([['core-rules', null], ['my-table', 'homebrew/my-table.json']]);
+		expect(startOf(homes, 'core-rules')?.book?.id).toBe('my-table');
+		expect(startOf(variableHomesOf(systemOf(EMBERFALL_FILES), own(['my-table', 'core-rules'])), 'core-rules')?.book?.id).toBe('core-rules');
+		expect(variableHomesOf(lists, own([]))).toEqual([]);
 	});
 });

@@ -268,7 +268,7 @@ describe('which file it goes into', () => {
 
 		await tab.press('Allow editing');
 		expect(document.querySelector('.modal')?.textContent).toContain(
-			'Allow editing Emberfall? Saving its name, a kind or a field then changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
+			'Allow editing Emberfall? Saving its name, a kind, a field or a variable then changes its system.json. If someone else sends you a newer copy of that file, replacing it loses what you changed.',
 		);
 		await answer('Cancel');
 		expect(savesTo(tab)).toBe(HERE);

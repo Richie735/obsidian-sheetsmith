@@ -497,6 +497,14 @@ export function appendElement(text: string, list: Span, value: unknown, spelled?
 	return insertElement(text, list, items.length - 1, printedAfter(value, gap, text.slice(last.start, last.end), style, spelled));
 }
 
+/** Add a small thing to the end of the list at `list`, on a line of its own, where the ones before it are written so or there are none. */
+export function appendLine(text: string, list: Span, value: unknown, spelled?: Spelling): string {
+	const items = elementsOf(text, list);
+	const last = items.at(-1);
+	if (last !== undefined && /[\r\n]/.test(text.slice(last.start, last.end))) return appendElement(text, list, value, spelled);
+	return insertElement(text, list, items.length - 1, inline(value, styleOf(text), spelled));
+}
+
 /** A value as a new file holds it: two spaces a step, and a last line break. */
 export function newJson(value: unknown, spelled?: Spelling): string {
 	return `${printed(value, { eol: '\n', unit: '  ', colon: ' ' }, '', spelled)}\n`;

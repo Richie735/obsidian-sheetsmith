@@ -57,7 +57,14 @@ export async function putBackDeleted(host: Host, asked: Deleted, undoing: boolea
 }
 
 function write({ writer }: Host, gone: Deleted): Promise<PutBackOutcome> {
-	return gone.what === 'kind' ? writer.kinds.putBack(gone, gone.cut) : writer.putBack(gone, gone.cut);
+	switch (gone.what) {
+		case 'kind':
+			return writer.kinds.putBack(gone, gone.cut);
+		case 'variable':
+			return writer.variables.putBack(gone, gone.cut);
+		default:
+			return writer.putBack(gone, gone.cut);
+	}
 }
 
 /** The file it is in now, or null where it is in none. */
@@ -70,7 +77,7 @@ async function fileOf({ compendiums }: Host, gone: Deleted): Promise<string | nu
 function draftOf(gone: Deleted): Draft {
 	const { system, file, id, kind, cut } = gone;
 	const bare = { tag: tagOfDeleted(gone), system, file, id, base: JSON.parse(cut.element) as JsonObject, typed: {} };
-	return gone.what === 'kind' ? { what: 'kind', book: gone.book, ...bare } : { kind, book: gone.book, ...bare };
+	return gone.what === undefined ? { kind, book: gone.book, ...bare } : { what: gone.what, book: gone.book, ...bare };
 }
 
 /** One thing holds one unsaved text, and neither of these is anywhere else. */

@@ -207,9 +207,9 @@ export const textIsRuns = (written, ended) => (key, raw) =>
  * where the plugin's settings were saved after the run was over, and then it is each
  * the run is not known to have set.
  */
-export function marksBack({ marks, put }, now, savedAt, ended) {
+export function marksBack({ marks, put, putGames = [] }, now, savedAt, ended) {
 	const added = (which, runs) => (isLate(savedAt, ended) ? now[which].filter((one) => ![...marks[which], ...runs].includes(one)) : []);
-	const [own, games] = [added('own', put), added('games', [])];
+	const [own, games] = [added('own', put), added('games', putGames)];
 	return { marks: { own: [...marks.own, ...own], games: [...marks.games, ...games] }, kept: [...own, ...games].map((one) => `the mark on ${one}`) };
 }
 

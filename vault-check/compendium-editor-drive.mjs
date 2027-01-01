@@ -267,11 +267,11 @@ export async function openGamePage(ctx) {
 
 /* --- Under a finger -------------------------------------------------------------- */
 
-/** Hold every control in sight to the height a finger needs. A row of a table is pressed anywhere, so the row is measured and not the button that names it. */
+/** Hold every control in sight to the height a finger needs. A row of a table is pressed anywhere, so the row is measured and not the button that names it, and a row with none is a heading. */
 export const expectTall = async (ctx, where) =>
 	ctx.expect(
 		await ctx.evaluate(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
-			.filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
+			.filter((el) => el.offsetParent !== null && (el.tagName !== 'TR' || el.querySelector('button') !== null) && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
 		[],
 		`every control of ${where} is at least 44px tall under a finger`,
 	);

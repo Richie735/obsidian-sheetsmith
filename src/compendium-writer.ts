@@ -8,8 +8,8 @@
  * file says an import made it, marked or not. It creates a book's file, a game's,
  * and the folders they sit in, and deletes, renames and moves nothing. What an
  * entry's change comes to is decided here, a kind's or a game's in
- * `compendium-kind-writer.ts` and an import's in `compendium-import-writer.ts`,
- * which ask this for every read and write (`compendium-write-outcome.ts`).
+ * `compendium-kind-writer.ts`, a variable's in `compendium-variable-writer.ts` and an
+ * import's in `compendium-import-writer.ts`, which ask this for every read and write (`compendium-write-outcome.ts`).
  *
  * **Every write is made on the file as it is now.** The bytes are read and
  * decoded first, since `vault.process` hands over text that has already lost what
@@ -32,6 +32,7 @@ import { App, normalizePath, TFile, TFolder } from 'obsidian';
 import type { Compendiums, OpenSystem } from './compendiums';
 import { ImportWriter } from './compendium-import-writer';
 import { KindWriter } from './compendium-kind-writer';
+import { VariableWriter } from './compendium-variable-writer';
 import { HOMEBREW_FOLDER, OwnBooks } from './compendium-own';
 import {
 	Changed,
@@ -71,9 +72,11 @@ import {
 	notUtf8,
 	openBook,
 	openBookKinds,
+	openBookVariables,
 	OpenedBook,
 	OpenedFile,
 	openSystem,
+	openSystemVariables,
 	putEntryBack,
 	Refusal,
 	removeEntry,
@@ -144,6 +147,8 @@ export class CompendiumWriter {
 	readonly kinds: KindWriter;
 	/** The same for a file somebody else made. */
 	readonly imports: ImportWriter;
+	/** The same for a variable. */
+	readonly variables: VariableWriter;
 	/** The last file being made. The next waits for it, since both may be of one new book, which one of them marks. */
 	private making: Promise<unknown> = Promise.resolve();
 
@@ -163,12 +168,14 @@ export class CompendiumWriter {
 			newFile: (folder, book, home) => this.newFile(folder, book, home),
 		};
 		this.kinds = new KindWriter(app, compendiums, hands);
+		this.variables = new VariableWriter(compendiums, hands);
 		this.imports = new ImportWriter(compendiums, own, this.kinds, hands);
 	}
 
 	/** Why this file cannot be written, or null where it can or is not there. `of` is what the change is to. */
-	async problemIn({ folder }: OpenSystem, file: string, of: 'entries' | 'kinds' = 'entries'): Promise<string | null> {
-		const open = isSystemFile(file) ? openSystem : of === 'kinds' ? openBookKinds : openBook;
+	async problemIn({ folder }: OpenSystem, file: string, of: 'entries' | 'kinds' | 'variables' = 'entries'): Promise<string | null> {
+		const own = isSystemFile(file);
+		const open = of === 'variables' ? (own ? openSystemVariables : openBookVariables) : own ? openSystem : of === 'kinds' ? openBookKinds : openBook;
 		const read = await this.read<OpenedFile>(folder, file, open);
 		return read === null || read.open.ok ? null : read.open.said;
 	}
