@@ -26,10 +26,12 @@
 
 import { CopySide, inBookOrder, isMostly, isNumberedCopy, isRenamedCopy, isSystemCopy, MANY_SHARED, sameName, SYSTEM_FILE, withoutEnding } from './compendium-file';
 import { entryIdsIn, namesBook } from './compendium-unread';
+import { NO_LIST, readVariables, usedVariables, VariablePlace } from './compendium-variables';
 import { lineAt, syntaxErrorOffset } from './json-position';
 import { spellingOf } from './json-spelling';
 import { Spelling, spellingAt } from './json-splice';
 import { holdsSeparator, parseModifierPart } from './modifier-cell';
+import { nameOnOneLine, oneLine } from './name-line';
 import { openFenceAtEnd } from './open-fence';
 import { plainMath } from './safe-math';
 import { tieKey } from './tie-key';
@@ -41,7 +43,7 @@ import {
 	KindFieldType,
 } from '../types';
 
-export { tieKey };
+export { nameOnOneLine, tieKey };
 
 export const KIND_FIELD_TYPES = ['text', 'number', 'toggle', 'list', 'prose'] as const satisfies readonly KindFieldType[];
 
@@ -54,6 +56,10 @@ export interface SystemDeclaration {
 	kinds: readonly CompendiumKind[];
 	/** What each file says of a kind, in the order they are read. `kinds` is what they come to. */
 	declared: readonly KindPlace[];
+	/** Every variable each file lists, in the order they are read, those of a spelling listed before included. */
+	listed: readonly VariablePlace[];
+	/** The files whose "variables" is no list. */
+	noList: readonly string[];
 	/** The "system" of its file as parsed: its name as it is written, and what nothing here reads. */
 	raw: Readonly<Record<string, unknown>>;
 }
@@ -83,6 +89,15 @@ export interface CompendiumProblem {
 	entry?: string;
 	/** What is wrong and how to fix it. */
 	said: string;
+}
+
+/** Something of an entry file that could not be read, so nothing tells which names it uses. */
+export interface UnreadPart {
+	file: string;
+	/** The entry's name, or what else a reader finds it by. Null where none of the file's could be read. */
+	entry: string | null;
+	/** Every entry of the file was left out, or all of this one, or one of its modifiers. */
+	what: 'file' | 'entry' | 'modifier';
 }
 
 /** One entry of a book. */
@@ -140,6 +155,10 @@ export interface CompendiumSystem extends SystemDeclaration {
 	copies: readonly string[];
 	/** Every other one, whose entries come back once it is fixed. */
 	unread: readonly UnreadFile[];
+	/** What of the files that can be read could not be. A file and a copy are in the two lists over this. */
+	unreadParts: readonly UnreadPart[];
+	/** The variables that are used: the first of each spelling, in the order they are read. */
+	variables: readonly VariablePlace[];
 	/** Where each usable entry is written, by `tieKey`. */
 	places: ReadonlyMap<string, EntryPlace>;
 	/** Every usable entry, by file path and then by its place in the file. */
@@ -305,15 +324,6 @@ function readObject(whole: string): Fields | string {
 const ID_RULE =
 	'Use letters, digits, - and _, starting with a letter or a digit.';
 
-const LINE_BREAK = /\s*[\r\n]+\s*/g;
-
-/** A name on one line, since it becomes a heading, and whether it had to be put there. */
-function oneLine(name: string): { name: string; broken: boolean } {
-	const trimmed = name.trim();
-	const joined = trimmed.replace(LINE_BREAK, ' ');
-	return { name: joined, broken: joined !== trimmed };
-}
-
 /** A game's own file, or the one reason its system is not listed. */
 export type SystemRead =
 	| { ok: true; system: SystemDeclaration; problems: readonly CompendiumProblem[] }
@@ -339,7 +349,9 @@ export function readSystem(text: string, file: string): SystemRead {
 	const problems: CompendiumProblem[] = [];
 	// Named by its place in the system's folder, as a book is, and not by `file`, which may say the folder.
 	const own = file.slice(file.lastIndexOf('/') + 1);
-	const declared = readKinds(rawKinds as unknown[], spellingAt(spellingOf(withoutMark(text)), 'kinds'), own, null, (said) => void problems.push({ file, said }));
+	const spelled = spellingOf(withoutMark(text));
+	const report = (said: string): void => void problems.push({ file, said });
+	const declared = readKinds(rawKinds as unknown[], spellingAt(spelled, 'kinds'), own, null, report);
 	return {
 		ok: true,
 		system: {
@@ -348,10 +360,22 @@ export function readSystem(text: string, file: string): SystemRead {
 			name: oneLine(named?.text('name') ?? '').name || id,
 			kinds: mergeKinds(declared),
 			declared,
+			...listedIn(root, spelled, own, null, report),
 			raw: root.get('system') as Record<string, unknown>,
 		},
 		problems,
 	};
+}
+
+/** The variables a file lists. One whose list is no list lists none, and is still read for the rest. */
+function listedIn(root: Fields, spelled: Spelling | undefined, file: string, book: string | null, report: (said: string) => void): Pick<SystemDeclaration, 'listed' | 'noList'> {
+	const raw = root.get('variables');
+	if (raw === undefined) return { listed: [], noList: [] };
+	if (!Array.isArray(raw)) {
+		report(NO_LIST);
+		return { listed: [], noList: [file] };
+	}
+	return { listed: readVariables(raw as unknown[], spellingAt(spelled, 'variables'), file, book, report), noList: [] };
 }
 
 /** One file's `kinds`. A broken kind or field loses only itself. */
@@ -453,8 +477,13 @@ export type BookFile =
 			entries: readonly unknown[];
 			/** How their numbers are spelled, where any is not as its value prints. */
 			spelled?: Spelling;
+			/** It holds something under `entries` that is no list, so nothing tells what is in it. */
+			noEntries?: true;
 			/** The kinds it declares, which add to the system's. */
 			declared: readonly KindPlace[];
+			/** The variables it lists, and itself where that is no list. */
+			listed: readonly VariablePlace[];
+			noList: readonly string[];
 			/** What it holds under `import`, which nothing here reads. */
 			imported?: unknown;
 			problems: readonly CompendiumProblem[];
@@ -499,15 +528,18 @@ export function readBook(text: string, file: string): BookFile {
 	}
 	const spelled = spellingOf(withoutMark(text));
 	const ofEntries = spellingAt(spelled, 'entries');
+	const report = (said: string): void => void problems.push({ file, said });
 	return {
 		ok: true,
 		file,
 		book: { id, name: oneLine(book.text('name')).name, updates },
 		entries: Array.isArray(entries) ? (entries as unknown[]) : [],
 		...(ofEntries === undefined ? {} : { spelled: ofEntries }),
+		...(entries === undefined || Array.isArray(entries) ? {} : { noEntries: true as const }),
 		declared: Array.isArray(kinds)
-			? readKinds(kinds as unknown[], spellingAt(spelled, 'kinds'), file, id, (said) => void problems.push({ file, said }))
+			? readKinds(kinds as unknown[], spellingAt(spelled, 'kinds'), file, id, report)
 			: [],
+		...listedIn(root, spelled, file, id, report),
 		...(root.get('import') === undefined ? {} : { imported: root.get('import') }),
 		problems,
 	};
@@ -531,11 +563,6 @@ export function entryIndex(
 			kindIn({ kinds }, entry.text('kind')) !== null
 		);
 	});
-}
-
-/** A name as a heading holds it: one line, and nothing around it. */
-export function nameOnOneLine(name: string): string {
-	return oneLine(name).name;
 }
 
 /** What a value of each type has to be, as a problem says it. */
@@ -818,9 +845,11 @@ export function assembleSystem(
 	const placed: PlacedEntry[] = [];
 	const byTie = new Map<string, CompendiumEntry>();
 	const places = new Map<string, EntryPlace>();
+	const unreadParts: UnreadPart[] = [];
 	/** Undeclared fields, once a file and kind rather than once an entry. */
 	const undeclared = new Set<string>();
-	for (const { file, book, entries, spelled } of good) {
+	for (const { file, book, entries, spelled, noEntries } of good) {
+		if (noEntries === true) unreadParts.push({ file, entry: null, what: 'file' });
 		const bookKey = tieKey(book.id);
 		const repeated: Repeated[] = [];
 		entries.forEach((raw, at) => {
@@ -829,12 +858,18 @@ export function assembleSystem(
 			const { name, broken } = oneLine(fields?.text('name') ?? '');
 			const entry = name !== '' ? `"${name}"` : id !== '' ? `"${id}"` : `entry ${at + 1}`;
 			const report = (said: string): void => void problems.push({ file, entry, said });
+			const lose = (what: UnreadPart['what']): void => void unreadParts.push({ file, entry: name || id || `Entry ${at + 1}`, what });
+			// One with no modifiers uses no name, whatever stopped it being read.
+			const leaveOut = (said: string): void => {
+				report(said);
+				if (fields === null || fields.get('modifiers') !== undefined) lose('entry');
+			};
 			if (fields === null) {
-				report('It is not an entry, so it is left out. Put its contents inside { and }.');
+				leaveOut('It is not an entry, so it is left out. Put its contents inside { and }.');
 				return;
 			}
 			if (!isCompendiumId(id)) {
-				report(
+				leaveOut(
 					id === ''
 						? `It has no id, so it is left out. Add an "id". ${ID_RULE}`
 						: `The id "${id}" cannot be used, so it is left out. ${ID_RULE}`,
@@ -842,13 +877,13 @@ export function assembleSystem(
 				return;
 			}
 			if (name === '') {
-				report('It has no name, so it is left out. Add a "name".');
+				leaveOut('It has no name, so it is left out. Add a "name".');
 				return;
 			}
 			const kindId = fields.text('kind');
 			const kind = kinds.get(tieKey(kindId));
 			if (kind === undefined) {
-				report(
+				leaveOut(
 					kindId === ''
 						? 'It has no kind, so it is left out. Add a "kind" the game has.'
 						: `${system.name} has no kind called "${kindId}", so it is left out. Use a kind it has, or add the file that declares this one.`,
@@ -860,6 +895,7 @@ export function assembleSystem(
 			if (first !== undefined) {
 				const problem = { file, entry, said: `The id "${tie}" is already used in ${first.file}, so this one is left out. Give it an id of its own.` };
 				problems.push(problem);
+				if (fields.get('modifiers') !== undefined) lose('entry');
 				repeated.push({ problem, id: tieKey(id), first: first.file });
 				return;
 			}
@@ -904,7 +940,10 @@ export function assembleSystem(
 				kind: kind.id,
 				name,
 				values,
-				modifiers: readModifiers(fields.get('modifiers'), report),
+				modifiers: readModifiers(fields.get('modifiers'), (said) => {
+					report(said);
+					lose('modifier');
+				}),
 			};
 			if (fields.get('replaces') !== undefined && parseTie(replaces) === null) {
 				report(
@@ -931,9 +970,14 @@ export function assembleSystem(
 		gatherRepeated(problems, file, entries.length, repeated);
 	}
 
+	const listed = [...system.listed, ...good.flatMap((file) => file.listed)];
 	return {
 		...system,
 		kinds: merged,
+		listed,
+		noList: [...system.noList, ...good.flatMap((file) => file.noList)],
+		variables: usedVariables(listed),
+		unreadParts,
 		declared: everyKind,
 		books: [...books.values()],
 		files: good.map(({ file, book, entries, imported }) => ({
