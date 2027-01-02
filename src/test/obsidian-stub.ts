@@ -2433,9 +2433,10 @@ export class TextFileView extends FileView {
 	 * `onUnloadFile` discharge it, because those are the two moments the app
 	 * genuinely has nothing left outstanding.
 	 */
-	async save(_clear?: boolean): Promise<void> {
+	async save(clear?: boolean): Promise<void> {
 		if (!this.file) return;
 		await this.app.vault.modify(this.file, this.getViewData());
+		if (clear) this.clear();
 	}
 
 	async onLoadFile(file: TFile): Promise<void> {
@@ -2446,6 +2447,10 @@ export class TextFileView extends FileView {
 	/**
 	 * The app's own order on the way out: the view saves, and only then is it
 	 * cleared — which is the whole reason a stale `data` matters.
+	 *
+	 * **The clear is the save's**, as the app's is (1.16.2): a view whose `save`
+	 * declines, having nothing to write, is not cleared, and the old file's
+	 * content stays on screen until the next one's is drawn.
 	 *
 	 * **Unconditional, because the app's is.** `obsidian.d.ts` says "by default,
 	 * this view only saves when it's closing", so the close write is the base
@@ -2460,8 +2465,7 @@ export class TextFileView extends FileView {
 	 */
 	async onUnloadFile(_file: TFile): Promise<void> {
 		this.savesRequested = 0;
-		await this.save();
-		this.clear();
+		await this.save(true);
 		this.file = null;
 	}
 

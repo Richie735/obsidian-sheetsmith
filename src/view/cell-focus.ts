@@ -12,6 +12,7 @@
  * testable at all. `SheetView` cannot be built without a workspace around it.
  */
 
+import { markPointerFocus, POINTER_FOCUS } from '../interaction/pointer-focus';
 import { FOCUS_KEY_ATTRIBUTE, keyedEntry } from '../ui/focus-key';
 
 /**
@@ -46,6 +47,8 @@ export interface CapturedFocus {
 	control: number;
 	start: number | null;
 	end: number | null;
+	/** Whether a pointer focused it, so it goes on drawing no ring. */
+	byPointer: boolean;
 	/**
 	 * The nearest entry around the control that carries a stored identity, and
 	 * the control's index among that entry's controls: null where none does.
@@ -127,6 +130,7 @@ export function captureFocus(root: HTMLElement): CapturedFocus | null {
 		control: controlIndex,
 		start: input ? input.selectionStart : null,
 		end: input ? input.selectionEnd : null,
+		byPointer: active.classList.contains(POINTER_FOCUS),
 		keyed: keyedPosition(cells[cellIndex] as Element, active),
 	};
 }
@@ -191,6 +195,7 @@ export function restoreFocus(
 /** Focus a restored control without scrolling, and put a field's caret back where it was. */
 function focusWithCaret(control: HTMLElement, saved: CapturedFocus): void {
 	control.focus({ preventScroll: true });
+	if (saved.byPointer) markPointerFocus(control);
 	if (control.instanceOf(HTMLInputElement) && saved.start !== null) {
 		control.setSelectionRange(saved.start, saved.end);
 	}

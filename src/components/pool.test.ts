@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cancel, hold, press, pressDown, pressToFocus, release } from '../test/pointer';
+import { POINTER_FOCUS } from '../interaction/pointer-focus';
+import { cancel, fingerPass, fingerTap, hold, press, pressDown, pressToFocus, release } from '../test/pointer';
 import { FOCUSABLE } from '../view/cell-focus';
 import { expectSpokenChildrenLast } from '../test/spoken-order';
 import { pool, PoolConfig, PoolData } from './pool';
@@ -528,6 +529,335 @@ describe('pool step button held', () => {
 			expect(current?.value).toBe(reached);
 			expect(onChange).toHaveBeenCalledTimes(1);
 			expect(onChange).toHaveBeenCalledWith({ current: reached });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('a finger that only passes over a pool', () => {
+	// A scroll ends in `pointercancel` and a sidebar swipe in `pointerup`, and
+	// neither is a tap: nothing is written, focused (which is the keyboard) or
+	// opened. What shows while the finger is down is not asserted here.
+	const controls: [name: string, of: (el: HTMLElement) => Element | null | undefined][] = [
+		['its number', (el) => parts(el).current],
+		['its card', (el) => el.querySelector('.sheetsmith-pool')],
+		['Adjust', (el) => parts(el).trigger],
+		['+', (el) => parts(el).steps[1]],
+		['−', (el) => parts(el).steps[0]],
+	];
+	for (const [name, of] of controls) {
+		for (const end of ['cancel', 'lift'] as const) {
+			it(`changes nothing from ${name}, on a ${end}`, () => {
+				vi.useFakeTimers();
+				try {
+					const onChange = vi.fn();
+					const el = render({ hasTemp: true }, { current: '22', temp: '4' }, { onChange });
+					const target = of(el);
+					if (!target) throw new Error(`expected ${name}`);
+					fingerPass(target, end);
+					// Past the commit window, a repeat and any throw.
+					vi.advanceTimersByTime(3000);
+					expect({
+						written: onChange.mock.calls,
+						current: parts(el).current?.value,
+						temp: parts(el).temp?.value,
+						focused: el.contains(document.activeElement),
+						open: parts(el).adjust?.classList.contains('sheetsmith-pool-adjust-open'),
+					}).toEqual({ written: [], current: '22', temp: '4', focused: false, open: false });
+				} finally {
+					vi.useRealTimers();
+				}
+			});
+		}
+	}
+});
+
+describe("a finger's tap on a pool", () => {
+	const timed = (name: string, run: () => void) =>
+		it(name, () => {
+			vi.useFakeTimers();
+			try {
+				run();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+	const drawn = (config: Partial<PoolConfig>, data: PoolData) => {
+		const onChange = vi.fn();
+		const el = render(config, data, { onChange });
+		const { current, steps, trigger } = parts(el);
+		const [minus, plus] = Array.from(steps);
+		if (!current || !minus || !plus || !trigger) throw new Error('expected the pool and its controls');
+		return { el, onChange, current, minus, plus, trigger };
+	};
+
+	/** The browser's own `click`, apart from the press that earned it. */
+	const clickOf = (el: Element, init: MouseEventInit = {}): void => {
+		el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...init }));
+	};
+
+	timed('is prevented on the way down, so it moves no focus before it ends', () => {
+		const { plus } = drawn({}, { current: '22' });
+		let prevented = false;
+		document.addEventListener('pointerdown', (event) => (prevented = event.defaultPrevented), { once: true });
+		pressDown(plus, { pointerType: 'touch', bubbles: true, cancelable: true });
+		expect(prevented).toBe(true);
+	});
+
+	for (const [travel, repeats] of [[9, true], [11, false]] as const) {
+		timed(`${repeats ? 'repeats' : 'does not repeat'} once the finger has drifted ${travel}px`, () => {
+			const { current, plus } = drawn({}, { current: '5' });
+			pressDown(plus, { pointerType: 'touch' });
+			vi.advanceTimersByTime(200);
+			plus.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'touch', clientX: travel }));
+			vi.advanceTimersByTime(2000);
+			expect(Number(current.value) > 5).toBe(repeats);
+		});
+	}
+
+	timed('goes on repeating as the finger drifts, once it repeats', () => {
+		const { current, plus } = drawn({}, { current: '5' });
+		hold(plus, 450, { pointerType: 'touch' });
+		const reached = Number(current.value);
+		plus.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 30 }));
+		vi.advanceTimersByTime(1000);
+		expect(Number(current.value)).toBeGreaterThan(reached + 1);
+	});
+
+	timed('steps ten with Shift', () => {
+		const { current, plus } = drawn({}, { current: '5' });
+		pressDown(plus, { pointerType: 'touch' });
+		release(plus, { pointerType: 'touch' });
+		clickOf(plus, { shiftKey: true });
+		expect(current.value).toBe('15');
+	});
+
+	timed('is not answered by a click after the press was taken away', () => {
+		const { current, plus } = drawn({}, { current: '5' });
+		pressDown(plus, { pointerType: 'touch' });
+		cancel(plus, { pointerType: 'touch' });
+		clickOf(plus);
+		expect(current.value).toBe('5');
+	});
+
+	timed('keeps the run open as the focus moves to its field or its opposite', () => {
+		for (const to of ['current', 'minus'] as const) {
+			const made = drawn({}, { current: '22' });
+			fingerTap(made.plus);
+			made[to].focus();
+			expect(made.onChange, to).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(800);
+			expect(made.onChange, to).toHaveBeenCalledTimes(1);
+		}
+	});
+
+	timed("leaves a key's run its whole window when the button loses focus", () => {
+		const { onChange, plus } = drawn({}, { current: '22' });
+		plus.focus();
+		plus.click();
+		plus.blur();
+		expect(onChange).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(800);
+		expect(onChange).toHaveBeenCalledTimes(1);
+	});
+
+	timed('leaves a button it focused no ring, until a key is pressed on it', () => {
+		const { minus, plus } = drawn({}, { current: '22' });
+		const marked = () => [minus, plus].map((button) => button.classList.contains(POINTER_FOCUS));
+		fingerTap(plus);
+		expect(marked()).toEqual([false, true]);
+		plus.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		expect(marked()).toEqual([false, false]);
+		// The focus is where the run began, and so is the mark.
+		fingerTap(minus);
+		expect(marked()).toEqual([false, true]);
+		plus.blur();
+		expect(marked()).toEqual([false, false]);
+	});
+
+	timed('says nothing of a panel left behind by a rebuild', () => {
+		const onAdjusting = vi.fn();
+		const el = render({}, { current: '22' }, { onAdjusting });
+		const { trigger, amount } = parts(el);
+		fingerTap(trigger);
+		expect(onAdjusting.mock.calls).toEqual([[true]]);
+		el.remove();
+		amount?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		expect(onAdjusting.mock.calls).toEqual([[true]]);
+	});
+
+	timed('steps once as it ends, onto the button and not the field', () => {
+		const { onChange, current, plus } = drawn({}, { current: '22' });
+		pressDown(plus, { pointerType: 'touch' });
+		expect(current.value).toBe('22');
+		expect(document.activeElement).not.toBe(plus);
+		release(plus, { pointerType: 'touch' });
+		expect(current.value).toBe('22');
+		fingerTap(plus);
+		expect(current.value).toBe('23');
+		// The field's focus is the keyboard.
+		expect(document.activeElement).toBe(plus);
+		vi.advanceTimersByTime(800);
+		expect(onChange.mock.calls).toEqual([[{ current: '23' }]]);
+	});
+
+	timed('leaves the focus in the number where the number has it', () => {
+		const { current, plus } = drawn({}, { current: '22' });
+		current.focus();
+		const left = vi.fn();
+		current.addEventListener('blur', left);
+		fingerTap(plus);
+		expect(current.value).toBe('23');
+		expect(document.activeElement).toBe(current);
+		expect(left).not.toHaveBeenCalled();
+	});
+
+	timed('writes several quick taps once, a correction included', () => {
+		const { onChange, minus, plus } = drawn({}, { current: '22' });
+		for (const button of [minus, minus, minus, plus]) {
+			fingerTap(button);
+			vi.advanceTimersByTime(200);
+		}
+		expect(onChange).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(800);
+		expect(onChange.mock.calls).toEqual([[{ current: '20' }]]);
+	});
+
+	timed('writes at once when the focus leaves the card', () => {
+		const { onChange, plus } = drawn({}, { current: '22' });
+		fingerTap(plus);
+		plus.blur();
+		expect(onChange.mock.calls).toEqual([[{ current: '23' }]]);
+		vi.advanceTimersByTime(3000);
+		expect(onChange).toHaveBeenCalledTimes(1);
+	});
+
+	timed('repeats once held still for the delay, and the click after it adds nothing', () => {
+		const { onChange, current, plus } = drawn({}, { current: '2' });
+		pressDown(plus, { pointerType: 'touch' });
+		vi.advanceTimersByTime(399);
+		expect(current.value).toBe('2');
+		vi.advanceTimersByTime(1);
+		expect(current.value).toBe('3');
+		cancel(plus);
+		vi.advanceTimersByTime(800);
+		onChange.mockClear();
+
+		hold(plus, 1000, { pointerType: 'touch' });
+		const reached = Number(current.value);
+		expect(reached).toBeGreaterThan(4);
+		release(plus, { pointerType: 'touch' });
+		clickOf(plus);
+		expect(Number(current.value)).toBe(reached);
+		expect(document.activeElement).toBe(plus);
+		vi.advanceTimersByTime(3000);
+		expect(Number(current.value)).toBe(reached);
+		expect(onChange.mock.calls).toEqual([[{ current: String(reached) }]]);
+	});
+
+	timed('opens Adjust once, and a tap on an open one does not shut it', () => {
+		const { el, trigger } = drawn({}, { current: '22' });
+		fingerTap(trigger);
+		expect(parts(el).adjust?.classList.contains('sheetsmith-pool-adjust-open')).toBe(true);
+		expect(document.activeElement?.className).toContain('sheetsmith-pool-adjust-amount');
+	});
+
+	timed('focuses the number from the card, as its tap ends', () => {
+		const { el, current } = drawn({}, { current: '22' });
+		const card = el.querySelector('.sheetsmith-pool');
+		if (!card) throw new Error('expected the card');
+		pressDown(card, { pointerType: 'touch' });
+		expect(document.activeElement).not.toBe(current);
+		fingerTap(card);
+		expect(document.activeElement).toBe(current);
+	});
+
+	timed('leaves a screen reader one step, after a finger has been on the button', () => {
+		const { current, plus } = drawn({}, { current: '22' });
+		fingerPass(plus, 'lift');
+		plus.click();
+		expect(current.value).toBe('23');
+	});
+});
+
+describe('a cancelled press on a pool', () => {
+	for (const pointerType of ['mouse', 'pen', 'touch']) {
+		it(`changes and writes nothing before it repeats, and keeps the taps before it, on ${pointerType}`, () => {
+			vi.useFakeTimers();
+			try {
+				const onChange = vi.fn();
+				const el = render({ hasTemp: true }, { current: '22', temp: '2' }, { onChange });
+				const { current, temp, steps } = parts(el);
+				const reading = () => [current?.value, temp?.value];
+				pressDown(steps[0], { pointerType });
+				cancel(steps[0], { pointerType });
+				vi.advanceTimersByTime(3000);
+				expect(reading()).toEqual(['22', '2']);
+				expect(onChange).not.toHaveBeenCalled();
+
+				// Three spent, the buffer first, and then one that is taken away.
+				for (let at = 0; at < 3; at++) {
+					if (pointerType === 'touch') fingerTap(steps[0]);
+					else press(steps[0], { pointerType });
+				}
+				expect(reading()).toEqual(['21', '0']);
+				pressDown(steps[0], { pointerType });
+				cancel(steps[0], { pointerType });
+				expect(reading()).toEqual(['21', '0']);
+				vi.advanceTimersByTime(3000);
+				expect(onChange).toHaveBeenCalledTimes(1);
+				expect(reading()).toEqual(['21', '0']);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+	}
+
+	it('is not where the next press measures from', () => {
+		const { current, steps } = parts(render({}, { current: '22' }));
+		if (!current) throw new Error('expected the value');
+		pressDown(steps[1]);
+		cancel(steps[1]);
+		current.value = '9';
+		pressDown(steps[1]);
+		expect(current.value).toBe('10');
+	});
+
+	it('keeps and writes what a hold under a finger had reached', () => {
+		vi.useFakeTimers();
+		try {
+			const onChange = vi.fn();
+			const el = render({}, { current: '5' }, { onChange });
+			const { current, steps } = parts(el);
+			hold(steps[1], 1000, { pointerType: 'touch' });
+			const reached = current?.value;
+			expect(Number(reached)).toBeGreaterThan(6);
+			cancel(steps[1], { pointerType: 'touch' });
+			vi.advanceTimersByTime(3000);
+			expect(onChange.mock.calls).toEqual([[{ current: reached }]]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('puts a scrub back, and throws nothing', () => {
+		vi.useFakeTimers();
+		try {
+			const onChange = vi.fn();
+			const el = render({}, { current: '5' }, { onChange });
+			const { current } = parts(el);
+			pressDown(current, { pointerType: 'pen', clientX: 0 });
+			for (const x of [12, 24, 36, 48]) {
+				current?.dispatchEvent(
+					new PointerEvent('pointermove', { pointerId: 1, pointerType: 'pen', clientX: x, cancelable: true }),
+				);
+			}
+			expect(Number(current?.value)).toBeGreaterThan(5);
+			cancel(current, { pointerType: 'pen' });
+			vi.advanceTimersByTime(3000);
+			expect(current?.value).toBe('5');
+			expect(onChange).not.toHaveBeenCalled();
 		} finally {
 			vi.useRealTimers();
 		}
@@ -1110,6 +1440,16 @@ describe('pool throw coasts and can be caught', () => {
 		expect(Number(current.value)).toBe(caught);
 		expect(onChange).toHaveBeenCalledWith({ current: String(caught) });
 		el.remove();
+	});
+
+	it('is caught as a finger lands on the card, before its tap is over', () => {
+		const onChange = vi.fn();
+		const el = render({ max: undefined }, { current: '0' }, { onChange });
+		const { current } = parts(el);
+		if (!current) throw new Error('expected the value');
+		flick(current);
+		pressDown(el.querySelector('.sheetsmith-pool'), { pointerType: 'touch', bubbles: true });
+		expect(onChange).toHaveBeenCalledWith({ current: current.value });
 	});
 
 	it('holds the scrubbing class until it settles, so the bar keeps pace', () => {
@@ -2882,6 +3222,17 @@ describe('pool: focusing the value selects its number', () => {
 		});
 	}
 
+	for (const end of ['cancel', 'lift'] as const) {
+		it(`keeps the number selected under a finger that only passes over it, on a ${end}`, () => {
+			const { current } = parts(render());
+			if (!current) throw new Error('expected the value');
+			pressToFocus(current, 'touch');
+			fingerPass(current, end);
+			// Or the next digit would be added to the number, not take its place.
+			expect([current.selectionStart, current.selectionEnd]).toEqual([0, 2]);
+		});
+	}
+
 	it('does not reselect on a second touch press into the focused value', () => {
 		const current = value();
 		pressToFocus(current, 'touch');
@@ -2908,45 +3259,43 @@ describe('pool: focusing the value selects its number', () => {
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
-	it('still scrubs from a focused value whose selection the press collapsed', () => {
+	it('still scrubs under a pen from a focused value a tap had selected', () => {
 		const onChange = vi.fn();
 		const current = value({ onChange, resolved: { max: 200 } });
 		pressToFocus(current, 'touch');
 		expect(selected(current)).toEqual([0, 2]);
-		pressDown(current, { pointerType: 'touch', clientX: 0 });
-		expect(current.selectionStart).toBe(current.selectionEnd);
+		pressDown(current, { pointerType: 'pen', clientX: 0 });
 		for (const x of [12, 24, 36, 48, 60]) {
 			const move = new PointerEvent('pointermove', {
 				pointerId: 1,
-				pointerType: 'touch',
+				pointerType: 'pen',
 				clientX: x,
 				cancelable: true,
 			});
 			Object.defineProperty(move, 'timeStamp', { value: x * 20 });
 			current.dispatchEvent(move);
 		}
-		release(current, { pointerType: 'touch', clientX: 60 });
+		release(current, { pointerType: 'pen', clientX: 60 });
 		current.click();
 		expect(Number(current.value)).toBeGreaterThan(27);
 		expect(current.selectionStart).toBe(current.selectionEnd);
 	});
 
-	it('leaves no selection after a scrub that began as a touch focus', () => {
+	it('leaves no selection after a scrub a pen began before the focus', () => {
 		const current = value({ resolved: { max: 200 } });
-		pressDown(current, { pointerType: 'touch', clientX: 0 });
+		pressDown(current, { pointerType: 'pen', clientX: 0 });
 		current.focus();
-		expect(selected(current)).toEqual([0, 2]);
 		for (const x of [12, 24, 36]) {
 			current.dispatchEvent(
 				new PointerEvent('pointermove', {
 					pointerId: 1,
-					pointerType: 'touch',
+					pointerType: 'pen',
 					clientX: x,
 					cancelable: true,
 				}),
 			);
 		}
-		release(current, { pointerType: 'touch', clientX: 36 });
+		release(current, { pointerType: 'pen', clientX: 36 });
 		current.click();
 		// The scrub stepped the value, and the end of the press brought no
 		// selection back.
@@ -3275,6 +3624,33 @@ describe('temporary points a modifier grants', () => {
 			expect(temp?.value).toBe('4');
 			settle(el);
 			expect(onChange).not.toHaveBeenCalled();
+		});
+
+		it('puts back everything a press it then loses had drained', () => {
+			const body = fence('current: 22', 'temp: 3', 'spent · Gear · Ring: 1');
+			const ring = gearOf(['Ring', true, 'hp.temp >= 5 when Worn']);
+			const alone = sheetOf(body, ring);
+			expect(alone.temp?.value).toBe('4');
+			pressDown(alone.steps[0]);
+			expect(alone.temp?.value).toBe('3');
+			cancel(alone.steps[0]);
+			expect(alone.temp?.value).toBe('4');
+			settle(alone.el);
+			expect(alone.onChange).not.toHaveBeenCalled();
+			// The next press starts from there, and not from what was drained.
+			press(alone.steps[0]);
+			settle(alone.el);
+			expect(alone.onChange.mock.calls).toEqual([[{ temp: '2', spent: { 'Gear · Ring': '2' } }]]);
+
+			// And in a run already going, the steps before it stand.
+			const run = sheetOf(body, ring);
+			press(run.steps[0]);
+			pressDown(run.steps[0]);
+			cancel(run.steps[0]);
+			press(run.steps[1]);
+			expect(run.temp?.value).toBe('4');
+			settle(run.el);
+			expect(run.onChange).not.toHaveBeenCalled();
 		});
 
 		it('drains the stored part alone where the buffer is refused, writing no record (D11)', () => {

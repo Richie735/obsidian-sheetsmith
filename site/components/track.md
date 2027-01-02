@@ -37,7 +37,7 @@ A Track can hold several rows of segments under one heading, each stored under i
 ## How it works
 
 - **Select** a segment to fill the row up to it. Select the last filled segment again to clear it.
-- **Drag** along a row to fill or clear several segments in one gesture. Dragging past either end holds the row empty or full, and releasing commits that. Leaving the row up or down suspends the drag, and coming back resumes it; only releasing off the row commits nothing.
+- **Drag** along a row with a mouse or a pen to fill or clear several segments in one gesture. Dragging past either end holds the row empty or full, and releasing commits that. Leaving the row up or down suspends the drag, and coming back resumes it; only releasing off the row commits nothing. A finger's drag does not change the row, so you can swipe and scroll across it safely: tap the segment you want instead.
 - **The keyboard** steps a focused row: Right and Left add or remove a segment, Space fills the next one, and Home and End empty or fill the row. Up and Down move between rows.
 - **Sense** says which end is the bad end. Pointed at harm, each filled segment takes a deeper share of the accent than the one before it, from about half to the full color, so the row deepens toward its bad end, as stress does here. A progress row takes the accent whole. In either sense a row stops at its last segment: Sense changes only the colors.
 - **Segment shape** draws the segments square or **Round**. A round segment is a circle, or a pill where a segment holds more than one mark, and it is the same size as the square it replaces, so a row is as long either way. It applies to every row on the card, and a one-segment checkbox is a ring either way.

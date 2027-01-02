@@ -42,6 +42,8 @@ export class ReaderPosture {
 	private collapsedGroups = new Map<string, Set<string>>();
 	/** D8's held sentences (`types.ts`, `heldNotice`). */
 	private heldNotices = new Map<string, string>();
+	/** The amount controls a finger opened (`types.ts`, `adjusting`). */
+	private adjusting = new Set<string>();
 	/**
 	 * The entry each list holds last while it is filled in, by its focus key
 	 * (`types.ts`, `heldEntry`; `docs/features/sorted-entries.md` D11).
@@ -59,11 +61,17 @@ export class ReaderPosture {
 	 */
 	private placementNotices = new Map<string, PlacementNotice>();
 
+	/** Every amount control a finger opened closes: another note is on the sheet. */
+	closeAdjusting(): void {
+		this.adjusting.clear();
+	}
+
 	clear(): void {
 		this.activeTab.clear();
 		this.openRecords.clear();
 		this.collapsedGroups.clear();
 		this.heldNotices.clear();
+		this.adjusting.clear();
 		this.heldEntries.clear();
 		this.placementNotices.clear();
 	}
@@ -89,6 +97,8 @@ export class ReaderPosture {
 		| 'onToggleGroup'
 		| 'heldNotice'
 		| 'onHoldNotice'
+		| 'adjusting'
+		| 'onAdjusting'
 		| 'heldEntry'
 		| 'onHoldEntry'
 		| 'placementNotice'
@@ -115,6 +125,11 @@ export class ReaderPosture {
 			onHoldNotice: (stored: string | null) => {
 				if (stored === null) this.heldNotices.delete(id);
 				else this.heldNotices.set(id, stored);
+			},
+			adjusting: this.adjusting.has(id),
+			onAdjusting: (open: boolean) => {
+				if (open) this.adjusting.add(id);
+				else this.adjusting.delete(id);
 			},
 			...this.sortedEntriesFor(id),
 		};

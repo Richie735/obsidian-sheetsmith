@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 // module uses: constructors are per-window, so `instanceof` is unreliable
 // across a popout. Imported for that side effect alone.
 import '../test/obsidian-stub';
+import { markPointerFocus, POINTER_FOCUS } from '../interaction/pointer-focus';
 import { captureFocus, FOCUSABLE, restoreFocus } from './cell-focus';
 import { capturePosture, restorePosture } from './sheet-posture';
 
@@ -98,6 +99,19 @@ describe('captureFocus', () => {
 });
 
 describe('restoreFocus', () => {
+	it('keeps a control a pointer focused free of the ring, and no other', () => {
+		for (const byPointer of [true, false]) {
+			const before = sheet();
+			before.second.focus();
+			if (byPointer) markPointerFocus(before.second);
+			const saved = captureFocus(before.root);
+			const after = sheet();
+			restoreFocus(after.root, saved);
+			expect(document.activeElement).toBe(after.second);
+			expect(after.second.classList.contains(POINTER_FOCUS)).toBe(byPointer);
+		}
+	});
+
 	it('puts focus back on the same control after a rebuild', () => {
 		const { root, second } = sheet();
 		second.focus();

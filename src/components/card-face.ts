@@ -13,6 +13,7 @@
  */
 
 import { bindEditable, UNRESOLVED_DELAY } from '../interaction/editable';
+import { onPressSettled } from '../interaction/finger-tap';
 import {
 	headlineValue,
 	holdsHeadlineStop,
@@ -388,7 +389,9 @@ function renderDropdown(
 			select.value = choice.drawn(stored);
 			refreshFace();
 		};
-		select.addEventListener('pointerdown', toOwn);
+		// Before the menu opens, and not under a finger scrolling past, which would
+		// leave the stored choice showing.
+		onPressSettled(select, toOwn);
 		select.addEventListener('keydown', toOwn);
 		select.addEventListener('focus', toOwn);
 		select.addEventListener('blur', toDrawn);

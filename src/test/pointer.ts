@@ -153,9 +153,9 @@ export function release(el: Target, init: PointerEventInit = {}): void {
  * Named for the event and not for what a control does about it, which is the
  * whole of why it can be shared. The two callers disagree about the policy:
  * `schematic-gestures.test.ts` drives a schematic that treats a cancel as an abandon
- * and puts the block back, and `pool.test.ts` drives a stepper whose own comment
- * says "cancelled, not abandoned" — the repeat stops and the value it reached is
- * still written. A name carrying either answer would be wrong at the other site.
+ * and puts the block back, and `pool.test.ts` drives a stepper that keeps what a
+ * hold had already reached — the repeat stops and that value is still written. A
+ * name carrying either answer would be wrong at the other site.
  *
  * The `pointerId` is not read by either: `hold-repeat.ts` and the schematic both
  * treat a cancel as unconditional. It stays because it is what makes this a
@@ -171,10 +171,11 @@ export function cancel(el: Target, init: PointerEventInit = {}): void {
 /**
  * A full pointer press: down, then up.
  *
- * A stepper lands its step on the way down — feedback belongs on the press —
- * and its commit on the way up, so a hold writes the note once rather than once
- * per repeat. Both halves carry `init`, because a modifier held through a press
- * is held through both.
+ * A mouse's or a pen's, which is what a press with no `pointerType` stands for
+ * here; a finger's is `fingerTap`. A stepper lands its step on the way down —
+ * feedback belongs on the press — and its commit on the way up, so a hold writes
+ * the note once rather than once per repeat. Both halves carry `init`, because a
+ * modifier held through a press is held through both.
  */
 export function press(el: Target, init: PointerEventInit = {}): void {
 	pressDown(el, init);
@@ -212,4 +213,60 @@ export function pressToFocus(field: HTMLElement, pointerType: string): void {
 	if (field.ownerDocument.activeElement !== field) field.focus();
 	release(field, { pointerType });
 	field.click();
+}
+
+/**
+ * A finger's whole tap: down, held still for `ms` of fake time where given, up,
+ * the browser's own `mousedown`, and the `click` that ends it.
+ *
+ * `click` is what a control answers a finger on (`interaction/finger-tap.ts`),
+ * and it carries a count of 1: a count of 0 is a key's or a screen reader's, so
+ * `el.click()` would drive their route and pass for a tap. `mousedown` is sent
+ * only where the press was not prevented, which is the browser's rule and what
+ * moves focus there. It is not followed by a focus here: `pressToFocus` is the
+ * tap that gives a field one.
+ */
+export function fingerTap(el: Target, { x = 0, y = 0, ms = 0 } = {}): void {
+	const shape = { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y };
+	const down = new PointerEvent('pointerdown', { ...shape, pointerId: 1, pointerType: 'touch' });
+	el?.dispatchEvent(down);
+	if (ms > 0) vi.advanceTimersByTime(ms);
+	el?.dispatchEvent(new PointerEvent('pointerup', { ...shape, pointerId: 1, pointerType: 'touch' }));
+	if (!down.defaultPrevented) el?.dispatchEvent(new MouseEvent('mousedown', { ...shape, detail: 1 }));
+	el?.dispatchEvent(new MouseEvent('click', { ...shape, detail: 1 }));
+}
+
+/** How a finger that only passes over a control leaves it. */
+export type PassEnd = 'lift' | 'cancel';
+
+/**
+ * A finger that lands on a control on its way somewhere else: down, two moves
+ * sideways, and then one of the two ends a browser gives it. **`cancel`** is a
+ * scroll the browser took; **`lift`** is Obsidian's sidebar swipe, which the app
+ * handles itself by cancelling each `touchmove`, so no scroll claims the
+ * pointer and the page sees an ordinary `pointerup`. Neither ends in a `click`.
+ *
+ * Here although a drag is not (the header), because no caller chooses anything
+ * about it but where it lands: what is shared is the sequence and its missing
+ * `click`. It travels past every threshold a control has and bubbles as the
+ * browser's own events do, since a Pool's card hears a press from inside it.
+ */
+export function fingerPass(el: Target, end: PassEnd, from = { x: 0, y: 0 }): void {
+	const at = (type: string, x: number): void => {
+		el?.dispatchEvent(
+			new PointerEvent(type, {
+				pointerId: 1,
+				pointerType: 'touch',
+				button: type === 'pointermove' ? -1 : 0,
+				bubbles: true,
+				cancelable: type !== 'pointercancel',
+				clientX: x,
+				clientY: from.y,
+			}),
+		);
+	};
+	at('pointerdown', from.x);
+	at('pointermove', from.x + 20);
+	at('pointermove', from.x + 40);
+	at(end === 'lift' ? 'pointerup' : 'pointercancel', from.x + 40);
 }

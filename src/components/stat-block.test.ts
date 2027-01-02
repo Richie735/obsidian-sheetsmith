@@ -14,6 +14,7 @@ import { parseModifierPart } from '../parse/modifier-cell';
 import { outcomeView } from '../test/modifier-views';
 import { outcomeWords } from './modifier-breakdown';
 import { GESTURE_COMMIT } from '../interaction/commit-window';
+import { cancel, fingerPass, fingerTap, hold, pressDown } from '../test/pointer';
 import { formsSamples } from '../../harness/samples';
 import { sampleOf } from '../test/sample';
 import { rendersLinks } from '../test/rendered-link';
@@ -781,6 +782,97 @@ describe('the HP steppers', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	// A scroll ends in `pointercancel` and a sidebar swipe in `pointerup`, and
+	// neither is a tap.
+	for (const [at, name] of ['−', '+'].entries()) {
+		for (const end of ['cancel', 'lift'] as const) {
+			it(`change nothing under a finger that only passes over ${name}, on a ${end}`, () => {
+				vi.useFakeTimers();
+				try {
+					const { el, edits } = render();
+					const step = el.querySelectorAll<HTMLButtonElement>('.sheetsmith-stat-block-step')[at];
+					const field = el.querySelector<HTMLInputElement>('.sheetsmith-record-input');
+					if (!step || !field) throw new Error('expected the HP field and its steppers');
+					const before = field.value;
+					expect(before).toBe('22');
+					fingerPass(step, end);
+					vi.advanceTimersByTime(3000);
+					expect({ edits, value: field.value, focused: el.contains(document.activeElement) }).toEqual({
+						edits: [],
+						value: before,
+						focused: false,
+					});
+				} finally {
+					vi.useRealTimers();
+				}
+			});
+		}
+	}
+
+	const stepping = (run: (drawn: { edits: unknown[]; field: HTMLInputElement; minus: HTMLButtonElement; plus: HTMLButtonElement }) => void) => {
+		vi.useFakeTimers();
+		try {
+			const { el, edits } = render();
+			const [minus, plus] = Array.from(el.querySelectorAll<HTMLButtonElement>('.sheetsmith-stat-block-step'));
+			const field = el.querySelector<HTMLInputElement>('.sheetsmith-record-input');
+			if (!minus || !plus || !field) throw new Error('expected the HP field and its steppers');
+			run({ edits, field, minus, plus });
+		} finally {
+			vi.useRealTimers();
+		}
+	};
+
+	it("answer a finger's taps with one write, and keep the focus off the field", () => {
+		stepping(({ edits, field, minus, plus }) => {
+			for (const button of [plus, plus, minus]) fingerTap(button);
+			expect(field.value).toBe('23');
+			// The button that began the run keeps it.
+			expect(document.activeElement).toBe(plus);
+			expect(edits).toHaveLength(0);
+			vi.advanceTimersByTime(GESTURE_COMMIT + 10);
+			expect(edits).toHaveLength(1);
+			expect(applied(edits[0] as StatBlockData)).toContain('HP: 23 / 34');
+		});
+	});
+
+	it('leave the focus in the field where it is, and write when it leaves the buttons', () => {
+		stepping(({ edits, field, plus }) => {
+			field.focus();
+			fingerTap(plus);
+			expect(document.activeElement).toBe(field);
+			field.blur();
+			fingerTap(plus);
+			plus.blur();
+			expect(applied(edits[edits.length - 1] as StatBlockData)).toContain('HP: 24 / 34');
+		});
+	});
+
+	it('repeat under a still finger, and keep what a cancelled hold reached', () => {
+		stepping(({ edits, field, plus }) => {
+			hold(plus, 1000, { pointerType: 'touch' });
+			const reached = field.value;
+			expect(Number(reached)).toBeGreaterThan(23);
+			cancel(plus, { pointerType: 'touch' });
+			vi.advanceTimersByTime(3000);
+			expect(edits).toHaveLength(1);
+			expect(applied(edits[0] as StatBlockData)).toContain(`HP: ${reached} / 34`);
+		});
+	});
+
+	it('put a press cancelled before it repeats back to what it was, held at a bound', () => {
+		stepping(({ edits, field, plus }) => {
+			// A step at the ceiling moves nothing, so stepping back would take one off.
+			for (let at = 0; at < 12; at++) fingerTap(plus);
+			expect(field.value).toBe('34');
+			pressDown(plus, { pointerType: 'mouse' });
+			cancel(plus, { pointerType: 'mouse' });
+			expect(field.value).toBe('34');
+			vi.advanceTimersByTime(3000);
+			expect(edits).toHaveLength(1);
+			expect(applied(edits[0] as StatBlockData)).toContain('HP: 34 / 34');
+		});
 	});
 });
 

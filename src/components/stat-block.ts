@@ -55,7 +55,7 @@ import { bindEditable } from '../interaction/editable';
 import { markWriteOnly } from '../interaction/write-only';
 import { armRegister, bindArmToConfirm } from '../interaction/arm-to-confirm';
 import { stepButton } from '../interaction/hold-repeat';
-import { commitWindow } from '../interaction/commit-window';
+import { commitWindow, writeFingerRuns } from '../interaction/commit-window';
 import { splitBounded } from '../parse/bounded-entry';
 import { fencedKeyProblem, readFenced, withoutEmptyFence, writeFenced } from '../parse/fenced';
 import { bodyText } from '../parse/markdown-body';
@@ -1317,6 +1317,9 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 
 		/** Redraw the face the reader is on; nothing here reaches the note. */
 		function paint(): void {
+			// Steps a finger left waiting go with the face that holds them: a phone
+			// gives the button that turned the face no focus, so no blur wrote them.
+			writeFingerRuns(content);
 			content.replaceChildren();
 			foot.replaceChildren();
 			usesSlot.replaceChildren();
@@ -2503,11 +2506,19 @@ export const statBlock: ComponentDefinition<StatBlockConfig, StatBlockData> = {
 			};
 			// The run's write, through the field's own path (`commit-window.ts`).
 			const run = commitWindow(doc.defaultView, input, () => set(input.value));
-			const commitSoon = run.soon;
+			const draft = {
+				step: stepDraft,
+				mark: () => {
+					const was = input.value;
+					return () => {
+						input.value = was;
+					};
+				},
+			};
 			const steps = element('span', 'sheetsmith-stat-block-steps', cell);
 			markWriteOnly(steps, 'keep');
-			steps.appendChild(stepButton(doc, input, name, -1, 'sheetsmith-pool-step sheetsmith-stat-block-step', stepDraft, commitSoon));
-			steps.appendChild(stepButton(doc, input, name, 1, 'sheetsmith-pool-step sheetsmith-stat-block-step', stepDraft, commitSoon));
+			steps.appendChild(stepButton(doc, input, name, -1, 'sheetsmith-pool-step sheetsmith-stat-block-step', draft, run));
+			steps.appendChild(stepButton(doc, input, name, 1, 'sheetsmith-pool-step sheetsmith-stat-block-step', draft, run));
 		}
 
 		/** A one-line text field, refused where it would put a link in the fence. */

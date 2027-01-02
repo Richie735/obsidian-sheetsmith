@@ -22,6 +22,8 @@
  * extracted.
  */
 
+import { byFinger } from './finger-tap';
+
 /** How far the pointer travels per unit while scrubbing the value. */
 const SCRUB_PX_PER_UNIT = 6;
 /** Movement before a press on the number becomes a scrub rather than a caret. */
@@ -89,6 +91,15 @@ const SCRUB_RESISTANCE = 4;
  *
  * A press below the threshold is left alone, so tapping the number still puts
  * a caret in it and typing an exact value is unaffected.
+ *
+ * **A mouse's and a pen's, never a finger's.** A finger crossing the number
+ * sideways is swiping the app's sidebar open, which the app decides on the same
+ * movement, so one gesture would do both. The stylesheet's half is
+ * `touch-action: pan-y pinch-zoom`: a finger scrolls from the number, and a pen,
+ * which that property governs too, still has its sideways drag.
+ *
+ * **A drag that is cancelled never happened**: the draft goes back to what it
+ * held, and nothing is thrown or written.
  */
 export function bindScrub(
 	control: HTMLElement,
@@ -105,6 +116,8 @@ export function bindScrub(
 	valueOf: () => number | null,
 	/** Class marking a scrub in progress, for the caller's own stylesheet. */
 	scrubbingClass: string,
+	/** Remember the draft as it stands, and answer how to put it back. */
+	mark: () => () => void,
 ): { cancel: () => void } {
 	const view = control.ownerDocument.defaultView;
 	let pointer: number | null = null;
@@ -113,6 +126,8 @@ export function bindScrub(
 	/** The drag's own net, which the coast then carries further. */
 	let dragNet = 0;
 	let scrubbing = false;
+	/** Puts back what the drag in progress has changed. */
+	let undo: (() => void) | null = null;
 	let history: { x: number; t: number }[] = [];
 	let frame: number | undefined;
 
@@ -190,6 +205,7 @@ export function bindScrub(
 		if (event.button !== 0) return;
 		// Grabbing the number is also how you stop a throw you have started.
 		cancel();
+		if (byFinger(event)) return;
 		pointer = event.pointerId;
 		startX = event.clientX;
 		startValue = valueOf() ?? 0;
@@ -205,6 +221,7 @@ export function bindScrub(
 			// Hysteresis: a press is a caret until it has clearly become a drag.
 			if (Math.abs(dx) < SCRUB_THRESHOLD) return;
 			scrubbing = true;
+			undo = mark();
 			input.setPointerCapture(event.pointerId);
 			control.classList.add(scrubbingClass);
 			// A native selection drag has already started inside the field by
@@ -263,7 +280,14 @@ export function bindScrub(
 	};
 
 	input.addEventListener('pointerup', release);
-	input.addEventListener('pointercancel', release);
+	input.addEventListener('pointercancel', (event) => {
+		if (pointer !== event.pointerId) return;
+		pointer = null;
+		if (!scrubbing) return;
+		scrubbing = false;
+		control.classList.remove(scrubbingClass);
+		undo?.();
+	});
 
 	return { cancel };
 }

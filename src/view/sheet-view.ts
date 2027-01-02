@@ -62,6 +62,7 @@ import { attachTextSuggest, TextSuggest } from './text-suggest';
 import { attachFormulaSuggest, FormulaSuggest } from '../editor/formula-suggest';
 import { layoutVocabulary } from '../formula/vocabulary';
 import { pickTagText } from './placement-decorations';
+import { retireFingerRuns, writeFingerRuns } from '../interaction/commit-window';
 import { createHeadlineFit, HeadlineFit, resizeObserverOf } from './headline-fit';
 import { createSwitchFit, SwitchFit } from './switch-fit';
 import { grantEndEdits, RecordedGrants, recordedActiveGrants } from './grant-ends';
@@ -166,6 +167,8 @@ export class SheetView extends TextFileView {
 	private plugin: SheetsmithPlugin;
 	/** Generation counter; a render that awaits and comes back stale bails. */
 	private renderId = 0;
+	/** Closed: a render a last write started still saves, and watches nothing. */
+	private closed = false;
 	/**
 	 * Whether this view holds an edit the file does not.
 	 *
@@ -529,6 +532,9 @@ export class SheetView extends TextFileView {
 	}
 
 	setViewData(data: string, clear: boolean): void {
+		// What is drawn now came from other text, and a finger's steps on it must
+		// not be written over this (`interaction/commit-window.ts`).
+		if (clear || data !== this.data) retireFingerRuns(this.contentEl);
 		this.data = data;
 		/*
 		 * **Only a new file means nothing is owed**, which is what `clear` says —
@@ -541,7 +547,12 @@ export class SheetView extends TextFileView {
 		 * concerned. Clearing the flag there left that merge unsaveable by the
 		 * `save` below and lost it on close.
 		 */
-		if (clear) this.pendingSave = false;
+		if (clear) {
+			this.pendingSave = false;
+			// The app skips `clear()` where the last note had nothing to save, and a
+			// panel a finger opened there would open on this note's number.
+			this.posture.closeAdjusting();
+		}
 		void this.renderSheet();
 	}
 
@@ -575,7 +586,23 @@ export class SheetView extends TextFileView {
 		closeAnchoredPanel();
 	}
 
+	/**
+	 * Another note in this leaf, or none. A finger's last taps are written into
+	 * the note they were made on, before the base class saves it and lets it go.
+	 * The base class clears the view only where it had something to save, so the
+	 * old sheet can still be on screen, and tapped, while the next note is read.
+	 */
+	async onUnloadFile(file: TFile): Promise<void> {
+		writeFingerRuns(this.contentEl);
+		retireFingerRuns(this.contentEl);
+		await super.onUnloadFile(file);
+	}
+
 	async onClose(): Promise<void> {
+		// Before anything else: the sheet has left the document by now, and its
+		// controls are about to.
+		this.closed = true;
+		writeFingerRuns(this.contentEl);
 		void this.leaveCompare('view', false);
 		this.headlineFit?.disconnect();
 		this.switchFit?.disconnect();
@@ -614,6 +641,7 @@ export class SheetView extends TextFileView {
 	 * no read here at all.
 	 */
 	async flushSave(): Promise<void> {
+		writeFingerRuns(this.contentEl);
 		// Straight to `save`, which owns the "only what this reader typed" rule
 		// for every caller including the debounce. Repeating the flag test here
 		// would be a second copy of a decision that has to hold in one place.
@@ -712,6 +740,10 @@ export class SheetView extends TextFileView {
 		} catch (error) {
 			loadError = error instanceof Error ? error.message : String(error);
 		}
+		if (run !== this.renderId) return;
+		// Steps a finger has made and nothing has written yet, before the controls
+		// holding them go. A write draws the sheet again, from the text it left.
+		writeFingerRuns(root);
 		if (run !== this.renderId) return;
 
 		// Focus, every scroller's sideways offset and the sheet's own `scrollTop`,
@@ -893,6 +925,12 @@ export class SheetView extends TextFileView {
 				),
 		};
 		const { prepared, env, modifiers, library } = drawSheetGrid(root, drawn);
+		// A tap written as the sheet closed draws it once more, after the closing
+		// stopped these.
+		if (this.closed) {
+			this.headlineFit?.disconnect();
+			this.switchFit?.disconnect();
+		}
 		// SPEC §10: sections the layout does not map are left alone — they stay
 		// in the note untouched and simply do not render.
 
@@ -1141,6 +1179,8 @@ export class SheetView extends TextFileView {
 	 * argument.
 	 */
 	private restoreDocument(previous: string, expected: { text: string }): void {
+		// Steps still waiting are an edit made since, so they refuse the undo too.
+		writeFingerRuns(this.contentEl);
 		if (this.data !== expected.text) {
 			new Notice(
 				'Sheetsmith did not undo: this note has changed since the reset.',
@@ -1261,6 +1301,9 @@ export class SheetView extends TextFileView {
 		}[],
 	): void {
 		if (edits.length === 0) return;
+		// First, so this edit lands on top of them and not under: a reset, or a
+		// record removed, changes what a finger's waiting steps were made on.
+		writeFingerRuns(this.contentEl);
 		try {
 			const { text, failed } = applySectionWrites(
 				this.data,

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearStage, waitForWrite, writtenOnce } from './drive.mjs';
+import { clearStage, scrollAt, swipeAt, tapAt, tapsAt, waitForWrite, writtenOnce } from './drive.mjs';
 
 /** An app with `modals` open, each taking `escapes` presses, or only its close button where that is infinite. */
 function app({ modals = 0, escapes = 1, mobile = false, silent = 0, stuck = false } = {}) {
@@ -102,6 +102,52 @@ describe('clearing the screen after a failed check', () => {
 		const ctx = app({ modals: 1, silent: 5 });
 		expect(await clear(ctx)).toBeNull();
 		expect(ctx.state.modals).toBe(0);
+	});
+});
+
+describe('a finger', () => {
+	/** What is sent to the page for it, with what it aims at found at 100, 200. */
+	async function sent(gesture) {
+		const calls = [];
+		await gesture({
+			log: () => undefined,
+			evaluate: async () => ({ x: 100, y: 200 }),
+			send: async (method, params) => void calls.push({ method, at: Date.now(), ...params }),
+		});
+		return calls;
+	}
+
+	it('passes over what it starts on in one call, up for a scroll and to the right for a swipe', async () => {
+		const up = await sent((ctx) => scrollAt(ctx, 'x', 'the card', { distance: 90 }));
+		const across = await sent((ctx) => swipeAt(ctx, 'x', 'the card', { distance: 80 }));
+		const stopped = await sent((ctx) => swipeAt(ctx, 'x', 'the card', { stops: true }));
+		expect(up).toHaveLength(1);
+		expect(up[0]).toMatchObject({ method: 'Input.synthesizeScrollGesture', x: 100, y: 200, xDistance: 0, yDistance: -90, gestureSourceType: 'touch' });
+		expect(across).toHaveLength(1);
+		expect(across[0]).toMatchObject({ method: 'Input.synthesizeScrollGesture', x: 100, y: 200, xDistance: 80, yDistance: 0, gestureSourceType: 'touch' });
+		// Only a swipe lifts while it still moves, and only where it is not asked to stop.
+		expect([up, across, stopped].map(([{ preventFling }]) => preventFling)).toEqual([true, false, true]);
+	});
+
+	it('taps on a clock of its own, however long each call takes', async () => {
+		const at = [];
+		const ctx = {
+			evaluate: async (code) => (code.includes('return { down, up }') ? { down: [0, 100, 205], up: [40, 145, 250] } : code.includes('__sheetsmithVaultCheckTaps') ? true : { x: 1, y: 2 }),
+			send: async (method, { type }) => {
+				at.push([type, Date.now()]);
+				await new Promise((done) => setTimeout(done, 300));
+			},
+		};
+		const gaps = await tapsAt(ctx, 'x', 'the button', { times: 3, every: 100, down: 40 });
+		expect(at.map(([type]) => type)).toEqual(['touchStart', 'touchEnd', 'touchStart', 'touchEnd', 'touchStart', 'touchEnd']);
+		for (const [n, due] of [0, 40, 100, 140, 200, 240].entries()) expect(Math.abs(at[n][1] - at[0][1] - due)).toBeLessThan(30);
+		expect(gaps).toEqual([{ from: 60, to: 105 }, { from: 60, to: 105 }]);
+	});
+
+	it('stays down for as long as a hold is asked for', async () => {
+		const [down, up] = await sent((ctx) => tapAt(ctx, 'x', 'the button', { held: 60 }));
+		expect([down.type, up.type]).toEqual(['touchStart', 'touchEnd']);
+		expect(up.at - down.at).toBeGreaterThanOrEqual(55);
 	});
 });
 

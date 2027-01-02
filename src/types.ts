@@ -3508,6 +3508,18 @@ export interface RenderContext<TData = unknown> {
 	/** Report the stored value a typed commit left under a grant, or null to clear it. */
 	onHoldNotice?: (stored: string | null) => void;
 	/**
+	 * Whether a finger opened this component's amount control, which stands open
+	 * until it is closed, or absent.
+	 *
+	 * **The view's, on `heldNotice`'s terms**: the tap that opens it takes focus
+	 * from another field, whose edit commits as it is left, and that write
+	 * rebuilds the card the panel was opened on. A mouse and a pen report
+	 * nothing, so theirs closes with the card as it always has.
+	 */
+	adjusting?: boolean;
+	/** Report the amount control opened by a finger, or closed. */
+	onAdjusting?: (open: boolean) => void;
+	/**
 	 * The keys a reader sorted this component's entries by, in precedence, or
 	 * absent where they have chosen nothing (`docs/features/sorted-entries.md`).
 	 *

@@ -13,7 +13,7 @@ import { sampleOf } from '../test/sample';
 import { hoverClip, setClip } from '../test/clipped';
 import { closePopover } from '../ui/popover';
 import { refitHeadline } from '../ui/headline-fit';
-import { cancel, pressDown, pressToFocus, release } from '../test/pointer';
+import { cancel, fingerPass, fingerTap, pressDown, pressToFocus, release } from '../test/pointer';
 import { table, TableConfig } from './table';
 import { buildSheet, ReadComponent } from '../formula/sheet';
 import {
@@ -1903,6 +1903,17 @@ describe('card.render: focusing the value selects its number', () => {
 		});
 	}
 
+	it('leaves the caret to the platform when a second touch lifts where it landed', () => {
+		const { value } = inputs(mounted());
+		if (!value) throw new Error('expected the value');
+		value.focus();
+		expect(selected(value)).toEqual([0, 2]);
+		pressDown(value, { pointerType: 'touch', clientX: 10 });
+		// iOS reads the selection as the finger lifts, and opens its menu on one.
+		release(value, { pointerType: 'touch', clientX: 14 });
+		expect(selected(value)).toEqual([2, 2]);
+	});
+
 	it('does not reselect on a second touch press into the focused field', () => {
 		const { value } = inputs(mounted());
 		if (!value) throw new Error('expected the value');
@@ -2128,6 +2139,17 @@ describe('card.render: a dropdown a modifier chose', () => {
 		menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
 		expect(menu.value).toBe('Medium');
 	});
+
+	for (const end of ['cancel', 'lift'] as const) {
+		it(`keeps the modifier's choice under a finger that only passes over it, on a ${end}`, () => {
+			const menu = select(drawn(['size = option: Large']));
+			fingerPass(menu, end);
+			expect(menu.value).toBe('Large');
+			// A tap sends the browser's own press, which is what opens the menu.
+			fingerTap(menu);
+			expect(menu.value).toBe('Medium');
+		});
+	}
 
 	it('shows `—` on focus where nothing is stored, and the stray line where the stored value is a stray', () => {
 		const empty = select(drawn(['size = option: Large'], null));

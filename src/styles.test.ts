@@ -5488,6 +5488,32 @@ describe("a narrow card's own-value pill gives up its padding", () => {
 	});
 });
 
+describe('a finger scrolls the sheet from a Track and a Pool\'s number', () => {
+	// Decided by the browser at touch start, where no unit test presses. Vertical
+	// only: a pen's sideways drag changes the value, and `none` was the trap.
+	const all = rules(CSS_WITHOUT_COMMENTS);
+	const on = (selector: string, property: string) =>
+		all
+			.filter((rule) => selectorList(rule.selector).includes(selector))
+			.flatMap((rule) => declarations(rule.body).filter((one) => one.startsWith(`${property}:`)));
+
+	it('gives the browser the vertical pan on both', () => {
+		for (const control of ['.sheetsmith-view .sheetsmith-pool-current', '.sheetsmith-track-run']) {
+			expect(on(control, 'touch-action'), control).toEqual(['touch-action: pan-y pinch-zoom']);
+		}
+	});
+
+	it('leaves nothing in the number for Chromium to scroll, and WebKit alone', () => {
+		// Chromium lays the field out on the font's own height only where the line is
+		// `normal`; any shorter one is a scroller of 1 to 3px.
+		const raised = all.filter(
+			(rule) => rule.selector.includes('.sheetsmith-pool-current') && declarations(rule.body).includes('line-height: normal'),
+		);
+		expect(raised).toHaveLength(1);
+		expect(raised[0]?.context).toEqual(['@supports (width: round(down, 1px, 1lh)) and (not (font: -apple-system-body))']);
+	});
+});
+
 describe('a touch scrolls the canvas from any block but the selected one', () => {
 	/*
 	 * `docs/features/canvas-touch-select-step.md` §2 and §4. `touch-action` is

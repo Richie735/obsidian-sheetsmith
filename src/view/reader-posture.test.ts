@@ -46,3 +46,17 @@ describe('ReaderPosture, the placement notice', () => {
 		expect(posture.contextFor('gear').placementNotice).toBeUndefined();
 	});
 });
+
+describe('ReaderPosture, the amount control a finger opened', () => {
+	it('stands open per component id until it is closed or the posture is cleared', () => {
+		const posture = new ReaderPosture();
+		posture.contextFor('hp').onAdjusting?.(true);
+		expect(posture.contextFor('hp').adjusting).toBe(true);
+		expect(posture.contextFor('mana').adjusting).toBe(false);
+		posture.contextFor('hp').onAdjusting?.(false);
+		expect(posture.contextFor('hp').adjusting).toBe(false);
+		posture.contextFor('hp').onAdjusting?.(true);
+		posture.clear();
+		expect(posture.contextFor('hp').adjusting).toBe(false);
+	});
+});

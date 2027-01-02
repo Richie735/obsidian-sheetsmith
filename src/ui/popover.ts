@@ -15,6 +15,8 @@
  * and dismissed by the next thing the user does.
  */
 
+import { byFinger, hasDrifted } from '../interaction/finger-tap';
+
 /** How long a press has to be held before it is a request, not a tap. */
 export const LONG_PRESS = 450;
 
@@ -174,23 +176,31 @@ export function bindLongPress(
 ): () => boolean {
 	const view = el.ownerDocument.defaultView;
 	let timer: number | undefined;
+	let down: PointerEvent | null = null;
 	let fired = false;
 
 	const cancel = () => {
 		if (timer !== undefined) view?.clearTimeout(timer);
 		timer = undefined;
+		down = null;
 	};
 
 	el.addEventListener('pointerdown', (event) => {
 		fired = false;
 		cancel();
 		if (event.pointerType === 'mouse') return;
+		down = event;
 		timer = view?.setTimeout(() => {
 			const message = text();
 			if (message === null) return;
 			fired = true;
 			showPopover(el, message);
 		}, LONG_PRESS);
+	});
+	// A finger on its way across, slowly, is not holding still: the press it
+	// began with is a scroll or a swipe, which asks nothing.
+	el.addEventListener('pointermove', (event) => {
+		if (down !== null && byFinger(event) && hasDrifted(down, event)) cancel();
 	});
 	el.addEventListener('pointerup', cancel);
 	for (const event of ['pointerleave', 'pointercancel']) {

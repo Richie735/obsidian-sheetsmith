@@ -52,6 +52,7 @@ import { expect } from './expectation.mjs';
 import { SHOWN_BOUND_MS, waitForShown } from './focus-wait.mjs';
 import { describeLeaves, isWatched, surplusLeaves } from './leaves.mjs';
 import { readState } from './theme-matrix.mjs';
+import { notePlugin } from './pictured.mjs';
 import {
 	backupStore,
 	createdProblem,
@@ -684,6 +685,8 @@ async function main() {
 			};
 			let error = null;
 			try {
+				// For a picture that fails, to say whether the plugin was loaded again (`pictured.mjs`).
+				await ctx.evaluate(`(${notePlugin})()`);
 				await checkCtx.open();
 				await check.run(checkCtx);
 			} catch (thrown) {
@@ -700,6 +703,7 @@ async function main() {
 			}
 			try {
 				await vaultPhase(ctx.evaluate, 'between');
+				await ctx.evaluate('delete window.__sheetsmithVaultCheckPlugin');
 				print(`  ${new Date().toISOString()} runner restore after ${check.name}`);
 				await drive.closeSheet(ctx);
 				await sweepLeaves(ctx, check.name);
