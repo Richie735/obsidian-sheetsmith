@@ -78,6 +78,9 @@ vault-check/
   drive.mjs          real input, finding a control, polling the note, pane width,
                      screenshots, clearing the screen after a failed check
   expectation.mjs    what a check read against what it expected, by value
+  at-rest.mjs        the one wait for the page to come to rest (below)
+  boxes.mjs          how a box is measured, to a hundredth, and what a failure
+                     calls it
   theme-matrix.mjs   the four theme combinations every shot and colour read
                      runs in, applied without writing the vault (below)
   contrast.mjs       the colour reader every contrast check uses, off computed
@@ -444,6 +447,24 @@ a check never spells out raw CDP:
   a bound of 8s. For "nothing was written", wait out a 4s settle window and
   compare. The hand run saw writes land 1 to 3s after the commit. Both numbers
   are named constants carrying that reason.
+- **Waiting for the page to come to rest** (`atRest`, `at-rest.mjs`). What is measured or
+  pictured is at rest first, and not after a fixed wait.
+  - **At rest is by where things are, frame after frame.** For 150ms and at least five
+    frames, the element asked about and every window, suggestion list, menu and notice in
+    sight is the same element in the same place and as large. None of those windows is
+    still below the screen, nothing in them was drawn again or scrolled, and no animation
+    that ends is running.
+  - `getAnimations()` is not enough. On a phone the app holds a window out of place for up
+    to a tenth of a second before its slide begins, and no animation runs then.
+  - It fails after 5s and says what moved last, from where to where.
+  - `screenshotElement` waits like this by itself. A press on a phone waits until the
+    window or menu it is in is in place.
+  - **Known limit:** an element inside a page or window that a script moves by its style
+    is not noticed (`docs/BACKLOG.md` § Patterns).
+  - A fixed wait is still right where a check holds that something does not happen.
+- **How high a control is.** At least 44px under a finger, measured to a hundredth of a
+  pixel (`boxes.mjs`), so that a rounding error of the browser is not a failure. A failure
+  says the name, the height and the place of each box that is too low.
 - **Pane width.**
   - Read `app.workspace.leftSplit.size` first.
   - Search `setSize` for the split widths that put the list's measured width on
@@ -562,7 +583,9 @@ puts it in the app's theme `<style>` element. The helper does only the second
 half. The scheme is the body's `theme-light` or `theme-dark` class, as the
 checks always swapped it, and `css-change` is triggered after each switch as
 the app's own `updateTheme` does, so a view that re-picks a colour on that
-event (`pickTagText`) is read as a reader would see it. Each switch then
+event (`pickTagText`) is read as a reader would see it. After a switch the theme's fonts
+get up to 3s to load, since text is as wide as its font, and the run says so where they
+did not. Each switch then
 asserts that the theme the app has is the one asked for, that its stylesheet is
 non-empty for ITS Theme and empty for the default, and that `cssTheme` still
 reads what it read before the matrix, which would catch a switch that

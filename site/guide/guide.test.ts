@@ -98,6 +98,13 @@ describe("a guide page's steps", () => {
 		expect(compendium).toContain('choose While on**, and not a condition such as `worn` in **Only when**');
 	});
 
+	it('name what a modifier is written with in its own words', () => {
+		const compendium = page('compendium');
+		expect(compendium).toContain(`- **Changes**: select **${TEXT.chooseVariable}** and search for it by any of its names.`);
+		expect(compendium).toContain(`marked **${TEXT.notListed}**`);
+		for (const words of ['**Add "dex" as a variable**', '**Use "dex" as typed**', 'Select **Done**', 'with **Edit** and **Remove** beside it']) expect(compendium).toContain(words);
+	});
+
 	it('leave the pasting sentence to the generated block', () => {
 		for (const name of ['getting-started', 'formulas', 'recipes']) {
 			expect(page(name), name).not.toContain(PASTE_SOURCE_LABEL);

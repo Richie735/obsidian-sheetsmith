@@ -416,8 +416,14 @@ src/
                    file that is not used is compendium-file-page.ts. A
                    game's variables are compendium-variables-page.ts, with the
                    box of names nobody listed beside it, and one of them is
-                   compendium-variable-form.ts. The three ways to add one ask
-                   compendium-variable-place.ts where it goes
+                   compendium-variable-form.ts. The ways to add one ask
+                   compendium-variable-place.ts where it goes, and the two
+                   that are windows share compendium-add-window.ts. In an
+                   entry's form a modifier finds them through
+                   compendium-variable-offers.ts: in the window for what it
+                   changes (compendium-change-picker.ts) and at the caret of a
+                   formula (compendium-name-suggest.ts). Its sentence is
+                   compendium-modifier-line.ts
   styles/          the stylesheet, split by area; styles.css is assembled
                    from these at build time and is not edited directly
   view/            sheet view, layout editor pane, auto-open, reset flow,
@@ -485,7 +491,9 @@ vault-check/       the runner that checks a feature in the real Obsidian, and
                    vault-check/drive.mjs, so a check does not grow its own.
                    drive.mjs exports the selectors it owns (ROOT, LABELS)
                    as well as its helpers, so a check imports them rather
-                   than copying them
+                   than copying them. What is measured or pictured is first
+                   at rest, through at-rest.mjs and never a fixed wait, and
+                   boxes.mjs measures and names a box
 site/              the user documentation, built by VitePress and published to
                    GitHub Pages from a published release. Each component page's
                    samples live under samples/, its settings tables and code

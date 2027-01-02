@@ -1,6 +1,6 @@
 # Compendium variables
 
-Status: build 1 landed 2027-01-01. Build 2, the modifier form, is not built. Both were agreed 2026-12-31.
+Status: shipped. Build 1 landed 2027-01-01 and build 2, the modifier form, 2027-01-02. Both were agreed 2026-12-31.
 Brief: a game lists its variables, and an entry's modifiers pick from them. A modifier names a value by hand
 today, such as `armor`. The form only suggests names that other modifiers already use, so a new game suggests
 nothing and a typo gets only a hint.
@@ -443,8 +443,8 @@ Names, in the layout editor.
 |                                                 |------------------------------| |
 |                                                 | Add "dex" as a variable      | |
 |                                                 +------------------------------+ |
-| Bonus type                     Only when        Applies                          |
-| [ ward                      ]  [             ]  [ While on v ]                   |
+| Bonus type (optional)          Only when (optional)  Applies                     |
+| [ ward                      ]  [                  ]  [ While on v ]              |
 |                                                              [Done]  [Remove]    |
 +----------------------------------------------------------------------------------+
 [Add modifier]
@@ -465,10 +465,11 @@ And **Changes** when it is pressed:
 
 **Changes is a button that looks like a menu and opens Obsidian's own suggestion window**, the one the starter
 picker uses. A plain menu cannot be searched by other names or add one. That window already works by keyboard and on
-touch, and needs no styles of its own.
+touch.
 
 - The button shows the name and the spelling. With nothing chosen it says `Choose a variable`.
 - It lists variables first, groups included. Then names that other modifiers use, marked **Not listed**.
+- `might.value` and `mod.might` find Might, and **Add** lists the name without them, as a use is counted.
 - **An unlisted value is shown as it is**, with **Not listed**. It is kept until another is chosen.
 - **Several groups** are shown together: `All saves, All skills`. Choosing replaces them all. The window says so on top:
   `This changes 2 groups. Choosing one replaces both.` To write several, choose **Use "@saves, @skills" as typed**.
@@ -480,6 +481,9 @@ touch, and needs no styles of its own.
 **Amount and Only when. My choice: the boxes and their suggestions stay as they are**, since a formula is typed.
 
 - A suggestion shows the name and the spelling, and a press puts in the spelling.
+- Both boxes are in the theme's code font, as is **In formulas** of the small window.
+- **Bonus type** and **Only when** say `(optional)` after their labels. A gray placeholder would say what the row does not
+  say at full contrast (`docs/UI.md` §6), and nothing is written for an empty one.
 - It matches any of a variable's names, one of several words too: with `armor cl` before the caret, Armor class is
   offered and replaces both words. The longest match before the caret is used.
 - `mod.mi` offers `mod.might`. Groups are never offered.
@@ -500,8 +504,13 @@ touch, and needs no styles of its own.
 - One Save writes one file, and the entry may be in another. So the variable is written by itself, and **the entry's
   text stays typed, unsaved and unchanged**, even where both are in one file.
 - Then the spelling goes in the field, and focus returns there. **Cancel** changes nothing.
+- It opens with **Name** focused where there is a physical keyboard, which is the app's own rule. On a phone nothing has
+  focus until a box is tapped. **Nothing in the entry behind a window has focus**, so typing never goes there.
 - The notice has **Undo**. It takes the variable out and leaves the spelling in the field, now with the hint.
 - If the write is refused, the window stays open and says why.
+- The file may change while either window is open. A choice goes to the same modifier, wherever it is by then, and the
+  rest of it stays as the file has it. Where that modifier changes something else by then, or is gone, nothing is put
+  anywhere, and a notice says: `The modifier changed or was closed meanwhile, so nothing was put in it.`
 - If it makes the book Homebrew, and the unsaved entry was going to make it too, the entry goes into that book.
 - The new variable is offered at once in every other modifier of the form. The form is not drawn again, so nothing
   typed or focused is lost.
@@ -511,6 +520,7 @@ touch, and needs no styles of its own.
 - The words are the picker's own (`changeSentence`), so the editor and the sheet say the same: `Adds 1 to All saves`,
   `While on: adds 2 to Armor class (ward)`, `When might >= 3: adds dex_mod to Armor class`. Formulas stay as written.
 - A name that is not listed is in quotes: `Adds 2 to "armour"`. Its hint, where it has one, stands under the sentence.
+  A part of a listed variable, such as `hp.max`, has no name of its own, so it is in quotes too, and has no hint.
 - **Edit** opens the fields and focuses **Changes**. **Done** closes them and focuses **Edit**. They are read out with
   the sentence: "Edit, adds 1 to All saves".
 - **My choice: nothing closes by itself.** A modifier that becomes complete while it is typed stays open until **Done**,
@@ -520,6 +530,11 @@ touch, and needs no styles of its own.
 - **Remove** stays as it is, with its **Undo**. The bin becomes the word.
 - The line of code under an open modifier stays. It shows what the file will hold.
 - An entry that is read-only shows the sentences without buttons.
+
+**A box with an error has a red edge**, with focus and without, beside the ring of focus. This is one rule for every
+text box of the editor, in its small windows and on the page of an import too. On a phone the app gives a text box no
+border, so the edge is drawn inside the box there. *Seen in the real app on **Amount** and on **Changes**, a button with the
+same edge. In the small windows and on the page of an import it has not been seen there yet.*
 
 ### Every error state
 
@@ -619,18 +634,24 @@ be written. This run changes neither. As variables they are two, and that run ha
 | `src/editor/compendium-variables-page.ts`, `-variables-unlisted.ts`, `-variable-form.ts`, `-variable-session.ts`, `-add-several.ts` [1] | The page, the box, the form and the window |
 | `src/editor/compendium-variable-said.ts`, `-variable-place.ts`, `-add-variables.ts` [1] | What is said of who uses one, where one goes, and several in one write with **Undo** |
 | `src/editor/compendium-change-picker.ts`, `-add-variable.ts`, `-modifier-line.ts` [2] | The window for **Changes**, the small window, and the sentence |
+| `src/editor/compendium-add-window.ts` [2] | What the small window and **Add several** share |
+| `src/editor/compendium-variable-offers.ts` [2] | Which variables a typed text could mean, in the window and at a caret, and how one is shown in a list |
 
 Changed in build 1: `compendium.ts`, `compendium-edit.ts`, `compendium-kind-home.ts`, `compendium-drafts.ts`, the
 editor's `Shown` and routes, `compendium-editor-view.ts` (a saved tab reopens on both pages), `compendium-kinds.ts`,
 `compendium-unsaved.ts`, `compendium-put-back.ts`, `modifierHints`, and the sentences that list what cannot be changed
 or what **Allow editing** covers (`The name, kinds and fields of…` gains `variables`). Changed in build 2:
-`fitsFields`, `compendium-modifier-form.ts` and `compendium-name-suggest.ts`.
+`compendium-typed.ts` (`fitsFields`), `compendium-modifier.ts`, `compendium-variables.ts` and `modifier-cell.ts` of
+`src/parse/`; `compendium-modifier-form.ts`, `compendium-name-suggest.ts`, `compendium-entry-form.ts`,
+`compendium-entry-page.ts`, `compendium-variable-form.ts`, `compendium-variables-page.ts`, `compendium-add-several.ts`
+and `compendium-add-variables.ts` of `src/editor/`; the names a sentence is said by in
+`src/components/modifier-breakdown.ts`; `src/en.ts` and `src/styles/compendium-editor.css`.
 
 ## Acceptance criteria
 
 No picture and no criterion comes from the harness, as in the latest runs. Its code still has to build. For each build:
 
-- [x] `npm run lint`, `npm test`, `npm run build` and `npm run docs:build` pass. *Build 1, 2027-01-01. Build 2 needs them again.*
+- [x] `npm run lint`, `npm test`, `npm run build` and `npm run docs:build` pass. *Build 1, 2027-01-01. Build 2, 2027-01-02, each commit by itself too, with `docs:build` on the last.*
 
 ### Build 1, held by tests
 
@@ -657,9 +678,8 @@ No picture and no criterion comes from the harness, as in the latest runs. Its c
 - [x] In a game that is not the user's, every way to add writes to their book, and the game's file is never written.
 - [x] In a game of the user's, a variable from a read-only book opens as text, names the book, has no **Save** and no
       **Delete**, and no way to add or save writes that book. After **Allow editing** it can be saved.
-- [ ] Each row of **The main button** has a test, and no other button there has the accent. The same after the first is
+- [x] Each row of **The main button** has a test, and no other button there has the accent. The same after the first is
       added, after the last is deleted, and after an entry gains or loses an unlisted name. Focus stays where it was.
-      *It works, but no test has an entry lose an unlisted name.*
 - [x] A game whose only variable is in a book has **Add variable** as the main button.
 - [x] The Variables page has no **Back to kinds** on a wide tab and has it on a narrow one. A variable's page has **Back
       to variables** on both.
@@ -697,35 +717,38 @@ The owner is asked before each run.
       least.
 - [x] Screenshots of the page with a list, with none in both its states and read-only, and of a variable in use and one
       that nothing uses, each at full width and at 380, in Obsidian's default theme and ITS, light and dark.
-- [ ] The earlier compendium checks pass. *`compendium-editor-layout` passed, before the last changes to the page. `compendium`,
-      `compendium-entry-editor`, `compendium-file-type` and `compendium-import` were not run.*
+- [x] The earlier compendium checks pass. *On the final code of build 2: `compendium-entry-editor` 23 of 23, `compendium-import`
+      9, `compendium` 30 and `compendium-editor-layout` 35. `compendium-file-type`, 6 of 6, ran on the final code of build 1 only.*
 
 ### Build 2, held by tests
 
-- [ ] Choosing by name, by another name and by spelling writes the spelling, byte for byte what typing it writes today.
-- [ ] A modifier nobody touched keeps its bytes, whether it was opened with **Edit** or not.
-- [ ] An unlisted value and several groups are shown, kept, and replaced only by a choice.
-- [ ] A change that names only groups gets fields. `@` alone and a mix stay text.
-- [ ] Amount and Only when match a name of several words, keep `mod.`, offer no group, and put in the spelling at the
+- [x] Choosing by name, by another name and by spelling writes the spelling, byte for byte what typing it writes today.
+- [x] A modifier nobody touched keeps its bytes, whether it was opened with **Edit** or not.
+- [x] An unlisted value and several groups are shown, kept, and replaced only by a choice.
+- [x] A change that names only groups gets fields. `@` alone and a mix stay text.
+- [x] Amount and Only when match a name of several words, keep `mod.`, offer no group, and put in the spelling at the
       caret with the rest of the formula unchanged.
-- [ ] Adding a missing one writes the variable alone. The entry's typed text is the same before and after, in one file
+- [x] Adding a missing one writes the variable alone. The entry's typed text is the same before and after, in one file
       and in two, and saving it then asks nothing.
-- [ ] **Undo** and a refused write each leave the entry's text alone.
-- [ ] Each finished modifier says what `changeSentence` says for it in the picker, with the variable's name.
-- [ ] A faulty, unfinished or unreadable modifier is open and has no **Done**. Save focuses its field.
-- [ ] Nothing closes while it is typed in.
-- [ ] In a game with no list, a modifier can be written, and its bytes are those of today.
+- [x] **Undo** and a refused write each leave the entry's text alone.
+- [x] Each finished modifier says what `changeSentence` says for it in the picker, with the variable's name.
+- [x] A faulty, unfinished or unreadable modifier is open and has no **Done**. Save focuses its field.
+- [x] Nothing closes while it is typed in.
+- [x] In a game with no list, a modifier can be written, and its bytes are those of today.
 
 ### Build 2, held by `npm run vault:check -- compendium-variables`
 
 The owner is asked before each run.
 
-- [ ] In a new game, list two variables and write a modifier without typing a spelling. Pick the entry on a sheet that
+- [x] In a new game, list two variables and write a modifier without typing a spelling. Pick the entry on a sheet that
       matches them under **Names**. The number changes.
-- [ ] Add a missing variable from **Amount** while the entry has unsaved text. The text stays, and then saves.
-- [ ] The same by keyboard alone, and by tapping under mobile emulation.
-- [ ] Bell of calm shows both its groups and keeps its bytes after another field is saved.
-- [ ] Screenshots of an open modifier with its suggestions, the window for **Changes** and finished sentences, at full
+- [x] Add a missing variable from **Amount** while the entry has unsaved text. The text stays, and then saves.
+- [x] On a phone, with that window open from **Amount** and from **Changes**, a typed letter goes nowhere in the entry.
+- [x] The same by keyboard alone, and by tapping under mobile emulation. One button is pressed by key there: the app's
+      floating bar covers **From compendium** of the last list of a sheet.
+- [x] An **Amount** that is wrong has one red edge, at full width and at 380, and so has **Changes** with nothing chosen.
+- [x] Bell of calm shows both its groups and keeps its bytes after another field is saved.
+- [x] Screenshots of an open modifier with its suggestions, the window for **Changes** and finished sentences, at full
       width and at 380, in the four themes.
 
 ### Checked by the owner
@@ -743,7 +766,8 @@ invented. It writes four folders under `Sheetsmith compendiums`, one layout and 
 
 **Lanternreach**, which the user may edit. Kinds: Charm, and Gear with a **Yes or no** field Worn.
 
-Core rules is read-only and My lantern is the user's.
+Core rules is read-only and My lantern is the user's. The check of build 2 allows editing Core rules for the steps that change
+its entries, and takes that back after.
 
 | Variable, in this order | Rest of it | Used by |
 | --- | --- | --- |
@@ -773,7 +797,9 @@ Defense, then Might under Abilities.
 **Far Orchard**, which the user may not edit. Two variables, `bloom` and `root`, and one entry that uses `sap`. Its book
 `homebrew/my-orchard.sheetbook` is the user's.
 
-**Bare Skerry**, which the user may edit. One kind, no entries and no list.
+**Bare Skerry**, which the user may edit. One kind, no entries and no list. The check of build 2 lists two variables here,
+writes an entry, which makes `homebrew/homebrew.sheetbook`, and points the layout at this game to pick it. It puts the
+layout back and takes that book away.
 
 **The layout** Lantern workshop has Armor, Might and Health, a list of charms, and **Names** lines for `armor` and
 `might`. **The character** is Wick.
@@ -790,8 +816,8 @@ Defense, then Might under Abilities.
 | Quiet Harbor, **Add all 3**, the main button | Three variables: Tide, Keel, All crew. **Add variable** is now the main one |
 | Bare Skerry, **Add the first variable** | A new variable's form |
 | Far Orchard, **+ sap** | Saved in My orchard |
-| **[2]** Hide coat, **Edit**, type `life` in **Amount** | Health is offered, and puts in `hp` |
-| **[2]** Bell of calm | Two groups in one sentence, `@skills` in quotes |
+| **[2]** **Allow editing** on Core rules, then Hide coat, **Edit**, type `life` in **Amount** | Health is offered, and puts in `hp` |
+| **[2]** Bell of calm | Two groups in one sentence, `@skills` in quotes. With Core rules allowed, **Edit** shows both in **Changes** |
 
 ## Docs edits `/land-it` writes
 
@@ -815,7 +841,9 @@ Defense, then Might under Abilities.
 
 **Build 2**
 
-- `docs/UI.md` §9: the finished modifier and the window for **Changes**. `docs/PATTERNS.md`: the new modules.
+- `docs/UI.md` §9: the finished modifier, the window for **Changes**, and the red edge of a box with an error.
+  `docs/PATTERNS.md`: the new modules. `docs/SPEC.md` §3.4: that the form chooses and adds.
+- `docs/features/vault-check.md`: how a check waits for the page to come to rest.
 - `docs/features/compendium-entry-editor.md` **Q6**: a pointer here for the form.
 - `site/guide/compendium.md`: **Write a modifier** is rewritten for choosing, adding a missing one, and **Edit**,
   **Remove** and **Done**.
@@ -837,10 +865,12 @@ A plan for `/land-it`, once for each build. Each commit builds and passes.
 
 **Build 2**
 
-1. `feat: Suggest variables by any of their names`. Amount and Only when.
-2. `feat: Choose what a modifier changes from the list`. The window, and fields for groups.
-3. `feat: Add a missing variable from a modifier`.
-4. `feat: Show a finished modifier as a sentence`.
+1. `refactor: Share what the windows that add variables do`.
+2. `feat: Read a change of groups as fields`. The pure modules, and the names a sentence is said by.
+3. `feat: Choose a modifier's variables from the list`. The suggestions, the window, adding a missing one and the
+   sentence. They are one commit, since all four are in the form of a modifier and its tests.
+4. `test: Wait for the page to come to rest in a vault check`. The wait, how a box is measured and named, and their use in the
+   checks that were there. They serve every check, so they are apart from the next.
 5. `test: Check the modifier form in the vault`.
 6. `docs: Describe writing a modifier from the list`.
 
