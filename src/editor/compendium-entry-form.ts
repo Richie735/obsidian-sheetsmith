@@ -14,10 +14,12 @@
  * from under whoever types.
  */
 
+import { Notice } from 'obsidian';
 import type { EntryDraft } from '../compendium-drafts';
 import { TEXT } from '../en';
-import { gameNames } from '../parse/compendium-modifier';
+import { GameNames, gameNames } from '../parse/compendium-modifier';
 import { untouchedModifiers } from '../parse/compendium-typed';
+import type { CompendiumSystem } from '../parse/compendium';
 import { CompendiumKind, KindField } from '../types';
 import { nounInSentence } from '../ui/noun-in-sentence';
 import { BookField, bookKey, drawBookField } from './compendium-book-field';
@@ -30,10 +32,13 @@ import { messagesOf, paintHead, pressSave } from './compendium-form-answers';
 import { FormFrame } from './compendium-form-frame';
 import { deleteDraft, discardTyped } from './compendium-form-requests';
 import type { FormView } from './compendium-form-session';
-import { ModifierForm } from './compendium-modifier-form';
+import { askVariable } from './compendium-add-variable';
+import { AskedFrom, HeldRow, ModifierForm } from './compendium-modifier-form';
 import { drawNameBox } from './compendium-name-box';
 import { askMine, drawDelete, Page, PageHost, Shown } from './compendium-page';
 import { drawValueField, ValueField } from './compendium-value-field';
+
+const LEFT_SAID = 'The modifier changed or was closed meanwhile, so nothing was put in it.';
 
 export class EntryForm implements Page, FormView {
 	private readonly session: EntrySession;
@@ -49,6 +54,8 @@ export class EntryForm implements Page, FormView {
 	private readonly fields = new Map<string, FormField>();
 	private modifiersField: FormField | null = null;
 	private modifierForm: ModifierForm | null = null;
+	/** The names the modifiers are written with, of one reading of the game. */
+	private named: { system: CompendiumSystem; names: GameNames } | null = null;
 	/** What is only good to know, after them. */
 	private notes!: HTMLElement;
 	private leftover!: HTMLElement;
@@ -111,12 +118,13 @@ export class EntryForm implements Page, FormView {
 			this.fields.clear();
 			this.checks = [];
 			this.name = this.book = this.modifiersField = null;
+			const rows = this.modifierForm?.holds ?? [];
 			this.modifierForm = null;
 
 			this.drawName(kind);
 			this.about = into.createDiv('sheetsmith-compendium-editor-about');
 			this.drawValues(kind);
-			this.drawModifiers();
+			this.drawModifiers(rows);
 			this.notes = into.createDiv('sheetsmith-compendium-editor-about');
 			this.leftover = into.createDiv('sheetsmith-compendium-editor-note');
 			this.details = draft.id === null ? null : new EntryDetails(into, this.details);
@@ -217,7 +225,16 @@ export class EntryForm implements Page, FormView {
 		);
 	}
 
-	private drawModifiers(): void {
+	private get names(): GameNames {
+		const { draft, now: { opened: { system } } } = this.session;
+		if (this.named?.system !== system) {
+			this.named = { system, names: gameNames(system, draft.id === null ? null : `${draft.book.id}/${draft.id}`) };
+		}
+		return this.named.names;
+	}
+
+	/** `held` is how the form before this one had them. */
+	private drawModifiers(held: readonly HeldRow[]): void {
 		const { session } = this;
 		const { draft } = session;
 		const { system } = session.now.opened;
@@ -234,7 +251,8 @@ export class EntryForm implements Page, FormView {
 		this.modifierForm = new ModifierForm(section, {
 			app: this.host.app,
 			game: system.name,
-			names: gameNames(system, draft.id === null ? null : `${draft.book.id}/${draft.id}`),
+			names: () => this.names,
+			held,
 			modifiers: draft.typed.modifiers ?? untouchedModifiers(draft.base, draft.spelled),
 			onModifiers: (now) => session.type({ modifiers: now }),
 			onRemoved: (said, before) =>
@@ -242,6 +260,16 @@ export class EntryForm implements Page, FormView {
 					...session.draft,
 					typed: { ...session.draft.typed, modifiers: before },
 				}),
+			onAdd: (typed, from) =>
+				askVariable(
+					this.host,
+					session.now.opened,
+					typed,
+					(id) => this.put(id, from),
+					() => this.modifiersNow?.goTo(from),
+				),
+			onChosen: (target, from) => this.put(target, from),
+			onClosed: (from) => this.modifiersNow?.goTo(from),
 		});
 		this.checks.push(() => this.modifierForm?.check() ?? null);
 		// What is said of all of them at once, under the last.
@@ -249,6 +277,18 @@ export class EntryForm implements Page, FormView {
 		said.el.addClass('sheetsmith-compendium-editor-unlabeled');
 		said.instead = () => this.modifierForm?.focus();
 		this.modifiersField = said;
+	}
+
+	/** The modifiers as they are drawn now, which is not as they were when a window over them opened. */
+	private get modifiersNow(): ModifierForm | null {
+		return this.session.closed ? null : this.modifierForm;
+	}
+
+	/** Put what a window came to in the modifier it was opened from, or say that it is in none. */
+	private put(id: string, from: AskedFrom): void {
+		if (this.modifiersNow?.put(id, from) === true) return;
+		new Notice(LEFT_SAID);
+		this.host.say(LEFT_SAID);
 	}
 
 	private drawDelete(): void {
@@ -271,6 +311,7 @@ export class EntryForm implements Page, FormView {
 		);
 		this.paintDelete();
 		if (this.name !== null) sayOfName(session, this.name);
+		this.modifierForm?.refresh();
 		this.book?.paint();
 		paintReplaces(session, this.about, this.frame.title, presses);
 		sayOfFields(session, this.fields, presses);

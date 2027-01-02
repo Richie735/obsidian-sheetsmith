@@ -81,6 +81,8 @@ describe('a new book', () => {
 		enter(box(), '   ');
 		await answer('Save');
 		expect([said(), document.activeElement === box(), box().getAttribute('aria-invalid'), writes]).toEqual([['Give the book a name.'], true, 'true', []]);
+		// What the stylesheet gives its red edge by.
+		expect(box().matches(".modal-content input[aria-describedby^='sheetsmith-compendium-new-book-'][aria-invalid='true']")).toBe(true);
 		enter(box(), 'H');
 		expect([said(), box().getAttribute('aria-invalid')]).toEqual([['Saves to homebrew/h.sheetbook'], 'false']);
 	});

@@ -14,7 +14,7 @@ import { DELETED_KEY } from '../compendium-drafts';
 import { asSheetbook } from '../parse/compendium-file';
 import { spelled } from '../parse/json-spelling';
 import { EMBERFALL_FILES, EMBERFALL_SYSTEM } from '../test/compendium-example';
-import { EditorTab, openEditorTab, restarted, undo } from '../test/compendium-editor-tab';
+import { EditorTab, openEditorTab, removeModifier, restarted, undo } from '../test/compendium-editor-tab';
 import { EMBERFALL_PATH } from '../test/emberfall-vault';
 import { Notice } from '../test/obsidian-stub';
 
@@ -132,7 +132,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 		async function takenOut(entry = gauge(n)): Promise<EditorTab> {
 			const tab = await openEditorTab({ files: { ...EMBERFALL_FILES, [MINE]: mine(entry) } });
 			await tab.open({ entry: 'my-table/gauge' });
-			await tab.press('Remove modifier 1');
+			await removeModifier(tab, 0);
 			await tab.press('Save');
 			return tab;
 		}
@@ -169,7 +169,7 @@ describe.each(NUMBERS)('%s, where nobody changed it', (n) => {
 			const tab = await takenOut();
 			await undo();
 			await tab.press('Save');
-			await tab.press('Remove modifier 1');
+			await removeModifier(tab, 0);
 			await tab.press('Save');
 			await undo();
 			await tab.press('Save');

@@ -156,7 +156,7 @@ export class VariableForm implements Page, FormView {
 			name: () => session.parts.name,
 			typed: () => session.draft.typed.name !== undefined,
 			needed: () => session.draft.id === null,
-			none: 'Give the variable a name.',
+			none: TEXT.nameTheVariable,
 			onName: (name) => {
 				session.type({ name });
 				// A new one is spelled as it is named until its spelling is typed.
@@ -214,7 +214,7 @@ export class VariableForm implements Page, FormView {
 		const field = new FormField(into, HEADING, 'heading');
 		const { el } = drawTextBox(field.body, session.parts.heading, (heading) => session.type({ heading }));
 		field.attach(el);
-		suggestNames(host.app, el, () => headingsOf(session.system), 'whole');
+		suggestNames(host.app, el, () => headingsOf(session.system));
 		this.heading = field;
 	}
 
@@ -278,7 +278,7 @@ export class VariableForm implements Page, FormView {
 		this.home?.paint();
 		const words = [parts.name.trim(), ...parts.also.map((one) => one.trim())];
 		this.name?.say('hint', sharedSaid(system, id, words.slice(0, 1)));
-		this.also?.say('hint', ['One a line. Search finds it by these too.', sharedSaid(system, id, words.slice(1)) ?? []].flat().join(' '));
+		this.also?.say('hint', ['One a line. Modifiers can be written by any of these names.', sharedSaid(system, id, words.slice(1)) ?? []].flat().join(' '));
 		this.heading?.say('hint', 'Variables with the same heading are listed together.');
 		this.heading?.say('break', holdsBreak(parts.heading.trim()) ? `A heading is one line. It is read as "${nameOnOneLine(parts.heading)}".` : null);
 		this.paintNow('name', this.name);

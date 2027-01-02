@@ -147,9 +147,13 @@ export const TEXT = {
 	variables: 'Variables',
 	/** Two columns of that table, and the two boxes of a variable's own page that they show. */
 	inFormulas: 'In formulas',
+	chooseVariable: 'Choose a variable',
+	notListed: 'Not listed',
 	alsoCalled: 'Also called',
 	/** Said wherever a book's name is asked for and there is none. */
 	nameTheBook: 'Give the book a name.',
+	/** The same for a variable's. */
+	nameTheVariable: 'Give the variable a name.',
 	/**
 	 * The ways into an import (`docs/features/compendium-import.md`): the line
 	 * under **New game** in that menu and the button in the empty states, the command,
