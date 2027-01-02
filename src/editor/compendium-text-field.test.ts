@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CompendiumDrafts, deviceStorage } from '../compendium-drafts';
 import { EMBERFALL_FILES, MY_TABLE } from '../test/compendium-example';
-import { EditorTab, openEditorTab } from '../test/compendium-editor-tab';
+import { EditorTab, modifierButton, openEditorTab } from '../test/compendium-editor-tab';
 import { fakePlugin } from '../test/plugin';
 import { drawListBox, drawTextBox, typedOver } from './compendium-text-field';
 
@@ -149,6 +149,7 @@ describe('in the form', () => {
 			files: { ...EMBERFALL_FILES, [MINE]: { ...MY_TABLE, entries: [{ ...fog, modifiers: [{ change, applies: 'always' }] }] } },
 		});
 		await tab.open({ entry: 'my-table/fog' });
+		modifierButton(tab, 0, 'turn').click();
 		const row = tab.page().querySelector('.sheetsmith-compendium-editor-modifier');
 		expect(Array.from(row?.querySelectorAll('textarea') ?? []).some(({ value }) => value.includes('\n'))).toBe(true);
 		expect(row?.textContent).toContain('This holds a line break.');

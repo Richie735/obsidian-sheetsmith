@@ -1,13 +1,13 @@
 /*
- * The type-ahead of the compendium editor, over whatever names it is given: on a
- * modifier's fields those this game's modifiers use and its variables
- * (`docs/features/compendium-entry-editor.md`, **Q6**), and on a variable's
- * **Heading** the headings in use.
+ * The type-ahead of the compendium editor, of two kinds. In a modifier's formulas it
+ * offers the game's variables by any of their names, the names its other modifiers use,
+ * and to list the one at the caret (`docs/features/compendium-variables.md`, **The
+ * modifier form**). Over a whole box it offers plain names: the bonus types and the
+ * headings in use.
  *
  * `editor/formula-suggest.ts` offers a layout's own names, and there is no layout
  * here. What is shared with it is the rule for when a list may open
- * (`ui/arm-on-typing.ts`) and which fragment a caret is in
- * (`formula/completion.ts`).
+ * (`ui/arm-on-typing.ts`).
  *
  * **It is bound to a text area**, since both show a line break.
  * The app's class reads and writes one as if it were a `div`, so the two members
@@ -15,22 +15,33 @@
  */
 
 import { AbstractInputSuggest, App } from 'obsidian';
-import { completionAt } from '../formula/completion';
+import type { GameNames } from '../parse/compendium-modifier';
+import { countsUnder } from '../parse/compendium-variable-uses';
+import { bareName } from '../parse/compendium-variables';
 import { Armed, armOnTyping } from '../ui/arm-on-typing';
+import { addSaid, drawName, drawTyped, drawVariable, FormulaSpot, OFFERED, spotAt } from './compendium-variable-offers';
 
-/** Whether a name takes the whole box, or the one the caret is in. */
-export type SuggestMode = 'whole' | 'formula';
+/** What is put in place of what, or null where the box is left as it is. */
+type Splice = { start: number; end: number; text: string } | null;
 
-class CompendiumNameSuggest extends AbstractInputSuggest<string> {
+abstract class BoxSuggest<T> extends AbstractInputSuggest<T> {
+	private readonly state: Armed & { accepting: boolean };
+
 	constructor(
 		app: App,
-		private readonly box: HTMLTextAreaElement,
-		private readonly names: () => readonly string[],
-		private readonly mode: SuggestMode,
-		private readonly state: Armed & { accepting: boolean },
+		protected readonly box: HTMLTextAreaElement,
 	) {
+		const state = { armed: false, accepting: false };
+		// Before the app's own listeners, which ask for the list.
+		const bound = armOnTyping(box, state, () => state.accepting);
 		super(app, box as unknown as HTMLInputElement);
+		this.state = state;
+		bound(this);
+		box.setAttribute('aria-autocomplete', 'list');
 	}
+
+	protected abstract offers(): T[];
+	protected abstract accept(offer: T): Splice;
 
 	getValue(): string {
 		return this.box.value;
@@ -40,50 +51,104 @@ class CompendiumNameSuggest extends AbstractInputSuggest<string> {
 		this.box.value = value;
 	}
 
-	/** What is typed so far of the name at the caret, and where it sits. */
-	private fragment(): { start: number; end: number; text: string } | null {
-		const { value } = this.box;
-		if (this.mode === 'whole') return { start: 0, end: value.length, text: value.trim() };
-		const found = completionAt(value, this.box.selectionStart);
-		return found === null ? null : { ...found, text: value.slice(found.start, found.end) };
+	protected getSuggestions(): T[] {
+		return this.state.armed && !this.state.accepting ? this.offers() : [];
 	}
 
-	protected getSuggestions(): string[] {
-		if (!this.state.armed || this.state.accepting) return [];
-		const typed = this.fragment()?.text.toLowerCase() ?? '';
-		if (typed === '') return [];
-		return this.names().filter((name) => name.toLowerCase() !== typed && name.toLowerCase().includes(typed));
-	}
-
-	renderSuggestion(name: string, el: HTMLElement): void {
-		el.createSpan({ text: name });
-	}
-
-	selectSuggestion(name: string): void {
-		const at = this.fragment();
-		this.state.armed = false;
-		if (at !== null) {
-			const { value } = this.box;
-			this.box.value = value.slice(0, at.start) + name + value.slice(at.end);
-			this.box.setSelectionRange(at.start + name.length, at.start + name.length);
+	selectSuggestion(offer: T): void {
+		const { box, state } = this;
+		state.armed = false;
+		const splice = this.accept(offer);
+		if (splice !== null) {
+			const { start, end, text } = splice;
 			// The form hears it as typing, and the list does not open again over it.
-			this.state.accepting = true;
-			this.box.dispatchEvent(new Event('input', { bubbles: true }));
-			this.state.accepting = false;
+			state.accepting = true;
+			putIn(box, start, end, text);
+			state.accepting = false;
 		}
 		this.close();
 	}
 }
 
-/** Offer `names` as someone types in `box`. */
-export function suggestNames(
-	app: App,
-	box: HTMLTextAreaElement,
-	names: () => readonly string[],
-	mode: SuggestMode,
-): void {
-	const state = { armed: false, accepting: false };
-	const bound = armOnTyping(box, state, () => state.accepting);
-	bound(new CompendiumNameSuggest(app, box, names, mode, state));
-	box.setAttribute('aria-autocomplete', 'list');
+/** Put text in a box as if it were typed, with the caret after it. */
+export function putIn(box: HTMLTextAreaElement, start: number, end: number, text: string): void {
+	box.value = box.value.slice(0, start) + text + box.value.slice(end);
+	box.setSelectionRange(start + text.length, start + text.length);
+	box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+class NameSuggest extends BoxSuggest<string> {
+	constructor(
+		app: App,
+		box: HTMLTextAreaElement,
+		private readonly names: () => readonly string[],
+	) {
+		super(app, box);
+	}
+
+	protected offers(): string[] {
+		const typed = this.box.value.trim().toLowerCase();
+		if (typed === '') return [];
+		return this.names().filter((name) => name.toLowerCase() !== typed && name.toLowerCase().includes(typed));
+	}
+
+	protected accept(text: string): Splice {
+		return { start: 0, end: this.box.value.length, text };
+	}
+
+	renderSuggestion(name: string, el: HTMLElement): void {
+		el.createSpan({ text: name });
+	}
+}
+
+/** Offer `names` for the whole of `box` as someone types in it. */
+export function suggestNames(app: App, box: HTMLTextAreaElement, names: () => readonly string[]): void {
+	new NameSuggest(app, box, names);
+}
+
+type Fresh = NonNullable<FormulaSpot['fresh']>;
+type Offer = { start: number; end: number; text: string; draw: (el: HTMLElement) => void } | { fresh: Fresh };
+
+class VariableSuggest extends BoxSuggest<Offer> {
+	constructor(
+		app: App,
+		box: HTMLTextAreaElement,
+		private readonly names: () => GameNames,
+		private readonly onAdd: (fresh: Fresh) => void,
+	) {
+		super(app, box);
+	}
+
+	protected offers(): Offer[] {
+		const { variables, values } = this.names();
+		const spot = spotAt(this.box.value, this.box.selectionStart, variables);
+		if (spot === null) return [];
+		const { start, end, before, word, fresh } = spot;
+		const listed = new Set(variables.map(({ id }) => id));
+		const typed = word?.toLowerCase() ?? null;
+		const others = typed === null ? [] : values.filter((name) => !listed.has(bareName(name)) && name.toLowerCase() !== typed && name.toLowerCase().includes(typed));
+		return [
+			...[
+				...spot.variables.map((one): Offer => ({ start, end, text: before + one.id, draw: (el) => drawVariable(el, one) })),
+				...others.map((name): Offer => ({ start, end, text: name, draw: (el) => drawName(el, name, countsUnder(name, listed) !== null) })),
+			].slice(0, OFFERED),
+			...(fresh === null ? [] : [{ fresh }]),
+		];
+	}
+
+	protected accept(offer: Offer): Splice {
+		if (!('fresh' in offer)) return offer;
+		this.onAdd(offer.fresh);
+		return null;
+	}
+
+	renderSuggestion(offer: Offer, el: HTMLElement): void {
+		if ('fresh' in offer) drawTyped(el, addSaid(offer.fresh.id));
+		else offer.draw(el);
+	}
+}
+
+/** Offer a game's variables at the caret of a formula. `onAdd` is asked to list the name that is there. */
+export function suggestVariables(app: App, box: HTMLTextAreaElement, names: () => GameNames, onAdd: (fresh: Fresh) => void): void {
+	new VariableSuggest(app, box, names, onAdd);
 }

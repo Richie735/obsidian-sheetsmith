@@ -1035,10 +1035,9 @@ export function outcomeWords(outcome: ModifierOutcome): string {
 }
 
 /** What a sheet calls the values, levels, options and groups a change may name. */
-export type ChangeNames = Pick<
-	ModifierContext,
-	'published' | 'targets' | 'states' | 'buffers' | 'choices' | 'groups'
->;
+export type ChangeNames = Pick<ModifierContext, 'states' | 'buffers' | 'choices'> & {
+	readonly [Of in 'published' | 'targets' | 'groups']?: readonly { name: string; label: string }[];
+};
 
 /** An amount that is a number and nothing else, or null for a formula. */
 function plainNumber(amount: string): number | null {

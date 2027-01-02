@@ -18,7 +18,7 @@ import { CompendiumKind, EntryModifier, EntryValue, KindField, TypedEffect } fro
 import { CompendiumSystem, EntryPlace, parseTie, readModifiers, tieKey, typedEntryValue } from './compendium';
 import { isJsonObject, JsonObject } from './compendium-edit';
 import { isNumberText, sameJson, Spelling, spellingAt, spellingsIn } from './json-splice';
-import { spellTypedEffect } from './modifier-cell';
+import { groupTargetOf, isGroupsAlone, spellTypedEffect } from './modifier-cell';
 
 /**
  * One field's value as typed. Nothing in it is an emptied field. `items` is the
@@ -97,6 +97,12 @@ export function canWrite(typed: TypedValue): boolean {
 export function changeText({ was, typed }: TypedModifier): string {
 	if (typed === undefined) return isJsonObject(was) && typeof was.change === 'string' ? was.change : '';
 	return typeof typed.change === 'string' ? typed.change.trim() : spellTypedEffect(typed.change);
+}
+
+/** When a raw modifier applies, or nothing where it does not say so. */
+export function appliesIn(was: unknown): EntryModifier['applies'] | '' {
+	const raw = isJsonObject(was) ? was.applies : undefined;
+	return raw === 'always' || raw === 'while on' ? raw : '';
 }
 
 /** The modifier as a file would hold it, with what no field shows kept. */
@@ -451,7 +457,9 @@ export function fitsFields(change: string): TypedEffect | null {
 	const read = readModifier({ change, applies: 'always' });
 	if (read === null) return null;
 	const { target, operator, amount, bonusType, when, ...more } = read.effect;
-	if (Object.keys(more).length > 0 || target.includes('@')) return null;
+	const grouped = groupTargetOf(target);
+	// `@` alone names nothing yet, and a name among groups changes nothing.
+	if (Object.keys(more).length > 0 || (grouped !== null && !isGroupsAlone(grouped))) return null;
 	const seen = [target, amount, bonusType ?? '', when ?? ''].reduce((count, part) => count + breaksIn(part), 0);
 	if (seen !== breaksIn(change)) return null;
 	return { target, operator, amount, ...(bonusType === undefined ? {} : { bonusType }), ...(when === undefined ? {} : { when }) };

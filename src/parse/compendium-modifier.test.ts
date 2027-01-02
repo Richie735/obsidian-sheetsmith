@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CORE_RULES, EMBERFALL_SYSTEM, systemOf } from '../test/compendium-example';
-import { gameNames, modifierFaults, modifierHints } from './compendium-modifier';
+import { finishedModifier, gameNames, isTarget, modifierFaults, modifierHints, unfinishedIn } from './compendium-modifier';
 
 const always = (change: string) => ({ typed: { change, applies: 'always' as const } });
-const NAMES = { values: ['armor', 'might'], variables: [], bonusTypes: ['ward'] };
+const NAMES = { values: ['armor', 'might'], variables: [], unlisted: [], bonusTypes: ['ward'] };
 
 describe('the names a game uses', () => {
 	const system = systemOf({
@@ -18,7 +18,7 @@ describe('the names a game uses', () => {
 	});
 
 	it('are what its modifiers change and read, once each', () => {
-		expect(gameNames(system, null)).toEqual({ values: ['armor', 'might', 'speed'], variables: [], bonusTypes: ['Ward'] });
+		expect(gameNames(system, null)).toEqual({ values: ['armor', 'might', 'speed'], variables: [], unlisted: ['armor', 'might', 'speed'], bonusTypes: ['Ward'] });
 	});
 
 	it('leave out those of the entry being written', () => {
@@ -26,12 +26,14 @@ describe('the names a game uses', () => {
 	});
 });
 
+const WARD = { id: 'ward', name: 'Ward', also: ['Glow'] };
+
 it('offers what a game lists beside what its modifiers use, but no group', () => {
 	const system = systemOf({
-		'system.json': { ...EMBERFALL_SYSTEM, variables: [{ id: 'ward' }, { id: 'armor' }, { id: '@saves' }] },
+		'system.json': { ...EMBERFALL_SYSTEM, variables: [WARD, { id: 'armor' }, { id: '@saves' }] },
 		'core.json': { book: CORE_RULES.book, entries: [{ id: 'a', kind: 'spell', name: 'A', modifiers: [{ change: 'armor += might', applies: 'always' }] }] },
 	});
-	expect(gameNames(system, null)).toEqual({ values: ['armor', 'might', 'ward'], variables: ['ward', 'armor', '@saves'], bonusTypes: [] });
+	expect(gameNames(system, null)).toEqual({ values: ['armor', 'might', 'ward'], variables: [WARD, { id: 'armor', name: 'armor', also: [] }, { id: '@saves', name: '@saves', also: [] }], unlisted: ['might'], bonusTypes: [] });
 });
 
 describe('a fault', () => {
@@ -49,25 +51,54 @@ describe('a fault', () => {
 	});
 });
 
+describe('a modifier that is not finished', () => {
+	it('says so where nobody touched it, which stops no save', () => {
+		const was = { change: 'armor += might +', applies: 'always' };
+		expect(unfinishedIn({ was }).map(({ part }) => part)).toEqual(['amount']);
+		expect(modifierFaults({ was })).toEqual([]);
+		expect(finishedModifier({ was })).toBeNull();
+	});
+
+	it('is a list of groups that changes nothing, which can still be saved', () => {
+		for (const change of ['@ += 1', '@saves, armor += 1']) {
+			expect(modifierFaults(always(change))).toEqual([]);
+			expect(unfinishedIn(always(change)).map(({ part }) => part)).toEqual(['change']);
+		}
+		expect(unfinishedIn(always('@saves, @skills += 1'))).toEqual([]);
+	});
+
+	it('reads as it will be written once it is', () => {
+		expect(finishedModifier({ typed: { change: { target: 'armor', operator: 'add', amount: ' 2 ' }, applies: 'while on' } })).toEqual({
+			effect: { target: 'armor', operator: 'add', amount: '2' },
+			applies: 'while on',
+		});
+	});
+});
+
+it('can change one value, or groups alone', () => {
+	expect(['armor', 'hp.max', '@saves', '@saves, @skills'].map(isTarget)).toEqual([true, true, true, true]);
+	expect(['', 'armor class', '@', '@saves, armor'].map(isTarget)).toEqual([false, false, false, false]);
+});
+
 describe('a hint', () => {
 	it('names what the game uses, a few of them', () => {
 		expect(modifierHints(always('armour += 2'), 'Emberfall', NAMES)).toEqual([
 			{ part: 'change', said: 'No other Emberfall modifier uses "armour". They use armor and might.' },
 		]);
-		const many = { values: ['a', 'b', 'c', 'd', 'e', 'f'], variables: [], bonusTypes: [] };
+		const many = { values: ['a', 'b', 'c', 'd', 'e', 'f'], variables: [], unlisted: [], bonusTypes: [] };
 		expect(modifierHints(always('z += 2'), 'Emberfall', many)[0]?.said).toContain('They use a, b, c, d, e and others.');
 	});
 
 	it('has nothing to say of a name the game uses, or where nothing else uses any but to say so', () => {
 		expect(modifierHints(always('armor += floor(might / 2)'), 'Emberfall', NAMES)).toEqual([]);
-		expect(modifierHints(always('armor += 1'), 'Emberfall', { values: [], variables: [], bonusTypes: [] })[0]?.said).toBe(
+		expect(modifierHints(always('armor += 1'), 'Emberfall', { values: [], variables: [], unlisted: [], bonusTypes: [] })[0]?.said).toBe(
 			'No other Emberfall modifier uses "armor".',
 		);
 	});
 });
 
 describe('a hint in a game that lists variables', () => {
-	const LISTED = { values: ['armor', 'might', 'renown'], variables: ['armor', 'might', '@saves'], bonusTypes: [] };
+	const LISTED = { values: ['armor', 'might', 'renown'], variables: ['armor', 'might', '@saves'].map((id) => ({ id, name: id, also: [] })), unlisted: [], bonusTypes: [] };
 	const fields = (target: string, amount: string, when?: string) =>
 		modifierHints({ typed: { change: { target, operator: 'add', amount, ...(when === undefined ? {} : { when }) }, applies: 'always' } }, 'Emberfall', LISTED);
 

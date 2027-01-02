@@ -43,7 +43,7 @@ export interface VariablePlace {
 export const NAMED = 3;
 
 /** What a modifier's total of a value is read under. */
-const TOTAL = 'mod.';
+export const TOTAL = 'mod.';
 /** What a value may be read under, which is the value itself. */
 const ITSELF = '.value';
 /** The words that part a modifier's clauses, so a value of that name would end one. */

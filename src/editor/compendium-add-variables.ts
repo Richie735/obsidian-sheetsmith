@@ -26,7 +26,7 @@ export async function addVariables(host: Host, opened: OpenSystem, { book, newBo
 	const { system } = opened;
 	const into = newBook === true && book !== null ? writer.newBook(opened, book.name.trim()) : book;
 	const outcome = await writer.variables.add({ system: system.id, book: into, ...(newBook === true ? { newBook } : {}) }, names);
-	if (outcome.state !== 'added') return { said: outcome.said };
+	if (outcome.state !== 'added') return { said: `Not added. ${outcome.said}` };
 	if (outcome.book !== null) {
 		drafts.savedTo(system.id, outcome.book.id);
 		if (newBook === true) joinBook(drafts, system.id, book?.name.trim() ?? '', outcome.book);

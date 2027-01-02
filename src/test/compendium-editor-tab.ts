@@ -41,7 +41,7 @@ export interface EditorTab {
 	/** A field of the form, by its key: `name`, `field-range`, `modifier-0-amount`. */
 	field: (key: string) => HTMLElement;
 	control: (key: string) => HTMLTextAreaElement | HTMLSelectElement;
-	/** Type over what a field holds, or choose in a menu. */
+	/** Type over what a field holds, or choose in a menu or, as text, in a modifier's **Changes**. A modifier that is a sentence is opened first. */
 	type: (key: string, value: string) => void;
 	open: (target: Omit<EditorTarget, 'game'>, back?: BackTo) => Promise<void>;
 	/** A compendium file's text, by its path in the game's folder. */
@@ -54,6 +54,55 @@ export function enter(control: HTMLTextAreaElement | HTMLSelectElement | HTMLInp
 	control.focus();
 	control.value = value;
 	control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+}
+
+/** The rows of the app's lists that are open: the window of **Changes**, or what is under a box. */
+export const suggested = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.suggestion-item'));
+
+/** What each says, its parts told apart. */
+export const suggestedSaid = (): string[] =>
+	suggested().map((one) => (one.childElementCount === 0 ? (one.textContent ?? '') : Array.from(one.children, (part) => part.textContent).join(' | ')));
+
+/** Open the window of a modifier's **Changes**, and search it. */
+export function searchChanges({ field }: Pick<EditorTab, 'field'>, at: number, search = ''): HTMLInputElement {
+	field(`modifier-${at}-target`).querySelector<HTMLButtonElement>('button')?.click();
+	const box = document.querySelector<HTMLInputElement>('.modal > input');
+	if (box === null) throw new Error('no window to search');
+	if (search !== '') enter(box, search);
+	return box;
+}
+
+/** Choose what a modifier changes: the name as it is spelled where that is offered, or as typed. */
+export function chooseChange(tab: Pick<EditorTab, 'field'>, at: number, spelling: string): void {
+	searchChanges(tab, at, spelling);
+	const found =
+		suggested().find((one) => one.querySelector('code')?.textContent === spelling) ?? suggested().find((one) => one.textContent === `Use "${spelling}" as typed`);
+	if (found === undefined) throw new Error(`nothing offers "${spelling}": ${suggestedSaid().join('; ')}`);
+	found.click();
+}
+
+const modifierRow = ({ page }: Pick<EditorTab, 'page'>, at: number): HTMLElement => {
+	const row = page().querySelectorAll<HTMLElement>('.sheetsmith-compendium-editor-modifier')[at];
+	if (row === undefined) throw new Error(`no modifier ${at + 1}`);
+	return row;
+};
+
+/** A modifier's button: what opens it or closes it, or **Remove**. */
+export const modifierButton = (tab: Pick<EditorTab, 'page'>, at: number, which: 'turn' | 'remove'): HTMLButtonElement => {
+	const button = modifierRow(tab, at).querySelector<HTMLButtonElement>(`[data-key="modifier-${at}-${which}"]`);
+	if (button === null) throw new Error(`modifier ${at + 1} has no "${which}"`);
+	return button;
+};
+
+export async function removeModifier(tab: Pick<EditorTab, 'page'>, at: number): Promise<void> {
+	modifierButton(tab, at, 'remove').click();
+	await settled();
+}
+
+/** What a modifier is shown as: its sentence, or the line of what the file will hold while it is open. */
+export function modifierSaid(tab: Pick<EditorTab, 'page'>, at: number): string | null {
+	const row = modifierRow(tab, at);
+	return (row.querySelector('.sheetsmith-compendium-editor-modifier-said') ?? row.querySelector('code'))?.textContent ?? null;
 }
 
 /** Whether a tab has room for the kinds beside the rest, as the stylesheet or a test says. */
@@ -257,7 +306,7 @@ export async function openEditorTab({
 		if (found === null) throw new Error(`no file "${path}"`);
 		return found;
 	};
-	return {
+	const tab: EditorTab = {
 		app,
 		plugin,
 		view,
@@ -290,7 +339,12 @@ export async function openEditorTab({
 		},
 		field,
 		control,
-		type: (key, value) => enter(control(key), value),
+		type: (key, value) => {
+			const modifier = /^modifier-(\d+)-(\w+)$/.exec(key);
+			if (modifier !== null && el.querySelector(`[data-field="${key}"]`) === null) modifierButton(tab, Number(modifier[1]), 'turn').click();
+			if (modifier?.[2] === 'target') chooseChange(tab, Number(modifier[1]), value);
+			else enter(control(key), value);
+		},
 		open: async (target, back) => {
 			await view.show({ ...target, game: 'emberfall' }, back ?? null);
 			await settled();
@@ -298,6 +352,7 @@ export async function openEditorTab({
 		text: (path) => app.vault.read(file(path)),
 		file,
 	};
+	return tab;
 }
 
 /** The same vault and device, with the plugin started again: only what was stored is left. */

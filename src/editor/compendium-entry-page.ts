@@ -23,8 +23,9 @@ import { series } from '../parse/spelled';
 import type { CompendiumKind } from '../types';
 import { drawLocked } from './compendium-book-head';
 import { EntryDetails } from './compendium-entry-details';
+import { readModifierLines } from './compendium-modifier-line';
 import { drawMore } from './compendium-more';
-import { askMine, drawButton, drawTitle, focusKey, heldName, Page, PageHost, saidModifiers, saidValue, Shown, WHOLE, yesOrNo } from './compendium-page';
+import { askMine, drawButton, drawTitle, focusKey, heldName, Page, PageHost, saidValue, Shown, WHOLE, yesOrNo } from './compendium-page';
 import { drawBareHead } from './compendium-page-head';
 
 export interface ReadEntry {
@@ -145,7 +146,7 @@ export class EntryPage implements Page {
 			drawSaid(part, changeNotes(safe.changes));
 			void drawInertProse(host.app, safe, part.createDiv(), host.owner);
 		}
-		const modifiers = saidModifiers(modifiersIn(raw));
+		const modifiers = readModifierLines(modifiersIn(raw), this.opened.system);
 		if (modifiers !== null) under('Modifiers').createDiv({ cls: 'sheetsmith-compendium-editor-by-line', text: modifiers });
 	}
 

@@ -7,6 +7,8 @@
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { atRest } from './at-rest.mjs';
+import { lowBoxes } from './boxes.mjs';
 import { TAB } from './compendium-editor-state.mjs';
 import { clickAt, noteBytes, OPEN_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
 import { pressItem, withPageMenus } from './page-menus.mjs';
@@ -207,6 +209,37 @@ export async function fill(ctx, key, text, by = clickAt) {
 	await type(ctx, text);
 }
 
+export const focusOn = (expr) => `document.activeElement === ${expr}`;
+export const expectFocus = async (ctx, expr, what) => {
+	await until(() => ctx.evaluate(focusOn(expr)), OPEN_BOUND_MS, `Focus is not on ${what}.`);
+	ctx.expect(await ctx.evaluate(focusOn(expr)), true, `focus is on ${what}`);
+};
+
+/** The button of what a modifier changes. */
+export const changesOf = (at) => boxIn(`modifier-${at}-target`, 'button');
+/** The rows of the app's lists in sight: the window of **Changes**, or what is under a box. */
+export const SUGGESTED = "[...document.querySelectorAll('.suggestion-item')].filter((el) => el.offsetParent !== null)";
+/** One of them, by all of its words. */
+export const offer = (words) => `${SUGGESTED}.find((el) => el.textContent === ${JSON.stringify(words)})`;
+export const SEARCH_BOX = "document.querySelector('.prompt-input')";
+
+/** Open the window of **Changes**, and search it. */
+export async function searchChanges(ctx, at, words, by = clickAt) {
+	await by(ctx, changesOf(at), 'Changes');
+	await expectFocus(ctx, SEARCH_BOX, 'the search of the window');
+	if (words !== '') await type(ctx, words);
+}
+
+/** Choose what a modifier changes: search for it, and press what is offered. `seen` is run while the window is open. */
+export async function chooseChange(ctx, at, words, offered, { by = clickAt, seen = async () => undefined } = {}) {
+	await searchChanges(ctx, at, words, by);
+	await until(() => ctx.evaluate(`${offer(offered)} !== undefined`), OPEN_BOUND_MS, `"${words}" did not offer ${offered}.`);
+	await seen();
+	await by(ctx, offer(offered), offered);
+	await until(() => ctx.evaluate(`${SEARCH_BOX} === null`), OPEN_BOUND_MS, 'The window did not close.');
+	await expectFocus(ctx, changesOf(at), 'Changes after a choice');
+}
+
 /** Save, and return the bytes the file then has. */
 export async function save(ctx, path, by = clickAt) {
 	const before = noteBytes(ctx, path);
@@ -268,16 +301,20 @@ export async function openGamePage(ctx) {
 /* --- Under a finger -------------------------------------------------------------- */
 
 /** Hold every control in sight to the height a finger needs. A row of a table is pressed anywhere, so the row is measured and not the button that names it, and a row with none is a heading. */
-export const expectTall = async (ctx, where) =>
+export const expectTall = async (ctx, where) => {
+	await atRest(ctx, EDITOR, `What is on ${where}`);
 	ctx.expect(
-		await ctx.evaluate(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
-			.filter((el) => el.offsetParent !== null && (el.tagName !== 'TR' || el.querySelector('button') !== null) && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
+		await ctx.evaluate(lowBoxes(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
+			.filter((el) => el.offsetParent !== null && (el.tagName !== 'TR' || el.querySelector('button') !== null))`)),
 		[],
 		`every control of ${where} is at least 44px tall under a finger`,
 	);
+};
 
-export const expectFits = async (ctx, where) =>
+export const expectFits = async (ctx, where) => {
+	await atRest(ctx, EDITOR, `What is on ${where}`);
 	ctx.expect(await ctx.evaluate(`((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)(${EDITOR})`), true, `nothing of ${where} scrolls sideways`);
+};
 
 /**
  * What is said under the boxes of the form that is open and lies over another field's

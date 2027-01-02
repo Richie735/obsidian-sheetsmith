@@ -3195,23 +3195,33 @@ export class Modal {
 	 * [contenteditable], [tabindex]`, each `:not([disabled]):not([tabindex="-1"])`.
 	 * So any focus `onOpen` places is overridden: the snapshots modal focused its
 	 * newest row there and the app moved focus to the label field above it, which
-	 * only the real app showed until this was modelled. Desktop, so a physical
-	 * keyboard is assumed; `hasInitialInputFocus` is not public, so nothing here
-	 * can turn it off and the double does not offer to.
+	 * only the real app showed until this was modelled. `hasInitialInputFocus` is
+	 * not public, so nothing here can turn it off and the double does not offer to.
+	 *
+	 * **Before `onOpen` the app takes focus from whatever had it** (its `Ze`, in
+	 * 1.16.2), on every device. So with no physical keyboard, which `isMobile`
+	 * stands for here, nothing has focus unless `onOpen` gives it.
 	 */
 	open(): void {
+		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 		document.body.appendChild(this.containerEl);
 		this.onOpen();
+		if (Platform.isMobile) return;
 		const focusable = ['a[href]', 'button', 'input', 'select', 'textarea', '[contenteditable]:not([contenteditable="false"])', '[tabindex]']
 			.map((one) => `${one}:not([disabled]):not([tabindex="-1"])`)
 			.join(',');
 		this.modalEl.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true });
 	}
 
+	/** On a phone it goes out of sight first, so `onClose` comes after whatever the press that closed it did next. */
 	close(): void {
-		this.onClose();
-		this.containerEl.remove();
-		this.contentEl.replaceChildren();
+		const gone = (): void => {
+			this.onClose();
+			this.containerEl.remove();
+			this.contentEl.replaceChildren();
+		};
+		if (Platform.isMobile) window.setTimeout(gone, 0);
+		else gone();
 	}
 }
 
@@ -3222,28 +3232,78 @@ export class Modal {
  * (`src/starters/picker.ts`) is one, and a modal nothing can construct is a
  * modal nothing can test.
  *
- * **Deliberately no list machinery**, which is the member-list rule at the top
- * of `plugin.ts` applied here: an `updateSuggestions` drawing each item into a
- * `.suggestion-item` was written first and then removed, because nothing drives
- * it. A test asks the modal for its suggestions and renders one itself — both
- * are the app's own public surface, and both are typed by the real `obsidian`
- * declarations rather than by this file, so a case driving them cannot pass
- * against a shape the app does not have.
- *
- * **And no `resultContainerEl` either, which is the same rule catching this file
- * a second time.** It survived the first cut — declared, built, classed and
- * appended, with the list loop that was its only reader gone — so the class held
- * the rule in its comment and a violation of it three lines below. What is left
- * is the two members a real subclass here actually reaches.
+ * **The list is drawn as the window opens and at every letter**, since a modifier's
+ * **Changes** is driven by it: typed in, and answered by a press or by Enter. A
+ * choice closes the window first and is answered after, in the app's order, which
+ * is what decides where focus ends. A list that is waited for is not drawn: nothing
+ * here has one.
  */
 export abstract class SuggestModal<T> extends Modal {
+	limit = 100;
+	emptyStateText = 'No results found.';
 	inputEl: HTMLInputElement;
+	resultContainerEl: HTMLElement;
+	private shown: T[] = [];
+	private selected = 0;
 
 	constructor(app: App) {
 		super(app);
 		this.inputEl = document.createElement('input');
 		this.inputEl.type = 'text';
-		this.modalEl.append(this.inputEl);
+		this.inputEl.classList.add('prompt-input');
+		this.resultContainerEl = document.createElement('div');
+		this.resultContainerEl.classList.add('prompt-results');
+		this.modalEl.append(this.inputEl, this.resultContainerEl);
+		this.inputEl.addEventListener('input', () => this.list());
+		this.inputEl.addEventListener('keydown', (event) => {
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				const count = this.shown.length;
+				this.selected = count === 0 ? 0 : (this.selected + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
+				this.paint();
+			} else if (event.key === 'Enter' && this.shown.length > 0) this.selectSuggestion(this.shown[this.selected] as T, event);
+			else if (event.key === 'Escape') this.close();
+		});
+	}
+
+	/** The app's own gives the search the focus here, so on a phone too. */
+	onOpen(): void {
+		this.inputEl.focus();
+	}
+
+	open(): void {
+		super.open();
+		this.list();
+	}
+
+	selectSuggestion(value: T, event: MouseEvent | KeyboardEvent): void {
+		this.close();
+		this.onChooseSuggestion(value, event);
+	}
+
+	private list(): void {
+		const found = this.getSuggestions(this.inputEl.value);
+		if (!Array.isArray(found)) return;
+		this.shown = found.slice(0, this.limit);
+		this.selected = 0;
+		this.paint();
+	}
+
+	private paint(): void {
+		this.resultContainerEl.replaceChildren(
+			...this.shown.map((value, at) => {
+				const item = document.createElement('div');
+				item.classList.add('suggestion-item');
+				if (at === this.selected) item.classList.add('is-selected');
+				this.renderSuggestion(value, item);
+				item.addEventListener('click', (event) => this.selectSuggestion(value, event));
+				return item;
+			}),
+		);
+		if (this.shown.length > 0) return;
+		const empty = document.createElement('div');
+		empty.classList.add('suggestion-empty');
+		empty.textContent = this.emptyStateText;
+		this.resultContainerEl.append(empty);
 	}
 
 	setPlaceholder(placeholder: string): void {

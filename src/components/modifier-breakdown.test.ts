@@ -1025,9 +1025,9 @@ describe('changeSentence', () => {
 	const parts = (component: string) => ({ component }) as never;
 	const NAMES: ChangeNames = {
 		published: [
-			{ name: 'armor_class', label: 'Armor class', parts: parts('Armor class') },
-			{ name: 'speed', label: 'Speed', parts: parts('Speed') },
-			{ name: 'stealth_bonus', label: 'Stealth', parts: parts('Stealth') },
+			{ name: 'armor_class', label: 'Armor class' },
+			{ name: 'speed', label: 'Speed' },
+			{ name: 'stealth_bonus', label: 'Stealth' },
 		],
 		targets: [],
 		states: [

@@ -57,7 +57,7 @@ Select **Variables**, above the kinds. If entries use names already, a box at th
 
 - **Name** is what a reader sees, such as Armor class. You can change it whenever you like.
 - **In formulas** is how modifiers spell it, such as `armor_class`. It follows the name until you type your own. Capitals count: `Armor` and `armor` are two variables. For a group of values, write `@` and the group, such as `@saves`.
-- **Also called** takes other names for it, one a line. The search on this page finds it by these too.
+- **Also called** takes other names for it, one a line. Modifiers can be written by any of these names, and the search on this page finds it by them.
 - **Heading** puts variables with the same heading together in the list.
 
 **Once an entry uses a spelling, it cannot change here**, since those entries would no longer mean this variable. The page says how many use it. Renaming or deleting a variable never changes an entry or a character. While entries still use a deleted one, its name is back in the box, unless another file of the game lists it too. Then that one is used instead.
@@ -168,14 +168,20 @@ This is one of Sheetsmith's settings, not part of the file. For a friend you sen
 
 A modifier changes a number on the sheet, such as a ward that adds 2 to armor. First [list the values it can change](#list-the-game-s-variables) under **Variables**, so that every entry spells them the same way. Then select **Add modifier** at the end of the entry's form, and fill in:
 
-- **Changes**: the variable, spelled as it is listed, such as `armor`. The box suggests those spellings as you type. In a game that lists its variables, a name that is not one of them gets a hint, and you can still save it.
-- **How** and **Amount**: **Adds to**, **Sets** or **At least**, and a number or a formula.
-- **Bonus type** and **Only when**: both optional.
+- **Changes**: select **Choose a variable** and search for it by any of its names. Names that other modifiers use and nobody listed are there too, marked **Not listed**.
+- **How** and **Amount**: **Adds to**, **Sets** or **At least**, and a number or a formula. As you type a formula, it suggests variables by any of their names, and puts in the spelling.
+- **Bonus type (optional)** and **Only when (optional)**: leave either empty if there is none.
 - **Applies**: **Always** applies as long as the record is there. **While on** applies only while the record is switched on.
 
 **For something that works only while it is worn or active, choose While on**, and not a condition such as `worn` in **Only when**. The layout says which field of the record switches it on.
 
-A line under the row shows the modifier as the file holds it, such as `armor += 2 as ward`. What a layout needs for modifiers to work is under [Let an entry change a number](#let-an-entry-change-a-number).
+**If a variable is missing, you can add it without leaving the entry.** Type its name in **Changes**, **Amount** or **Only when**, and select **Add "dex" as a variable** at the end of the list. It is saved at once, in the file the window names. What you typed in the entry stays as it is, still to be saved. To use a name without listing it, select **Use "dex" as typed** in **Changes**. That is also how one modifier changes several groups: type `@saves, @skills`.
+
+In a game that lists its variables, a name that is not one of them gets a hint, and you can still save it.
+
+Select **Done** when the modifier is finished. It then reads as a sentence, such as "Adds 2 to Armor (ward)", with **Edit** and **Remove** beside it. One that is unfinished or wrong has no **Done** and stays open.
+
+While it is open, a line at its foot shows the modifier as the file holds it, such as `armor += 2 as ward`. What a layout needs for modifiers to work is under [Let an entry change a number](#let-an-entry-change-a-number).
 
 ## Delete something, and take it back
 

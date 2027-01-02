@@ -22033,8 +22033,10 @@ body {
 	font-size: var(--font-ui-smaller);
 }
 
-.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-wrong .sheetsmith-grow > textarea {
-	border-color: var(--text-error);
+/* A button of the app has no border to color. Forced colors drop this and the red alike,
+   and there the line under it says what is wrong. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-wrong .sheetsmith-compendium-editor-changes {
+	box-shadow: inset 0 0 0 1px var(--text-error);
 }
 
 .sheetsmith-compendium-editor-quoted {
@@ -22108,10 +22110,59 @@ body {
 	font-size: var(--font-ui-smaller);
 }
 
-.sheetsmith-compendium-editor-modifier-foot .clickable-icon,
-.sheetsmith-compendium-editor-modifier-foot .sheetsmith-compendium-editor-end {
+/* A finished one is a sentence, with its two buttons beside it or, on a phone, under it. */
+.sheetsmith-compendium-editor-modifier-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-1) var(--size-4-2);
+}
+
+.sheetsmith-compendium-editor-modifier-text {
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-editor-modifier .sheetsmith-compendium-editor-end {
+	display: flex;
 	flex: 0 0 auto;
+	gap: var(--size-4-2);
 	margin-inline-start: auto;
+}
+
+/* **What a modifier changes**: a button that looks like the menus beside it, and grows
+   with what it says. Two classes, over the app's fill and height of a button. */
+.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-changes {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	align-content: center;
+	justify-content: flex-start;
+	gap: 0 var(--size-4-2);
+	width: 100%;
+	height: auto;
+	min-height: var(--input-height);
+	padding: var(--size-2-1) var(--dropdown-padding-end, 2.4em) var(--size-2-1) var(--dropdown-padding-start, 0.8em);
+	background-color: var(--dropdown-background);
+	text-align: start;
+	white-space: normal;
+}
+
+.sheetsmith-compendium-editor-changes > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* A variable where one is chosen: its name, and after it what is quieter. */
+.sheetsmith-compendium-offer-more,
+.sheetsmith-compendium-offer-name + .sheetsmith-compendium-editor-spelling {
+	color: var(--text-muted);
+}
+
+/* Not on the row that Enter takes, whose ground may leave muted text too little contrast. */
+.suggestion-item.is-selected > :is(.sheetsmith-compendium-offer-more, .sheetsmith-compendium-editor-spelling) {
+	color: inherit;
 }
 
 .sheetsmith-compendium-editor-kind-field > .sheetsmith-compendium-editor-about,
@@ -22529,6 +22580,24 @@ body {
 	box-shadow: none;
 }
 
+/* **Every text box with something wrong in it has a red edge**, on a page and in the
+   small windows. The app gives a text box no border on a phone, so what its border is
+   short of 1px a shadow inside the box makes up: with a border that is nothing, and
+   the edge is never double. After the ring above, which leaves it its shadow. A new
+   book's box is the app's own and has no class, so it goes by what describes it. */
+:is(.sheetsmith-compendium-editor-pane, .sheetsmith-compendium-several) :is(textarea, input)[aria-invalid='true'],
+.modal-content input[aria-describedby^='sheetsmith-compendium-new-book-'][aria-invalid='true'] {
+	--sheetsmith-wrong-edge: inset 0 0 0 calc(1px - var(--input-border-width)) var(--text-error);
+	border-color: var(--text-error);
+	box-shadow: var(--sheetsmith-wrong-edge);
+}
+
+/* Out of the pane the ring is the app's own, a shadow too, so the two are said together. */
+.sheetsmith-compendium-several :is(textarea, input)[aria-invalid='true']:focus,
+.modal-content input[aria-describedby^='sheetsmith-compendium-new-book-'][aria-invalid='true']:focus {
+	box-shadow: 0 0 0 var(--input-border-width-focus) var(--background-modifier-border-focus), var(--sheetsmith-wrong-edge);
+}
+
 .sheetsmith-compendium-editor-rows .sheetsmith-compendium-editor-row:focus-visible,
 .sheetsmith-compendium-editor-scroller .sheetsmith-compendium-editor-line-row:focus-visible,
 .sheetsmith-compendium-editor-tabs .sheetsmith-compendium-editor-tab:focus-visible,
@@ -22654,10 +22723,53 @@ body {
 		font-size: max(16px, var(--font-ui-small));
 	}
 
-	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-switch,
-	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-modifier-foot .clickable-icon {
+	.sheetsmith-compendium-editor-pane .sheetsmith-compendium-editor-switch {
 		min-width: 44px;
 	}
+
+	/* **Where a finished modifier has its buttons under it.** Their word is 16px inside a
+	   button hardly told from the card, so equal padding looks like more at the bottom. */
+	@container sheetsmith-compendium-editor (max-width: 396px) {
+		.sheetsmith-compendium-editor-modifier {
+			padding-block: var(--size-4-4) var(--size-4-2);
+		}
+	}
+
+	.suggestion-item.sheetsmith-compendium-offer,
+	.sheetsmith-compendium-add-variable :is(input, button) {
+		min-height: 44px;
+	}
+}
+
+/* --- Choosing a variable ----------------------------------------------------- */
+
+/* Rows of the app's own lists, in its search window and under a box. */
+.suggestion-item.sheetsmith-compendium-offer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	align-content: center;
+	gap: 0 var(--size-4-2);
+	overflow-wrap: anywhere;
+}
+
+.sheetsmith-compendium-offer > * {
+	min-width: 0;
+}
+
+/* What to do with the text that was typed, apart from what it found. */
+.suggestion-item:not(.sheetsmith-compendium-offer-typed) + .sheetsmith-compendium-offer-typed {
+	margin-top: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
+}
+
+.sheetsmith-compendium-change-note {
+	padding: var(--size-4-2) var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
 }
 
 /* --- The window of a new book ---------------------------------------------- */

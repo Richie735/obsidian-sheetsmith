@@ -277,7 +277,7 @@ describe('one that is listed', () => {
 		tab.type('name', 'Armor');
 		expect(line(tab, 'name', 'hint')).toBe('armor is called Armor too. Both are offered.');
 		tab.type('also', 'life');
-		expect(line(tab, 'also', 'hint')).toBe('One a line. Search finds it by these too. Health is also called Life. Both are offered.');
+		expect(line(tab, 'also', 'hint')).toBe('One a line. Modifiers can be written by any of these names. Health is also called Life. Both are offered.');
 		await tab.press('Save');
 		expect(await tab.text(SYSTEM)).toContain('"also": ["life"]');
 	});

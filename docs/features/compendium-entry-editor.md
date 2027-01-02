@@ -574,8 +574,10 @@ A file made here ends in `.sheetbook` since `docs/features/compendium-file-type.
 ### Q6. Writing a modifier
 
 **A game can now list these names as its variables** (`docs/features/compendium-variables.md`, **The hint**). That replaces
-the sentence above the rows. In a game with a list, a name that is not in it gets its own hint in place of the one below, and
-**Changes** offers the listed spellings too. In a game with no list, the hint below stands. The rest of the form is as it was.
+the sentence above the rows. In a game with a list, a name that is not in it gets its own hint in place of the one below. In a
+game with no list, the hint below stands. **The form is described there too, under The modifier form:** **Changes** is chosen
+in a window, **Amount** and **Only when** suggest by any of a variable's names, and a finished modifier is a sentence with
+**Edit** and **Remove**. What stops a save, what each field holds and what is written are as below.
 
 **A form, one row per modifier, so the grammar is never needed.** Under it, the change as
 the file will hold it: `armor += 2 as ward`.

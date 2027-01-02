@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CORE_RULES, EMBERFALL_FILES, EMBERFALL_SYSTEM, MY_TABLE } from '../test/compendium-example';
-import { answer, bookMenu, countWrites, EditorTab, heldReads, openEditorTab, savesTo, undo, unsavedRows } from '../test/compendium-editor-tab';
+import { answer, bookMenu, countWrites, EditorTab, heldReads, modifierButton, modifierSaid, openEditorTab, removeModifier, savesTo, undo, unsavedRows } from '../test/compendium-editor-tab';
 import { settled } from '../test/emberfall-vault';
 import { STRAY_NOTES, STRAY_TEXT, STRAY_TEXT_SAFE } from '../test/entry-text-forms';
 import { lastNotice } from '../test/notice';
@@ -520,11 +520,11 @@ describe('the original\'s modifiers', () => {
 	});
 
 	it('leave whoever pressed Use these on the first of them, or on Add modifier where there are none', async () => {
-		for (const [theirs, first] of [[[ward], 'modifier-0-target'], [[], null]] as const) {
+		for (const [theirs, first] of [[[ward], 'turn'], [[], null]] as const) {
 			const tab = await version({ modifiers: [might] }, { modifiers: theirs });
 			tab.button('Use these modifiers of Core rules').focus();
 			await tab.press('Use these modifiers of Core rules');
-			expect(document.activeElement).toBe(first === null ? tab.button('Add modifier') : tab.control(first));
+			expect(document.activeElement).toBe(first === null ? tab.button('Add modifier') : modifierButton(tab, 0, first));
 		}
 	});
 
@@ -537,7 +537,7 @@ describe('the original\'s modifiers', () => {
 		await tab.app.vault.modify(tab.file('core-rules.json'), JSON.stringify({ ...core, entries }));
 		await settled();
 		expect(tab.has('Use these modifiers of Core rules')).toBe(false);
-		expect(document.activeElement).toBe(tab.control('modifier-0-target'));
+		expect(document.activeElement).toBe(modifierButton(tab, 0, 'turn'));
 	});
 
 	it('are taken whole by Use these, and written only at Save', async () => {
@@ -545,10 +545,10 @@ describe('the original\'s modifiers', () => {
 		const tab = await version({ modifiers: [might] }, { modifiers: theirs });
 		const before = await tab.text(MINE);
 		await tab.press('Use these modifiers of Core rules');
-		expect(tab.control('modifier-0-amount').value).toBe('2');
+		expect(modifierSaid(tab, 0)).toBe('While on: adds 2 to "armor" (ward)');
 		expect(await tab.text(MINE)).toBe(before);
 		await undo();
-		expect(tab.control('modifier-0-amount').value).toBe('might');
+		expect(modifierSaid(tab, 0)).toBe('Adds might to "armor"');
 		await tab.press('Use these modifiers of Core rules');
 		await tab.press('Save');
 		const [entry] = (JSON.parse(await tab.text(MINE)) as { entries: Loose[] }).entries;
@@ -599,13 +599,13 @@ describe('the form around them', () => {
 
 		it('keeps modifiers changed since', async () => {
 			const tab = await version({ modifiers: [{ change: 'armor += 1', applies: 'always' }] });
-			await tab.press('Remove modifier 1');
+			await removeModifier(tab, 0);
 			const old = Notice.instances.at(-1);
 			await elsewhere(tab);
 			await tab.press('Add modifier');
 			tab.type('modifier-0-target', 'speed');
 			await undo(old);
-			expect(tab.control('modifier-0-target').value).toBe('speed');
+			expect(tab.field('modifier-0-target').textContent).toContain('speed');
 			expect(told()).toBe('Not undone. The modifiers were changed again since.');
 		});
 
@@ -642,7 +642,7 @@ describe('the form around them', () => {
 		it('brings back what a save from the form opened again wrote over', async () => {
 			for (const [words, key, was] of [
 				['Use this Range of Core rules', 'field-range', '40 paces'],
-				['Use these modifiers of Core rules', 'modifier-0-amount', 'might'],
+				['Use these modifiers of Core rules', null, 'Adds might to "armor"'],
 			] as const) {
 				for (const leave of [false, true]) {
 					const tab = await version({ modifiers: [{ change: 'armor += might', applies: 'always' }] }, { modifiers: [{ change: 'armor += 2', applies: 'always' }] });
@@ -655,7 +655,7 @@ describe('the form around them', () => {
 					if (leave) await tab.open({ entry: 'core-rules/ember-lash' });
 					await undo(old);
 					if (leave) await tab.open({ entry: STEP });
-					expect(tab.control(key).value).toBe(was);
+					expect(key === null ? modifierSaid(tab, 0) : tab.control(key).value).toBe(was);
 					await tab.press('Save');
 					expect(await tab.text(MINE)).toBe(before);
 				}
@@ -739,7 +739,7 @@ describe('the form around them', () => {
 				tab.type('name', 'Moon');
 				await tab.press('Add modifier');
 				tab.type('modifier-0-target', 'speed');
-				await tab.press('Remove modifier 1');
+				await removeModifier(tab, 0);
 				const old = Notice.instances.at(-1);
 				await tab.open({ entry: STEP });
 				unsavedRows(tab)[0]?.click();
@@ -748,7 +748,7 @@ describe('the form around them', () => {
 				await undo(old);
 				const drafts = tab.plugin.compendiumDrafts.of('emberfall');
 				expect(drafts.map(({ id }) => id)).toEqual([start === 'version' ? 'ember-lash' : 'moon']);
-				expect(tab.control('modifier-0-target').value).toBe('speed');
+				expect(tab.field('modifier-0-target').textContent).toContain('speed');
 				tab.type('modifier-0-amount', '1');
 				await tab.press('Save');
 				const { entries } = JSON.parse(await tab.text(MINE)) as { entries: Loose[] };
@@ -761,7 +761,7 @@ describe('the form around them', () => {
 			await tab.press('New spell');
 			tab.type('name', 'Moon');
 			await tab.press('Add modifier');
-			await tab.press('Remove modifier 1');
+			await removeModifier(tab, 0);
 			const old = Notice.instances.at(-1);
 			await tab.press('Discard');
 			await undo(old);
@@ -1128,7 +1128,7 @@ describe('the form around them', () => {
 		await settled();
 		await tab.press('Use these modifiers of Core rules');
 		await undo();
-		expect(tab.control('modifier-0-amount').value).toBe('1');
+		expect(modifierSaid(tab, 0)).toBe('Adds 1 to "armor"');
 		expect(tab.plugin.compendiumDrafts.of('emberfall')[0]?.typed.modifiers).toHaveLength(1);
 	});
 

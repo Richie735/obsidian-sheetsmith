@@ -147,6 +147,17 @@ describe('the main button', () => {
 		expect(focused()).toBe('add-variable');
 	});
 
+	it('is another as entries stop using the names that are not listed', async () => {
+		const tab = await variablesTab({ files: { [SYSTEM]: gameWith(), 'core-rules.sheetbook': uses('tide += 1', 'keel += 1') } });
+		tab.button('Add variable').focus();
+		for (const [changes, main] of [[['tide += 1', 'keel += 1'], 'Add all 2'], [['tide += 1'], 'Add tide as a variable'], [[], 'Add the first variable']] as const) {
+			await tab.app.vault.process(tab.file('core-rules.sheetbook'), () => JSON.stringify(uses(...changes)));
+			await settled();
+			expect(mainButtons(tab)).toEqual([main]);
+			expect(focused()).toBe('add-variable');
+		}
+	});
+
 	it('is Save on a page of one, and there is none where that is locked', async () => {
 		const tab = await variablesTab();
 		await pressKey(tab, 'variable echo');
