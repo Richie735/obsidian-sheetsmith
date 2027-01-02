@@ -24,6 +24,7 @@ import {
 	boxIn,
 	button,
 	choose,
+	chooseChange,
 	EDITOR,
 	expectFits,
 	expectTall,
@@ -228,7 +229,7 @@ const steps = [
 			await openGame(ctx, MADE.name);
 			await openEntry(ctx, 'Spell', 'Lantern ward');
 			await clickAt(ctx, button('Add modifier'), 'Add modifier');
-			await fill(ctx, 'modifier-0-target', 'armor');
+			await chooseChange(ctx, 0, 'armor', 'Use "armor" as typed');
 			await fill(ctx, 'modifier-0-amount', '2');
 			await save(ctx);
 			const { modifiers } = entryOf(ctx, 'lantern-ward');

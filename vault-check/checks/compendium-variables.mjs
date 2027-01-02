@@ -1,6 +1,6 @@
 /*
  * A game's variables, checked in the real app (`docs/features/compendium-variables.md`,
- * **Build 1, held by `npm run vault:check -- compendium-variables`**).
+ * **Build 1** and **Build 2, held by `npm run vault:check -- compendium-variables`**).
  *
  * The fixture is not in a clone's vault until it is built, which
  *
@@ -10,37 +10,59 @@
  *
  * **Each way through is one function run three times**: by the mouse, by keyboard alone
  * and by taps on the app's own phone at 380 wide. What differs is only how a control is
- * pressed, so all of it is held to all of them.
+ * pressed, so all of it is held to all of them. One button of the sheet is out of a
+ * finger's reach on that phone, and is pressed by key there (`pickCharm`).
  *
  * Every file is held to its bytes after each part, but for the one that part is to
  * change. How many kinds stay in sight under the row of the variables is measured where
  * it was before, by `compendium-editor-layout.mjs`.
+ *
+ * **Two ways of the modifier form are on entries of Core rules**, which the recipe has to
+ * be read-only. They run with that book allowed to be edited, as a person would allow it,
+ * in steps of their own: the other ways count on it being locked.
  */
+
+import { rmdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
 	asBuilt,
 	boxIn,
 	button,
+	changesOf,
+	chooseChange,
 	EDITOR,
 	expectFits,
+	expectFocus,
 	expectTall,
 	fill,
+	focusOn,
 	found,
+	inApp,
 	keyed,
 	moreOption,
+	newEntry,
+	offer,
+	openEntry,
 	openGame,
 	opened,
+	outside,
 	pageKeyed,
 	pageSays,
 	problemsListed,
 	save,
 	savesTo,
+	SEARCH_BOX,
+	searchChanges,
+	SUGGESTED,
 	toKinds,
 } from '../compendium-editor-drive.mjs';
 import { staged } from '../compendium-editor-state.mjs';
-import { onDesktop, onPhone, tabUntil } from '../compendium-drive.mjs';
-import { fixtureFiles, HARBOR, LANTERN, NOTE, ORCHARD, OWN_BOOKS, OWN_GAMES, SKERRY } from '../compendium-variables-fixture.mjs';
-import { clickAt, noteBytes, OPEN_BOUND_MS, pointerAway, press, reloadPlugin, tapAt, type, until, wait, writtenOnce } from '../drive.mjs';
+import { atRest } from '../at-rest.mjs';
+import { BOX_HELPERS, FINGER } from '../boxes.mjs';
+import { ADD, component, listed, onDesktop, onPhone, openPicker, openPickerByKeys, pickButton, search, shut, tabUntil, tick } from '../compendium-drive.mjs';
+import { fixtureFiles, HARBOR, LANTERN, LAYOUT, NOTE, ORCHARD, OWN_BOOKS, OWN_GAMES, SKERRY } from '../compendium-variables-fixture.mjs';
+import { clickAt, noteBytes, OPEN_BOUND_MS, PLUGIN, pointerAway, press, reloadPlugin, ROOT, selectAll, tapAt, thenAlways, type, until, wait, writtenOnce } from '../drive.mjs';
 import { expectBytes } from '../expectation.mjs';
 import { shotName, withThemeMatrix } from '../theme-matrix.mjs';
 
@@ -55,6 +77,11 @@ export const fixtures = Object.keys(BUILT);
 const systemOf = ({ folder }) => `${folder}/system.sheetbook`;
 const LANTERN_SYSTEM = systemOf(LANTERN);
 const MY_ORCHARD = `${ORCHARD.folder}/homebrew/my-orchard.sheetbook`;
+const MY_LANTERN = `${LANTERN.folder}/homebrew/my-lantern.sheetbook`;
+const CORE_RULES = `${LANTERN.folder}/core-rules.sheetbook`;
+/** The book that the first entry of Bare Skerry makes, which its check takes away again. */
+const SKERRY_BOOK = `${SKERRY.folder}/homebrew/homebrew.sheetbook`;
+export const created = [SKERRY_BOOK];
 
 /* --- Files ----------------------------------------------------------------- */
 
@@ -81,15 +108,15 @@ function expectListAdded(ctx, path, after) {
 
 /* --- Pressing by keys ------------------------------------------------------- */
 
-const focusOn = (expr) => `document.activeElement === ${expr}`;
 const ROWS = `${found('.sheetsmith-compendium-editor-page .sheetsmith-compendium-editor-entry')}.filter((el) => el.offsetParent !== null)`;
 
 /** Go to a control by Tab, or by the arrows in a table and a menu, and press it. A box is only gone to. */
 async function byKeys(ctx, expr, what) {
 	await until(() => ctx.evaluate(`${expr} != null`), OPEN_BOUND_MS, `${what} is not there.`);
-	const is = await ctx.evaluate(`((el) => el.matches('.menu .menu-item') ? 'item' : el.matches('textarea, input') ? 'box' : ${ROWS}.includes(el) ? 'row' : 'button')(${expr})`);
+	const is = await ctx.evaluate(`((el) => el.matches('.menu .menu-item, .suggestion-item') ? 'item' : el.matches('textarea, input') ? 'box' : ${ROWS}.includes(el) ? 'row' : 'button')(${expr})`);
 	if (is === 'item') {
-		const chosen = () => ctx.evaluate(`${expr}.classList.contains('selected')`);
+		// In a menu, and in a list of suggestions.
+		const chosen = () => ctx.evaluate(`['selected', 'is-selected'].some((name) => ${expr}.classList.contains(name))`);
 		for (let left = 20; left > 0 && !(await chosen()); left--) {
 			await press(ctx, 'ArrowDown');
 			await wait(120);
@@ -393,6 +420,328 @@ async function addsElsewhere(ctx, by) {
 	expectOthers(ctx, MY_ORCHARD);
 }
 
+/* --- The modifier form -------------------------------------------------------------- */
+
+const modifier = (at) => `${found('.sheetsmith-compendium-editor-modifier')}[${at}]`;
+const turn = (at) => keyed(`modifier-${at}-turn`);
+/** What a modifier reads as: its sentence, or null while it is open. */
+const sentence = (ctx, at) => ctx.evaluate(`${modifier(at)}?.querySelector('.sheetsmith-compendium-editor-modifier-said')?.textContent ?? null`);
+const offersIn = (ctx) => ctx.evaluate(`${SUGGESTED}.map((el) => el.textContent)`);
+const ADDING = "document.querySelector('.sheetsmith-compendium-add-variable')";
+const adding = (words) => `[...(${ADDING}?.querySelectorAll('button') ?? [])].find((el) => el.textContent === ${JSON.stringify(words)})`;
+const addingBox = (at) => `${ADDING}?.querySelectorAll('input')[${at}]`;
+
+/**
+ * What is open over the page can be read and pressed, on a phone. Held once it is at rest,
+ * and in hundredths of a pixel: each box of the small window is 44px high and no more, and
+ * was once read as lower while the window slid in.
+ */
+async function expectOver(ctx, by, where) {
+	if (by !== tapAt) return;
+	await atRest(ctx, EDITOR, `The page under ${where}`);
+	ctx.expect(
+		await ctx.evaluate(`(() => {
+			${BOX_HELPERS}
+			return [...document.querySelectorAll('.suggestion-item, .prompt-input, .sheetsmith-compendium-add-variable :is(button, input)')].filter((el) => el.offsetParent !== null)
+				.map((el) => ({ ...boxOf(el), textCut: el.tagName === 'INPUT' ? 0 : Math.max(0, el.scrollWidth - el.clientWidth - 1) }))
+				.filter(({ high, left, right, textCut }) => high < ${FINGER} || left < 0 || right > innerWidth || textCut > 0);
+		})()`),
+		[],
+		`every row, box and button of ${where} is at least 44px tall and none is cut`,
+	);
+	ctx.expect(await ctx.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `nothing of ${where} scrolls sideways`);
+}
+
+/** The same of the modifiers on the page. */
+async function expectModifiers(ctx, by, where) {
+	await expectScreen(ctx, by, where);
+	if (by !== tapAt) return;
+	ctx.expect(
+		await ctx.evaluate(`${found('.sheetsmith-compendium-editor-modifier, .sheetsmith-compendium-editor-modifier-said, .sheetsmith-compendium-editor-changes > span, .sheetsmith-compendium-editor-modifier code')}
+			.filter((el) => el.offsetParent !== null).filter((el) => { const at = el.getBoundingClientRect(); return Math.round(at.left * 100) < 0 || at.right > innerWidth + 0.5 || (getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 1); }).map((el) => el.textContent)`),
+		[],
+		`no modifier of ${where} is cut`,
+	);
+}
+
+async function edit(ctx, by, at) {
+	await by(ctx, turn(at), 'Edit');
+	await expectFocus(ctx, changesOf(at), 'Changes after Edit');
+}
+
+async function done(ctx, by, at, says) {
+	await by(ctx, turn(at), 'Done');
+	ctx.expect(await sentence(ctx, at), says, 'after Done it is a sentence');
+	await expectFocus(ctx, turn(at), 'Edit after Done');
+	ctx.expect(await ctx.evaluate(`${turn(at)}.getAttribute('aria-label')`), `Edit, ${says.charAt(0).toLowerCase()}${says.slice(1)}`, 'Edit is read out with the sentence');
+}
+
+/** Choose in **Changes**, whose window fits while it is open. */
+const chooseHere = (ctx, by, at, words, offered) => chooseChange(ctx, at, words, offered, { by, seen: () => expectOver(ctx, by, 'the window of Changes') });
+
+/** Type in a formula, and take what is offered for the end of it. */
+async function fillBy(ctx, by, key, words, offered) {
+	await fill(ctx, key, words, by);
+	await until(() => ctx.evaluate(`${offer(offered)} !== undefined`), OPEN_BOUND_MS, `"${words}" did not offer ${offered}.`);
+	await expectOver(ctx, by, 'the list under the box');
+	await by(ctx, offer(offered), offered);
+}
+
+/** Close the list under a box, where one is open, so that it is over nothing. */
+async function shutList(ctx) {
+	if ((await offersIn(ctx)).length === 0) return;
+	await press(ctx, 'Escape');
+	await until(async () => (await offersIn(ctx)).length === 0, OPEN_BOUND_MS, 'The list did not close.');
+}
+
+async function openWard(ctx, by) {
+	await asBuilt(ctx, BUILT);
+	await openGame(ctx, LANTERN.name);
+	if (by === byKeys) await ctx.evaluate(`(() => { ${keyed('games')}?.focus(); return true; })()`);
+	await openEntry(ctx, 'Charm', 'Ember ward', { by, book: 'My lantern' });
+}
+
+/** What is unsaved here is given up, and the next way starts from the files. */
+async function discard(ctx, by) {
+	await by(ctx, button('Discard'), 'Discard');
+	await until(() => ctx.evaluate(`${button('Discard')} === undefined`), OPEN_BOUND_MS, 'What was typed is still there.');
+}
+
+/** A modifier changed by names alone, and only its spellings written. */
+async function choosesByName(ctx, by) {
+	await openWard(ctx, by);
+	ctx.expect(await sentence(ctx, 0), 'Adds 2 to Armor', 'it opens as a sentence');
+	await expectModifiers(ctx, by, 'a finished modifier');
+	await edit(ctx, by, 0);
+	await done(ctx, by, 0, 'Adds 2 to Armor');
+	await edit(ctx, by, 0);
+	await chooseHere(ctx, by, 0, 'life', 'HealthhpLife');
+	ctx.expect(await ctx.evaluate(`[...${changesOf(0)}.children].map((el) => el.textContent)`), ['Health', 'hp'], 'the button has the name and the spelling');
+	await fillBy(ctx, by, 'modifier-0-amount', '2 + mig', 'Mightmight');
+	ctx.expect(await ctx.evaluate(`${boxIn('modifier-0-amount')}.value`), '2 + might', 'the spelling is put in, and the rest is as it was');
+	await expectFocus(ctx, boxIn('modifier-0-amount'), 'Amount after a choice');
+	await expectModifiers(ctx, by, 'an open modifier');
+	await done(ctx, by, 0, 'Adds 2 + might to Health');
+	expectBytes(await save(ctx, MY_LANTERN, by), swapped(BUILT[MY_LANTERN], '"change": "armor += 2"', '"change": "hp += 2 + might"'), 'the change alone is written, by its spellings');
+	expectOthers(ctx, MY_LANTERN);
+}
+
+/**
+ * The small window is open, and what is typed goes to none of the entry behind it. The
+ * app focuses its Name only where there is a physical keyboard, so on a phone nothing
+ * has focus until a box is tapped.
+ */
+async function expectAdding(ctx, by) {
+	await until(() => ctx.evaluate(`${ADDING} !== null`), OPEN_BOUND_MS, 'The window to add a variable did not open.');
+	if (by !== tapAt) return expectFocus(ctx, addingBox(0), 'its Name');
+	// Past its opening, and the closing of the window it was opened from.
+	await atRest(ctx, ADDING, 'The window to add a variable');
+	const focus = await ctx.evaluate('`${document.activeElement?.tagName ?? null} ${document.activeElement?.className ?? null}`');
+	ctx.log(`focus with the window open on a phone: ${focus}`);
+	ctx.expect(await ctx.evaluate(`document.activeElement === document.body || ${ADDING}.contains(document.activeElement)`), true, 'nothing behind the window has focus');
+	const held = () =>
+		ctx.evaluate(`JSON.stringify([
+			[...${EDITOR}.querySelectorAll('textarea, input, select')].map((el) => el.value),
+			${PLUGIN}.compendiumDrafts.of(${JSON.stringify(LANTERN.id)}),
+			[...${ADDING}.querySelectorAll('input')].map((el) => el.value),
+		])`);
+	const before = await held();
+	// With nothing to type in, the browser may refuse it, which is as good.
+	await type(ctx, 'q').catch((thrown) => ctx.log(`nothing took the letter: ${thrown.message}`));
+	await press(ctx, 'p', { text: 'p' });
+	await wait(300);
+	ctx.expect(await held(), before, 'what is typed goes in no box of the entry, nor in its unsaved text, nor in the window');
+}
+
+/** A variable added from Amount while the entry has text that is not saved. */
+async function addsFromAmount(ctx, by) {
+	await openWard(ctx, by);
+	await fill(ctx, 'name', 'Ember wall', by);
+	await edit(ctx, by, 0);
+	await fillBy(ctx, by, 'modifier-0-amount', '2 + dex', 'Add "dex" as a variable');
+	await expectAdding(ctx, by);
+	ctx.expect(await ctx.evaluate(`[${addingBox(0)}.value, ${addingBox(1)}.value]`), ['Dex', 'dex'], 'it begins from what was typed');
+	await expectOver(ctx, by, 'the window to add a variable');
+	const typed = () => ctx.evaluate(`[${boxIn('name')}.value, ${boxIn('modifier-0-amount')}.value]`);
+	await by(ctx, adding('Cancel'), 'Cancel');
+	await expectFocus(ctx, boxIn('modifier-0-amount'), 'Amount after Cancel');
+	ctx.expect(await typed(), ['Ember wall', '2 + dex'], 'Cancel changes nothing typed');
+
+	await searchChanges(ctx, 0, 'glow', by);
+	await until(() => ctx.evaluate(`${offer('Add "glow" as a variable')} !== undefined`), OPEN_BOUND_MS, 'Changes does not offer to add glow.');
+	await by(ctx, offer('Add "glow" as a variable'), 'Add glow');
+	await until(() => ctx.evaluate(`${SEARCH_BOX} === null`), OPEN_BOUND_MS, 'The window of Changes did not close.');
+	await expectAdding(ctx, by);
+	await by(ctx, adding('Cancel'), 'Cancel');
+	await expectFocus(ctx, changesOf(0), 'Changes after Cancel');
+	ctx.expect(await typed(), ['Ember wall', '2 + dex'], 'and nothing typed changed');
+	expectOthers(ctx);
+
+	await fillBy(ctx, by, 'modifier-0-amount', '2 + dex', 'Add "dex" as a variable');
+	await by(ctx, addingBox(0), 'Name');
+	await selectAll(ctx);
+	await type(ctx, 'Dexterity');
+	await by(ctx, adding('Add'), 'Add');
+	const listedNow = await writtenOnce(ctx, LANTERN_SYSTEM, BUILT[LANTERN_SYSTEM]);
+	ctx.expect(variablesIn(listedNow).at(-1), { id: 'dex', name: 'Dexterity' }, 'the variable is saved by itself');
+	await expectFocus(ctx, boxIn('modifier-0-amount'), 'Amount after Add');
+	ctx.expect(await typed(), ['Ember wall', '2 + dex'], "the entry's text is as it was typed");
+	expectOthers(ctx, LANTERN_SYSTEM);
+	await until(() => ctx.evaluate(`!${modifier(0)}.textContent.includes('is not one of')`), OPEN_BOUND_MS, 'The new variable is still said not to be listed.');
+	const after = await save(ctx, MY_LANTERN, by);
+	expectBytes(after, swapped(swapped(BUILT[MY_LANTERN], '"name": "Ember ward"', '"name": "Ember wall"'), '"change": "armor += 2"', '"change": "armor += 2 + dex"'), 'and then it saves, asking nothing');
+	expectOthers(ctx, LANTERN_SYSTEM, MY_LANTERN);
+}
+
+/** The modifier of a game with no list: the same control, over what other modifiers use. */
+async function choosesWithNoList(ctx, by) {
+	await asBuilt(ctx, BUILT);
+	await openGame(ctx, HARBOR.name);
+	if (by === byKeys) await ctx.evaluate(`(() => { ${keyed('games')}?.focus(); return true; })()`);
+	await newEntry(ctx, 'Charm', by);
+	await by(ctx, button('Add modifier'), 'Add modifier');
+	await expectFocus(ctx, changesOf(0), 'Changes of the new one');
+	ctx.expect(await ctx.evaluate(`[${changesOf(0)}.textContent, ${turn(0)} === undefined]`), ['Choose a variable', true], 'it is not finished, so it has no Done');
+	await searchChanges(ctx, 0, '', by);
+	ctx.expect(await offersIn(ctx), ['@crewNot listed', 'keelNot listed', 'tideNot listed'], 'it offers what other modifiers use');
+	await type(ctx, 'ti');
+	await until(() => ctx.evaluate(`${offer('Use "ti" as typed')} !== undefined`), OPEN_BOUND_MS, 'What is typed cannot be used.');
+	await by(ctx, offer('tideNot listed'), 'tide');
+	await fill(ctx, 'modifier-0-amount', '1', by);
+	await shutList(ctx);
+	await done(ctx, by, 0, 'Adds 1 to "tide"');
+	await discard(ctx, by);
+	expectOthers(ctx);
+}
+
+/** Take the book of Bare Skerry away again, with its folder. */
+async function takeAway(ctx) {
+	rmSync(join(ctx.vault, SKERRY_BOOK), { force: true });
+	const folder = SKERRY_BOOK.slice(0, SKERRY_BOOK.lastIndexOf('/'));
+	try {
+		// Only where it is empty: anything else in it is not the check's.
+		rmdirSync(join(ctx.vault, folder));
+	} catch (error) {
+		if (error.code !== 'ENOENT') throw error;
+	}
+	await until(() => ctx.evaluate(`app.vault.getFolderByPath(${JSON.stringify(folder)}) === null`), OPEN_BOUND_MS, 'The app still has the book that was made.');
+}
+
+/**
+ * Pick one entry into the list of charms. **On a phone its From compendium is the one
+ * button that is not tapped**: the list is the last of the sheet, where the app's floating
+ * bar covers it, so it is reached by Tab from the sheet's first control and pressed with
+ * Enter (`openPickerByKeys`). What is in the picker is tapped as everything else is.
+ */
+async function pickCharm(ctx, by, name) {
+	if (by !== byKeys) {
+		if (by === tapAt) {
+			ctx.expect(await ctx.evaluate(`((el) => { el?.focus(); return el != null && document.activeElement === el; })([...${ROOT}.querySelectorAll('.sheetsmith-cell :is(input, textarea, button)')].find((el) => !el.disabled && el.offsetParent !== null))`), true, 'the first control of the sheet has focus');
+			await openPickerByKeys(ctx, 'Charms');
+			await listed(ctx);
+		} else await openPicker(ctx, 'Charms', by);
+		await tick(ctx, by, name, true);
+		await by(ctx, ADD, 'Add');
+	} else {
+		await tabUntil(ctx, focusOn(pickButton('Charms')), 'From compendium');
+		await press(ctx, 'Space');
+		await listed(ctx);
+		await search(ctx, name, [name]);
+		await press(ctx, 'ArrowDown');
+		await press(ctx, 'Space');
+		await press(ctx, 'Enter', { mod: true });
+	}
+	await shut(ctx);
+}
+
+/** From a game with nothing to a number that changed on a sheet, and no spelling typed on the way. */
+async function writesFromNothing(ctx, by) {
+	await openVariables(ctx, SKERRY, by);
+	await thenAlways(async () => {
+		const system = systemOf(SKERRY);
+		await by(ctx, keyed('add-first'), 'Add the first variable');
+		for (const [name, last] of [['Lamp oil', false], ['Wick', true]]) {
+			await opened(ctx, 'New variable');
+			await fill(ctx, 'name', name, by);
+			await save(ctx, system, by);
+			await back(ctx, by);
+			if (!last) await by(ctx, keyed('add-variable'), 'Add variable');
+		}
+		await newEntry(ctx, 'Charm', by);
+		await fill(ctx, 'name', 'Long burn', by);
+		await by(ctx, button('Add modifier'), 'Add modifier');
+		await chooseHere(ctx, by, 0, 'lamp', 'Lamp oillamp_oil');
+		await fillBy(ctx, by, 'modifier-0-amount', '1 + wi', 'Wickwick');
+		await by(ctx, button('Save'), 'Save');
+		await inApp(ctx, SKERRY_BOOK);
+		await pageSays(ctx, 'Saved in homebrew/homebrew.sheetbook');
+		ctx.expect(JSON.parse(noteBytes(ctx, SKERRY_BOOK).toString('utf8')).entries[0].modifiers, [{ change: 'lamp_oil += 1 + wick', applies: 'always' }], 'the modifier has the spellings');
+		expectOthers(ctx, system);
+
+		await ctx.close();
+		const held = [[`"system": "${LANTERN.id}"`, `"system": "${SKERRY.id}"`], ['"armor": "armor_total"', '"lamp_oil": "armor_total"'], ['"might": "abilities.MIGHT"', '"wick": "abilities.MIGHT"']];
+		await outside(ctx, LAYOUT, held.reduce((bytes, [from, to]) => swapped(bytes, from, to), BUILT[LAYOUT]));
+		await ctx.open();
+		const armor = () => ctx.evaluate(`${component('Armor')}?.textContent ?? ''`);
+		await until(async () => (await armor()).includes('10'), OPEN_BOUND_MS, 'Armor is not 10 before the pick.');
+		const before = noteBytes(ctx, note);
+		await pickCharm(ctx, by, 'Long burn');
+		await writtenOnce(ctx, note, before);
+		await until(async () => (await armor()).includes('14'), OPEN_BOUND_MS, 'late').catch(async () => {
+			throw new Error(`Armor did not become 14, which is 10 with 1 and the 3 of Might. It says "${await armor()}".`);
+		});
+	}, async () => {
+		await ctx.close();
+		for (const path of [LAYOUT, note]) await outside(ctx, path, BUILT[path]);
+		await takeAway(ctx);
+		await ctx.open();
+	});
+}
+
+/** Two groups in one sentence, which a save of another field leaves as they are. */
+async function keepsGroups(ctx, by) {
+	await openCore(ctx, by, 'Charm', 'Bell of calm');
+	ctx.expect(await sentence(ctx, 0), 'Adds 1 to All saves and "@skills"', 'both groups are in one sentence');
+	await edit(ctx, by, 0);
+	ctx.expect(await ctx.evaluate(`[...${changesOf(0)}.children].map((el) => el.textContent)`), ['All saves, @skills', '@saves, @skills', 'Not listed'], 'the button shows both');
+	await searchChanges(ctx, 0, '', by);
+	ctx.expect(await ctx.evaluate(`document.querySelector('.sheetsmith-compendium-change-note')?.textContent`), 'This changes 2 groups. Choosing one replaces both.', 'the window says what choosing does');
+	await expectOver(ctx, by, 'the window over two groups');
+	await press(ctx, 'Escape');
+	await expectFocus(ctx, changesOf(0), 'Changes after Escape');
+	await done(ctx, by, 0, 'Adds 1 to All saves and "@skills"');
+	await fill(ctx, 'field-text', 'One note, and the room is quiet.', by);
+	expectBytes(
+		await save(ctx, CORE_RULES, by),
+		swapped(BUILT[CORE_RULES], 'One note, and the room remembers its manners.', 'One note, and the room is quiet.'),
+		'its text alone is written, and the modifier keeps its bytes',
+	);
+	expectOthers(ctx, CORE_RULES);
+}
+
+/** A variable found in a formula by another of its names. */
+async function findsByOtherName(ctx, by) {
+	await openCore(ctx, by, 'Gear', 'Hide coat');
+	ctx.expect(await sentence(ctx, 0), 'When worn: adds mod.might to Armor', 'the formula and the condition are as they are written');
+	await edit(ctx, by, 0);
+	await fillBy(ctx, by, 'modifier-0-amount', 'life', 'Healthhp');
+	ctx.expect(await ctx.evaluate(`${boxIn('modifier-0-amount')}.value`), 'hp', 'Health puts in hp');
+	await discard(ctx, by);
+	expectOthers(ctx);
+}
+
+async function openCore(ctx, by, kind, name) {
+	await asBuilt(ctx, BUILT);
+	await openGame(ctx, LANTERN.name);
+	if (by === byKeys) await ctx.evaluate(`(() => { ${keyed('games')}?.focus(); return true; })()`);
+	await openEntry(ctx, kind, name, { by });
+}
+
+const CORE_WAYS = [
+	['two groups in one sentence, kept by a save', keepsGroups],
+	['a variable found in Amount by another of its names', findsByOtherName],
+];
+
 const WAYS = [
 	['the list, its counts and the box', readsList],
 	['one name added and undone, and several at once', addsNames],
@@ -402,6 +751,10 @@ const WAYS = [
 	['every name at once, in a game with no list', addsAll],
 	['the first variable of a game with nothing', addsFirst],
 	['what is added to a game that may not be edited', addsElsewhere],
+	['a modifier changed by names alone', choosesByName],
+	['a variable added from Amount, beside unsaved text', addsFromAmount],
+	['a modifier in a game with no list', choosesWithNoList],
+	['from a game with nothing to a number on a sheet', writesFromNothing],
 ];
 
 /* --- The pictures ------------------------------------------------------------------ */
@@ -429,6 +782,120 @@ async function pictures(ctx, by, what, suffix = '') {
 	expectOthers(ctx);
 }
 
+/**
+ * The red edges of a box with an error, and whether it has just one, of 1px on each side.
+ * An edge is its border, or a shadow inside it that is neither moved nor blurred, and its
+ * color and its width are read from that same one: a theme has shadows of its own. Red is
+ * what the sentence under the box is in. Runs in the page, so it uses nothing of this file.
+ */
+function redEdges(box) {
+	const style = getComputedStyle(box);
+	const error = box.closest('[data-field]')?.querySelector('.sheetsmith-compendium-editor-error');
+	const red = error == null ? null : getComputedStyle(error).color;
+	const border = ['Top', 'Right', 'Bottom', 'Left'].map((side) => (style[`border${side}Color`] === red ? parseFloat(style[`border${side}Width`]) : 0));
+	// The commas between shadows, and not those of a color.
+	const shadows = style.boxShadow.split(/,(?![^(]*\))/).flatMap((one) => {
+		const [, color, x, y, blur, spread, inset] = /^\s*(.+?)\s+(\S+)px (\S+)px (\S+)px (\S+)px( inset)?\s*$/.exec(one) ?? [];
+		return inset !== undefined && color === red && [x, y, blur].every((length) => Number(length) === 0) ? [Array(4).fill(Number(spread))] : [];
+	});
+	const edges = [{ of: 'border', wide: border }, ...shadows.map((wide) => ({ of: 'shadow', wide }))].filter(({ wide }) => wide.some((side) => side > 0));
+	return { one: edges.length === 1 && edges[0].wide.every((side) => side > 0.5 && side < 1.5), edges, red, boxShadow: style.boxShadow };
+}
+
+/** Page code: `redEdges` of the element that `box` yields. */
+export const redEdgesOf = (box) => `(${redEdges})(${box})`;
+
+/** A box with an error has one red edge: one of `of`. The app fades it in. */
+async function expectRedEdge(ctx, box, what, of = ['border', 'shadow']) {
+	let has = null;
+	const marked = () => has?.one === true && of.includes(has.edges[0].of);
+	await until(async () => ((has = await ctx.evaluate(redEdgesOf(box))), marked()), OPEN_BOUND_MS, 'late').catch(() => undefined);
+	ctx.log(`the edge of ${what}: ${JSON.stringify(has)}`);
+	ctx.expect(marked(), true, `${what} has one red edge, 1px on each side: it has ${JSON.stringify(has)}`);
+}
+
+/** The modifier form in each of its states, in the four themes. `seen` is what a picture of the page holds. */
+async function formPictures(ctx, by, seen, suffix = '') {
+	const inThemes = async (name, what = seen) => {
+		await pointerAway(ctx);
+		await withThemeMatrix(ctx, async (combo) => ctx.log(`shot: ${await ctx.shotOf(what, shotName(`modifier-${name}${suffix}`, combo))}`));
+	};
+	const show = (expr) => ctx.evaluate(`(() => { ${expr}.scrollIntoView({ block: 'center' }); return true; })()`);
+	const WHOLE = 'document.body';
+
+	await openCore(ctx, by, 'Charm', 'Bell of calm');
+	for (const [at, search, offered, amount] of [[1, 'ar', 'ArmorarmorAR', '2'], [2, 'life', 'HealthhpLife', '1 + might']]) {
+		await by(ctx, button('Add modifier'), 'Add modifier');
+		await chooseHere(ctx, by, at, search, offered);
+		await fill(ctx, `modifier-${at}-amount`, amount, by);
+		await shutList(ctx);
+		if (at === 1) await ctx.evaluate(`((select) => { select.value = 'while on'; select.dispatchEvent(new Event('change', { bubbles: true })); return true; })(${boxIn('modifier-1-applies', 'select')})`);
+		await by(ctx, turn(at), 'Done');
+	}
+	ctx.expect([await sentence(ctx, 1), await sentence(ctx, 2)], ['While on: adds 2 to Armor', 'Adds 1 + might to Health'], 'three are finished');
+	await expectModifiers(ctx, by, 'three finished modifiers');
+	await show(modifier(1));
+	await inThemes('finished');
+
+	await edit(ctx, by, 1);
+	await fill(ctx, 'modifier-1-amount', '2 + m', by);
+	await until(() => ctx.evaluate(`${offer('Mightmight')} !== undefined`), OPEN_BOUND_MS, 'Might is not offered.');
+	await expectOver(ctx, by, 'the list under Amount');
+	await show(boxIn('modifier-1-amount'));
+	ctx.expect(await ctx.evaluate(`${offer('Mightmight')} !== undefined`), true, 'the list is still open for its picture');
+	await inThemes('open', WHOLE);
+	await shutList(ctx);
+
+	for (const [name, words, offered] of [['changes-ar', 'AR', 'ArmorarmorAR'], ['changes-life', 'life', 'HealthhpLife']]) {
+		await searchChanges(ctx, 1, words, by);
+		await until(() => ctx.evaluate(`${SUGGESTED}[0]?.textContent === ${JSON.stringify(offered)}`), OPEN_BOUND_MS, `"${words}" did not find ${offered} first.`);
+		await expectOver(ctx, by, 'the window of Changes');
+		await inThemes(name, WHOLE);
+		await press(ctx, 'Escape');
+		await until(() => ctx.evaluate(`${SEARCH_BOX} === null`), OPEN_BOUND_MS, 'The window did not close.');
+	}
+
+	await fillBy(ctx, by, 'modifier-1-amount', '2 + dex', 'Add "dex" as a variable');
+	await until(() => ctx.evaluate(`${ADDING} !== null`), OPEN_BOUND_MS, 'The window to add a variable did not open.');
+	await expectOver(ctx, by, 'the window to add a variable');
+	await inThemes('add', WHOLE);
+	await by(ctx, adding('Cancel'), 'Cancel');
+
+	await fill(ctx, 'modifier-1-amount', 'might +', by);
+	await by(ctx, button('Save'), 'Save');
+	await until(() => ctx.evaluate(`${boxIn('modifier-1-amount')}.getAttribute('aria-invalid') === 'true'`), OPEN_BOUND_MS, 'Save did not stop at Amount.');
+	await expectFocus(ctx, boxIn('modifier-1-amount'), 'Amount after a save that stopped there');
+	await expectRedEdge(ctx, boxIn('modifier-1-amount'), 'Amount, wrong and focused,');
+	ctx.expect(await ctx.evaluate(`${turn(1)} === undefined`), true, 'one that is wrong has no Done');
+	await shutList(ctx);
+	await expectModifiers(ctx, by, 'a modifier that is wrong');
+	await show(modifier(1));
+	await inThemes('wrong');
+	await discard(ctx, by);
+
+	await by(ctx, button('Add modifier'), 'Add modifier');
+	await by(ctx, button('Save'), 'Save');
+	await until(() => ctx.evaluate(`${changesOf(1)}?.getAttribute('aria-invalid') === 'true'`), OPEN_BOUND_MS, 'Save did not stop at Changes.');
+	await expectFocus(ctx, changesOf(1), 'Changes after a save that stopped there');
+	// The app gives a button no border, so its red is the shadow.
+	await expectRedEdge(ctx, changesOf(1), 'Changes, with nothing chosen and focused,', ['shadow']);
+	await show(modifier(1));
+	await inThemes('nothing-chosen');
+	await discard(ctx, by);
+
+	await openGame(ctx, HARBOR.name);
+	await newEntry(ctx, 'Charm', by);
+	await by(ctx, button('Add modifier'), 'Add modifier');
+	await chooseHere(ctx, by, 0, 'tide', 'tideNot listed');
+	await fill(ctx, 'modifier-0-amount', '1', by);
+	await shutList(ctx);
+	await expectModifiers(ctx, by, 'a modifier of a game with no list');
+	await show(modifier(0));
+	await inThemes('no-list');
+	await discard(ctx, by);
+	expectOthers(ctx);
+}
+
 /** Run `each` where the kinds are beside the page. */
 const onWide = (ctx, each) =>
 	onDesktop(
@@ -445,19 +912,34 @@ const onWide = (ctx, each) =>
 	);
 
 /** Run every way through, each from the files as they were built. */
-async function everyWay(ctx, by) {
-	for (const [what, way] of WAYS) {
+async function everyWay(ctx, by, ways = WAYS) {
+	for (const [what, way] of ways) {
 		ctx.log(`- ${what}`);
 		await way(ctx, by);
 	}
 }
 
+/** The user's books, and Core rules allowed to be edited beside them. */
+const WITH_CORE = [...OWN_BOOKS, `${LANTERN.id}/core-rules`];
+
 const steps = [
 	{ name: 'the page in each of its states, in the four themes', run: (ctx) => onWide(ctx, () => pictures(ctx, clickAt, EDITOR)) },
 	...WAYS.map(([what, way]) => ({ name: `by the mouse: ${what}`, run: (ctx) => onWide(ctx, () => way(ctx, clickAt)) })),
+	{ name: 'the modifier form in each of its states, in the four themes', own: WITH_CORE, run: (ctx) => onWide(ctx, () => formPictures(ctx, clickAt, EDITOR)) },
+	...CORE_WAYS.map(([what, way]) => ({ name: `by the mouse: ${what}`, own: WITH_CORE, run: (ctx) => onWide(ctx, () => way(ctx, clickAt)) })),
+	{ name: 'the two on entries of Core rules by keyboard alone', own: WITH_CORE, run: (ctx) => onWide(ctx, () => everyWay(ctx, byKeys, CORE_WAYS)) },
+	{
+		name: 'the modifier form by taps on a phone 380 wide, in the four themes',
+		own: WITH_CORE,
+		run: (ctx) =>
+			onPhone(ctx, async () => {
+				await formPictures(ctx, tapAt, 'document.body', '-380');
+				await everyWay(ctx, tapAt, CORE_WAYS);
+			}),
+	},
 	{ name: 'all of it by keyboard alone', run: (ctx) => onWide(ctx, () => everyWay(ctx, byKeys)) },
 	{
-		name: 'all of it by taps on a phone 380 wide, with the page in the four themes',
+		name: 'all of it by taps but for one button on a phone 380 wide, with the page in the four themes',
 		run: (ctx) =>
 			onPhone(ctx, async () => {
 				await openGame(ctx, LANTERN.name);
@@ -469,12 +951,12 @@ const steps = [
 	},
 ];
 
-export const checks = steps.map(({ name, run }) => ({
+export const checks = steps.map(({ name, run, own = OWN_BOOKS }) => ({
 	name,
 	async run(ctx) {
 		await staged(
 			ctx,
-			OWN_BOOKS,
+			own,
 			async () => {
 				await asBuilt(ctx, BUILT);
 				await run(ctx);

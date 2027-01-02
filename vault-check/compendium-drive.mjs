@@ -128,6 +128,19 @@ export async function tabUntil(ctx, focused, what, { shift = false, most = 120 }
 	throw new Error(`${what} was not reached in ${most} presses of Tab.`);
 }
 
+/**
+ * Open a list's picker from the keyboard, from whatever on the sheet has focus above it,
+ * and leave what it lists to the caller.
+ * **A check by taps does this for the last list of a sheet alone.** The app's floating bar
+ * covers the end of a sheet on a phone, that list's **From compendium** with it, which is
+ * known and left alone: no finger reaches the button, and nothing here moves the bar or
+ * styles the page.
+ */
+export async function openPickerByKeys(ctx, label) {
+	await tabUntil(ctx, `document.activeElement === ${pickButton(label)}`, `From compendium in "${label}"`);
+	await press(ctx, 'Enter', { text: '\r' });
+}
+
 /** Run `each` in a window emulated at `width` by `height` with a pointer, and give the app its own back. */
 export async function onDesktop(ctx, each, { width = 1280, height = 800 } = {}) {
 	try {

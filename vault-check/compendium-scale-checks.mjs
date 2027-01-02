@@ -23,6 +23,7 @@ import {
 	onDesktop,
 	onPhone,
 	openPicker,
+	openPickerByKeys,
 	part,
 	partsOf,
 	phoneScreen,
@@ -35,7 +36,6 @@ import {
 	SEEN,
 	shut,
 	sourceOf,
-	tabUntil,
 	tick,
 } from './compendium-drive.mjs';
 import * as small from './compendium-fixture.mjs';
@@ -190,18 +190,15 @@ async function leave(ctx) {
 }
 
 /**
- * Open the last list's picker on a phone from the keyboard. The app's floating bar
- * covers the end of a sheet there, this list's **From compendium** with it, which is
- * known and left alone: no finger reaches the button, and nothing here moves the bar
- * or styles the page. The list above is opened with a finger and closed, which gives
- * its button the focus back, and Tab goes on from there.
+ * Open the last list's picker on a phone from the keyboard, since no finger reaches its
+ * button there (`openPickerByKeys`). The list above is opened with a finger and closed,
+ * which gives its button the focus back, and Tab goes on from there.
  */
 async function openCharmsByKeyboard(ctx, by) {
 	await openPicker(ctx, WRONG, by);
 	await leave(ctx);
 	await until(() => ctx.evaluate(`document.activeElement === ${pickButton(WRONG)}`), OPEN_BOUND_MS, `Closing the picker did not give "${WRONG}" its focus back.`);
-	await tabUntil(ctx, `document.activeElement === ${pickButton(CHARMS)}`, `From compendium in "${CHARMS}"`);
-	await press(ctx, 'Enter', { text: '\r' });
+	await openPickerByKeys(ctx, CHARMS);
 }
 
 /** Scroll the list to its top, or to its end. */

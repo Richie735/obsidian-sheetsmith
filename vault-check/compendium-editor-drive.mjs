@@ -209,6 +209,37 @@ export async function fill(ctx, key, text, by = clickAt) {
 	await type(ctx, text);
 }
 
+export const focusOn = (expr) => `document.activeElement === ${expr}`;
+export const expectFocus = async (ctx, expr, what) => {
+	await until(() => ctx.evaluate(focusOn(expr)), OPEN_BOUND_MS, `Focus is not on ${what}.`);
+	ctx.expect(await ctx.evaluate(focusOn(expr)), true, `focus is on ${what}`);
+};
+
+/** The button of what a modifier changes. */
+export const changesOf = (at) => boxIn(`modifier-${at}-target`, 'button');
+/** The rows of the app's lists in sight: the window of **Changes**, or what is under a box. */
+export const SUGGESTED = "[...document.querySelectorAll('.suggestion-item')].filter((el) => el.offsetParent !== null)";
+/** One of them, by all of its words. */
+export const offer = (words) => `${SUGGESTED}.find((el) => el.textContent === ${JSON.stringify(words)})`;
+export const SEARCH_BOX = "document.querySelector('.prompt-input')";
+
+/** Open the window of **Changes**, and search it. */
+export async function searchChanges(ctx, at, words, by = clickAt) {
+	await by(ctx, changesOf(at), 'Changes');
+	await expectFocus(ctx, SEARCH_BOX, 'the search of the window');
+	if (words !== '') await type(ctx, words);
+}
+
+/** Choose what a modifier changes: search for it, and press what is offered. `seen` is run while the window is open. */
+export async function chooseChange(ctx, at, words, offered, { by = clickAt, seen = async () => undefined } = {}) {
+	await searchChanges(ctx, at, words, by);
+	await until(() => ctx.evaluate(`${offer(offered)} !== undefined`), OPEN_BOUND_MS, `"${words}" did not offer ${offered}.`);
+	await seen();
+	await by(ctx, offer(offered), offered);
+	await until(() => ctx.evaluate(`${SEARCH_BOX} === null`), OPEN_BOUND_MS, 'The window did not close.');
+	await expectFocus(ctx, changesOf(at), 'Changes after a choice');
+}
+
 /** Save, and return the bytes the file then has. */
 export async function save(ctx, path, by = clickAt) {
 	const before = noteBytes(ctx, path);
