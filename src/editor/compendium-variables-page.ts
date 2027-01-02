@@ -435,8 +435,7 @@ export class VariablesPage implements Page {
 		this.added();
 	}
 
-	private refuse(why: string): void {
-		const said = `Not added. ${why}`;
+	private refuse(said: string): void {
 		new Notice(said);
 		this.host.say(said);
 	}

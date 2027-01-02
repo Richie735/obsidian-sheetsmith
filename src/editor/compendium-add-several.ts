@@ -3,22 +3,20 @@
  * (`docs/features/compendium-variables.md`, **Add several**).
  *
  * **What is typed outlasts the window** while the tab is open, so a slip on Escape
- * loses nothing, and is on no device. Nothing is written before **Add**, which is one
- * write, and the window cannot be closed while that is on its way.
+ * loses nothing, and is on no device.
  *
  * The spellings stand beside the box, a line for a line. Where there is no room for
  * both they are under it, each after the name it is of.
  */
 
-import { ButtonComponent, Modal, Setting } from 'obsidian';
+import type { ButtonComponent } from 'obsidian';
 import type { NewVariable } from '../compendium-variable-writer';
 import type { OpenSystem } from '../compendiums';
 import { nameOnOneLine } from '../parse/compendium';
 import { spellingFrom } from '../parse/compendium-variables';
-import { addVariables } from './compendium-add-variables';
-import type { BookField } from './compendium-book-field';
+import { AddWindow } from './compendium-add-window';
 import type { PageHost } from './compendium-page';
-import { AddPlace, drawAddPlace } from './compendium-variable-place';
+import type { AddPlace } from './compendium-variable-place';
 
 /** What the tab keeps of it. */
 export interface SeveralHeld {
@@ -53,26 +51,20 @@ export function askSeveral(host: PageHost, opened: OpenSystem, held: SeveralHeld
 
 let drawn = 0;
 
-class SeveralWindow extends Modal {
+class SeveralWindow extends AddWindow {
 	private box!: HTMLTextAreaElement;
 	private lines!: HTMLElement;
-	private placeEl!: HTMLElement;
 	private wrong!: HTMLElement;
 	private add!: ButtonComponent;
-	private cancel: ButtonComponent | null = null;
-	private place: BookField | null = null;
-	private choosing = false;
-	private saving = false;
-	private added = false;
 
 	constructor(
-		private readonly host: PageHost,
-		private readonly opened: OpenSystem,
+		host: PageHost,
+		opened: OpenSystem,
 		private readonly held: SeveralHeld,
 		private readonly onAdded: () => void,
-		private readonly onLeft: () => void,
+		onLeft: () => void,
 	) {
-		super(host.app);
+		super(host, opened, onLeft);
 	}
 
 	onOpen(): void {
@@ -92,24 +84,9 @@ class SeveralWindow extends Modal {
 		});
 		// Side by side, a line of one is the line of the other.
 		this.box.addEventListener('scroll', () => (this.lines.scrollTop = this.box.scrollTop));
-		this.placeEl = contentEl.createDiv();
-		this.wrong = contentEl.createDiv({ cls: 'sheetsmith-compendium-several-wrong', attr: { role: 'alert', id: `${id}-wrong` } });
-		new Setting(contentEl)
-			.addButton((button) => (this.cancel = button.setButtonText('Cancel').onClick(() => this.close())))
-			.addButton((button) => (this.add = button.setButtonText('Add').setCta().onClick(() => void this.save())));
-		this.drawPlace();
+		({ wrong: this.wrong, add: this.add } = this.drawEnd(`${id}-wrong`));
 		this.paint();
 		this.box.focus();
-	}
-
-	/** What **Cancel**, Escape and a press outside all come to. */
-	close(): void {
-		if (!this.saving) super.close();
-	}
-
-	onClose(): void {
-		this.contentEl.empty();
-		if (!this.added) this.onLeft();
 	}
 
 	private read(): readonly SeveralLine[] {
@@ -121,29 +98,12 @@ class SeveralWindow extends Modal {
 		return this.read().flatMap((line) => ('id' in line ? [{ id: line.id, name: line.name }] : []));
 	}
 
-	private drawPlace(): void {
-		const { placeEl, host, opened, held } = this;
-		placeEl.empty();
-		this.place = drawAddPlace(
-			{
-				host,
-				opened,
-				place: held.place,
-				open: this.choosing,
-				opens: () => (this.choosing = true),
-				asked: () => false,
-				choose: (place, typed) => {
-					held.choose(place);
-					this.fail(null);
-					if (typed) this.place?.paint();
-					else {
-						this.drawPlace();
-						placeEl.querySelector<HTMLElement>('select')?.focus();
-					}
-				},
-			},
-			placeEl,
-		);
+	protected place(): AddPlace {
+		return this.held.place();
+	}
+
+	protected choose(place: AddPlace): void {
+		this.held.choose(place);
 	}
 
 	private paint(): void {
@@ -153,7 +113,7 @@ class SeveralWindow extends Modal {
 			const row = lines.createEl('li');
 			if (line.name === '') continue;
 			row.createSpan({ cls: 'sheetsmith-compendium-several-name', text: `${line.name}: ` });
-			if ('id' in line) row.createEl('code', { text: line.id });
+			if ('id' in line) row.createEl('code', { cls: 'sheetsmith-compendium-editor-spelling', text: line.id });
 			else row.createSpan({ cls: 'sheetsmith-compendium-several-why', text: line.why });
 		}
 		const { length } = this.fresh;
@@ -164,41 +124,28 @@ class SeveralWindow extends Modal {
 		else lines.removeAttribute('tabindex');
 	}
 
-	private fail(why: string | null): void {
+	protected refuse(why: string): void {
+		this.fail(why);
+		this.box.focus();
+	}
+
+	protected fail(why: string | null): void {
 		this.wrong.setText(why ?? '');
 		this.box.setAttribute('aria-invalid', String(why !== null));
 	}
 
-	private async save(): Promise<void> {
-		const { host, opened, held, saving, fresh } = this;
+	protected async save(): Promise<void> {
+		const { held, saving, fresh } = this;
 		if (saving) return;
 		if (fresh.length === 0) {
 			this.fail(held.several.trim() === '' ? 'Write a name first.' : 'None of these can be added here.');
 			this.box.focus();
 			return;
 		}
-		const unnamed = this.place?.check() ?? null;
-		if (unnamed !== null) {
-			unnamed.focus();
-			return;
-		}
-		this.busy(true);
-		// Whatever came of it, or nothing could close the window any more.
-		const outcome = await addVariables(host, opened, held.place(), fresh).finally(() => this.busy(false));
-		if ('said' in outcome) {
-			this.fail(`Not added. ${outcome.said}`);
-			this.box.focus();
-			return;
-		}
-		if (outcome.book !== null) held.choose({ book: outcome.book });
-		held.several = '';
-		this.added = true;
-		this.close();
-		this.onAdded();
-	}
-
-	private busy(saving: boolean): void {
-		this.saving = saving;
-		this.cancel?.setDisabled(saving);
+		await this.write(fresh, (book) => {
+			if (book !== null) held.choose({ book });
+			held.several = '';
+			this.onAdded();
+		});
 	}
 }
