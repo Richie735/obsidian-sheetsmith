@@ -79,6 +79,7 @@ vault-check/
                      screenshots, clearing the screen after a failed check
   expectation.mjs    what a check read against what it expected, by value
   at-rest.mjs        the one wait for the page to come to rest (below)
+  pictured.mjs       what a picture says where there is nothing to see (below)
   boxes.mjs          how a box is measured, to a hundredth, and what a failure
                      calls it
   theme-matrix.mjs   the four theme combinations every shot and colour read
@@ -459,6 +460,11 @@ a check never spells out raw CDP:
   - It fails after 5s and says what moved last, from where to where.
   - `screenshotElement` waits like this by itself. A press on a phone waits until the
     window or menu it is in is in place.
+  - **An element with no size is at rest too**: one in a tab that is not in front, or one
+    the page let go of. So `screenshotElement` and `frameShot` fail where there is nothing
+    to see (`pictured.mjs`), and say whether the element is still in the page, which file
+    and view the active tab shows, the window's size, and whether Sheetsmith was loaded
+    again during the check.
   - **Known limit:** an element inside a page or window that a script moves by its style
     is not noticed (`docs/BACKLOG.md` § Patterns).
   - A fixed wait is still right where a check holds that something does not happen.
@@ -619,6 +625,52 @@ at least 4.5:1 closed and open in all four combinations, each shot; and under
 forced colors no face is drawn, every option is left to the mode, and every
 reading holds. The compare banner's snapshot switch is read in
 `snapshot-compare.mjs`, in its panel contrast step and its forced-colors step.
+
+**Issue 8's check, `checks/finger-tap.mjs`**, in the app's phone mode, with a
+finger that goes down on a Track, a Pool's number, its card, **Adjust**, **+** and
+**−**, and a Stat block's **+** and **−**. **First run on 2027-01-02: 3 of its 6 parts
+passed.** The three failures were the script's and not the plugin's: its swipe stopped
+before it lifted, which the app does not open its sidebar for, the record's maximum was
+too low for six taps, and the scroll was read from the Stat block's own area. **The
+corrected check, which is what follows, ran the same day and all 6 parts passed**: the
+sheet scrolled 149 to 150px from each of the eight controls, and the sidebar was open from
+all eight where the finger still moved as it lifted and closed from all eight where it
+stopped.
+
+- **The fixture is `Characters/Pools.md` and its layout**, the pair
+  `docs/features/pool-value-hugs-ceiling.md` describes, which has no Track and is
+  too short to scroll. Each check writes its own content over both
+  (`finger-tap-fixture.mjs`) and the runner puts them back: eight plain cards,
+  **Level** `1`, a Track **Stress** at 2 of 5, a Pool **Hit points** at 5 of 30,
+  a Stat block **Forms** with one record **Wolf** at `HP: 7 / 60`, and eight more
+  plain cards. A second note on the same layout, with no value the same, is written
+  over `Characters/Bran of the lanterns.md`.
+- **Forms is five rows tall**, so that its record fits. Where it does not, the card
+  scrolls in an area of its own, which takes the first scroll. The check looks for any
+  such area between each control and the sheet before it scrolls, and fails with its
+  class and how far it goes.
+- **A scroll** from each moves the sheet, read from what the sheet itself scrolls in.
+- **A swipe** across each, with both endings. A finger still moving as it lifts opens the
+  left sidebar. One that stops first need not, and the log says which it did.
+- **Neither changes a value or the note, or gives anything on the sheet the focus.** The
+  app itself takes the focus off whatever has it as its sidebar begins to open, so where
+  it goes off the sheet is logged and not held.
+- **The first tap** on each does its job: the one line it writes and no other, or
+  the focus in the number, or the panel open. A hold on **+** repeats, as one write.
+- **Six taps 750ms apart** on **+**, each down for 200ms, count six: a run is
+  written 700ms after its last step, and that moment falls under a finger. The
+  check says so from the times the page heard, and fails where none did.
+  **This part passes on the code from before the fix too**, so it guards how the taps are
+  counted and does not prove the fix.
+- **A tap followed at once by the second note** is written into the first, and the
+  second keeps its bytes.
+- **A tap that leaves an unsaved edit** on **Level** keeps the edit, and **+**,
+  **−** and **Adjust** are still answered.
+- A scroll and a swipe are each **one** protocol call
+  (`Input.synthesizeScrollGesture`), since the app gives a swipe up after 200ms
+  without movement and each call is a process of its own.
+- No keyboard shows in phone mode on a computer, so what is read is whether a
+  field has the focus.
 
 ## Config fields
 

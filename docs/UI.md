@@ -893,9 +893,28 @@ case obeys it.
 - **A finger has no hover and no pixel to aim at.** Hit targets are the card,
   not the mark: a ring is 1.6em, and a card answering only on the ring reads as
   dead everywhere else.
-- **Focus on `pointerdown`, commit on `click`.** A tap cannot preview what it is
-  about to hit, so focus moves while the finger is down; committing on release
-  is what lets a mis-aimed press slide off and be taken back.
+- **A finger is answered when its tap ends, never on the way down** [judgement].
+  A finger that scrolls the sheet, or swipes the app's sidebar open, goes down on
+  whatever is under it, so a control that acts on the way down is changed by every
+  scroll that starts on it. Until the tap ends a control shows a pressed look at
+  most: no changed value, no focus and no keyboard. A mouse and a pen keep focus
+  on `pointerdown` and commit on `click`. The rule and its one module are
+  `docs/PATTERNS.md` §6.
+- **A sideways drag is a mouse's or a pen's** [judgement]. Under a finger it does nothing to
+  a Track or to a Pool's number, because the same movement opens the app's
+  sidebar and one gesture must not do both. Both are `touch-action: pan-y
+  pinch-zoom` [checked: `styles.test.ts`], so a finger scrolls the sheet from
+  them, and neither carries `data-ignore-swipe`.
+- **A step button repeats once a finger has held it still for 400ms**, and
+  otherwise steps once as the tap ends [judgement]. It takes the focus itself,
+  where the field would raise a keyboard over the sheet; a field that already has
+  the focus, and its keyboard, keep them.
+- **A pointer's focus draws no ring on a control that is not a field**
+  [judgement]. The ring is the keyboard's, and a focus given by script draws one
+  or not by what had the focus before, so one tap would have two looks. A step
+  button a finger tapped and a record's arrow wear `sheetsmith-pointer-focus`
+  until a key or a blur, across the sheet's own redraw
+  (`interaction/pointer-focus.ts`).
 - Never a hover-only affordance. Anything reachable by hover is reachable
   another way.
 - **Where focus is not an outcome, the press has to produce one** [judgement]. A

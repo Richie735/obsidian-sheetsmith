@@ -15,7 +15,8 @@ The note holds the current points and the temporary points. It never holds the m
 ## How it works
 
 - **Press** the minus or plus button to step the value by one. Hold it to repeat, and hold Shift to step by ten.
-- **Drag** sideways across the number to move it further in one gesture.
+- **Drag** sideways across the number with a mouse or a pen to move it further in one gesture. A finger's sideways drag does not change it, so you can swipe and scroll across a pool safely.
+- **On a touch screen**, a button steps when your tap ends, and repeats once you hold it still for a moment.
 - **Type** a number into the value to set it, or arithmetic such as `43-7` to work it out. Arrow keys step a focused value.
 - **Spend or restore an amount** with the adjust button under the value: type the amount, and the pool shows what it will become before you apply it.
 - **Temporary points** take damage first. Spending from the pool uses them up before the current points move, and restoring never adds to them.

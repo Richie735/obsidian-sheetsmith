@@ -1102,9 +1102,40 @@ A component inventing its own is the failure mode to watch for.
 - **Real controls own their own presses.** Guard with
   `target.closest('a, button, input, select, textarea')` before handling a press
   on the card. A rendered wikilink inside a label must stay a link.
-- **Focus on `pointerdown`, commit on `click`.** A tap has no hover to say what
-  it is about to hit, so focus moves while the finger is down; committing on
-  release is what lets a press slide off and be taken back.
+- **Focus on `pointerdown`, commit on `click`.** Focus moving while a mouse or a
+  pen is down says what the press has landed on; committing on release is what
+  lets it slide off and be taken back.
+  **A finger is answered at the end of its tap, for both halves** [judgement]. A
+  scroll or a sidebar swipe goes down on whatever is under it exactly as a tap
+  does, and only a tap ends in a `click`: a scroll ends in `pointercancel`, and a
+  swipe in a `pointerup` with no `click` after it. So until the `click` a finger
+  changes no value, moves no focus and opens no keyboard; the most it gets is a
+  pressed look. A control that acts on `pointerdown` takes a finger through
+  `onFingerTap` (`interaction/finger-tap.ts`), the one place that says so, by the
+  press's own `pointerType` and never by the platform. Pool, Track and the step
+  buttons are its callers. A `<select>`, and a mark that only says what gave a
+  control its focus, take `onPressSettled` instead: the browser's own `mousedown`,
+  which it sends only for a finished tap and before the menu opens or the focus
+  moves. `src/finger-presses.test.ts` fails on a `pointerdown` listener in
+  `components/`, `interaction/` or `ui/` that asks nothing of the pointer and is not
+  named there with its reason [checked]; that the answer is right is its own
+  finger cases' to hold.
+  **A cancelled press never happened**, with any pointer [judgement]: the draft
+  goes back to what it held, and nothing is written. A hold that had begun to
+  repeat is the exception, and keeps what it reached.
+  **A run a finger leaves waiting is written only over the text it was made on**
+  [checked: `view/finger-taps.test.ts`]. A tap leaves the focus on a button, so no
+  blur ends the run: the view writes it before each of its own edits, a rebuild,
+  another note and the close (`writeFingerRuns`), and drops it where the text came
+  from outside (`retireFingerRuns`), since a run holds the number it reached and
+  not the change it made.
+  **A press that is down holds a waiting run back, with any pointer** [checked:
+  `view/finger-taps.test.ts`], so no write rebuilds a button under it. A mouse or
+  a pen holds the run its own button belongs to, and a finger every run a finger
+  opened, in any sheet. So where a press begins while a run waits, the write comes
+  700ms after that press ends rather than 700ms after the one before it, the two
+  presses are one write, and a hold goes on repeating where the write used to cut
+  it short.
   **The two halves separate only where focus is *preparation* for an outcome**,
   and on a control where focusing *is* the outcome they collapse onto release.
   A card's field is the first kind: focus, type, commit, and the press that
@@ -1124,10 +1155,11 @@ A component inventing its own is the failure mode to watch for.
   exception is a gesture the other input does not have**: a key cannot express a
   hold, so `interaction/hold-repeat.ts` answers `pointerdown` for the repeat and
   handles the keyboard's `click` separately, telling them apart with
-  `event.detail === 0` so a mouse press is not stepped twice. Take that
-  exception only where the gesture is genuinely absent from the other input,
-  never where routing it through one handler is merely inconvenient, and keep
-  the step arithmetic in one place even when the entry points differ.
+  `event.detail === 0` so a mouse press is not stepped twice. A finger's `click`
+  carries a count of 1 and is its tap's end, and the one after a hold is dropped.
+  Take that exception only where the gesture is genuinely absent from the other
+  input, never where routing it through one handler is merely inconvenient, and
+  keep the step arithmetic in one place even when the entry points differ.
 - **Draft and commit are separate** (`editable.ts`). Typing, arrows and Enter
   change the draft; blur commits; Escape abandons and says so. Nothing reaches
   the file before a commit.
@@ -1384,8 +1416,8 @@ decided.
   round trip. A painter's drawing is observable only in a component's box.
 
   **A gesture module is tested through a control that drives it.**
-  `src/interaction/` is the first: `scrub.ts`, `hold-repeat.ts`, `editable.ts` and
-  `arm-to-confirm.ts` have none of their own and should not grow one. A gesture is only meaningfully
+  `src/interaction/` is the first: `scrub.ts`, `hold-repeat.ts`, `finger-tap.ts`,
+  `pointer-focus.ts`, `editable.ts` and `arm-to-confirm.ts` have none of their own and should not grow one. A gesture is only meaningfully
   driven through a control, so a file of its own would have to build a fake card
   before it could press anything — and `pool.test.ts`, `track.test.ts` and the
   component tests already are that card. A second one is the duplication §1
