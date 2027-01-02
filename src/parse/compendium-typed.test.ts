@@ -223,6 +223,10 @@ describe('modifiers', () => {
 		['armor.worn += 2', { target: 'armor.worn', operator: 'add', amount: '2' }],
 		['armor +=\n2', null],
 		['armor += 2 +\nmight', { target: 'armor', operator: 'add', amount: '2 +\nmight' }],
+		['@saves += 1', { target: '@saves', operator: 'add', amount: '1' }],
+		['@saves, @skills += 1', { target: '@saves, @skills', operator: 'add', amount: '1' }],
+		['@ += 1', null],
+		['@saves, armor += 1', null],
 		['armor', null],
 		['size = option: Large', null],
 	])('%s fits the fields: %j', (change, effect) => {

@@ -238,6 +238,9 @@ export function groupTargetOf(target: string): GroupTarget | null {
 	return { groups, names };
 }
 
+/** Whether a list of groups names at least one, and nothing that is none. */
+export const isGroupsAlone = ({ groups, names }: GroupTarget): boolean => groups.length > 0 && names.length === 0;
+
 /** The group names a target lists, or null where it names a published value. */
 export function groupsOf(target: string): readonly string[] | null {
 	return groupTargetOf(target)?.groups ?? null;

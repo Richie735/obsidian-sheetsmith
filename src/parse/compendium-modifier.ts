@@ -11,12 +11,12 @@
 
 import { expressionProblem, nameSpans, RESERVED_NAMES } from '../formula/expression';
 import { namesRead } from '../formula/translate-names';
-import { TypedEffect } from '../types';
+import { EntryModifier, TypedEffect } from '../types';
 import { CompendiumSystem, readModifiers, tieKey } from './compendium';
 import { countsUnder, namesUsed, sameButCapitals } from './compendium-variable-uses';
-import { bareName, isValueName, spellingProblem } from './compendium-variables';
-import { changeText, readModifier, TypedModifier } from './compendium-typed';
-import { groupTargetOf, holdsSeparator, isNoteOnly, isOptionChange } from './modifier-cell';
+import { bareName, isValueName, spellingProblem, VariablePlace } from './compendium-variables';
+import { appliesIn, changeText, fitsFields, modifierJson, readModifier, TypedModifier } from './compendium-typed';
+import { groupTargetOf, holdsSeparator, isGroupsAlone, isNoteOnly, isOptionChange, mixedGroupList } from './modifier-cell';
 import { series } from './spelled';
 
 /** Where a fault or a hint is shown. `change` is the one line of a change with no fields. */
@@ -100,19 +100,53 @@ export function modifierFaults({ typed }: TypedModifier): readonly Said[] {
 	return faults;
 }
 
+/** Whether a target names one value, or groups alone. Anything else is a line of text. */
+export function isTarget(target: string): boolean {
+	const grouped = groupTargetOf(target);
+	return grouped === null ? isValueName(target.trim()) : isGroupsAlone(grouped);
+}
+
+/**
+ * What is wrong with a modifier, or keeps it from being finished, whether or not
+ * somebody touched it. Only what `modifierFaults` says of it stops a save.
+ */
+export function unfinishedIn(modifier: TypedModifier): readonly Said[] {
+	const { was, typed } = modifier;
+	const change = changeText(modifier);
+	const faults = modifierFaults({ typed: typed ?? { change: fitsFields(change) ?? change, applies: appliesIn(was) } });
+	const effect = readModifier(modifierJson(modifier))?.effect;
+	const grouped = effect === undefined ? null : groupTargetOf(effect.target);
+	if (faults.length > 0 || grouped === null) return faults;
+	const [name] = grouped.names;
+	if (name !== undefined) return [{ part: 'change', said: mixedGroupList(name) }];
+	return grouped.groups.length === 0 ? [{ part: 'change', said: 'This names no group yet, so it changes nothing.' }] : [];
+}
+
+/** A modifier as it is read, where nothing is wrong with it and nothing is missing. Null otherwise. */
+export function finishedModifier(modifier: TypedModifier): EntryModifier | null {
+	return unfinishedIn(modifier).length > 0 ? null : readModifier(modifierJson(modifier));
+}
+
+/** A variable as far as a modifier's form shows it. */
+export type ListedVariable = Pick<VariablePlace, 'id' | 'name' | 'also'>;
+
 /** The names a game's modifiers use, for the offers and the hints. */
 export interface GameNames {
 	/** The values they change or read, and those the game lists. */
 	values: readonly string[];
-	/** The spelling of every variable the game lists, groups included. Empty where it has no list. */
-	variables: readonly string[];
+	/** Every variable the game lists, groups included and in its own order. Empty where it has no list. */
+	variables: readonly ListedVariable[];
+	/** What they use that no file lists and that could be listed, groups included: without `mod.` and `.value`. */
+	unlisted: readonly string[];
 	bonusTypes: readonly string[];
 }
 
 /** Every name the modifiers of a game use, but for those of `besides`, and every variable it lists. */
 export function gameNames(system: CompendiumSystem, besides: string | null): GameNames {
-	const variables = system.variables.map(({ id }) => id);
-	const values = new Set(variables.filter(isValueName));
+	const variables = system.variables.map(({ id, name, also }): ListedVariable => ({ id, name, also }));
+	const listed = new Set(variables.map(({ id }) => id));
+	const values = new Set([...listed].filter(isValueName));
+	const unlisted = new Set<string>();
 	const types = new Map<string, string>();
 	for (const { tie, modifiers } of system.entries) {
 		if (besides !== null && tieKey(tie) === tieKey(besides)) continue;
@@ -120,12 +154,17 @@ export function gameNames(system: CompendiumSystem, besides: string | null): Gam
 			const target = effect.target.trim();
 			if (isValueName(target)) values.add(target);
 			for (const name of namesRead(effect)) values.add(name);
+			const used = namesUsed(effect);
+			for (const name of [...used.values, ...used.conditions]) {
+				const bare = bareName(name);
+				if (countsUnder(name, listed) === null && spellingProblem(bare) === null) unlisted.add(bare);
+			}
 			const { bonusType } = effect;
 			if (bonusType !== undefined && !types.has(bonusType.toLowerCase())) types.set(bonusType.toLowerCase(), bonusType);
 		}
 	}
 	const sorted = (names: Iterable<string>): string[] => [...names].sort((a, b) => a.localeCompare(b));
-	return { values: sorted(values), variables, bonusTypes: sorted(types.values()) };
+	return { values: sorted(values), variables, unlisted: sorted(unlisted), bonusTypes: sorted(types.values()) };
 }
 
 /** How many names a hint lists before it says there are more. */
@@ -165,7 +204,7 @@ export function modifierHints({ typed }: TypedModifier, game: string, names: Gam
 		const part = whole ? 'change' : at;
 		if (said !== null && !hints.some((one) => one.part === part && one.said === said)) hints.push({ part, said });
 	};
-	const variables = new Set(names.variables);
+	const variables = new Set(names.variables.map(({ id }) => id));
 	const strange = (part: ModifierPart, used: readonly string[]): void => {
 		for (const name of used) {
 			add(part, variables.size === 0 ? unusedSaid(name, game, names) : unlistedSaid(name, game, variables, part === 'when'));
