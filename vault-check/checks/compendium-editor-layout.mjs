@@ -25,6 +25,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { atRest } from '../at-rest.mjs';
+import { FINGER, lowBoxes, px } from '../boxes.mjs';
 import { onPhone, phoneScreen, tabUntil } from '../compendium-drive.mjs';
 import * as books from '../compendium-books-fixture.mjs';
 import {
@@ -310,6 +312,9 @@ async function openFromAll(ctx, id, name, by) {
 /** Answer the question about allowing editing. */
 const ALLOW = "[...document.querySelectorAll('.modal button')].find((el) => el.textContent === 'Allow editing')";
 
+/** How long nothing may move once the window has another size. Longer than after a press: the app hears of it a moment later. */
+const RESIZED_MS = 400;
+
 /**
  * Run `each` with the editor's tab `width` wide and its left side `height` high, in
  * a window emulated for that, and give the app its own back. The editor has to be open.
@@ -324,7 +329,7 @@ async function inTab(ctx, { width = 1000, height = 618 }, each) {
 	try {
 		for (let pass = 0; pass < 5; pass++) {
 			await ctx.send('Emulation.setDeviceMetricsOverride', { ...wanted, deviceScaleFactor: 0, mobile: false });
-			await wait(500);
+			await atRest(ctx, EDITOR, 'The editor at its new size', { still: RESIZED_MS });
 			has = await ctx.evaluate(`({ width: ${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width, height: ((side) => side.getClientRects().length > 0 ? side : ${one('.sheetsmith-compendium-editor')})(${one(SIDE)}).getBoundingClientRect().height })`);
 			if (asked(has)) break;
 			wanted.width += Math.ceil(width - has.width);
@@ -799,7 +804,7 @@ const FROM_MAIN = 40;
 /** The mouse on a filter: the light tint alone, not the main button's color, with its edge as it was and the others with nothing. */
 async function expectHovered(ctx, key, where, isSet) {
 	await hoverAt(ctx, filterButton(key), `the filter ${key}`);
-	await wait(300);
+	await atRest(ctx, filterButton(key), 'The filter');
 	const { filters } = await looksOf(ctx);
 	const [on, ...rest] = filters;
 	ctx.log(`with the mouse on ${on.words} ${where}: ${JSON.stringify(on)}`);
@@ -920,7 +925,7 @@ async function expectCards(ctx, where, { open = null, set = [], least = 28 } = {
 	ctx.expect(cards.filter(({ accent }) => accent).map(({ words }) => words), set, `the accent is round what is set alone ${where}`);
 	ctx.expect(wrong(({ arrow, expanded }) => arrow?.hidden === 'true' && arrow.wide >= 14 && arrow.points === (expanded === 'true' ? 'up' : 'down')), [], `the arrow is down, or up where the list is open ${where}`);
 	ctx.expect(wrong(({ arrow }) => arrow.fromEnd >= 0 && arrow.fromEnd <= 24 && arrow.fromWords >= 4), [], `it is at the end of the name, and no words are under it ${where}`);
-	ctx.expect(wrong(({ nameHigh, valuesHigh }) => nameHigh >= least - 0.1 && (valuesHigh === null || valuesHigh >= Math.min(least, 24) - 0.1) && (least < 44 || valuesHigh === null || valuesHigh >= 44)), [], `each name and each value is high enough to press ${where}`);
+	ctx.expect(wrong(({ nameHigh, valuesHigh }) => (least < FINGER ? nameHigh >= least - 0.1 && (valuesHigh === null || valuesHigh >= 24 - 0.1) : px(nameHigh) >= least && (valuesHigh === null || px(valuesHigh) >= least))), [], `each name and each value is high enough to press ${where}`);
 	return cards;
 }
 
@@ -929,10 +934,10 @@ async function expectNameTinted(ctx, key, where) {
 	const fills = () => ctx.evaluate(`((name) => [name, name.closest('.sheetsmith-compendium-editor-filter'), ${filterList(key)}].map((el) => getComputedStyle(el).backgroundColor))(${filterButton(key)})`);
 	const none = 'rgba(0, 0, 0, 0)';
 	await hoverAt(ctx, filterButton(key), `the filter ${key}`);
-	await wait(300);
+	await atRest(ctx, filterButton(key), 'The filter');
 	const onName = await fills();
 	await hoverAt(ctx, `${filterList(key)}.querySelector('label')`, `the first value of ${key}`);
-	await wait(300);
+	await atRest(ctx, filterButton(key), 'The filter');
 	const onValue = await fills();
 	await pointerAway(ctx);
 	ctx.log(`the fill of ${key}'s name, card and values with the mouse on its name, and on a value, ${where}: ${JSON.stringify([onName, onValue])}`);
@@ -949,7 +954,7 @@ const nameOf = (ctx, key) => ctx.evaluate(`((el) => ({ words: el.textContent, ca
 async function inLargeText(ctx, size, each) {
 	await ctx.evaluate(`((el) => { el.id = 'sheetsmith-vault-check-large'; el.textContent = '.sheetsmith-compendium-editor-filters button { font-size: ${size}px !important; }'; document.head.append(el); return true; })(document.createElement('style'))`);
 	try {
-		await wait(200);
+		await atRest(ctx, one(ENTRIES), 'The table');
 		await each();
 	} finally {
 		await ctx.evaluate(`(() => { document.getElementById('sheetsmith-vault-check-large')?.remove(); return true; })()`);
@@ -972,11 +977,11 @@ async function expectBoxStays(ctx, key, value, by, where) {
 	const drawn = () => ctx.evaluate(`[${label}.getBoundingClientRect().top, ${filterButton(key)}.getBoundingClientRect().height, ${label}.querySelector('input').checked, ${filterButton(key)}.textContent]`);
 	// As a press here scrolls to what it is on, which the reader's own does not.
 	await ctx.evaluate(`(() => { ${label}.scrollIntoView({ block: 'center' }); return true; })()`);
-	await wait(200);
+	await atRest(ctx, one(ENTRIES), 'The table');
 	const before = await drawn();
 	await by(ctx, label, `${value} of ${key}`);
 	await until(async () => (await drawn())[2] !== before[2], OPEN_BOUND_MS, `${value} of ${key} was not turned.`);
-	await wait(200);
+	await atRest(ctx, one(ENTRIES), 'The table');
 	const after = await drawn();
 	ctx.log(`${value} of ${key} turned ${where}, its top, how high the name is, and its words: ${JSON.stringify([before, after])}`);
 	ctx.expect(Math.abs(after[0] - before[0]) <= 0.5, true, `the box of ${value} does not move as it is turned ${where}`);
@@ -998,6 +1003,7 @@ async function expectTooltip(ctx, key, says, where) {
 	ctx.log(`with the mouse on ${key} ${where}, the app shows ${JSON.stringify(shown)}`);
 	ctx.expect(shown, says === null ? [] : [says], says === null ? `${key} has no tooltip ${where}` : `the tooltip of ${key} has all that it is set to ${where}`);
 	if (says === null) return;
+	await atRest(ctx, "document.querySelector('.tooltip')", 'The tooltip');
 	const box = await ctx.evaluate(`((box) => [box.left, box.top, innerWidth - box.right, innerHeight - box.bottom])(document.querySelector('.tooltip').getBoundingClientRect())`);
 	ctx.expect(box.filter((room) => room < 0), [], `it is whole inside the window ${where}`);
 }
@@ -1080,7 +1086,7 @@ async function filterPictures(ctx, name, { key, values }, what, by) {
 		// From the first of them, with no ring on the one that was closed.
 		await unfocused(ctx);
 		await ctx.evaluate(`((el) => { el.scrollTop = 0; return true; })(${one(ENTRIES)})`);
-		await wait(200);
+		await atRest(ctx, one(ENTRIES), 'The table');
 	}
 	await inThemes(ctx, `${name}-set`, what);
 	if (!isWide) return;
@@ -1156,7 +1162,7 @@ const DETAILS = keyed('details');
 const PAGE = '.sheetsmith-compendium-editor-page';
 const scrollPage = async (ctx, to) => {
 	await ctx.evaluate(`(() => { const el = ${one(PAGE)}; el.scrollTop = ${to}; return true; })()`);
-	await wait(200);
+	await atRest(ctx, one(PAGE), 'The page');
 };
 
 /** Open a voyage from the table of them, with its long texts drawn. */
@@ -1297,7 +1303,7 @@ async function expectFilterInk(ctx, where, kinds) {
  */
 async function expectTableStays(ctx, key, by, { shot = 'phone-first-tick', always = false } = {}) {
 	const measured = async () => {
-		await wait(200);
+		await atRest(ctx, one(ENTRIES), 'The table');
 		return ctx.evaluate(`(() => {
 			const scroller = ${one(ENTRIES)};
 			const top = scroller.querySelector('.sheetsmith-compendium-editor-table').getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
@@ -1338,7 +1344,7 @@ async function expectTableStays(ctx, key, by, { shot = 'phone-first-tick', alway
 	closed.push(await measured());
 	ctx.log(`the table under a finger, before the first tick, after it and after the last untick: ${JSON.stringify({ open, closed })}`);
 	ctx.expect([...open, ...closed].every(({ finger }) => finger), true, 'the pointer is a finger');
-	ctx.expect([open, closed].map((all) => all.map(({ clear }) => (clear === null ? null : clear >= 44))), [[null, true, null], [null, true, null]], 'Clear filters is there after the tick alone, at least 44px high');
+	ctx.expect([open, closed].map((all) => all.map(({ clear }) => (clear === null ? null : px(clear) >= FINGER))), [[null, true, null], [null, true, null]], 'Clear filters is there after the tick alone, at least 44px high');
 	if (always) ctx.expect([...open, ...closed].filter(({ line }) => line === null || Math.abs(line - 44) > 1).map(({ line, says }) => [line, says]), [], 'the line over the table is 44px high before the tick, after it and after the last untick');
 	for (const [where, all] of Object.entries({ open, closed })) {
 		const tops = all.map(({ top }) => top);
@@ -1351,7 +1357,7 @@ async function expectTableStays(ctx, key, by, { shot = 'phone-first-tick', alway
 async function tabTo(ctx, width) {
 	const has = await ctx.evaluate(`({ tab: ${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width, width: innerWidth, height: innerHeight })`);
 	await ctx.send('Emulation.setDeviceMetricsOverride', { width: Math.ceil(has.width + width - has.tab), height: has.height, deviceScaleFactor: 0, mobile: false });
-	await wait(500);
+	await atRest(ctx, EDITOR, 'The editor at its new size', { still: RESIZED_MS });
 	const now = await ctx.evaluate(`${one('.sheetsmith-compendium-editor')}.getBoundingClientRect().width`);
 	ctx.expect(now >= width && now < width + 1, true, `the tab is ${width}px wide now, and has ${now}`);
 }
@@ -1475,7 +1481,7 @@ const steps = [
 					ctx.expect(Object.keys(filters).toSorted(), Object.keys(ROW).toSorted(), 'the four are there');
 					ctx.expect(Object.entries(filters).filter(([key, [from, wide, high]]) => Math.abs(from - ROW[key][0]) > 1 || Math.abs(wide - ROW[key][1]) > 1 || Math.abs(high - 30) > 0.5), [], 'each has room for all of its values, and is 30px high');
 					await hoverAt(ctx, level, 'the filter Level');
-					await wait(300);
+					await atRest(ctx, level, 'The filter');
 					await expectRowKept(ctx, rest, 'with the mouse on one');
 					await pointerAway(ctx);
 				}, { combos: combinations([THEMES[0]], ['light']) });
@@ -1483,7 +1489,7 @@ const steps = [
 				const hovered = (suffix, isSet) =>
 					withThemeMatrix(ctx, async (combo) => {
 						await hoverAt(ctx, level, 'the filter Level');
-						await wait(300);
+						await atRest(ctx, level, 'The filter');
 						ctx.log(`shot: ${await ctx.shotOf(EDITOR, shotName(suffix, combo), { whole: true })}`);
 						await expectHovered(ctx, 'level', `in ${combo.name}`, isSet);
 						await pointerAway(ctx);
@@ -1515,7 +1521,7 @@ const steps = [
 				const overRowsRinged = async (suffix, where) => {
 					for (const top of [100, 109, 118, 127]) {
 						await ctx.evaluate(`((el) => { el.scrollTop = ${top}; return true; })(${one(ENTRIES)})`);
-						await wait(200);
+						await atRest(ctx, one(ENTRIES), 'The table');
 						ctx.expect(await ctx.evaluate(`[${one(ENTRIES)}.scrollTop, ${focusOn(level)}, ${one('.sheetsmith-compendium-editor-filters')}.matches('.is-beside.is-stuck')]`), [top, true, true], `the rows are behind the filters, which are beside the search, ${where}`);
 						await expectRingWhole(ctx, 'level', `${suffix}-${top}`, `over rows scrolled by ${top}px ${where}`);
 					}
@@ -1523,7 +1529,7 @@ const steps = [
 				await withThemeMatrix(ctx, (combo) => overRowsRinged(shotName('ring-over-rows', combo), `in ${combo.name}`));
 				await inForcedColors(ctx, () => overRowsRinged('ring-over-rows-forced-colors', 'in forced colors'));
 				await ctx.evaluate(`((el) => { el.scrollTop = 0; return true; })(${one(ENTRIES)})`);
-				await wait(200);
+				await atRest(ctx, one(ENTRIES), 'The table');
 				await inForcedColors(ctx, async () => {
 					const { filters: [set, ...rest], edit } = await looksOf(ctx);
 					ctx.log(`in forced colors, set and on: ${JSON.stringify(set)}, not set: ${JSON.stringify(rest)}, Edit fields: ${JSON.stringify(edit)}`);
@@ -1800,7 +1806,7 @@ const steps = [
 				await tickIn(ctx, 'level', ['1', '2'], tap);
 				await unfocused(ctx);
 				await ctx.evaluate(`((el) => { el.scrollTop = 0; return true; })(${one(ENTRIES)})`);
-				await wait(200);
+				await atRest(ctx, one(ENTRIES), 'The table');
 				await inThemes(ctx, 'phone-level-open-and-set', 'document.body');
 				await expectNameInSight(ctx, 'level', 'as it is pictured');
 				await withThemeMatrix(ctx, ({ name }) => expectCards(ctx, `on a phone, with Level open and set in ${name}`, { open: 'Level (2)', set: ['Level (2)'], least: 44 }));
@@ -1818,7 +1824,7 @@ const steps = [
 						return { pressed: at, list: list.hidden };
 					})()`);
 					await focused(ctx, `${filterList('classes')}.querySelector('input')`, 'the first value of Classes');
-					await wait(200);
+					await atRest(ctx, one(ENTRIES), 'The table');
 					ctx.log(`pressed on a phone: ${JSON.stringify(places)}`);
 					await expectNameInSight(ctx, 'classes', `once Level closed over it, which would leave it at ${left}px`);
 					await tap(ctx, filterButton('level'), 'the name of Level');
@@ -1883,13 +1889,13 @@ const steps = [
 				for (const scrolled of [false, true]) {
 					const where = scrolled ? 'on a low tab, with the table scrolled' : 'on a low tab';
 					await ctx.evaluate(`((el) => { el.scrollTop = ${scrolled ? 'el.scrollHeight' : '0'}; return true; })(${one(ENTRIES)})`);
-					await wait(200);
+					await atRest(ctx, one(ENTRIES), 'The table');
 					ctx.expect((await ctx.evaluate(`${one(ENTRIES)}.scrollTop`)) > 0, scrolled, `the table is ${scrolled ? '' : 'not '}scrolled`);
 					await openMore(ctx, click);
 					await tickIn(ctx, '/book', [], click);
 					const last = `[...${filterList('/book')}.querySelectorAll('input')].at(-1)`;
 					for (let left = 20; left > 0 && !(await ctx.evaluate(focusOn(last))); left--) await press(ctx, 'ArrowDown');
-					await wait(200);
+					await atRest(ctx, one(ENTRIES), 'The table');
 					await expectMoreLies(ctx, where);
 					await inThemes(ctx, scrolled ? 'low-tab-scrolled' : 'low-tab', EDITOR, TWO_THEMES);
 					const has = await ctx.evaluate(`(() => {
@@ -2430,7 +2436,7 @@ const steps = [
 				await openBook(ctx, 'bestiary', 'Bestiary', click);
 				const scrollTo = async (at) => {
 					await ctx.evaluate(`(() => { ${one(ENTRIES)}.scrollTo({ top: ${at} }); return true; })()`);
-					await wait(200);
+					await atRest(ctx, one(ENTRIES), 'The table');
 				};
 				const through = async (where) => {
 					await scrollTo(0);
@@ -2562,7 +2568,7 @@ const steps = [
 				await inTab(ctx, { width: at }, async () => {
 					await openKind(ctx, 'Creature', click);
 					await ctx.evaluate(`((el) => { el.scrollTop = 600; return true; })(${one(ENTRIES)})`);
-					await wait(200);
+					await atRest(ctx, one(ENTRIES), 'The table');
 					const has = await filterRow(ctx);
 					expectRow(ctx, has, `of 400 creatures, scrolled, on a tab of ${at}px`);
 					ctx.expect([Math.abs(has.top) <= 1, has.inView, has.beside > 0 || Math.abs(has.under) <= 1], [true, true, true], `the search and the filters stay in view at ${at}px`);
@@ -2892,11 +2898,11 @@ const steps = [
 				await expectTableStays(ctx, 'level', tap);
 				await tap(ctx, filterButton('level'), 'the filter Level');
 				await until(() => ctx.evaluate(`${filterList('level')}?.offsetParent != null`), OPEN_BOUND_MS, 'The list of Level did not open.');
-				ctx.expect(await ctx.evaluate(`[...${filterList('level')}.querySelectorAll('label')].filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.textContent)`), [], 'each value is at least 44px tall under a finger');
+				ctx.expect(await ctx.evaluate(lowBoxes(`${filterList('level')}.querySelectorAll('label')`)), [], 'each value is at least 44px tall under a finger');
 				await expectFits(ctx, 'an open list');
 				const low = `[...${filterList('level')}.querySelectorAll('label')].at(-1)`;
 				await ctx.evaluate(`(() => { ${low}.scrollIntoView({ block: 'center' }); return true; })()`);
-				await wait(200);
+				await atRest(ctx, one(ENTRIES), 'The table');
 				const topOf = () => ctx.evaluate(`${low}.getBoundingClientRect().top`);
 				const before = await topOf();
 				await tap(ctx, low, 'the last level');
@@ -2913,7 +2919,7 @@ const steps = [
 				await tap(ctx, button('Clear filters'), 'Clear filters');
 				if (Object.keys(await wordsOf(ctx)).length === 0) await tap(ctx, keyed('filter'), 'Filter');
 				await ctx.evaluate(`(() => { const el = ${one(ENTRIES)}; el.scrollTop = el.scrollHeight; return true; })()`);
-				await wait(200);
+				await atRest(ctx, one(ENTRIES), 'The table');
 				ctx.expect(
 					await ctx.evaluate(`((room) => ['search', 'back', 'filter'].map((key) => [...${EDITOR}.querySelectorAll('${ENTRIES} [data-key="' + key + '"]')].find((el) => el.offsetParent !== null)?.getBoundingClientRect()).map((box) => box !== undefined && box.top >= room.top - 1 && box.bottom <= room.bottom + 1))(${one(ENTRIES)}.getBoundingClientRect())`),
 					[true, true, true],
@@ -2994,9 +3000,11 @@ const steps = [
 				ctx.expect(await moreSays(ctx), 'More (1)', 'More counts what was ticked on the narrow tab');
 				await openMore(ctx, tap);
 				await tickIn(ctx, 'cargo', [], tap);
-				const drawn = await ctx.evaluate(`[${MORE}, ${button('Clear filters')}, ...${MORE_PANEL}.querySelectorAll('button, select, label.sheetsmith-entry-check')].filter((el) => el != null && el.offsetParent !== null).map((el) => [el.textContent, Math.round(el.getBoundingClientRect().height * 10) / 10])`);
+				const inPanel = `[${MORE}, ${button('Clear filters')}, ...${MORE_PANEL}.querySelectorAll('button, select, label.sheetsmith-entry-check')].filter((el) => el != null && el.offsetParent !== null)`;
+				await atRest(ctx, MORE_PANEL, 'The panel of More');
+				const drawn = await ctx.evaluate(`${inPanel}.map((el) => [el.textContent, el.getBoundingClientRect().height])`);
 				ctx.log(`More, Clear filters and what is in the panel under a finger: ${JSON.stringify(drawn)}`);
-				ctx.expect([drawn.length >= 10, drawn.filter(([, high]) => high < 44)], [true, []], 'each is at least 44px high');
+				ctx.expect([drawn.length >= 10, await ctx.evaluate(lowBoxes(inPanel))], [true, []], 'each is at least 44px high');
 				ctx.log(`shot: ${await ctx.shotOf('document.body', 'wide-under-a-finger')}`);
 				await closeList(ctx, 'cargo');
 				await closeMore(ctx);

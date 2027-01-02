@@ -17,6 +17,7 @@
  * Every byte compared is read off the disk, never through the app.
  */
 
+import { atRest } from '../at-rest.mjs';
 import { existsSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -180,7 +181,7 @@ async function useSheet(ctx, by) {
 	expectBytes(after, swapped(before, 'Range: 40 paces', 'Range: 44 paces'), 'the note changed in that field alone');
 	// The picker's own button, in view, so pressing it scrolls nothing further.
 	await ctx.evaluate(`(() => { ${pickButton(SPELLS)}.scrollIntoView({ block: 'center' }); window.__sheetsmithVaultCheck.view = window.__sheetsmithVaultCheck.leaf.view; return true; })()`);
-	await wait(500);
+	await atRest(ctx, ROOT, 'The sheet');
 	const now = await sheetNow(ctx);
 	ctx.log(`the sheet before: ${JSON.stringify(now)}`);
 	ctx.expect(now.scroll > 0, true, 'the sheet is scrolled');
@@ -190,7 +191,8 @@ async function useSheet(ctx, by) {
 /** Wait until the sheet is on screen again, and hold it to how it stood. */
 async function sheetAsLeft(ctx, { now, bytes }, how) {
 	await until(() => ctx.evaluate(sheetShown), OPEN_BOUND_MS, `${how} did not show the sheet.`);
-	await wait(400);
+	// The app scrolls it back once it is drawn, which may be a moment after.
+	await atRest(ctx, ROOT, 'The sheet', { still: 400 });
 	ctx.expect(await sheetNow(ctx), now, `${how}: the sheet has the same view, scroll, open record and typed text`);
 	expectBytes(noteBytes(ctx, note), bytes, `${how}: the note is byte-identical`);
 }
@@ -250,12 +252,9 @@ async function leaveWithAChoice(ctx, by, slug) {
 	await by(ctx, edit, 'Open in compendium editor');
 	await until(() => ctx.evaluate(`${question} !== undefined`), OPEN_BOUND_MS, 'Leaving with a choice made asked nothing.');
 	ctx.log(await ctx.evaluate(`${question}.textContent`));
-	// It slides in on a phone, and a shot taken on the way holds only its top edge.
-	await until(
-		() => ctx.evaluate(`${question}.getAnimations({ subtree: true }).every((one) => one.playState !== 'running') && ${question}.getBoundingClientRect().bottom <= innerHeight + 1`),
-		OPEN_BOUND_MS,
-		'The question did not settle on screen.',
-	);
+	// It slides in on a phone.
+	await atRest(ctx, question, 'The question');
+	ctx.expect(await ctx.evaluate(`${question}.getBoundingClientRect().bottom <= innerHeight + 1`), true, 'the question is whole on the screen');
 	ctx.log(`shot: ${await ctx.shotOf(question, `${slug}-question`)}`);
 	await by(ctx, answer('Cancel'), 'Cancel');
 	await until(() => ctx.evaluate(`${question} === undefined`), OPEN_BOUND_MS, 'The question did not close.');
@@ -429,6 +428,7 @@ const steps = [
 			await clickAt(ctx, button('Delete'), 'Delete');
 			ctx.expect((await waitForWrite(ctx, MY_TABLE, before)).includes('Salt oath'), false, 'the entry is gone from the file');
 			// A key can reach the way back, and it reads as a link in its sentence.
+			await atRest(ctx, "[...document.querySelectorAll('.notice')].at(-1)", 'The notice');
 			const undoing = await ctx.evaluate(`(() => {
 				const el = [...document.querySelectorAll('.notice .sheetsmith-notice-action')].at(-1);
 				const { backgroundColor, boxShadow, textDecorationLine } = getComputedStyle(el);

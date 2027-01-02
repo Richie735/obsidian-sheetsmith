@@ -49,6 +49,13 @@ export const SCHEMES = ['light', 'dark'];
 const REPAINT_MS = 300;
 
 /**
+ * How long a theme's fonts may take after that. Text is as wide as its font, so what is
+ * read or pictured before one has come is not the theme's. One that never comes is said,
+ * and the combination goes on with what a reader without it would see.
+ */
+const FONTS_MS = 3000;
+
+/**
  * Every combination, theme by theme, so a theme's stylesheet is loaded once
  * for both its schemes. `name` is the combination's slug, `default-light` and
  * so on: what a shot's name ends in and what a log line names.
@@ -182,6 +189,8 @@ async function applyInApp(ctx, step, found) {
 		throw new Error(`The theme switch persisted: cssTheme reads "${done.config}", not "${found.config}".`);
 	}
 	await wait(REPAINT_MS);
+	const have = await ctx.evaluate(`Promise.race([document.fonts.ready.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), ${FONTS_MS}))])`);
+	if (!have) ctx.log(`the fonts of "${step.css || 'default'}" had not come after ${FONTS_MS / 1000}s`);
 }
 
 /**

@@ -57,6 +57,7 @@ import {
 	tick,
 } from '../compendium-drive.mjs';
 import { button as buttonIn, choose as chooseIn, keyed, opened as pageOpened } from '../compendium-editor-drive.mjs';
+import { FINGER, lowBoxes, px } from '../boxes.mjs';
 import { staged } from '../compendium-editor-state.mjs';
 import * as fixture from '../compendium-fixture.mjs';
 import { fixtureFiles, inVault, LAYOUT, NOTE, record, TWO_PICKS } from '../compendium-fixture.mjs';
@@ -78,7 +79,6 @@ import {
 	tapAt,
 	type,
 	until,
-	wait,
 	waitForWrite,
 	writtenOnce,
 } from '../drive.mjs';
@@ -422,9 +422,9 @@ const steps = [
 				await openPicker(ctx, SPELLS, tapAt);
 				// Those that are drawn, since the filters are folded away until they are asked for.
 				const small = () =>
-					ctx.evaluate(`[...${PICKER}.querySelectorAll(
+					ctx.evaluate(lowBoxes(`[...${PICKER}.querySelectorAll(
 						'.modal-content button, .sheetsmith-compendium-picker-check, .sheetsmith-compendium-picker-switch, .sheetsmith-compendium-picker-option, .sheetsmith-compendium-picker-search, summary'
-					)].filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().height < 44).map((el) => el.className || el.tagName)`);
+					)].filter((el) => el.getClientRects().length > 0)`));
 				ctx.expect(await small(), [], 'every control is at least 44px tall under a finger');
 				await tapAt(ctx, part('filter-toggle'), 'Filter');
 				await tapAt(ctx, part('filter-button'), 'the first filter');
@@ -491,7 +491,7 @@ const steps = [
 						ctx.log(`shot: ${await ctx.shotOf(recordAt(SPELLS, at), shotName(what, combo), { scroll: true })}`);
 					}, { combos: TWO_THEMES });
 					const high = await ctx.evaluate(`((el) => (el?.offsetParent == null ? null : el.getBoundingClientRect().height))(${sourceButton(at)})`);
-					ctx.expect(opens ? high >= 44 : high === null, true, `the line of an entry that is ${what} ${opens ? 'is a button at least 44px high' : 'is text'}: ${high}`);
+					ctx.expect(opens ? px(high) >= FINGER : high === null, true, `the line of an entry that is ${what} ${opens ? 'is a button at least 44px high' : 'is text'}: ${high}`);
 				}
 				ctx.expect((await settle(ctx, note)).equals(before), true, 'the note is byte-identical');
 			});
@@ -580,7 +580,7 @@ const steps = [
 			await clickAt(ctx, boxOf('Cinder lash'), 'the checkbox of Cinder lash');
 			await clickAt(ctx, boxOf('Tide step', 'Core rules, revised'), 'the checkbox of Tide step');
 			await clickAt(ctx, `${row('Lantern ward')}?.querySelector('button')`, 'the row of Lantern ward');
-			await wait(300);
+			await until(() => ctx.evaluate(`(${part('prose')}?.textContent ?? '').trim() !== ''`), OPEN_BOUND_MS, 'The preview did not draw.');
 			await withThemeMatrix(ctx, async (combo) => {
 				ctx.log(`shot: ${await ctx.shotOf(PICKER, shotName('picker', combo))}`);
 			});

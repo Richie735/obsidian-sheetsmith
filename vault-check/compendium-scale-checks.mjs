@@ -41,6 +41,7 @@ import {
 import * as small from './compendium-fixture.mjs';
 import { inVault, record } from './compendium-fixture.mjs';
 import { fixtureFiles, GAME, LAYOUT, LEVELS, NAMED, NOTE, SPELLS, SYSTEM, CHARMS, WRONG } from './compendium-scale-fixture.mjs';
+import { atRest } from './at-rest.mjs';
 import { LARGE_RATIO, MIN_RATIO, PAGE_HELPERS } from './contrast.mjs';
 import { clickAt, closeSheet, inForcedColors, installFixture, listLeaves, noteBytes, OPEN_BOUND_MS, openSheet, pointerAway, press, selectAll, tapAt, type, until, wait, writtenOnce } from './drive.mjs';
 import { shotName, withThemeMatrix } from './theme-matrix.mjs';
@@ -104,7 +105,7 @@ async function drawn(ctx) {
 		OPEN_BOUND_MS,
 		'The first hundred rows were not drawn.',
 	);
-	await until(() => ctx.evaluate(`${PICKER}.getAnimations().length === 0`), OPEN_BOUND_MS, 'The picker did not come to rest.');
+	await atRest(ctx, PICKER, 'The picker');
 }
 
 /** How many whole rows a reader sees under the heading that covers the top of the list. */
@@ -176,9 +177,12 @@ async function showReplaced(ctx, by) {
 	await until(() => ctx.evaluate(`${box}.checked`), OPEN_BOUND_MS, 'The replaced entries were not asked for.');
 }
 
-/** Close the picker, whatever is open in it: Escape closes one thing at a time. */
+/**
+ * Close the picker, whatever is open in it: Escape closes one thing at a time. A phone's
+ * slides out, and is not pressed again while it does: the key would go to what is behind.
+ */
 async function leave(ctx) {
-	for (let pressed = 0; pressed < 3 && (await ctx.evaluate(`${PICKER} !== null`)); pressed++) {
+	for (let pressed = 0; pressed < 3 && (await ctx.evaluate(`${PICKER}?.closest('.is-closing') === null`)); pressed++) {
 		await press(ctx, 'Escape');
 		await wait(200);
 	}

@@ -21,6 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { notAtRest, restExpr } from './at-rest.mjs';
 import { expectBytes } from './expectation.mjs';
 import { adoptableLeaf } from './leaves.mjs';
 import { cropPng } from './png-crop.mjs';
@@ -351,6 +352,8 @@ export const CLICK_BOUND_MS = 10000;
  * backdrop closes that modal, which reads afterwards as a door that never
  * opened. Two reads 50ms apart must agree, and the point must hit the
  * element or something inside it; what covers it otherwise is the diagnosis.
+ * On a phone the app holds a window or a menu off its place from before it slides
+ * in until it is there, still or not, so nothing in one is pressed until that is over.
  * `mod` holds the app's Mod down with it, and `button` is `right` for a menu.
  */
 export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS, button = 'left', mod = false } = {}) {
@@ -444,6 +447,8 @@ async function settledPoint(ctx, elementExpr, what, bound) {
 				ctx.evaluate(`new Promise((resolve) => {
 					const el = ${elementExpr};
 					if (!el) return resolve({ missing: true });
+					const slides = window.app?.isMobile === true && /^translateY\\((?!0(px)?\\))/.test(el.closest('.modal, .menu')?.style.transform ?? '');
+					if (slides) return resolve(null);
 					el.scrollIntoView({ block: 'center', inline: 'nearest' });
 					const a = el.getBoundingClientRect();
 					// A timer, not a frame: a hidden window draws no frames, and a
@@ -951,7 +956,8 @@ export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 1
  * component on the runner's sheet: a modal, which the app draws over the
  * workspace and which `screenshot`'s label lookup cannot find. `scroll` centres
  * it first, which a component wants and a modal, fixed over the window, does
- * not. `pad` widens the clip by that many pixels each side, for what hangs off
+ * not. **It is pictured once it is at rest** (`at-rest.mjs`), with whatever is over the
+ * page: a clip read while a window slides in holds its top edge alone. `pad` widens the clip by that many pixels each side, for what hangs off
  * the element's box: a form's tag straddling a card's bottom edge.
  *
  * `whole` captures the whole viewport and crops it here (`png-crop.mjs`), for a
@@ -960,12 +966,14 @@ export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 1
  * rest, while a whole capture leaves it hovered (measured in the app).
  */
 export async function screenshotElement(ctx, elementExpr, file, { scroll = false, pad = 0, whole = false } = {}) {
-	const clip = await ctx.evaluate(`(() => {
-		const el = ${elementExpr};
-		if (!el) return null;
+	const clip = await ctx.evaluate(`(async () => {
+		if (!(${elementExpr})) return null;
 		// Centred rather than nearest: at the pane's bottom edge the status bar
 		// sits over the component and would be photographed with it.
-		if (${scroll}) el.scrollIntoView({ block: 'center' });
+		if (${scroll}) (${elementExpr}).scrollIntoView({ block: 'center' });
+		const rest = await ${restExpr(elementExpr)};
+		if (rest.moving !== null) return { rest };
+		const el = ${elementExpr};
 		const r = el.getBoundingClientRect();
 		const x = Math.max(0, r.x - ${pad});
 		const y = Math.max(0, r.y - ${pad});
@@ -974,7 +982,7 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 		return { x, y, width: right - x, height: bottom - y, scale: 1, ratio: devicePixelRatio };
 	})()`);
 	if (clip === null) return null;
-	await wait(150);
+	if (clip.rest !== undefined) throw notAtRest(`What is to be pictured in ${file.split('/').at(-1)}`, clip.rest);
 	const { ratio, ...rect } = clip;
 	if (!whole) {
 		const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: rect });

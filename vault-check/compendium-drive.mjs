@@ -4,6 +4,7 @@
  * picker needs, held once so they agree about where a row and its box are.
  */
 
+import { atRest } from './at-rest.mjs';
 import { clickAt, LABELS, OPEN_BOUND_MS, press, ROOT, selectAll, setMobileEmulation, tapAt, type, until, wait } from './drive.mjs';
 import { pressSaid, seenNow, STOP_WATCH, watched } from './press-watch.mjs';
 
@@ -89,7 +90,8 @@ export const listed = (ctx, also = 'true') => until(() => ctx.evaluate(`${LISTED
 export const shut = (ctx) => until(() => ctx.evaluate(`${PICKER} === null`), OPEN_BOUND_MS, 'The picker did not close.');
 
 /**
- * Open a list's picker with a press, `by` a click or a tap, and wait for its rows.
+ * Open a list's picker with a press, `by` a click or a tap, and wait for its rows, and
+ * until it is at rest: a phone's slides up from the foot of the screen.
  * Where none come, the message says what the picker showed, if it was still open,
  * and what became of the press (`press-watch.mjs`).
  */
@@ -114,6 +116,7 @@ export async function openPicker(ctx, label, by = clickAt) {
 		}
 		throw new Error(`${thrown.message} ${said}`, { cause: thrown });
 	}
+	await atRest(ctx, PICKER, 'The picker');
 }
 
 /** Press Tab, or Shift+Tab, until `focused` holds. */

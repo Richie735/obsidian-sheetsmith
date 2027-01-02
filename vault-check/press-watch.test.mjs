@@ -66,11 +66,12 @@ const opens = (what) => sheet.addEventListener('click', what);
 const failed = (by) => openPicker(ctx, 'Spells', by).then(() => 'opened', ({ message }) => message);
 
 describe('a press that opens the picker', () => {
-	it('takes no more calls than the press and the look for its rows', async () => {
+	it('takes no more calls than the press, the look for its rows and the wait for it to be at rest', async () => {
 		opens(() => picker(ROWS));
 		await openPicker(ctx, 'Spells', tapAt);
-		expect(ctx.evaluate).toHaveBeenCalledTimes(2);
-		expect(put).toHaveBeenCalledTimes(4);
+		expect(ctx.evaluate).toHaveBeenCalledTimes(3);
+		// Four of the watch on the press, and one of that wait.
+		expect(put).toHaveBeenCalledTimes(5);
 	});
 });
 

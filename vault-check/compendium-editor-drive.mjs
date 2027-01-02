@@ -7,6 +7,8 @@
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { atRest } from './at-rest.mjs';
+import { lowBoxes } from './boxes.mjs';
 import { TAB } from './compendium-editor-state.mjs';
 import { clickAt, noteBytes, OPEN_BOUND_MS, selectAll, type, until, wait, writtenOnce } from './drive.mjs';
 import { pressItem, withPageMenus } from './page-menus.mjs';
@@ -268,16 +270,20 @@ export async function openGamePage(ctx) {
 /* --- Under a finger -------------------------------------------------------------- */
 
 /** Hold every control in sight to the height a finger needs. A row of a table is pressed anywhere, so the row is measured and not the button that names it, and a row with none is a heading. */
-export const expectTall = async (ctx, where) =>
+export const expectTall = async (ctx, where) => {
+	await atRest(ctx, EDITOR, `What is on ${where}`);
 	ctx.expect(
-		await ctx.evaluate(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
-			.filter((el) => el.offsetParent !== null && (el.tagName !== 'TR' || el.querySelector('button') !== null) && el.getBoundingClientRect().height < 44).map((el) => el.className + ' ' + el.textContent)`),
+		await ctx.evaluate(lowBoxes(`${found('button:not(.sheetsmith-compendium-editor-entry), .sheetsmith-compendium-editor-table tbody tr, select, textarea, input[type="search"], summary, label.sheetsmith-entry-check, .sheetsmith-copyable')}
+			.filter((el) => el.offsetParent !== null && (el.tagName !== 'TR' || el.querySelector('button') !== null))`)),
 		[],
 		`every control of ${where} is at least 44px tall under a finger`,
 	);
+};
 
-export const expectFits = async (ctx, where) =>
+export const expectFits = async (ctx, where) => {
+	await atRest(ctx, EDITOR, `What is on ${where}`);
 	ctx.expect(await ctx.evaluate(`((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)(${EDITOR})`), true, `nothing of ${where} scrolls sideways`);
+};
 
 /**
  * What is said under the boxes of the form that is open and lies over another field's
