@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { notAtRest, restExpr } from './at-rest.mjs';
 import { expectBytes } from './expectation.mjs';
 import { adoptableLeaf } from './leaves.mjs';
+import { nothingToPicture, unseen } from './pictured.mjs';
 import { cropPng } from './png-crop.mjs';
 import { sha256 } from './vault-guard.mjs';
 
@@ -850,6 +851,9 @@ export async function sizeSheet(ctx, target, widthExpr, { from = 1600, height = 
 	return measure();
 }
 
+/** What a failed picture is called, by the file it was for. */
+const toBePictured = (file) => `What is to be pictured in ${file.split('/').at(-1)}`;
+
 /**
  * Photograph one component: `Page.captureScreenshot` clipped to its rect, after
  * scrolling it into view, written as a PNG to `file`.
@@ -875,7 +879,8 @@ export async function screenshot(ctx, label, file) {
  *   frame's foot under the status bar.
  * - **The status bar is hidden for the capture and put back**, in a `finally`,
  *   since it floats over the pane's foot whatever is scrolled.
- * - **Clipped to the union expanded by `margin`**, inside the window.
+ * - **Clipped to the union expanded by `margin`**, inside the window. A frame with
+ *   nothing to see fails, saying where it was (`pictured.mjs`).
  *
  * Returns the file and, per part, whether its rect lies inside the clip and
  * is not cut off by a box that clips it (a placed box scrolls its records), so
@@ -928,10 +933,11 @@ export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 1
 			}
 			return true;
 		};
-		return { clip, inside: parts.map(shown) };
+		return { clip, inside: parts.map(shown), nothing: (${unseen})(el, clip) };
 	})()`);
 	if (frame === null) return null;
 	try {
+		if (frame.nothing !== null) throw nothingToPicture(toBePictured(file), frame.nothing);
 		await wait(150);
 		const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: frame.clip });
 		writeFileSync(file, Buffer.from(data, 'base64'));
@@ -956,7 +962,8 @@ export async function frameShot(ctx, elementExpr, file, parts = {}, { margin = 1
  * component on the runner's sheet: a modal, which the app draws over the
  * workspace and which `screenshot`'s label lookup cannot find. `scroll` centres
  * it first, which a component wants and a modal, fixed over the window, does
- * not. **It is pictured once it is at rest** (`at-rest.mjs`), with whatever is over the
+ * not. **One with no size, or none of it inside the window, fails** and says where it
+ * was (`pictured.mjs`). **It is pictured once it is at rest** (`at-rest.mjs`), with whatever is over the
  * page: a clip read while a window slides in holds its top edge alone. `pad` widens the clip by that many pixels each side, for what hangs off
  * the element's box: a form's tag straddling a card's bottom edge.
  *
@@ -979,10 +986,13 @@ export async function screenshotElement(ctx, elementExpr, file, { scroll = false
 		const y = Math.max(0, r.y - ${pad});
 		const right = Math.min(innerWidth, r.right + ${pad});
 		const bottom = Math.min(innerHeight, r.bottom + ${pad});
-		return { x, y, width: right - x, height: bottom - y, scale: 1, ratio: devicePixelRatio };
+		const clip = { x, y, width: right - x, height: bottom - y, scale: 1, ratio: devicePixelRatio };
+		const nothing = (${unseen})(el, clip);
+		return nothing === null ? clip : { nothing };
 	})()`);
 	if (clip === null) return null;
-	if (clip.rest !== undefined) throw notAtRest(`What is to be pictured in ${file.split('/').at(-1)}`, clip.rest);
+	if (clip.rest !== undefined) throw notAtRest(toBePictured(file), clip.rest);
+	if (clip.nothing !== undefined) throw nothingToPicture(toBePictured(file), clip.nothing);
 	const { ratio, ...rect } = clip;
 	if (!whole) {
 		const { data } = await ctx.send('Page.captureScreenshot', { format: 'png', clip: rect });
