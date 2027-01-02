@@ -6046,6 +6046,63 @@ body {
 	margin-block: calc((var(--input-height) - 1lh - 2 * var(--sheetsmith-pool-pad)) / 2);
 }
 
+/* **A finger scrolls the sheet from the number, so Chromium's field may not be
+   a scroller of its own.** A font's own height is about 1.2em, and on the 1.05
+   line it spills 1 to 3px past the field's inner box. Chromium pans that first
+   and hands the sheet nothing: a scroll started here moved it 0px.
+
+   The field is given the font's own height to lay its text out on, which
+   spills nothing, and what the 1.05 line decided is then written out, so that
+   **no box and no digit moves**:
+
+   - *The height of a capped box*, which follows its line. Chromium drops a line
+     that is no taller than the font's size in whole pixels, the size rounded
+     and the line cut, and the box then stands at the font's height: 20.5px is
+     such a size and 20.25px is not. `-taller` is 1000px at those and 0 at the
+     rest, so `-line` is the font's height (`1lh`) or 1.05em.
+   - *Where the digits sit.* A line shorter than the font puts them above its
+     middle by a whole number of pixels, rounded upwards; the font's own height is
+     centred to the fraction. `-lift` is that fraction, given back as twice its
+     size in padding under them. 0.01px keeps a size that lands on a whole pixel
+     on its own side of it.
+   - *Where a capped box stands.* 0.015625px is 1/64px, the unit Chromium lays out
+     in, and a line is cut to it. The margins are worked out on the cut line: on
+     the uncut one the card was up to 1/32px out, and its ink could round to the
+     next pixel.
+
+   All of it copies Chromium's own rounding (`docs/BACKLOG.md` § UI).
+
+   An uncapped value stands at `--input-height` whatever its line, and Chromium
+   drops a line that fits in that, so there is nothing to lift where 1.05em
+   does. At (0,4,0) and (0,5,0), past the rules above whatever the order.
+
+   **Not in WebKit**, which sets a field's line to the font's height by itself
+   and so has nothing to scroll: `-apple-system-body` is a font only WebKit
+   knows. An engine with no `round()` keeps the number as it was, unscrolled. */
+@supports (width: round(down, 1px, 1lh)) and (not (font: -apple-system-body)) {
+	.sheetsmith-view .sheetsmith-pool-current.sheetsmith-pool-current.sheetsmith-pool-current {
+		--sheetsmith-pool-taller: calc(1000 * clamp(0px, round(1em, 1px) - round(down, 1.05em, 1px) + 1px, 1px));
+		--sheetsmith-pool-line: max(
+			min(1lh, var(--sheetsmith-pool-taller)),
+			min(1.05em, 1000px - var(--sheetsmith-pool-taller))
+		);
+		--sheetsmith-pool-off: calc((var(--sheetsmith-pool-line) - 1lh) / 2);
+		--sheetsmith-pool-lift: max(
+			0px,
+			var(--sheetsmith-pool-off) - round(down, var(--sheetsmith-pool-off) + 0.01px, 1px)
+		);
+		line-height: normal;
+		padding-bottom: calc(2 * min(var(--sheetsmith-pool-lift), 1000 * max(0px, 1.05em - var(--input-height))));
+	}
+
+	.sheetsmith-view .sheetsmith-pool-has-ceiling .sheetsmith-pool-current.sheetsmith-pool-current.sheetsmith-pool-current {
+		--sheetsmith-pool-box: calc(var(--sheetsmith-pool-line) + 2 * var(--sheetsmith-pool-pad));
+		height: var(--sheetsmith-pool-box);
+		padding-bottom: calc(var(--sheetsmith-pool-pad) + 2 * var(--sheetsmith-pool-lift));
+		margin-block: calc((var(--input-height) - round(down, 1.05em, 0.015625px) - 2 * var(--sheetsmith-pool-pad)) / 2);
+	}
+}
+
 .sheetsmith-pool-separator,
 .sheetsmith-pool-max {
 	color: var(--text-muted);
@@ -6357,6 +6414,13 @@ body {
 	border-color: var(--interactive-accent);
 	background-color: var(--background-modifier-hover);
 	color: var(--text-normal);
+}
+
+/* Focused by a finger's tap, it keeps its rest shadow in place of the app's ring,
+   which is the keyboard's (`interaction/pointer-focus.ts`). Stat block's steppers
+   draw no shadow at rest. */
+.sheetsmith-view .sheetsmith-pool-step.sheetsmith-pointer-focus:not(.sheetsmith-stat-block-step):focus-visible {
+	box-shadow: var(--input-shadow);
 }
 
 /* The control pressed most often at a live table, so it answers instantly
@@ -6942,19 +7006,22 @@ body {
 	cursor: ew-resize;
 }
 
-/* The browser must not claim the horizontal pan before the drag threshold is
-   crossed; setPointerCapture cannot take it back afterwards. Without this the
-   scrub is desktop-only. */
+/* A finger scrolls the sheet from the number and a pen still drags it sideways:
+   `touch-action` governs both, so it gives the browser the vertical pan and
+   keeps the horizontal one, which setPointerCapture cannot take back once it is
+   claimed. A finger's own sideways drag does nothing here
+   (`interaction/finger-tap.ts`), and is the app's sidebar swipe, so no
+   `data-ignore-swipe`. */
 .sheetsmith-view .sheetsmith-pool-current {
-	touch-action: none;
+	touch-action: pan-y pinch-zoom;
 }
 
 /* A finger needs more than a pointer does, and a pool is the control most
    likely to be pressed repeatedly mid-session. */
 @media (pointer: coarse) {
 /* A finger needs more than a pointer does, and the amount control is the one
-	   route to a large change a finger can reach at all — the drag needs
-	   precision and Shift needs a keyboard. One value moves the whole row. */
+	   route to a large change a finger can reach at all — the drag is a mouse's
+	   or a pen's and Shift needs a keyboard. One value moves the whole row. */
 .sheetsmith-pool-controls {
 		--sheetsmith-pool-control: calc(var(--size-4-8) + var(--size-4-2));
 	}
@@ -8924,10 +8991,9 @@ body {
 	gap: var(--sheetsmith-track-gap, var(--size-2-2));
 	padding: var(--size-2-1) 0;
 	cursor: pointer;
-	/* The browser must not claim the horizontal pan before the drag threshold
-	   is crossed; setPointerCapture cannot take it back afterwards. Without
-	   this the drag is desktop-only. */
-	touch-action: none;
+	/* The Pool number's own two reasons: a finger scrolls the sheet from the run,
+	   and a pen keeps its sideways drag, which the browser must not claim first. */
+	touch-action: pan-y pinch-zoom;
 	/* A drag paints a text selection across the card otherwise. */
 	user-select: none;
 	/* The spring back from the give at either end. Critically damped: no

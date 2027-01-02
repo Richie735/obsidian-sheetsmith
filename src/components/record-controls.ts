@@ -23,6 +23,8 @@ import {
 	bindMultiline,
 	keptRatherThanBlank,
 } from '../interaction/editable';
+import { onPressSettled } from '../interaction/finger-tap';
+import { markPointerFocus } from '../interaction/pointer-focus';
 import { splitBounded, withCeiling, withValue } from '../parse/bounded-entry';
 import { cellParts, spellParts, storedParts } from '../parse/modifier-cell';
 import { startsRecord } from '../parse/records';
@@ -149,22 +151,10 @@ export function bindDisclosure(options: {
 	};
 	button.addEventListener('click', () => set(!open));
 	region.addEventListener('beforematch', () => set(true));
-	/*
-	 * **The focus ring is the keyboard's.** A press that focuses the chevron
-	 * marks it, and the mark is what the stylesheet reads to draw no ring; a key
-	 * or leaving the control clears it. Spelled here rather than trusted to
-	 * `:focus-visible` alone, because a focus the view restores after a rebuild
-	 * is a script focus, which the engine may paint as visible whatever focused
-	 * it first.
-	 */
-	button.addEventListener('pointerdown', () => button.classList.add(POINTER_FOCUS));
-	button.addEventListener('keydown', () => button.classList.remove(POINTER_FOCUS));
-	button.addEventListener('blur', () => button.classList.remove(POINTER_FOCUS));
+	// A press that focuses the chevron leaves it no ring (`interaction/pointer-focus.ts`).
+	onPressSettled(button, () => markPointerFocus(button));
 	paint();
 }
-
-/** The class a disclosure wears while a pointer, not a key, gave it focus. */
-export const POINTER_FOCUS = 'sheetsmith-pointer-focus';
 
 /** The class a disclosure's `host` wears while its region is open. */
 export const DISCLOSURE_OPEN = 'sheetsmith-disclosure-open';

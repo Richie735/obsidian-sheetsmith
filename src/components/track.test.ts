@@ -28,7 +28,7 @@ import { expectSpokenChildrenLast } from '../test/spoken-order';
 import { closeAnchoredPanel } from '../ui/anchored-panel';
 import { closePopover, LONG_PRESS } from '../ui/popover';
 import { armedName, STOOD_DOWN } from '../interaction/arm-to-confirm';
-import { hold, pressDown, release } from '../test/pointer';
+import { cancel, fingerPass, fingerTap, hold, pressDown, release } from '../test/pointer';
 import { escapeHeardAfter } from '../test/escape';
 
 const config: TrackConfig = {
@@ -2998,6 +2998,37 @@ describe('track pointer', () => {
 		expect(changed).toHaveBeenCalledWith({ values: { value: '5' } });
 	});
 
+	// A scroll ends in `pointercancel` and a sidebar swipe in `pointerup`, and
+	// neither is a tap. What shows while the finger is down is not asserted.
+	for (const end of ['cancel', 'lift'] as const) {
+		it(`changes nothing under a finger that only passes over it, on a ${end}`, () => {
+			vi.useFakeTimers();
+			try {
+				const changed = vi.fn();
+				const el = measure(render({}, { values: { value: '3' } }, { onChange: changed }));
+				const run = parts(el).run;
+				if (!run) throw new Error('expected the run');
+				fingerPass(run, end, { x: 45, y: 5 });
+				vi.advanceTimersByTime(3000);
+				expect({
+					written: changed.mock.calls,
+					fills: fills(el),
+					ghosts: ghosts(el),
+					now: run.getAttribute('aria-valuenow'),
+					focused: el.contains(document.activeElement),
+				}).toEqual({
+					written: [],
+					fills: [1, 1, 1, 0, 0, 0],
+					ghosts: [0, 0, 0, 0, 0, 0],
+					now: '3',
+					focused: false,
+				});
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+	}
+
 	it('reaches a mark on a press, not only a whole segment', () => {
 		for (const [x, fill] of [
 			[41, 0.25],
@@ -3185,6 +3216,72 @@ describe('track pointer', () => {
 		expect(changed).not.toHaveBeenCalled();
 		expect(fills(el)).toEqual([1, 0, 0]);
 	});
+
+	describe("a finger's tap", () => {
+		const drawn = (over: Partial<TrackConfig> = {}, value = '3') => {
+			const changed = vi.fn();
+			const el = measure(render(over, { values: { value } }, { onChange: changed }));
+			const run = parts(el).run;
+			if (!run) throw new Error('expected the run');
+			return { el, run, changed };
+		};
+
+		it('sets the mark it lands on as it ends, and shows nothing before', () => {
+			const { el, run, changed } = drawn();
+			pressDown(run, { pointerType: 'touch', clientX: 85, clientY: 5 });
+			expect(ghosts(el)).toEqual([0, 0, 0, 0, 0, 0]);
+			expect(document.activeElement).not.toBe(run);
+			fingerTap(run, { x: 85, y: 5 });
+			expect(fills(el)).toEqual([1, 1, 1, 1, 1, 0]);
+			expect(changed.mock.calls).toEqual([[{ values: { value: '5' } }]]);
+			expect(document.activeElement).toBe(run);
+		});
+
+		it('clears the filled mark it lands on', () => {
+			const { changed, run } = drawn();
+			fingerTap(run, { x: 45, y: 5 });
+			expect(changed.mock.calls).toEqual([[{ values: { value: '2' } }]]);
+		});
+
+		it('sets nothing where it was held to read a step\'s name, late click or none', () => {
+			vi.useFakeTimers();
+			try {
+				const { el, run, changed } = drawn(
+					{ count: undefined, levels: ['Rested', 'One', 'Two', 'Three'] },
+					'1',
+				);
+				fingerTap(run, { x: 45, y: 5, ms: LONG_PRESS + 100 });
+				expect(document.querySelector('.sheetsmith-popover')).not.toBeNull();
+				expect(changed).not.toHaveBeenCalled();
+				expect(fills(el)).toEqual([1, 0, 0]);
+				// iOS sends no click after a hold, and the next tap is its own.
+				closePopover();
+				pressDown(run, { pointerType: 'touch', clientX: 45, clientY: 5 });
+				vi.advanceTimersByTime(LONG_PRESS + 100);
+				release(run, { pointerType: 'touch', clientX: 45, clientY: 5 });
+				fingerTap(run, { x: 45, y: 5 });
+				expect(changed.mock.calls).toEqual([[{ values: { value: '3' } }]]);
+			} finally {
+				closePopover();
+				vi.useRealTimers();
+			}
+		});
+	});
+
+	for (const pointerType of ['mouse', 'pen']) {
+		it(`writes nothing and puts the run back when a ${pointerType}'s press is cancelled`, () => {
+			const changed = vi.fn();
+			const el = measure(render({}, { values: { value: '3' } }, { onChange: changed }));
+			const run = parts(el).run;
+			pressDown(run, { pointerType, clientX: 85, clientY: 5 });
+			expect(ghosts(el)).toEqual([1, 1, 1, 1, 1, 0]);
+			cancel(run, { pointerType });
+			expect(ghosts(el)).toEqual([0, 0, 0, 0, 0, 0]);
+			expect(fills(el)).toEqual([1, 1, 1, 0, 0, 0]);
+			run?.dispatchEvent(new Event('blur'));
+			expect(changed).not.toHaveBeenCalled();
+		});
+	}
 
 	/*
 	 * A wrapped run is the first thing a phone hits, and it is where "past the

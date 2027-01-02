@@ -23,6 +23,7 @@ import {
 } from '../interaction/editable';
 import { commitWindow } from '../interaction/commit-window';
 import { markWriteOnly } from '../interaction/write-only';
+import { byFinger, onFingerTap } from '../interaction/finger-tap';
 import { stepButton } from '../interaction/hold-repeat';
 import { bindScrub } from '../interaction/scrub';
 import { readFenced, writeFenced } from '../parse/fenced';
@@ -342,6 +343,10 @@ interface AmountControlOptions {
 	 * announce.
 	 */
 	onOpenChange: (open: boolean) => void;
+	/** Draw it open already: a finger opened it, and a rebuild has replaced it. */
+	standsOpen: boolean;
+	/** A finger opened it, or it closed, so the next rebuild knows which. */
+	onFingerOpen: (open: boolean) => void;
 }
 
 /**
@@ -412,7 +417,7 @@ function flagControlPointer(card: HTMLElement): void {
 }
 
 function amountControl(options: AmountControlOptions): HTMLElement {
-	const { doc, name, standing, apply, onPending, onOpenChange } = options;
+	const { doc, name, standing, apply, onPending, onOpenChange, onFingerOpen } = options;
 	const view = doc.defaultView;
 
 	// The *global* `createDiv`, which attaches to nothing — and like
@@ -592,19 +597,29 @@ function amountControl(options: AmountControlOptions): HTMLElement {
 		amount.value = '';
 		onPending(null);
 		setOpen(false);
+		// Not from a panel a rebuild replaced, whose successor is the open one.
+		if (wrap.isConnected) onFingerOpen(false);
 		if (by === null) return;
 		apply(direction * by);
 	};
 
 	// On the press, not the click, which is the rule the step buttons follow:
-	// feedback that waits for release reads as lag.
+	// feedback that waits for release reads as lag. And theirs for a finger too,
+	// which opens it by finishing a tap (`interaction/finger-tap.ts`).
 	trigger.addEventListener('pointerdown', (event) => {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || byFinger(event)) return;
 		event.preventDefault();
 		openPanel();
 	});
+	onFingerTap(trigger, () => {
+		// Before focus moves: a field left with an edit in it commits as it loses
+		// focus, and the rebuild that write causes draws this panel open again.
+		onFingerOpen(true);
+		openPanel();
+	});
 	// On the control rather than on the trigger, because by the time a click is
-	// dispatched the trigger is `display: none` — opened on pointerdown — and a
+	// dispatched the trigger is `display: none` — a mouse or a pen opened it on
+	// pointerdown — and a
 	// click whose down and up landed on different elements is delivered to their
 	// common ancestor, which is this wrapper. A listener on the button itself
 	// never ran for a pointer at all, and the keyboard path only worked because
@@ -691,6 +706,11 @@ function amountControl(options: AmountControlOptions): HTMLElement {
 	});
 
 	showDirection();
+	if (options.standsOpen) {
+		// Focus is the view's to put back, as it is for every control a rebuild
+		// replaces. The amount is empty, so there is nothing to preview.
+		setOpen(true);
+	}
 	return wrap;
 }
 
@@ -1450,6 +1470,35 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			net = 0;
 		};
 
+		/**
+		 * Remember the draft, for a press or a drag that may be cancelled. All of
+		 * what `applyGesture` moves, the origin included, so taps still waiting to
+		 * be written go on from where they were.
+		 */
+		const markDraft = (): (() => void) => {
+			const was = {
+				current: input.value,
+				temp: tempInput?.value,
+				origin,
+				net,
+				account: draftAccount,
+				stored: draftStored,
+				records: draftRecords,
+				drawn: drawnTemp,
+			};
+			return () => {
+				input.value = was.current;
+				if (tempInput !== null && was.temp !== undefined) tempInput.value = was.temp;
+				origin = was.origin;
+				net = was.net;
+				draftAccount = was.account;
+				draftStored = was.stored;
+				draftRecords = was.records;
+				drawnTemp = was.drawn;
+				paint();
+			};
+		};
+
 		const stepDraft = (delta: number): void => {
 			// Text that is not a number is not a number to step, the same rule
 			// the arrow keys follow — stepping it would silently replace what
@@ -1511,6 +1560,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		 * an extension of the maximum, and that is what `max` is for.
 		 */
 		const spendDraft = stepDraft;
+		const steps = { step: stepDraft, mark: markDraft };
 
 		/**
 		 * Commit whatever the gesture left, in one change.
@@ -1630,7 +1680,6 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		 * path leaving the card flushes through `commitDraft` (`commit-window.ts`).
 		 */
 		const draftWindow = commitWindow(view, input, writeDraft);
-		const commitSoon = draftWindow.soon;
 		const commitDraft = draftWindow.now;
 
 		if (maxText !== null) {
@@ -1805,6 +1854,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			ceilingOf,
 			draftValue,
 			'sheetsmith-pool-scrubbing',
+			markDraft,
 		);
 
 		if (config.hasTemp === true) {
@@ -2013,7 +2063,7 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		 *
 		 * Shape is what keeps the middle control honest, since three same-sized
 		 * buttons in a row would promise that all three behave alike: the
-		 * steppers are square glyphs that act on the press, and the amount is a
+		 * steppers are square glyphs that act at once, and the amount is a
 		 * wide field-shaped pill, because it asks for a number first and a
 		 * field-shaped control advertises that typing is next.
 		 */
@@ -2032,8 +2082,8 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				config.label,
 				-1,
 				'sheetsmith-pool-step',
-				spendDraft,
-				commitSoon,
+				steps,
+				draftWindow,
 			),
 		);
 
@@ -2102,6 +2152,8 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				// what acts on it.
 				controls.classList.toggle('sheetsmith-pool-controls-adjusting', open);
 			},
+			standsOpen: context.adjusting === true,
+			onFingerOpen: (open) => context.onAdjusting?.(open),
 		});
 		controls.appendChild(adjust);
 		controls.appendChild(
@@ -2111,8 +2163,8 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				config.label,
 				1,
 				'sheetsmith-pool-step',
-				spendDraft,
-				commitSoon,
+				steps,
+				draftWindow,
 			),
 		);
 		card.appendChild(controls);
@@ -2144,10 +2196,11 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 		card.appendChild(status);
 		paint();
 
-		// The whole card is the hit target, and it answers on press rather than
-		// on release: a tap on a tablet has no hover to say which of two fields
-		// it is about to land in, so the routing has to happen while the finger
-		// is still down and the focus ring is the signal.
+		// The whole card is the hit target. A mouse or a pen is routed on the
+		// press, so the focus ring says which of the fields it is about to land in
+		// while it is still down. A finger is routed when its tap ends: on the way
+		// down a tap and a scroll are one press, and here focus is the keyboard
+		// (`interaction/finger-tap.ts`).
 		// The max is a field like the others, so the router hands presses to it
 		// by target. It sits on the value's own line, and the nearest-by-distance
 		// pass keeps the value on a tie — which is right: the reading's spare
@@ -2157,9 +2210,10 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 			...(maxInput ? [maxInput] : []),
 			...(tempInput ? [tempInput] : []),
 		];
-		card.addEventListener('pointerdown', (event) => {
+		/** Whether a press is the router's, and not one of the card's controls'. */
+		const routes = (event: Event): boolean => {
 			const target = event.target;
-			if (target instanceof HTMLElement && target.closest('button')) return;
+			if (target instanceof HTMLElement && target.closest('button')) return false;
 			// The amount control owns its own presses whole. Without this, its
 			// field is not one of `fields`, so the routing below would take the
 			// press off it and hand focus to the value — and the geometry branch
@@ -2168,15 +2222,14 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				target instanceof HTMLElement &&
 				target.closest('.sheetsmith-pool-adjust') !== null
 			) {
-				return;
+				return false;
 			}
-			// A press anywhere on the card also catches a throw in flight, which
-			// is the only undo this gesture has.
-			scrub.cancel();
-			if (fields.some((f) => f === target)) return;
+			if (fields.some((f) => f === target)) return false;
 			const selection = doc.getSelection?.();
-			if (selection && !selection.isCollapsed) return;
-
+			return !selection || selection.isCollapsed;
+		};
+		const route = (event: MouseEvent): void => {
+			const target = event.target;
 			// The fill bar and the gap above it are the pool's, not the buffer's:
 			// the bar is a picture of the pool, and nearest-by-distance would
 			// hand that whole region to the buffer for being the lowest control
@@ -2190,7 +2243,6 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 				(f) => event.clientY > f.getBoundingClientRect().bottom,
 			);
 			if (onTrack || belowFields) {
-				event.preventDefault();
 				input.focus();
 				return;
 			}
@@ -2205,10 +2257,21 @@ export const pool: ComponentDefinition<PoolConfig, PoolData> = {
 					nearest = f;
 				}
 			}
+			nearest.focus();
+		};
+		card.addEventListener('pointerdown', (event) => {
+			const target = event.target;
+			if (target instanceof HTMLElement && target.closest('button, .sheetsmith-pool-adjust')) return;
+			// A press anywhere on the card also catches a throw in flight, which
+			// is the only undo this gesture has. A finger's too, before its tap is
+			// over: a throw caught late has already landed.
+			scrub.cancel();
+			if (byFinger(event) || !routes(event)) return;
 			// Nothing else wanted this press, and preventing it stops the card
 			// taking a text selection instead of handing focus over.
 			event.preventDefault();
-			nearest.focus();
+			route(event);
 		});
+		onFingerTap(card, route, routes);
 	},
 };

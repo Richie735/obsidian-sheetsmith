@@ -90,6 +90,7 @@ import {
 	sampleSeed,
 	sampleText,
 } from './sample-values';
+import { byFinger, onFingerTap } from '../interaction/finger-tap';
 import { bindLongPress, showPopover } from '../ui/popover';
 import { revealWhenTruncated } from '../ui/truncation';
 import {
@@ -2958,7 +2959,7 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 
 			if (characterOwned) addedRows.push({ row, line });
 
-			/* --- Pointer: a press answers on the way down --- */
+			/* --- Pointer: a mouse or a pen is answered on the way down --- */
 
 			/** How far the run gives past either end, and springing back. */
 			const overscroll = (beyond: number): void => {
@@ -3069,8 +3070,29 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			 */
 			let longPressed: (() => boolean) | null = null;
 
+			/** What a press on a mark asks for, which on the value's own is one less. */
+			const askedBy = (wanted: number): number =>
+				Math.max(0, Math.min(run.total, wanted === run.value ? wanted - 1 : wanted));
+
+			/*
+			 * **A finger sets a mark by finishing a tap on it**, and its sideways
+			 * drag does nothing (`interaction/finger-tap.ts`): on the way down a tap
+			 * and a scroll are one press, and a swipe across the run opens the app's
+			 * sidebar. Measured before focus moves, since a field left with an edit
+			 * in it commits as it is left.
+			 */
+			onFingerTap(el, (event) => {
+				// The long press was the question, and this is only its end.
+				if (longPressed?.() === true) return;
+				const landing = askedBy(hit(boxes(), event.clientX, event.clientY));
+				focusRun(runs.indexOf(run));
+				run.setMarks(landing);
+				run.paint();
+				commit();
+			});
+
 			el.addEventListener('pointerdown', (event) => {
-				if (event.button !== 0) return;
+				if (event.button !== 0 || byFinger(event)) return;
 				event.preventDefault();
 				pointer = event.pointerId;
 				moved = false;
@@ -3093,10 +3115,7 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 				// checkboxes. Armed here and resolved on release, so what the
 				// fill previews on the way down is what the release commits.
 				clearing = wanted === run.value ? wanted : null;
-				run.pending = Math.max(
-					0,
-					Math.min(run.total, clearing !== null ? wanted - 1 : wanted),
-				);
+				run.pending = askedBy(wanted);
 				run.paint();
 			});
 
@@ -3165,8 +3184,8 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 				run.paint();
 			});
 
-			const release = (event: PointerEvent): void => {
-				if (pointer !== event.pointerId) return;
+			/** End the gesture, and answer what it was asking for. */
+			const letGo = (): number | null => {
 				pointer = null;
 				moved = false;
 				clearing = null;
@@ -3174,6 +3193,12 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 				overscroll(0);
 				const landing = run.pending;
 				run.pending = null;
+				return landing;
+			};
+
+			const release = (event: PointerEvent): void => {
+				if (pointer !== event.pointerId) return;
+				const landing = letGo();
 				// A press held long enough to ask what the step is called was a
 				// question, not an instruction: the bubble is already up and
 				// the run goes back to where it was.
@@ -3190,7 +3215,13 @@ export const track: ComponentDefinition<TrackConfig, TrackData> = {
 			};
 
 			el.addEventListener('pointerup', release);
-			el.addEventListener('pointercancel', release);
+			// Taken away rather than finished, so the run goes back to where it was
+			// and nothing is written.
+			el.addEventListener('pointercancel', (event) => {
+				if (pointer !== event.pointerId) return;
+				letGo();
+				run.paint();
+			});
 			el.addEventListener('blur', commit);
 
 			/* --- Keyboard --- */

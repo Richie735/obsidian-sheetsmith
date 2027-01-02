@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { closePopover, showPopover } from './popover';
+import { fingerPass, hold } from '../test/pointer';
+import { bindLongPress, closePopover, LONG_PRESS, showPopover } from './popover';
 
 /*
  * The popover is the one piece of DOM this plugin puts outside its own views
@@ -18,6 +19,46 @@ function anchor(): HTMLElement {
 	document.body.appendChild(el);
 	return el;
 }
+
+describe('a long press', () => {
+	it('opens under a still finger, and not under one on its way across', () => {
+		vi.useFakeTimers();
+		try {
+			const el = anchor();
+			bindLongPress(el, () => 'Expertise');
+			hold(el, LONG_PRESS, { pointerType: 'touch' });
+			expect(document.querySelector('.sheetsmith-popover')).not.toBeNull();
+			closePopover();
+			hold(el, LONG_PRESS - 100, { pointerType: 'touch' });
+			el.dispatchEvent(
+				new PointerEvent('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 20 }),
+			);
+			vi.advanceTimersByTime(1000);
+			expect(document.querySelector('.sheetsmith-popover')).toBeNull();
+			fingerPass(el, 'lift');
+			vi.advanceTimersByTime(1000);
+			expect(document.querySelector('.sheetsmith-popover')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('a long press with a pen', () => {
+	it('opens though the pen drifts, as it always has', () => {
+		vi.useFakeTimers();
+		try {
+			const el = anchor();
+			bindLongPress(el, () => 'Expertise');
+			hold(el, LONG_PRESS - 100, { pointerType: 'pen' });
+			el.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'pen', clientX: 20 }));
+			vi.advanceTimersByTime(100);
+			expect(document.querySelector('.sheetsmith-popover')).not.toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
 
 describe('popover', () => {
 	it('names its anchor while open, and stops when closed', () => {

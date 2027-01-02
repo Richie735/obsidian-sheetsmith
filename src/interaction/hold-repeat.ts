@@ -13,6 +13,10 @@
  * stylesheet rule.
  */
 
+import type { CommitWindow } from './commit-window';
+import { byFinger, hasDrifted, onFingerTap } from './finger-tap';
+import { markPointerFocus } from './pointer-focus';
+
 /** How far one press moves the value, and how far with Shift held. */
 const STEP = 1;
 const STEP_SHIFT = 10;
@@ -31,14 +35,35 @@ const HOLD_FLOOR_SHIFT = 120;
 /** Each repeat lands sooner than the last, so a long press covers real ground. */
 const HOLD_RAMP = 0.8;
 
+/** What a step button moves: the caller's draft, never the note. */
+export interface SteppedDraft {
+	step: (delta: number) => void;
+	/** Remember the draft as it stands, and answer how to put it back. */
+	mark: () => () => void;
+}
+
+/** The run each step button belongs to, which its opposite shares. */
+const runOf = new WeakMap<Element, CommitWindow>();
+
 /**
  * A step button that repeats while held.
  *
  * Typically the most-pressed control on a surface, and the case it was built
  * for is a change of seven arriving at once — seven discrete presses for one
- * change was the largest single miss in the first caller. It answers on
- * pointer-down rather than on click, because feedback that waits for release
- * reads as lag.
+ * change was the largest single miss in the first caller. It answers a mouse
+ * or a pen on pointer-down rather than on click, because feedback that waits for
+ * release reads as lag.
+ *
+ * **A finger steps when its tap ends**, since on the way down a tap and a scroll
+ * are the same press (`finger-tap.ts`). Held still for the same delay it starts
+ * repeating, and the click that may follow that hold is swallowed. It takes the
+ * focus onto the button and not the field, where it would raise a keyboard over
+ * the sheet on every press, and leaves it alone where the field has it already.
+ *
+ * **A press cancelled before it repeats never happened**: the draft goes back to
+ * what it held, rather than one step back, since a step held at a bound is not
+ * undone by its opposite. One cancelled after keeps what it reached, which the
+ * reader watched it reach.
  *
  * Every repeat moves the draft only; persistence happens once, on release.
  * Feedback continuous, persistence discrete (SPEC §4.2 states it for the first
@@ -52,12 +77,13 @@ export function stepButton(
 	direction: 1 | -1,
 	/** Class for the button. This module does not name the caller's surface. */
 	className: string,
-	stepDraft: (delta: number) => void,
+	draft: SteppedDraft,
 	/**
-	 * Keeps the run of adjustments open rather than closing it. Consecutive
-	 * taps are one gesture, and one commit; leaving the control flushes it.
+	 * The run these steps belong to, kept open rather than closed by each.
+	 * Consecutive taps are one gesture, and one commit; leaving the control
+	 * flushes it.
 	 */
-	commitSoon: () => void,
+	run: CommitWindow,
 ): HTMLButtonElement {
 	// Parentless, and this one is a **design choice rather than something the
 	// helper cannot do** (`PATTERNS.md` §5). A parent could be added to the
@@ -86,11 +112,21 @@ export function stepButton(
 	// affordance nobody can find. The tooltip is the cheapest place to say so.
 	button.title = `${verb} ${name}. Hold to repeat, Shift for ten.`;
 
+	runOf.set(button, run);
+
 	const view = doc.defaultView;
 	let timer: number | undefined;
 	let delay = HOLD_DELAY;
 	/** Removes the live Shift listeners for the hold in progress. */
 	let untrackShift: (() => void) | null = null;
+	/** Whether this press has repeated, which is what makes it a hold. */
+	let repeated = false;
+	/** Puts back what the press changed, until it repeats. */
+	let undo: (() => void) | null = null;
+	/** The finger's press, while one is down and has not drifted. */
+	let finger: PointerEvent | null = null;
+
+	const step = (shift: boolean): void => draft.step(direction * (shift ? STEP_SHIFT : STEP));
 
 	const stop = (): void => {
 		if (timer !== undefined) view?.clearTimeout(timer);
@@ -98,6 +134,19 @@ export function stepButton(
 		delay = HOLD_DELAY;
 		untrackShift?.();
 		untrackShift = null;
+		undo = null;
+		finger = null;
+	};
+
+	/** Whether this is a button of the run, which its opposite is too. */
+	const inRun = (el: Element | null): el is HTMLElement => el !== null && runOf.get(el) === run;
+
+	/** Focus where a finger's steps leave it: on the run, unless the field has it. */
+	const takeFocus = (): void => {
+		if (doc.activeElement === field) return;
+		// Asked for, because iOS gives a tapped button no focus of its own.
+		if (!inRun(doc.activeElement)) button.focus({ preventScroll: true });
+		if (inRun(doc.activeElement)) markPointerFocus(doc.activeElement);
 	};
 
 	const begin = (event: PointerEvent): void => {
@@ -105,13 +154,19 @@ export function stepButton(
 		// timer and leave the old one repeating forever. Stylus plus finger is
 		// enough to do it.
 		stop();
-		// Take focus deliberately rather than letting the press put it wherever
-		// the browser would. It is the field the buttons adjust, so the arrow
-		// keys carry on from here — and it gives the run a blur to flush on,
-		// which is the only signal the caller gets that the user has moved away.
-		event.preventDefault();
-		field.focus();
-		button.setPointerCapture(event.pointerId);
+		repeated = false;
+		run.hold();
+		const touched = byFinger(event);
+		if (touched) finger = event;
+		else {
+			// Take focus deliberately rather than letting the press put it wherever
+			// the browser would. It is the field the buttons adjust, so the arrow
+			// keys carry on from here — and it gives the run a blur to flush on,
+			// which is the only signal the caller gets that the user has moved away.
+			event.preventDefault();
+			field.focus();
+			button.setPointerCapture(event.pointerId);
+		}
 
 		// Read per tick rather than once: a hold is a continuous gesture, so
 		// pressing or releasing Shift part-way through has to change what the
@@ -127,36 +182,79 @@ export function stepButton(
 			doc.removeEventListener('keyup', watch);
 		};
 
-		stepDraft(direction * (shift ? STEP_SHIFT : STEP));
+		if (!touched) {
+			undo = draft.mark();
+			step(shift);
+		}
 		const tick = (): void => {
-			stepDraft(direction * (shift ? STEP_SHIFT : STEP));
+			// A rebuild took the button away under the press, so its release never
+			// arrives here and nothing else would end this.
+			if (!button.isConnected) {
+				stop();
+				return;
+			}
+			repeated = true;
+			undo = null;
+			step(shift);
+			if (touched) run.soonByFinger();
 			delay = Math.max(shift ? HOLD_FLOOR_SHIFT : HOLD_FLOOR, delay * HOLD_RAMP);
 			timer = view?.setTimeout(tick, delay);
 		};
 		timer = view?.setTimeout(tick, HOLD_DELAY);
 	};
 
-	const end = (): void => {
+	button.addEventListener('pointerdown', begin);
+	button.addEventListener('pointermove', (event) => {
+		// A finger on its way somewhere is not holding still. Once it repeats it
+		// is a hold, and a drift does not end it.
+		if (finger !== null && !repeated && hasDrifted(finger, event)) stop();
+	});
+	button.addEventListener('pointerup', () => {
+		run.release();
 		// A pointerup with no press behind it — capture lost, or a release that
 		// began outside — has nothing to commit.
 		if (timer === undefined) return;
+		const touched = finger !== null;
 		stop();
-		commitSoon();
-	};
-
-	button.addEventListener('pointerdown', begin);
-	button.addEventListener('pointerup', end);
+		if (!touched) run.soon();
+		else if (repeated) {
+			// Here and not on the click, which iOS sends none of after a hold.
+			takeFocus();
+			run.soonByFinger();
+		}
+		// A tap is the click's, below.
+	});
 	button.addEventListener('pointercancel', () => {
+		const touched = finger !== null;
+		const back = undo;
+		const held = timer !== undefined && repeated;
 		stop();
-		commitSoon();
+		run.release();
+		if (held) (touched ? run.soonByFinger : run.soon)();
+		// The run is left as it was: taps before this press are still waiting on
+		// it, and with none there is nothing to write.
+		else back?.();
+	});
+	onFingerTap(button, (event) => {
+		if (repeated) return;
+		// Focus first, so a field being left settles and commits what it holds
+		// before this step is made.
+		takeFocus();
+		step(event.shiftKey);
+		run.soonByFinger();
+	});
+	button.addEventListener('blur', (event) => {
+		const to = event.relatedTarget;
+		if (to === field || (to instanceof Element && inRun(to))) return;
+		run.leftByFinger();
 	});
 	// A keyboard activation produces a click with no preceding pointerdown;
 	// detail is 0 there and non-zero for a pointer, which is what tells the
 	// two apart without double-stepping a mouse press.
 	button.addEventListener('click', (event) => {
 		if (event.detail !== 0) return;
-		stepDraft(direction * (event.shiftKey ? STEP_SHIFT : STEP));
-		commitSoon();
+		step(event.shiftKey);
+		run.soon();
 	});
 
 	return button;

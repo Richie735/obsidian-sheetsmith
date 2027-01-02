@@ -24,6 +24,7 @@
  *   hover=<selector>                  # a real pointer resting on the element
  *   hold=<selector>|<dx>,<dy>         # pressed there, moved by (dx, dy), held;
  *                                     # a touch under `platform=`, else the mouse
+ *                                     # (a default view may ask for the mouse there)
  *   platform=tablet                   # Obsidian's tablet body classes, and touch
  *   platform=phone                    # the phone's, `is-mobile is-phone`, and touch
  *   frame=<selector>                  # the PNG clipped to that element, plus 16px
@@ -6166,7 +6167,7 @@ async function shootDriven(view, out) {
 			const at = await centreOf(browser, view, view.hover);
 			await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
 		}
-		if (view.hold !== undefined && platform !== undefined) {
+		if (view.hold !== undefined && platform !== undefined && view.hold.mouse !== true) {
 			// **A finger, where the view stages a touch platform**, because the
 			// canvas answers a touch differently from a mouse: a touch drags only
 			// the selected block, and on any other it pans or selects
@@ -6279,7 +6280,8 @@ for (const view of MAIN ? views : []) {
  * once at 1x and once at 2x through `--force-device-scale-factor`, which the
  * `--screenshot` path honours (the driven path sets its own scale of 1), so the
  * clearance can be read in device pixels; and the four-mark pills held
- * mid-drag, so the pending ghost is on screen past the fill. Measured off `document.body` through the phone query, harness built
+ * mid-drag by a mouse, as one plugged into a tablet is, so the pending ghost is on
+ * screen past the fill: a finger's drag previews nothing (`interaction/finger-tap.ts`). Measured off `document.body` through the phone query, harness built
  * first: **1369**.
  */
 function roundTrackViews() {
@@ -6306,7 +6308,7 @@ function roundTrackViews() {
 			query: `${query}&theme=light`,
 			size: '380,1700',
 			platform: 'phone',
-			hold: { at: "[aria-label^='Round (four marks)']", by: [12, 0] },
+			hold: { at: "[aria-label^='Round (four marks)']", by: [12, 0], mouse: true },
 		},
 	];
 }

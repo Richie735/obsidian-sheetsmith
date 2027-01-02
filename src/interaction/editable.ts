@@ -16,6 +16,7 @@
  */
 
 import { EMPTY_SCOPE, evaluate } from '../formula/expression';
+import { hasDrifted } from './finger-tap';
 import { bindMarkdownTyping } from './markdown-typing';
 
 /**
@@ -222,7 +223,7 @@ function clamp(value: number, options: EditableOptions): number {
  * value test is what keeps a stepping field holding a word (a species) at its
  * caret.
  *
- * Four decisions the spec left to the build, each with its reason:
+ * Three decisions the spec left to the build, each with its reason:
  *
  * - **`focusin`, not `focus`.** The card face and Roster swap the stored number
  *   into the field on `focus`, in listeners added after this binding, and the
@@ -236,11 +237,6 @@ function clamp(value: number, options: EditableOptions): number {
  *   last event of a tap on both mobile engines, after the synthesised mouse
  *   events that focus and place the caret, where `pointerup` comes before them.
  *   The device check decides whether this holds.
- * - **A press some other gesture claimed does not reselect.** A Pool's value is
- *   also a scrub, which clears the selection once a drag passes its threshold
- *   and takes each move after it with `preventDefault`. So the last move of the
- *   press is kept, and a press whose last move was claimed is a drag, not a tap.
- *   This reads what the scrub did rather than knowing that it exists.
  * - **`setSelectionRange`, not `select()`**, because iOS Safari is known not to
  *   honour `select()` reliably on a text input, and the range is the spelling
  *   that works on every engine.
@@ -273,7 +269,8 @@ function selectNumberOnFocus(input: HTMLInputElement | HTMLTextAreaElement): voi
 	let pressedBy: string | null = null;
 	/** Whether this focus came from a touch, whose tap end may move the caret. */
 	let reselect = false;
-	let lastMove: PointerEvent | null = null;
+	/** The press that collapsed a selection, until it turns out to be a tap. */
+	let collapsed: PointerEvent | null = null;
 
 	const wholeValueSelected = (): boolean =>
 		input.value !== '' &&
@@ -285,9 +282,16 @@ function selectNumberOnFocus(input: HTMLInputElement | HTMLTextAreaElement): voi
 		input.setSelectionRange(0, input.value.length);
 	};
 
+	/** A finger that only passed over the number leaves it selected, as it found it. */
+	const passed = (): void => {
+		if (collapsed === null) return;
+		collapsed = null;
+		if (input.ownerDocument.activeElement === input) selectNumber();
+	};
+
 	field(input).addEventListener('pointerdown', (event) => {
-		lastMove = null;
 		reselect = false;
+		collapsed = null;
 		if (input.ownerDocument.activeElement === input) {
 			pressedBy = null;
 			// A tap on selected text is iOS's own gesture for its edit menu, so a
@@ -296,21 +300,25 @@ function selectNumberOnFocus(input: HTMLInputElement | HTMLTextAreaElement): voi
 			// platform places the caret where the finger lands. Touch only: a
 			// mouse or pen press already places its caret, and only the whole
 			// value, which is what this binding selects, so a selection the
-			// reader made themselves keeps the platform's menu.
+			// reader made themselves keeps the platform's menu. Before the press is
+			// known to be a tap, so one that was not puts it back.
 			if (event.pointerType === 'touch' && wholeValueSelected()) {
 				const end = input.value.length;
 				input.setSelectionRange(end, end);
+				collapsed = event;
 			}
 			return;
 		}
 		pressedBy = event.pointerType;
 	});
-	field(input).addEventListener('pointermove', (event) => {
-		lastMove = event;
+	field(input).addEventListener('pointerup', (event) => {
+		// A sidebar swipe, which the app handles and which ends in no `click`.
+		if (collapsed !== null && hasDrifted(collapsed, event)) passed();
 	});
 	field(input).addEventListener('pointercancel', () => {
 		pressedBy = null;
 		reselect = false;
+		passed();
 	});
 	field(input).addEventListener('focusin', () => {
 		const by = pressedBy;
@@ -323,7 +331,7 @@ function selectNumberOnFocus(input: HTMLInputElement | HTMLTextAreaElement): voi
 		const pending = reselect;
 		reselect = false;
 		pressedBy = null;
-		if (!pending || lastMove?.defaultPrevented === true) return;
+		if (!pending) return;
 		selectNumber();
 	});
 }

@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { bindDisclosure, DISCLOSURE_OPEN, drawRecordName, drawRecordNumber, shiftOpenRecords } from './record-controls';
+import {
+	bindDisclosure,
+	DISCLOSURE_OPEN,
+	drawRecordName,
+	drawRecordNumber,
+	shiftOpenRecords,
+} from './record-controls';
+import { POINTER_FOCUS } from '../interaction/pointer-focus';
+import { fingerPass, fingerTap, press } from '../test/pointer';
 
 /*
  * The record controls Record set and Stat block share. Each consumer's suite
@@ -68,6 +76,38 @@ describe('bindDisclosure', () => {
 		expect(host.classList.contains(DISCLOSURE_OPEN)).toBe(true);
 		expect(agrees()).toBe(true);
 	});
+
+	it('draws no ring after a tap or a mouse press, until a key is pressed on it', () => {
+		const button = document.createElement('button');
+		const region = document.createElement('div');
+		document.body.append(button, region);
+		bindDisclosure({ button, region, open: false, onToggle: () => undefined });
+		const marked = () => button.classList.contains(POINTER_FOCUS);
+		fingerTap(button);
+		button.focus();
+		expect(marked()).toBe(true);
+		button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+		expect(marked()).toBe(false);
+		press(button);
+		expect(marked()).toBe(true);
+		button.blur();
+		expect(marked()).toBe(false);
+	});
+
+	// A pass focuses nothing, so no blur follows to take the mark off, and the
+	// key that reaches the chevron next would draw no ring.
+	for (const end of ['cancel', 'lift'] as const) {
+		it(`keeps the keyboard's ring after a finger that only passed over it, on a ${end}`, () => {
+			const button = document.createElement('button');
+			const region = document.createElement('div');
+			document.body.append(button, region);
+			bindDisclosure({ button, region, open: false, onToggle: () => undefined });
+			fingerPass(button, end);
+			// Tab's focus, whose keydown went to the control before this one.
+			button.focus();
+			expect(button.classList.contains(POINTER_FOCUS)).toBe(false);
+		});
+	}
 });
 
 describe('drawRecordNumber', () => {
