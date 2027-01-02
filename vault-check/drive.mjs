@@ -371,15 +371,93 @@ export async function clickAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS, 
  * **A finger's tap** at the centre of an element, found as `clickAt` finds it.
  * The browser turns it into the click a phone would send, which it does only
  * while touch is emulated (`Emulation.setTouchEmulationEnabled`), so a check
- * turns that on for as long as it taps.
+ * turns that on for as long as it taps. `held` keeps the finger down and still
+ * for at least that many milliseconds, for a control that repeats.
  */
-export async function tapAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS } = {}) {
+export async function tapAt(ctx, elementExpr, what, { bound = CLICK_BOUND_MS, held = 0 } = {}) {
 	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
 	await pressed(ctx, what, async () => {
 		await ctx.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+		if (held > 0) await wait(held);
 		await ctx.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 	});
 }
+
+/**
+ * **A run of taps on one element, each on a clock of its own**: `times` of them,
+ * one starting every `every` ms and staying down for `down`. For a press that has
+ * to be down at a moment the plugin is counting to, which taps sent one after
+ * another cannot aim at, since each call takes the time its process takes: here
+ * that delay moves every touch alike. Answers how long after each tap ended the
+ * next went down and ended, in ms as the page heard them, so a check can say
+ * that the moment it is about was met.
+ */
+export async function tapsAt(ctx, elementExpr, what, { times, every, down, bound = CLICK_BOUND_MS }) {
+	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
+	await ctx.evaluate(`(() => {
+		const heard = (window.__sheetsmithVaultCheckTaps = { down: [], up: [] });
+		const stop = new AbortController();
+		heard.stop = () => stop.abort();
+		for (const [type, list] of [['pointerdown', heard.down], ['pointerup', heard.up]]) window.addEventListener(type, () => list.push(performance.now()), { capture: true, signal: stop.signal });
+		return true;
+	})()`);
+	await pressed(ctx, what, async () => {
+		const start = Date.now();
+		const sent = [];
+		for (let tap = 0; tap < times; tap++) {
+			for (const [after, type, touchPoints] of [[0, 'touchStart', [{ x, y }]], [down, 'touchEnd', []]]) {
+				await wait(Math.max(0, start + tap * every + after - Date.now()));
+				sent.push(ctx.send('Input.dispatchTouchEvent', { type, touchPoints }));
+			}
+		}
+		await Promise.all(sent);
+	});
+	const heard = await ctx.evaluate(`(() => {
+		const { down, up, stop } = window.__sheetsmithVaultCheckTaps;
+		stop();
+		delete window.__sheetsmithVaultCheckTaps;
+		return { down, up };
+	})()`);
+	return heard.down.slice(1).map((at, tap) => ({ from: Math.round(at - heard.up[tap]), to: Math.round(heard.up[tap + 1] - heard.up[tap]) }));
+}
+
+/** How fast a passing finger goes, in px a second: an ordinary flick's, and quick enough to be a swipe to the app. */
+const PASS_SPEED = 800;
+
+/**
+ * A finger that goes down on an element, found as `tapAt` finds it, and passes
+ * over it by `x` and `y` px. Touch is emulated for it, as for a tap.
+ *
+ * **One call for the whole of it, not one per move.** Each call is a process of
+ * its own (`obsidian-cli.mjs`), and the app gives a swipe up once 200ms pass
+ * without 5px of movement, so moves sent one by one could be slow enough to be
+ * no swipe at all. The browser makes the touches itself here, and a scroll it
+ * takes, or the app cancels, goes as it does under a real finger.
+ *
+ * `stops` has the finger come to rest before it lifts, where it otherwise lifts while
+ * it still moves. The app reads the speed it lifts at: a swipe that stopped has none.
+ */
+async function passAt(ctx, elementExpr, what, { x: xDistance, y: yDistance }, { bound, stops }) {
+	const { x, y } = await settledPoint(ctx, elementExpr, what, bound);
+	await pressed(ctx, what, () =>
+		ctx.send('Input.synthesizeScrollGesture', { x, y, xDistance, yDistance, speed: PASS_SPEED, preventFling: stops, gestureSourceType: 'touch' }),
+	);
+}
+
+/**
+ * **A scroll that starts on an element**: the finger goes up by `distance` px, which takes
+ * the sheet down. It stops before it lifts, so the sheet goes no further than the finger.
+ */
+export const scrollAt = (ctx, elementExpr, what, { distance = 150, bound = CLICK_BOUND_MS } = {}) =>
+	passAt(ctx, elementExpr, what, { x: 0, y: -distance }, { bound, stops: true });
+
+/**
+ * **A swipe that starts on an element**, to the right. On a phone one that still moves as
+ * it lifts opens the app's left sidebar. One that `stops` first opens it only from past
+ * half the sidebar's width.
+ */
+export const swipeAt = (ctx, elementExpr, what, { distance = 120, stops = false, bound = CLICK_BOUND_MS } = {}) =>
+	passAt(ctx, elementExpr, what, { x: distance, y: 0 }, { bound, stops });
 
 /**
  * **A real pointer resting on an element**, at the centre of its rect, found
